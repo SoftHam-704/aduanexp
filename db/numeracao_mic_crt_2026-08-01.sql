@@ -1,0 +1,41 @@
+-- =============================================================================
+-- Numeração própria de MIC e CRT em numeracao_fiscal — 2026-08-01
+-- Ofício do dono (UAT): "São independentes, e por uma razão simples: o CRT engloba
+-- vários MICs, a sequência nunca será a mesma." → duas linhas SEPARADAS, contadores
+-- independentes (mesma tabela que já controla a numeração da NF-e e já é editada em
+-- Configurações → aba Transporte).
+--
+-- Problema que isto resolve (achado do UAT 2026-08-01):
+--   1) A numeração era derivada do ÚLTIMO registro gravado (ORDER BY criado_em DESC +
+--      incremento do sufixo). Sem registro anterior, devolvia o Cód. AANT PURO (ex.:
+--      "BR6300"). No documento seguinte o regex /^(.*?)(\d+)$/ casava "BR6300" como
+--      prefixo "BR" + número "6300" e incrementava para "BR6301" — CONSUMINDO o código
+--      do exportador como se fosse contador. (Já corrigido no MIC via MIC_SEQ_DIGITOS;
+--      o CRT tinha o mesmo bug — corrigido junto com este DDL, ver crt.controller.ts.)
+--   2) Sem esta tabela não dava pra CONTINUAR a sequência do sistema legado — a Colorado
+--      já tem MIC BR630003909 e CRT BR630004014 em produção; o sistema novo começaria em
+--      "...00001" e REPETIRIA números já usados.
+--
+-- Este arquivo só ADICIONA as 2 linhas (seed com proximo_numero=1, DADO — não constante
+-- no código). O dono ajusta o valor na tela de Configurações → Transporte para continuar
+-- a partir do nº do legado (ex.: MIC 3910, CRT 4015 — o PRÓXIMO depois do último usado).
+-- Formato do número = <cod_aant><sequência 5 dígitos> — ex.: BR6300 + 03910 = BR630003910
+-- (o prefixo vem de config_emitente.cod_aant, não fica aqui).
+--
+-- PRÉ-REQUISITO: db/config_emitente_schema.sql já aplicado (tabela numeracao_fiscal +
+-- constraint unq_numeracao_tipo_serie) e db/fase1c_tipos_documento_public.sql já aplicado
+-- em public (public.tipos_documento_fiscal já tem as linhas 'MIC' e 'CRT').
+--
+-- IDEMPOTENTE (INSERT ... ON CONFLICT (tipo_documento_codigo, serie) DO NOTHING, usando a
+-- constraint unq_numeracao_tipo_serie já existente). Roda POR TENANT:
+--   SET search_path TO "<tenant>", public;
+--   \i db/numeracao_mic_crt_2026-08-01.sql
+--
+-- ⚠️ NÃO FOI EXECUTADO por este agente — só o arquivo foi criado, conforme a missão
+-- (proibido rodar DDL / escrever no banco). Rodar em DEV antes de propagar (regra 6 do
+-- CLAUDE.md), como qualquer migration deste projeto.
+-- =============================================================================
+
+INSERT INTO numeracao_fiscal (tipo_documento_codigo, serie, proximo_numero)
+     VALUES ('MIC', 1, 1), ('CRT', 1, 1)
+ON CONFLICT (tipo_documento_codigo, serie) DO NOTHING;

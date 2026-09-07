@@ -1,0 +1,83 @@
+<svg viewBox="0 0 1600 900" xmlns="http://www.w3.org/2000/svg">
+  <!-- Deep Navy/Dark Background -->
+  <rect width="1600" height="900" fill="#06121E" />
+  
+  <defs>
+    <!-- Glowing green filter -->
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="3" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+    <filter id="softGlow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="8" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+    
+    <!-- Gradient for industrial feel -->
+    <linearGradient id="overlay" x1="0%" y1="0%" x2="0%" y2="100%">
+      <feFlood flood-color="#0D2B45" flood-opacity="0.8" />
+      <stop offset="0%" stop-color="#0D2B45" stop-opacity="0.2" />
+      <stop offset="100%" stop-color="#0D2B45" stop-opacity="0.95" />
+    </linearGradient>
+  </defs>
+
+  <!-- Industrial Container Terminal (Abstract silhouettes at bottom) -->
+  <g fill="#1F4E79" opacity="0.15">
+    <rect x="0" y="700" width="1600" height="200" fill="#0D2B45" />
+    <!-- Distant cranes -->
+    <path d="M400,800 L420,600 L440,800 M415,650 L460,670" stroke="#1F4E79" stroke-width="2" />
+    <path d="M1200,800 L1220,580 L1240,800 M1215,640 L1260,660" stroke="#1F4E79" stroke-width="2" />
+    
+    <!-- Stacked containers -->
+    <rect x="500" y="750" width="60" height="40" />
+    <rect x="500" y="710" width="60" height="40" />
+    <rect x="565" y="750" width="60" height="40" />
+    <rect x="630" y="750" width="60" height="40" />
+    <rect x="630" y="710" width="60" height="40" />
+    <rect x="630" y="670" width="60" height="40" />
+  </g>
+
+  <!-- World Map Silhouette with Green Glow -->
+  <!-- Simplified but recognizable world map path for better performance/look -->
+  <g fill="#1FA463" opacity="0.3" filter="url(#glow)">
+    <!-- North America -->
+    <path d="M200,200 L250,180 L350,220 L380,350 L300,500 L250,550 L200,500 Z" />
+    <!-- South America -->
+    <path d="M400,550 L450,560 L500,650 L450,850 L380,750 Z" />
+    <!-- Africa -->
+    <path d="M750,450 L850,420 L950,550 L900,750 L800,800 L750,700 Z" />
+    <!-- Europe/Eurasia -->
+    <path d="M750,150 L850,130 L1000,100 L1400,150 L1450,350 L1200,500 L1100,450 L1000,400 L850,300 Z" />
+    <!-- Australia -->
+    <path d="M1300,600 L1450,620 L1480,750 L1350,780 Z" />
+  </g>
+
+  <!-- Network Circuit Lines (Circuitry effect) -->
+  <g stroke="#1FA463" stroke-width="1" fill="none" opacity="0.6">
+    <!-- Major Hub connections -->
+    <path d="M300,350 L500,400 C600,450 700,350 850,250" />
+    <path d="M850,250 L1200,250 C1250,300 1300,400 1380,680" />
+    <path d="M450,650 L800,650" />
+    <path d="M850,550 L1400,650" />
+    
+    <!-- Dots / Hubs with animation -->
+    <circle cx="280" cy="300" r="4" fill="#1FA463" filter="url(#softGlow)">
+      <animate attributeName="opacity" values="0.4;1;0.4" dur="2s" repeatCount="indefinite" />
+    </circle>
+    <circle cx="850" cy="220" r="5" fill="#1FA463" filter="url(#softGlow)">
+      <animate attributeName="opacity" values="0.4;1;0.4" dur="2.5s" repeatCount="indefinite" />
+    </circle>
+    <circle cx="1400" cy="650" r="4" fill="#1FA463" filter="url(#softGlow)">
+      <animate attributeName="opacity" values="0.4;1;0.4" dur="3s" repeatCount="indefinite" />
+    </circle>
+  </g>
+
+  <!-- Scanning line overlay (Moving) -->
+  <rect x="0" y="0" width="1600" height="2" fill="#1FA463" opacity="0.1">
+    <animate attributeName="y" from="0" to="900" dur="8s" repeatCount="indefinite" />
+  </rect>
+
+  <!-- Final Dark Overlay for readability in Login Screen -->
+  <rect width="1600" height="900" fill="url(#overlay)" opacity="0.6" style="mix-blend-mode: multiply;" />
+
+</svg>

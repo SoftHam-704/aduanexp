@@ -1,0 +1,398 @@
+import { useEffect, useState } from 'react';
+import { api } from '@/shared/lib/api';
+import { DataGrid } from '@/shared/components/DataGrid';
+import { RelatorioContasModal } from '../components/RelatorioContasModal';
+import { BaixaLoteModal } from '../components/BaixaLoteModal';
+
+const G = {
+  hero: '#06243C', card: 'var(--ae-panel)', border: 'var(--ae-border)',
+  text: 'var(--ae-text)', muted: 'var(--ae-text-subtle)',
+  input: 'var(--ae-input-bg, rgba(2,15,28,.5))', panelSolid: 'var(--ae-panel-solid, #06243c)',
+  mustard: '#FFD200', green: '#3DD797', red: '#F2606B', navy: '#0B2E49',
+};
+const GRID_BG = `url("data:image/svg+xml,%3Csvg width='40' height='40' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0v40M40 0v40M0 0h40M0 40h40' stroke='%23ffffff' stroke-width='0.4' stroke-opacity='0.06'/%3E%3C/svg%3E")`;
+const Ico = ({ d, size = 16, color = 'currentColor' }: { d: string; size?: number; color?: string }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: d }} />
+);
+const I = {
+  plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  eye: '<path d="M2 12s3-8 10-8 10 8 10 8-3 8-10 8-10-8-10-8z"/><circle cx="12" cy="12" r="3"/>',
+  trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
+  arrowUp: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"/><path d="m8 12 4-4 4 4"/><path d="M12 16V8"/>',
+  lupa: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  lapis: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/>',
+  folha: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/>',
+  cifrao: '<path d="M12 1v22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
+};
+const fmtBRL = (v: any) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
+const dBR = (s?: string | null) => (s ? String(s).slice(0, 10).split('-').reverse().join('/') : '—');
+
+interface Conta { id: number; descricao: string; numero_documento: string | null; valor_total: number; valor_pago: number; data_emissao: string | null; data_vencimento: string; status: string; saldo: number; fornecedor_nome: string | null; plano_contas_descricao: string | null; centro_custo_descricao: string | null }
+interface Opt { id: number; codigo?: string; descricao: string; tipo?: string }
+
+const inp: React.CSSProperties = { display: 'block', width: '100%', marginTop: 4, padding: '8px 10px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 13, background: G.input, color: G.text, outline: 'none', boxSizing: 'border-box' };
+const lbl: React.CSSProperties = { fontSize: 12, color: G.muted, fontWeight: 500 };
+const btnSec: React.CSSProperties = { padding: '8px 16px', border: `1px solid ${G.border}`, background: 'transparent', borderRadius: 8, fontSize: 13, color: G.text, cursor: 'pointer' };
+const btnPri: React.CSSProperties = { padding: '8px 16px', border: 'none', borderRadius: 8, fontSize: 13, color: '#fff', cursor: 'pointer', fontWeight: 700, background: G.red };
+
+/** O mesmo formulário cria e EDITA. `conta` preenchido = edição. */
+function ContaModal({ planos, centros, conta, onClose, onSaved }: { planos: Opt[]; centros: Opt[]; conta?: any; onClose: () => void; onSaved: () => void }) {
+  const editando = !!conta?.id;
+  // Conta com pagamento lançado só aceita correção dos campos descritivos — valor, vencimento e
+  // parcelamento ficam travados aqui e no servidor. Mexer neles depois da baixa faria o extrato
+  // do caixa mentir; para isso existe o estorno.
+  const temPagamento = editando && Number(conta.valor_pago || 0) > 0;
+  const [form, setForm] = useState({
+    descricao: conta?.descricao ?? '', valor_total: conta?.valor_total != null ? String(conta.valor_total) : '',
+    numero_documento: conta?.numero_documento ?? '', data_emissao: (conta?.data_emissao || '').slice(0, 10),
+    data_vencimento: (conta?.data_vencimento || '').slice(0, 10),
+    id_plano_contas: conta?.id_plano_contas ? String(conta.id_plano_contas) : '',
+    id_centro_custo: conta?.id_centro_custo ? String(conta.id_centro_custo) : '',
+    numero_parcelas: '1', intervalo_dias: '30', observacoes: conta?.observacoes ?? '',
+  });
+  const [saving, setSaving] = useState(false); const [error, setError] = useState('');
+  const set = (k: string, v: any) => setForm((f) => ({ ...f, [k]: v }));
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!form.descricao || !form.valor_total || !form.data_vencimento) { setError('Descrição, valor e vencimento são obrigatórios.'); return; }
+    setSaving(true); setError('');
+    try {
+      const corpo: any = {
+        ...form, valor_total: Number(form.valor_total),
+        id_plano_contas: form.id_plano_contas || null, id_centro_custo: form.id_centro_custo || null,
+        numero_parcelas: parseInt(form.numero_parcelas) || 1, intervalo_dias: parseInt(form.intervalo_dias) || 30,
+      };
+      // Numa conta já paga, nem manda os campos travados — evita 409 por campo que a tela nem exibe.
+      if (temPagamento) { delete corpo.valor_total; delete corpo.data_vencimento; delete corpo.numero_parcelas; }
+      if (editando) await api.put(`/financeiro/contas-pagar/${conta.id}`, corpo);
+      else await api.post('/financeiro/contas-pagar', corpo);
+      onSaved();
+    } catch (err: any) { setError(err?.response?.data?.message ?? 'Erro ao salvar'); }
+    finally { setSaving(false); }
+  }
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, overflowY: 'auto' }}>
+      <div style={{ background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 14, padding: 26, width: 560, maxWidth: '100%', margin: 'auto', boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
+          <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: G.text }}>{editando ? 'Editar Conta a Pagar' : 'Nova Conta a Pagar'}</h3>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted }}><Ico d={I.x} size={18} /></button>
+        </div>
+        <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
+          {error && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13 }}>{error}</div>}
+          {temPagamento && (
+            <div style={{ background: 'rgba(255,210,0,.12)', color: G.mustard, padding: '8px 12px', borderRadius: 8, fontSize: 12.5 }}>
+              Esta conta já tem pagamento lançado: valor, vencimento e parcelamento estão travados.
+              Para alterá-los, estorne a baixa primeiro.
+            </div>
+          )}
+          <label style={lbl}>Descrição *<input value={form.descricao} onChange={(e) => set('descricao', e.target.value)} style={inp} required /></label>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+            <label style={lbl}>Valor total (R$) *<input type="number" step="0.01" value={form.valor_total} onChange={(e) => set('valor_total', e.target.value)} style={{ ...inp, opacity: temPagamento ? .55 : 1 }} disabled={temPagamento} required /></label>
+            <label style={lbl}>Emissão<input type="date" value={form.data_emissao} onChange={(e) => set('data_emissao', e.target.value)} style={inp} /></label>
+            <label style={lbl}>1º Vencimento *<input type="date" value={form.data_vencimento} onChange={(e) => set('data_vencimento', e.target.value)} style={{ ...inp, opacity: temPagamento ? .55 : 1 }} disabled={temPagamento} required /></label>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <label style={lbl}>Documento<input value={form.numero_documento} onChange={(e) => set('numero_documento', e.target.value)} style={inp} placeholder="NF / boleto" /></label>
+            <label style={lbl}>Centro de custo
+              <select value={form.id_centro_custo} onChange={(e) => set('id_centro_custo', e.target.value)} style={inp}>
+                <option value="">—</option>{centros.map((c) => <option key={c.id} value={c.id}>{c.descricao}</option>)}
+              </select>
+            </label>
+          </div>
+          <label style={lbl}>Plano de contas
+            <select value={form.id_plano_contas} onChange={(e) => set('id_plano_contas', e.target.value)} style={inp}>
+              <option value="">—</option>{planos.map((p) => <option key={p.id} value={p.id}>{p.codigo} — {p.descricao}</option>)}
+            </select>
+          </label>
+          {!temPagamento && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <label style={lbl}>Nº de parcelas<input type="number" min="1" value={form.numero_parcelas} onChange={(e) => set('numero_parcelas', e.target.value)} style={inp} /></label>
+              <label style={lbl}>Intervalo (dias)<input type="number" min="1" value={form.intervalo_dias} onChange={(e) => set('intervalo_dias', e.target.value)} style={inp} /></label>
+            </div>
+          )}
+          {editando && !temPagamento && (
+            <div style={{ fontSize: 11.5, color: G.muted }}>
+              Salvar refaz as parcelas a partir do valor, do vencimento e do parcelamento acima.
+            </div>
+          )}
+          <label style={lbl}>Observações<textarea value={form.observacoes} onChange={(e) => set('observacoes', e.target.value)} rows={2} style={{ ...inp, resize: 'vertical' }} /></label>
+          <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+            <button type="button" onClick={onClose} style={btnSec}>Cancelar</button>
+            <button type="submit" disabled={saving} style={{ ...btnPri, opacity: saving ? 0.6 : 1 }}>{saving ? 'Salvando…' : 'Salvar'}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function VerModal({ id, onClose, onChanged }: { id: number; onClose: () => void; onChanged: () => void }) {
+  const [data, setData] = useState<any>(null);
+  const [caixas, setCaixas] = useState<any[]>([]);
+  const [extrato, setExtrato] = useState<any[]>([]);
+  const [pg, setPg] = useState<any | null>(null); // parcela em pagamento
+  const [pf, setPf] = useState({ id_conta_caixa: '', data_pagamento: new Date().toISOString().slice(0, 10), valor_pago: '', juros: '0', desconto: '0', observacoes: '' });
+  const [err, setErr] = useState(''); const [sv, setSv] = useState(false);
+
+  function reload() {
+    api.get(`/financeiro/contas-pagar/${id}`).then((r) => setData(r.data.data)).catch(() => {});
+    api.get(`/financeiro/contas-pagar/${id}/extrato`).then((r) => setExtrato(r.data.data || [])).catch(() => {});
+  }
+  useEffect(() => { reload(); api.get('/livro-caixa/contas').then((r) => setCaixas(r.data.data || [])).catch(() => {}); /* eslint-disable-next-line */ }, [id]);
+
+  function abrirPg(p: any) { setErr(''); setPg(p); setPf({ id_conta_caixa: '', data_pagamento: new Date().toISOString().slice(0, 10), valor_pago: String(Number(p.valor) - Number(p.valor_pago || 0)), juros: '0', desconto: '0', observacoes: '' }); }
+  async function pagar(e: React.FormEvent) {
+    e.preventDefault();
+    setSv(true); setErr('');
+    try {
+      await api.post(`/financeiro/contas-pagar/${id}/baixa`, { id_parcela: pg.id, id_conta_caixa: Number(pf.id_conta_caixa), data_pagamento: pf.data_pagamento, valor_pago: Number(pf.valor_pago), juros: Number(pf.juros), desconto: Number(pf.desconto), observacoes: pf.observacoes });
+      setPg(null); reload(); onChanged();
+    } catch (e: any) { setErr(e?.response?.data?.message || 'Erro ao pagar.'); } finally { setSv(false); }
+  }
+  async function estornar(idBaixa: number) {
+    if (!confirm('Estornar este pagamento?')) return;
+    try { await api.post(`/financeiro/contas-pagar/baixa/${idBaixa}/estornar`, {}); reload(); onChanged(); }
+    catch (e: any) { alert(e?.response?.data?.message || 'Erro ao estornar.'); }
+  }
+
+  const th: React.CSSProperties = { padding: '8px 12px', textAlign: 'left', color: G.muted, fontSize: 10.5, textTransform: 'uppercase', letterSpacing: '.05em', borderBottom: `1px solid ${G.border}` };
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, overflowY: 'auto' }}>
+      <div style={{ background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 14, padding: 26, width: 680, maxWidth: '100%', margin: 'auto', boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+          <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: G.text }}>{data?.descricao || 'Conta'}</h3>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted }}><Ico d={I.x} size={18} /></button>
+        </div>
+        {!data ? <div style={{ color: G.muted, padding: 20 }}>Carregando…</div> : (
+          <>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, fontSize: 12.5, marginBottom: 16 }}>
+              <div><div style={lbl}>Valor total</div><div style={{ color: G.text, fontWeight: 700 }}>{fmtBRL(data.valor_total)}</div></div>
+              <div><div style={lbl}>Pago</div><div style={{ color: G.green, fontWeight: 700 }}>{fmtBRL(data.valor_pago)}</div></div>
+              <div><div style={lbl}>Saldo</div><div style={{ color: G.red, fontWeight: 700 }}>{fmtBRL(Number(data.valor_total) - Number(data.valor_pago || 0))}</div></div>
+            </div>
+            <div style={{ fontSize: 12, color: G.muted, marginBottom: 6 }}>Parcelas</div>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+              <thead><tr>{['#', 'Vencimento', 'Valor', 'Pago', 'Status', ''].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
+              <tbody>
+                {(data.parcelas || []).map((p: any) => (
+                  <tr key={p.id} style={{ borderBottom: `1px solid var(--ae-hairline, rgba(174,191,206,.08))` }}>
+                    <td style={{ padding: '8px 12px', color: G.muted }}>{p.numero_parcela}</td>
+                    <td style={{ padding: '8px 12px', color: G.text }}>{dBR(p.data_vencimento)}</td>
+                    <td style={{ padding: '8px 12px', color: G.text }}>{fmtBRL(p.valor)}</td>
+                    <td style={{ padding: '8px 12px', color: G.muted }}>{fmtBRL(p.valor_pago)}</td>
+                    <td style={{ padding: '8px 12px' }}><span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 5, background: p.status === 'PAGO' ? 'rgba(61,215,151,.16)' : 'rgba(255,210,0,.16)', color: p.status === 'PAGO' ? G.green : G.mustard }}>{p.status}</span></td>
+                    <td style={{ padding: '8px 12px', textAlign: 'right' }}>{p.status !== 'PAGO' && <button onClick={() => abrirPg(p)} style={{ ...btnPri, padding: '4px 12px', fontSize: 11, background: G.green, color: '#04231b' }}>Pagar</button>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {/* form de baixa */}
+            {pg && (
+              <form onSubmit={pagar} style={{ marginTop: 14, padding: 16, border: `1px solid ${G.green}`, borderRadius: 10, background: 'rgba(61,215,151,.06)' }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: G.text, marginBottom: 10 }}>Pagar parcela #{pg.numero_parcela} · venc. {dBR(pg.data_vencimento)}</div>
+                {err && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 10 }}>{err}</div>}
+                {/* Conta de caixa é OPCIONAL: exportadora não é comércio, não trabalha com caixa
+                    (ofício do dono, 10/08/2026). Exigi-la travava a baixa — nenhum tenant tinha
+                    conta cadastrada, e era essa a razão real do "não sabemos como baixar".
+                    Informada, o pagamento também entra no Livro Caixa; em branco, apenas quita a
+                    duplicata. */}
+                {caixas.length === 0 && (
+                  <div style={{ color: G.muted, fontSize: 11.5, marginBottom: 10 }}>
+                    Sem conta de caixa cadastrada — a baixa quita a duplicata normalmente. Se um dia
+                    quiser controlar entradas e saídas, cadastre em Financeiro › Livro Caixa.
+                  </div>
+                )}
+                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 10 }}>
+                  <label style={lbl}>Conta de caixa (opcional)<select value={pf.id_conta_caixa} onChange={(e) => setPf({ ...pf, id_conta_caixa: e.target.value })} style={inp}><option value="">— não lançar no caixa —</option>{caixas.map((c) => <option key={c.id} value={c.id}>{c.conta_nome} ({fmtBRL(c.saldo_atual)})</option>)}</select></label>
+                  <label style={lbl}>Data *<input type="date" value={pf.data_pagamento} onChange={(e) => setPf({ ...pf, data_pagamento: e.target.value })} style={inp} required /></label>
+                  <label style={lbl}>Valor *<input type="number" step="0.01" value={pf.valor_pago} onChange={(e) => setPf({ ...pf, valor_pago: e.target.value })} style={inp} required /></label>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 2fr', gap: 10, marginTop: 10 }}>
+                  <label style={lbl}>Juros<input type="number" step="0.01" value={pf.juros} onChange={(e) => setPf({ ...pf, juros: e.target.value })} style={inp} /></label>
+                  <label style={lbl}>Desconto<input type="number" step="0.01" value={pf.desconto} onChange={(e) => setPf({ ...pf, desconto: e.target.value })} style={inp} /></label>
+                  <label style={lbl}>Observações<input value={pf.observacoes} onChange={(e) => setPf({ ...pf, observacoes: e.target.value })} style={inp} /></label>
+                </div>
+                <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 12 }}>
+                  <button type="button" onClick={() => setPg(null)} style={btnSec}>Cancelar</button>
+                  <button type="submit" disabled={sv} style={{ ...btnPri, background: G.green, color: '#04231b' }}>{sv ? 'Pagando…' : 'Confirmar pagamento'}</button>
+                </div>
+              </form>
+            )}
+
+            {/* extrato de baixas */}
+            {extrato.length > 0 && (
+              <>
+                <div style={{ fontSize: 12, color: G.muted, margin: '18px 0 6px' }}>Pagamentos (extrato)</div>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                  <thead><tr>{['Data', 'Parc.', 'Tipo', 'Valor', 'Caixa', ''].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
+                  <tbody>
+                    {extrato.map((b: any) => (
+                      <tr key={b.id} style={{ borderBottom: `1px solid var(--ae-hairline, rgba(174,191,206,.08))`, opacity: b.tipo === 'ESTORNO' ? 0.7 : 1 }}>
+                        <td style={{ padding: '7px 12px', color: G.text }}>{dBR(b.data)}</td>
+                        <td style={{ padding: '7px 12px', color: G.muted }}>#{b.numero_parcela}</td>
+                        <td style={{ padding: '7px 12px', color: b.tipo === 'BAIXA' ? G.green : G.red }}>{b.tipo}</td>
+                        <td style={{ padding: '7px 12px', color: G.text }}>{fmtBRL(b.valor_pago)}</td>
+                        <td style={{ padding: '7px 12px', color: G.muted }}>{b.caixa_nome || '—'}</td>
+                        <td style={{ padding: '7px 12px', textAlign: 'right' }}>{b.tipo === 'BAIXA' && !b.estornada && <button onClick={() => estornar(b.id)} style={{ ...btnSec, padding: '3px 10px', fontSize: 11, color: G.red, borderColor: 'rgba(242,96,107,.4)' }}>Estornar</button>}{b.estornada && <span style={{ fontSize: 10.5, color: G.muted }}>estornada</span>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function ContasPagarPage() {
+  const [rows, setRows] = useState<Conta[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [planos, setPlanos] = useState<Opt[]>([]);
+  const [centros, setCentros] = useState<Opt[]>([]);
+  const [novo, setNovo] = useState(false);
+  const [relatorio, setRelatorio] = useState(false);
+  const [lote, setLote] = useState(false);
+  const [editar, setEditar] = useState<any | null>(null);
+  const [ver, setVer] = useState<number | null>(null);
+  const [fStatus, setFStatus] = useState('');
+  const [di, setDi] = useState(''); const [df, setDf] = useState('');
+  const [busca, setBusca] = useState('');
+  const [buscaAplicada, setBuscaAplicada] = useState('');
+
+  // A busca espera o operador parar de digitar — sem isso é uma requisição por tecla.
+  useEffect(() => {
+    const t = setTimeout(() => setBuscaAplicada(busca), 350);
+    return () => clearTimeout(t);
+  }, [busca]);
+
+  function load() {
+    setLoading(true);
+    const params: any = {};
+    if (fStatus) params.status = fStatus;
+    if (di) params.dataInicio = di;
+    if (df) params.dataFim = df;
+    if (buscaAplicada.trim()) params.busca = buscaAplicada.trim();
+    api.get('/financeiro/contas-pagar', { params }).then((r) => r.data.success && setRows(r.data.data)).catch(() => {}).finally(() => setLoading(false));
+  }
+  useEffect(() => { load(); /* eslint-disable-next-line */ }, [fStatus, di, df, buscaAplicada]);
+
+  /** Abre a conta para edição — busca o registro completo, que a listagem não traz inteiro. */
+  async function abrirEdicao(id: number) {
+    try {
+      const c = await api.get(`/financeiro/contas-pagar/${id}`).then((r) => r.data.data);
+      setEditar(c);
+    } catch { alert('Não foi possível abrir a conta para edição.'); }
+  }
+  useEffect(() => {
+    api.get('/financeiro/plano-contas').then((r) => setPlanos((r.data.data || []).filter((p: Opt) => p.tipo === 'D'))).catch(() => {});
+    api.get('/financeiro/centro-custo').then((r) => setCentros(r.data.data || [])).catch(() => {});
+  }, []);
+
+  async function excluir(id: number) {
+    if (!confirm('Excluir esta conta?')) return;
+    try { await api.delete(`/financeiro/contas-pagar/${id}`); load(); }
+    catch (e: any) { alert(e?.response?.data?.message || 'Erro ao excluir.'); }
+  }
+
+  const totalAberto = rows.reduce((s, r) => s + Number(r.saldo || 0), 0);
+  const hoje = new Date().toISOString().slice(0, 10);
+  const vencido = rows.filter((r) => r.status !== 'PAGO' && r.data_vencimento < hoje).reduce((s, r) => s + Number(r.saldo || 0), 0);
+  const fInp: React.CSSProperties = { padding: '8px 11px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 13, background: G.input, color: G.text, outline: 'none' };
+
+  return (
+    <div style={{ minHeight: '100%' }}>
+      <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '26px 32px 48px', position: 'relative', overflow: 'hidden' }}>
+        <div style={{ position: 'absolute', top: -40, right: -40, width: 160, height: 160, borderRadius: '50%', background: `radial-gradient(circle, ${G.red}22 0%, transparent 70%)`, pointerEvents: 'none' }} />
+        <div style={{ maxWidth: 1480, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Ico d={I.arrowUp} size={22} color={G.red} />
+            <div><h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#fff' }}>Contas a Pagar</h1><p style={{ margin: 0, fontSize: 12, color: 'rgba(255,255,255,.5)' }}>Lançamentos, parcelas e vencimentos</p></div>
+          </div>
+          <div style={{ display: 'flex', gap: 10 }}>
+            {/* O relatório do mês para a contabilidade — o antigo tinha, o novo não tinha. */}
+            <button onClick={() => setLote(true)} title="Marcar várias parcelas e quitar todas de uma vez" style={{ ...btnPri, background: G.green, color: '#04231b', display: 'flex', alignItems: 'center', gap: 6 }}><Ico d={I.cifrao} size={15} color="#04231b" /> Baixa em lote</button>
+            <button onClick={() => setRelatorio(true)} title="Relatório de contas pagas ou a pagar no período" style={{ ...btnSec, display: 'flex', alignItems: 'center', gap: 6, borderColor: 'rgba(255,255,255,.3)', color: '#fff' }}><Ico d={I.folha} size={15} /> Relatório</button>
+            <button onClick={() => setNovo(true)} style={{ ...btnPri, display: 'flex', alignItems: 'center', gap: 6 }}><Ico d={I.plus} size={15} /> Nova Conta</button>
+          </div>
+        </div>
+      </div>
+
+      <div style={{ maxWidth: 1480, margin: '-26px auto 0', padding: '0 32px', position: 'relative', zIndex: 1 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 14 }}>
+          {[{ label: 'Total em aberto', value: fmtBRL(totalAberto), color: G.red }, { label: 'Vencido', value: fmtBRL(vencido), color: G.mustard }, { label: 'Contas listadas', value: String(rows.length), color: G.green }].map(({ label, value, color }) => (
+            <div key={label} style={{ background: G.card, border: `1px solid ${G.border}`, borderLeft: `4px solid ${color}`, borderRadius: 10, padding: '14px 18px' }}>
+              <div style={{ fontSize: 12, color: G.muted, marginBottom: 4 }}>{label}</div><div style={{ fontSize: 22, fontWeight: 700, color }}>{value}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div style={{ maxWidth: 1480, margin: '0 auto', padding: '20px 32px 32px' }}>
+        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 10, padding: '12px 16px', marginBottom: 14, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+          {/* A busca vem primeiro: é por ela que o operador chega numa duplicata específica.
+              Procura em descrição, número do documento e nome do fornecedor. */}
+          <div style={{ position: 'relative', flex: '1 1 260px', minWidth: 220 }}>
+            <span style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: G.muted, display: 'flex' }}>
+              <Ico d={I.lupa} size={15} />
+            </span>
+            <input
+              value={busca} onChange={(e) => setBusca(e.target.value)}
+              placeholder="Buscar por fornecedor, descrição ou nº do documento…"
+              style={{ ...fInp, width: '100%', boxSizing: 'border-box', paddingLeft: 32 }} />
+          </div>
+          <span style={{ ...lbl, fontWeight: 700 }}>Vencimento de</span>
+          <input type="date" value={di} onChange={(e) => setDi(e.target.value)} style={fInp} />
+          <span style={lbl}>até</span>
+          <input type="date" value={df} onChange={(e) => setDf(e.target.value)} style={fInp} />
+          <select value={fStatus} onChange={(e) => setFStatus(e.target.value)} style={fInp}>
+            <option value="">Todos os status</option><option value="ABERTO">Em aberto</option><option value="PAGO">Pagas</option>
+          </select>
+          {(di || df || fStatus || busca) && <button onClick={() => { setDi(''); setDf(''); setFStatus(''); setBusca(''); }} style={{ ...btnSec, padding: '6px 12px', fontSize: 12 }}>Limpar</button>}
+        </div>
+
+        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 10, overflow: 'hidden' }}>
+          <DataGrid
+            rows={rows} loading={loading} rowKey={(c: any) => c.id} actionsWidth={96} emptyText="Nenhuma conta a pagar."
+            columns={[
+              { key: 'data_vencimento', label: 'Vencimento', render: (c: any) => dBR(c.data_vencimento) },
+              { key: 'descricao', label: 'Descrição', render: (c: any) => <span style={{ color: G.text, fontWeight: 600 }}>{c.descricao}</span> },
+              { key: 'fornecedor_nome', label: 'Fornecedor', render: (c: any) => c.fornecedor_nome || '—' },
+              { key: 'numero_documento', label: 'Documento', mono: true, render: (c: any) => c.numero_documento || '—' },
+              { key: 'valor_total', label: 'Valor', align: 'right', sortValue: (c: any) => Number(c.valor_total), render: (c: any) => fmtBRL(c.valor_total) },
+              { key: 'saldo', label: 'Saldo', align: 'right', sortValue: (c: any) => Number(c.saldo), render: (c: any) => <span style={{ color: G.red, fontWeight: 600 }}>{fmtBRL(c.saldo)}</span> },
+              { key: 'status', label: 'Status', render: (c: any) => <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 5, background: c.status === 'PAGO' ? 'rgba(61,215,151,.16)' : 'rgba(255,210,0,.16)', color: c.status === 'PAGO' ? G.green : G.mustard }}>{c.status}</span> },
+            ]}
+            actions={(c: any) => (
+              <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', alignItems: 'center' }}>
+                {/* A BAIXA estava escondida atrás de um ícone de olho rotulado "Ver" — ninguém
+                    imaginava que era ali que se paga a duplicata. Agora é um botão escrito, verde
+                    e primeiro na linha. Conta já paga volta a ser só consulta. */}
+                {c.status !== 'PAGO' ? (
+                  <button onClick={() => setVer(c.id)} title="Registrar o pagamento desta duplicata"
+                    style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '4px 11px', border: 'none', borderRadius: 7, fontSize: 11.5, fontWeight: 700, background: G.green, color: '#04231b', cursor: 'pointer' }}>
+                    <Ico d={I.cifrao} size={13} color="#04231b" /> Baixar
+                  </button>
+                ) : (
+                  <button onClick={() => setVer(c.id)} title="Ver parcelas e extrato de pagamentos"
+                    style={{ background: 'none', border: `1px solid ${G.border}`, borderRadius: 7, cursor: 'pointer', color: G.muted, padding: '4px 10px', fontSize: 11.5 }}>Extrato</button>
+                )}
+                <button onClick={() => abrirEdicao(c.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted, padding: 4 }} title="Editar"><Ico d={I.lapis} size={15} /></button>
+                <button onClick={() => excluir(c.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.red, padding: 4 }} title="Excluir"><Ico d={I.trash} size={14} /></button>
+              </div>
+            )}
+          />
+        </div>
+      </div>
+
+      {lote && <BaixaLoteModal onClose={() => setLote(false)} onFeito={load} />}
+      {relatorio && <RelatorioContasModal onClose={() => setRelatorio(false)} />}
+      {novo && <ContaModal planos={planos} centros={centros} onClose={() => setNovo(false)} onSaved={() => { setNovo(false); load(); }} />}
+      {editar && <ContaModal planos={planos} centros={centros} conta={editar} onClose={() => setEditar(null)} onSaved={() => { setEditar(null); load(); }} />}
+      {ver != null && <VerModal id={ver} onClose={() => setVer(null)} onChanged={load} />}
+    </div>
+  );
+}

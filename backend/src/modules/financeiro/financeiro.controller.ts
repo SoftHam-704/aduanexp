@@ -1,0 +1,781 @@
+import { Request, Response, NextFunction } from 'express';
+import { lancarBaixaNoCaixa } from '../livro-caixa/livro-caixa.controller';
+
+/**
+ * GET /api/financeiro/dashboard/summary?ano=&meses=
+ * Resumo do Hub Financeiro — apura por PARCELA (data_vencimento + saldo de cada
+ * parcela), não pelo cabeçalho. Query fiel ao RepOne (financeiroDashboardHandler).
+ */
+export async function dashboardSummary(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!;
+    const ano = parseInt(String(req.query.ano)) || new Date().getFullYear();
+    const meses = String(req.query.meses || '').split(',').map((s) => parseInt(s)).filter((n) => n >= 1 && n <= 12);
+    const mesesArr = meses.length ? meses : null; // null = ano todo
+
+    const perPag = `EXTRACT(YEAR FROM pp.data_vencimento) = $1 AND ($2::int[] IS NULL OR EXTRACT(MONTH FROM pp.data_vencimento) = ANY($2::int[]))`;
+    const perRec = `EXTRACT(YEAR FROM pr.data_vencimento) = $1 AND ($2::int[] IS NULL OR EXTRACT(MONTH FROM pr.data_vencimento) = ANY($2::int[]))`;
+
+    const [receber, pagar, porCentro] = await Promise.all([
+      db.query(`
+        SELECT
+          COALESCE(SUM(CASE WHEN pr.status='ABERTO' AND pr.data_vencimento < CURRENT_DATE  THEN pr.valor - COALESCE(pr.valor_recebido,0) ELSE 0 END), 0) AS vencido,
+          COALESCE(SUM(CASE WHEN pr.status='ABERTO' AND pr.data_vencimento = CURRENT_DATE  THEN pr.valor - COALESCE(pr.valor_recebido,0) ELSE 0 END), 0) AS hoje,
+          COALESCE(SUM(CASE WHEN pr.status='ABERTO' AND pr.data_vencimento > CURRENT_DATE AND pr.data_vencimento <= CURRENT_DATE + 7 THEN pr.valor - COALESCE(pr.valor_recebido,0) ELSE 0 END), 0) AS prox_7_dias,
+          COALESCE(SUM(CASE WHEN pr.status='ABERTO' THEN pr.valor - COALESCE(pr.valor_recebido,0) ELSE 0 END), 0) AS total_aberto
+        FROM fin_parcelas_receber pr
+        JOIN fin_contas_receber cr ON cr.id = pr.id_conta_receber
+        WHERE cr.status <> 'CANCELADO' AND ${perRec}`, [ano, mesesArr]),
+      db.query(`
+        SELECT
+          COALESCE(SUM(CASE WHEN pp.status='ABERTO' AND pp.data_vencimento < CURRENT_DATE  THEN pp.valor - COALESCE(pp.valor_pago,0) ELSE 0 END), 0) AS vencido,
+          COALESCE(SUM(CASE WHEN pp.status='ABERTO' AND pp.data_vencimento = CURRENT_DATE  THEN pp.valor - COALESCE(pp.valor_pago,0) ELSE 0 END), 0) AS hoje,
+          COALESCE(SUM(CASE WHEN pp.status='ABERTO' AND pp.data_vencimento > CURRENT_DATE AND pp.data_vencimento <= CURRENT_DATE + 7 THEN pp.valor - COALESCE(pp.valor_pago,0) ELSE 0 END), 0) AS prox_7_dias,
+          COALESCE(SUM(CASE WHEN pp.status='ABERTO' THEN pp.valor - COALESCE(pp.valor_pago,0) ELSE 0 END), 0) AS total_aberto
+        FROM fin_parcelas_pagar pp
+        JOIN fin_contas_pagar cp ON cp.id = pp.id_conta_pagar
+        WHERE cp.status <> 'CANCELADO' AND ${perPag}`, [ano, mesesArr]),
+      db.query(`
+        SELECT centro,
+               COALESCE(SUM(receitas), 0)::numeric AS receitas,
+               COALESCE(SUM(despesas), 0)::numeric AS despesas
+        FROM (
+          SELECT COALESCE(NULLIF(TRIM(cc.descricao), ''), '(Sem centro de custo)') AS centro,
+                 (pr.valor - COALESCE(pr.valor_recebido,0)) AS receitas, 0 AS despesas
+          FROM fin_parcelas_receber pr
+          JOIN fin_contas_receber cr ON cr.id = pr.id_conta_receber
+          LEFT JOIN fin_centro_custo cc ON cr.id_centro_custo = cc.id
+          WHERE pr.status = 'ABERTO' AND cr.status <> 'CANCELADO' AND ${perRec}
+          UNION ALL
+          SELECT COALESCE(NULLIF(TRIM(cc.descricao), ''), '(Sem centro de custo)'),
+                 0, (pp.valor - COALESCE(pp.valor_pago,0))
+          FROM fin_parcelas_pagar pp
+          JOIN fin_contas_pagar cp ON cp.id = pp.id_conta_pagar
+          LEFT JOIN fin_centro_custo cc ON cp.id_centro_custo = cc.id
+          WHERE pp.status = 'ABERTO' AND cp.status <> 'CANCELADO' AND ${perPag}
+        ) t GROUP BY centro
+        HAVING COALESCE(SUM(receitas), 0) > 0 OR COALESCE(SUM(despesas), 0) > 0
+        ORDER BY (COALESCE(SUM(receitas), 0) + COALESCE(SUM(despesas), 0)) DESC`, [ano, mesesArr]),
+    ]);
+
+    // ── Reenquadrado em 2026-08-03 ──────────────────────────────────────────────
+    // O painel era cópia fiel do RepOne e tinha 3 de 4 KPIs estruturalmente errados:
+    //   • "A Receber" e "Inadimplência" = 0 PARA SEMPRE (o fluxo de contas a receber
+    //     ainda não existe neste produto — só a estrutura);
+    //   • "Saldo Previsto" = receber − pagar, que com receber zerado é a DÍVIDA com o
+    //     sinal trocado, exibida como se fosse previsão de caixa. Pior que ausente.
+    //
+    // Numa comercial exportadora o eixo não é "a receber × a pagar" — é
+    // "DEVO às indústrias × está PARADO em mercadoria × já SAIU como exportação".
+    // A dívida nasce da mercadoria que entrou; a pergunta é quanto dela já voltou.
+    const [estoque, exportado] = await Promise.all([
+      // Posição (snapshot), não fluxo: NÃO filtra por período de propósito —
+      // "quanto está parado" é hoje, não no mês escolhido.
+      db.query(`
+        SELECT COALESCE(SUM(v.qtd_em_estoque * nei.valor_unitario), 0) AS valor,
+               COUNT(*) FILTER (WHERE v.qtd_em_estoque > 0)::int AS itens,
+               COUNT(DISTINCT nei.nota_entrada_id) FILTER (WHERE v.qtd_em_estoque > 0)::int AS notas
+          FROM v_saldo_entrada v
+          JOIN notas_entrada_itens nei ON nei.id = v.nota_entrada_item_id`),
+      // Fluxo: só processo com NF-e AUTORIZADA, dentro do período escolhido.
+      db.query(`
+        SELECT COALESCE(SUM(p.total_nota), 0) AS valor, COUNT(*)::int AS notas
+          FROM processos p
+         WHERE p.ativo AND p.data IS NOT NULL
+           AND EXTRACT(YEAR FROM p.data) = $1
+           AND ($2::int[] IS NULL OR EXTRACT(MONTH FROM p.data) = ANY($2::int[]))
+           AND EXISTS (SELECT 1 FROM nfes_saida n
+                        WHERE n.processo_id = p.id AND n.tipo = 'EXPORTACAO'
+                          AND n.status = 'AUTORIZADA')`, [ano, mesesArr]),
+    ]);
+
+    const r = receber.rows[0];
+    const p = pagar.rows[0];
+    res.json({
+      success: true,
+      data: {
+        receber: r,                    // mantido: o módulo existe, só saiu do painel
+        pagar: p,
+        estoque: estoque.rows[0],
+        exportado: exportado.rows[0],
+        por_centro: porCentro.rows,
+        // `saldo_previsto` REMOVIDO: era receber − pagar com receber sempre 0.
+      },
+    });
+  } catch (e) { next(e); }
+}
+
+// ════════════════════════════════════════════════════════════════════
+// PLANO DE CONTAS  (fiel ao RepOne)
+// ════════════════════════════════════════════════════════════════════
+export async function listPlanoContas(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const r = await req.db!.query(
+      `SELECT id, codigo, descricao, tipo, nivel, id_pai, ativo FROM fin_plano_contas WHERE ativo = true ORDER BY codigo`);
+    res.json({ success: true, data: r.rows });
+  } catch (e) { next(e); }
+}
+export async function createPlanoContas(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const { codigo, descricao, tipo, nivel, id_pai } = req.body;
+    const r = await req.db!.query(
+      `INSERT INTO fin_plano_contas (codigo, descricao, tipo, nivel, id_pai) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+      [codigo, descricao, tipo, nivel, id_pai || null]);
+    res.json({ success: true, data: r.rows[0] });
+  } catch (e) { next(e); }
+}
+export async function updatePlanoContas(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const { codigo, descricao, tipo, nivel, id_pai, ativo } = req.body;
+    const r = await req.db!.query(
+      `UPDATE fin_plano_contas SET codigo=$1, descricao=$2, tipo=$3, nivel=$4, id_pai=$5, ativo=$6, atualizado_em=now() WHERE id=$7 RETURNING *`,
+      [codigo, descricao, tipo, nivel, id_pai || null, ativo, req.params.id]);
+    res.json({ success: true, data: r.rows[0] });
+  } catch (e) { next(e); }
+}
+export async function deletePlanoContas(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    await req.db!.query(`UPDATE fin_plano_contas SET ativo = false WHERE id = $1`, [req.params.id]);
+    res.json({ success: true, message: 'Conta inativada.' });
+  } catch (e) { next(e); }
+}
+
+// ════════════════════════════════════════════════════════════════════
+// CENTRO DE CUSTO  (fiel ao RepOne)
+// ════════════════════════════════════════════════════════════════════
+/** GET /api/financeiro/centro-custo[?todos=1]
+ *
+ *  Sem `todos`, devolve só os ativos — é o que os combos de lançamento precisam.
+ *  Com `todos=1`, devolve também os inativos e quantas contas usam cada um: a TELA de manutenção
+ *  precisa enxergar o inativo para reativar, e precisa saber o que está em uso antes de inativar.
+ */
+export async function listCentroCusto(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const todos = String(req.query.todos || '') === '1';
+    const r = await req.db!.query(`
+      SELECT cc.id, cc.codigo, cc.descricao, cc.ativo,
+             (SELECT count(*) FROM fin_contas_pagar cp WHERE cp.id_centro_custo = cc.id)::int AS em_uso
+        FROM fin_centro_custo cc
+       ${todos ? '' : 'WHERE cc.ativo = true'}
+       ORDER BY cc.ativo DESC, cc.codigo NULLS LAST, cc.descricao`);
+    res.json({ success: true, data: r.rows });
+  } catch (e) { next(e); }
+}
+export async function createCentroCusto(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const { codigo, descricao } = req.body;
+    const r = codigo
+      ? await req.db!.query(`INSERT INTO fin_centro_custo (codigo, descricao) VALUES ($1,$2) RETURNING *`, [codigo, descricao])
+      : await req.db!.query(`INSERT INTO fin_centro_custo (descricao) VALUES ($1) RETURNING *`, [descricao]);
+    res.json({ success: true, data: r.rows[0] });
+  } catch (e) { next(e); }
+}
+export async function updateCentroCusto(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const { codigo, descricao, ativo } = req.body;
+    const r = await req.db!.query(
+      `UPDATE fin_centro_custo SET codigo=$1, descricao=$2, ativo=$3, atualizado_em=now() WHERE id=$4 RETURNING *`,
+      [codigo || null, descricao, ativo, req.params.id]);
+    res.json({ success: true, data: r.rows[0] });
+  } catch (e) { next(e); }
+}
+export async function deleteCentroCusto(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    await req.db!.query(`UPDATE fin_centro_custo SET ativo = false WHERE id = $1`, [req.params.id]);
+    res.json({ success: true, message: 'Centro de custo inativado.' });
+  } catch (e) { next(e); }
+}
+
+// ════════════════════════════════════════════════════════════════════
+// CONTAS A PAGAR  (list/create/getById — fiel ao RepOne; baixa virá com Livro Caixa)
+// ════════════════════════════════════════════════════════════════════
+export async function listContasPagar(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!;
+    const { dataInicio, dataFim, status, idFornecedor, idPlanoContas, idCentroCusto, busca } = req.query as Record<string, string>;
+    const params: any[] = [];
+    let i = 1;
+    const subConds: string[] = [`pp.status = 'ABERTO'`];
+    if (dataInicio) { subConds.push(`pp.data_vencimento >= $${i++}`); params.push(dataInicio); }
+    if (dataFim) { subConds.push(`pp.data_vencimento <= $${i++}`); params.push(dataFim); }
+    const outConds: string[] = [];
+    if (status) { outConds.push(`cp.status = $${i++}`); params.push(status); }
+    // Busca por texto: descrição, nº do documento e nome do fornecedor — os três campos pelos
+    // quais o operador procura uma duplicata na mão. `unaccent` não está instalada; ILIKE sobre
+    // o texto cru resolve o caso real (ele digita um pedaço do nome ou o número da nota).
+    if (busca && busca.trim()) {
+      outConds.push(`(cp.descricao ILIKE $${i} OR cp.numero_documento ILIKE $${i} OR f.nome_razao ILIKE $${i})`);
+      params.push(`%${busca.trim()}%`);
+      i++;
+    }
+    if (idFornecedor) { outConds.push(`cp.id_fornecedor = $${i++}`); params.push(idFornecedor); }
+    if (idPlanoContas) { outConds.push(`cp.id_plano_contas = $${i++}`); params.push(idPlanoContas); }
+    if (idCentroCusto) { outConds.push(`cp.id_centro_custo = $${i++}`); params.push(idCentroCusto); }
+    // Quando há filtro de período, restringe às contas com parcela vencendo no intervalo; senão, todas.
+    const temPeriodo = !!(dataInicio || dataFim);
+    const r = await db.query(`
+      SELECT cp.id, cp.descricao, cp.numero_documento, cp.valor_total, cp.valor_pago,
+             cp.data_emissao, cp.data_vencimento, cp.data_pagamento, cp.status, cp.observacoes,
+             f.nome_razao AS fornecedor_nome,
+             pc.descricao AS plano_contas_descricao, cc.descricao AS centro_custo_descricao,
+             (cp.valor_total - COALESCE(cp.valor_pago,0)) AS saldo
+      FROM fin_contas_pagar cp
+      ${temPeriodo ? `JOIN (
+        SELECT pp.id_conta_pagar FROM fin_parcelas_pagar pp
+        WHERE ${subConds.join(' AND ')} GROUP BY pp.id_conta_pagar
+      ) per ON per.id_conta_pagar = cp.id` : ''}
+      LEFT JOIN fin_fornecedores f  ON cp.id_fornecedor  = f.id
+      LEFT JOIN fin_plano_contas pc ON cp.id_plano_contas = pc.id
+      LEFT JOIN fin_centro_custo cc ON cp.id_centro_custo = cc.id
+      ${outConds.length ? 'WHERE ' + outConds.join(' AND ') : ''}
+      ORDER BY cp.data_vencimento DESC, cp.id DESC`, params);
+    res.json({ success: true, data: r.rows });
+  } catch (e) { next(e); }
+}
+
+export async function getContaPagar(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!;
+    const conta = await db.query(`
+      SELECT cp.*, f.nome_razao AS fornecedor_nome, pc.descricao AS plano_contas_descricao, cc.descricao AS centro_custo_descricao
+      FROM fin_contas_pagar cp
+      LEFT JOIN fin_fornecedores f  ON cp.id_fornecedor  = f.id
+      LEFT JOIN fin_plano_contas pc ON cp.id_plano_contas = pc.id
+      LEFT JOIN fin_centro_custo cc ON cp.id_centro_custo = cc.id
+      WHERE cp.id = $1`, [req.params.id]);
+    if (!conta.rows.length) { res.status(404).json({ success: false, message: 'Conta não encontrada' }); return; }
+    const parcelas = await db.query(`SELECT * FROM fin_parcelas_pagar WHERE id_conta_pagar = $1 ORDER BY numero_parcela`, [req.params.id]);
+    res.json({ success: true, data: { ...conta.rows[0], parcelas: parcelas.rows } });
+  } catch (e) { next(e); }
+}
+
+export async function createContaPagar(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!;
+    const { descricao, id_fornecedor, numero_documento, data_emissao, data_vencimento,
+      observacoes, id_plano_contas, id_centro_custo, numero_parcelas = 1, intervalo_dias = 30,
+      parcelas: parcelasExplicitas } = req.body;
+    let { valor_total } = req.body;
+    const criado_por = null; // colunas de auditoria do RepOne são INTEGER; nossos users são UUID → null por ora
+
+    const dataEmissao = data_emissao || data_vencimento; // fin_contas_pagar.data_emissao é NOT NULL (fiel ao RepOne)
+    const temExpl = Array.isArray(parcelasExplicitas) && parcelasExplicitas.length > 0;
+    if (temExpl) valor_total = parcelasExplicitas.reduce((s: number, p: any) => s + Number(p.valor), 0);
+    const valorTotalNum = Number(valor_total) || 0;
+    const nParcelas = temExpl ? parcelasExplicitas.length : (Number(numero_parcelas) || 1);
+
+    const conta = await db.transaction(async (client) => {
+      const r = await client.query(`
+        INSERT INTO fin_contas_pagar (descricao,id_fornecedor,numero_documento,valor_total,data_emissao,data_vencimento,observacoes,id_plano_contas,id_centro_custo,criado_por)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+        [descricao, id_fornecedor || null, numero_documento || null, valorTotalNum, dataEmissao, data_vencimento,
+          observacoes || null, id_plano_contas || null, id_centro_custo || null, criado_por]);
+      const contaId = r.rows[0].id;
+      if (temExpl) {
+        for (const p of parcelasExplicitas)
+          await client.query(`INSERT INTO fin_parcelas_pagar (id_conta_pagar,numero_parcela,valor,data_vencimento) VALUES ($1,$2,$3,$4)`,
+            [contaId, p.numero_parcela, Number(p.valor), p.data_vencimento]);
+      } else if (nParcelas > 1) {
+        const valorParcela = parseFloat((valorTotalNum / nParcelas).toFixed(2));
+        let soma = 0;
+        for (let k = 1; k <= nParcelas; k++) {
+          const valor = k === nParcelas ? valorTotalNum - soma : valorParcela;
+          const dt = new Date(data_vencimento); dt.setDate(dt.getDate() + (k - 1) * Number(intervalo_dias));
+          await client.query(`INSERT INTO fin_parcelas_pagar (id_conta_pagar,numero_parcela,valor,data_vencimento) VALUES ($1,$2,$3,$4)`,
+            [contaId, k, valor, dt.toISOString().split('T')[0]]);
+          soma += valor;
+        }
+      } else {
+        await client.query(`INSERT INTO fin_parcelas_pagar (id_conta_pagar,numero_parcela,valor,data_vencimento) VALUES ($1,1,$2,$3)`,
+          [contaId, valorTotalNum, data_vencimento]);
+      }
+      return r.rows[0];
+    });
+    res.json({ success: true, message: `Conta criada com ${nParcelas} parcela(s)`, data: conta });
+  } catch (e) { next(e); }
+}
+
+/**
+ * PUT /api/financeiro/contas-pagar/:id — corrige uma conta lançada.
+ *
+ * A tela não tinha edição: errou a descrição, o número da nota ou o vencimento, só restava excluir
+ * e relançar — e excluir apaga também as baixas já feitas.
+ *
+ * Regra de segurança: o que já foi PAGO não se reescreve.
+ *   · sem nenhum pagamento  → edita tudo, e as parcelas são REGERADAS (é como se fosse relançar,
+ *     mas sem perder o registro);
+ *   · com pagamento         → só os campos descritivos. Valor, vencimento e parcelamento ficam
+ *     travados, porque mexer neles depois da baixa faria o extrato do caixa mentir.
+ */
+export async function updateContaPagar(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!; const { id } = req.params;
+    const b = req.body as Record<string, any>;
+
+    const atual = (await db.query(
+      `SELECT cp.id, COALESCE(cp.valor_pago,0) AS valor_pago,
+              (SELECT count(*) FROM livro_caixa_lancamentos l
+                WHERE l.origem='CP' AND l.id_parcela_origem IN
+                      (SELECT id FROM fin_parcelas_pagar WHERE id_conta_pagar = cp.id))::int AS baixas
+         FROM fin_contas_pagar cp WHERE cp.id = $1`, [id])).rows[0];
+    if (!atual) { res.status(404).json({ success: false, message: 'Conta não encontrada.' }); return; }
+
+    const temPagamento = Number(atual.valor_pago) > 0 || Number(atual.baixas) > 0;
+    if (temPagamento && (b.valor_total != null || b.data_vencimento || b.numero_parcelas != null)) {
+      res.status(409).json({
+        success: false, error: 'CONTA_COM_PAGAMENTO',
+        message: 'Esta conta já tem pagamento lançado. Valor, vencimento e parcelamento não podem '
+          + 'ser alterados — estorne a baixa antes. Descrição, documento, fornecedor, plano de '
+          + 'contas e observações continuam editáveis.',
+      });
+      return;
+    }
+
+    await db.transaction(async (c) => {
+      await c.query(`
+        UPDATE fin_contas_pagar SET
+          descricao       = COALESCE($2, descricao),
+          id_fornecedor   = $3,
+          numero_documento= $4,
+          data_emissao    = COALESCE($5, data_emissao),
+          observacoes     = $6,
+          id_plano_contas = $7,
+          id_centro_custo = $8
+          ${temPagamento ? '' : ', valor_total = COALESCE($9, valor_total), data_vencimento = COALESCE($10, data_vencimento)'}
+        WHERE id = $1`,
+        temPagamento
+          ? [id, b.descricao ?? null, b.id_fornecedor || null, b.numero_documento || null,
+             b.data_emissao || null, b.observacoes || null, b.id_plano_contas || null, b.id_centro_custo || null]
+          : [id, b.descricao ?? null, b.id_fornecedor || null, b.numero_documento || null,
+             b.data_emissao || null, b.observacoes || null, b.id_plano_contas || null, b.id_centro_custo || null,
+             b.valor_total != null ? Number(b.valor_total) : null, b.data_vencimento || null]);
+
+      if (temPagamento) return;
+
+      // Sem pagamento: as parcelas são refeitas a partir dos novos valores, com a MESMA regra da
+      // criação (a última parcela absorve a diferença do arredondamento).
+      const cab = (await db.query(`SELECT valor_total, data_vencimento FROM fin_contas_pagar WHERE id=$1`, [id])).rows[0];
+      const total = Number(cab.valor_total) || 0;
+      const venc = String(cab.data_vencimento).slice(0, 10);
+      const n = Math.max(1, Number(b.numero_parcelas) || 1);
+      const intervalo = Number(b.intervalo_dias) || 30;
+
+      await c.query('DELETE FROM fin_parcelas_pagar WHERE id_conta_pagar = $1', [id]);
+      const valorParcela = parseFloat((total / n).toFixed(2));
+      let soma = 0;
+      for (let k = 1; k <= n; k++) {
+        const valor = k === n ? total - soma : valorParcela;
+        const dt = new Date(venc); dt.setDate(dt.getDate() + (k - 1) * intervalo);
+        await c.query(`INSERT INTO fin_parcelas_pagar (id_conta_pagar,numero_parcela,valor,data_vencimento) VALUES ($1,$2,$3,$4)`,
+          [id, k, valor, dt.toISOString().split('T')[0]]);
+        soma += valor;
+      }
+    });
+
+    res.json({ success: true, message: 'Conta atualizada.' });
+  } catch (e) { next(e); }
+}
+
+export async function deleteContaPagar(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!; const { id } = req.params;
+    const deleted = await db.transaction(async (client) => {
+      // apaga lançamentos de caixa das parcelas (baixas), depois parcelas e conta (fiel ao RepOne)
+      await client.query(`DELETE FROM livro_caixa_lancamentos WHERE origem='CP' AND id_parcela_origem IN (SELECT id FROM fin_parcelas_pagar WHERE id_conta_pagar=$1)`, [id]);
+      await client.query('DELETE FROM fin_parcelas_pagar WHERE id_conta_pagar = $1', [id]);
+      const r = await client.query('DELETE FROM fin_contas_pagar WHERE id = $1 RETURNING id', [id]);
+      return r.rows.length > 0;
+    });
+    if (!deleted) { res.status(404).json({ success: false, message: 'Conta não encontrada' }); return; }
+    res.json({ success: true, message: 'Conta excluída.' });
+  } catch (e) { next(e); }
+}
+
+// ─── conta corrente da parcela: recálculo derivado do ledger (fin_baixas_pagar) ───
+/**
+ * Traz para o LEDGER o pagamento que veio da migração.
+ *
+ * O histórico do sistema antigo entrou direto em `fin_parcelas_pagar.valor_pago/data_pagamento`,
+ * sem baixa correspondente (1.731 parcelas, R$ 6,8 mi na colorado em 10/08/2026). Isso é uma bomba
+ * armada: `recomputeParcelaFromLedger` reescreve `valor_pago` a partir do ledger, então QUALQUER
+ * baixa nova numa parcela migrada apagaria o pagamento anterior.
+ *
+ * Antes de mexer numa parcela, o pagamento antigo vira uma baixa de verdade. A partir daí o ledger
+ * é fonte única para ela, e o recálculo passa a ser seguro. Roda uma vez por parcela, sob demanda.
+ */
+async function materializarPagamentoMigrado(client: any, idParcela: number): Promise<void> {
+  const r = await client.query(`
+    SELECT pp.valor_pago, pp.juros, pp.desconto, pp.data_pagamento, pp.data_vencimento,
+           (SELECT count(*) FROM fin_baixas_pagar b WHERE b.id_parcela = pp.id)::int AS n
+      FROM fin_parcelas_pagar pp WHERE pp.id = $1`, [idParcela]);
+  const p = r.rows[0];
+  if (!p || Number(p.n) > 0 || !(Number(p.valor_pago) > 0)) return;
+  await client.query(`
+    INSERT INTO fin_baixas_pagar (id_parcela, tipo, data, valor_pago, juros, desconto, id_conta_caixa, observacoes)
+    VALUES ($1,'BAIXA',$2,$3,$4,$5,NULL,'Pagamento importado do sistema anterior')`,
+    [idParcela, p.data_pagamento || p.data_vencimento, Number(p.valor_pago),
+     Number(p.juros) || 0, Number(p.desconto) || 0]);
+}
+
+async function recomputeParcelaFromLedger(client: any, idParcela: number): Promise<number> {
+  const r = await client.query(`
+    SELECT COALESCE(SUM(CASE WHEN tipo='BAIXA' THEN valor_pago ELSE -valor_pago END),0) AS pago,
+           COALESCE(SUM(CASE WHEN tipo='BAIXA' THEN desconto ELSE -desconto END),0) AS descontos,
+           MAX(CASE WHEN tipo='BAIXA' THEN data END) AS ult_pgto
+    FROM fin_baixas_pagar WHERE id_parcela = $1`, [idParcela]);
+  const pago = Number(r.rows[0].pago) || 0, desc = Number(r.rows[0].descontos) || 0, ult = r.rows[0].ult_pgto;
+  const pr = await client.query('SELECT valor, id_conta_pagar FROM fin_parcelas_pagar WHERE id = $1', [idParcela]);
+  const valor = Number(pr.rows[0].valor) || 0, idConta = pr.rows[0].id_conta_pagar;
+  const quitada = (pago + desc) >= valor - 0.01 && (pago + desc) > 0;
+  await client.query(`UPDATE fin_parcelas_pagar SET valor_pago=$1, status=$2, data_pagamento=$3 WHERE id=$4`,
+    [pago, quitada ? 'PAGO' : 'ABERTO', quitada ? ult : null, idParcela]);
+  return idConta;
+}
+async function recomputeContaFromParcelas(client: any, idConta: number): Promise<void> {
+  const t = await client.query(`SELECT COUNT(*) AS total, COUNT(CASE WHEN status='PAGO' THEN 1 END) AS pagas, COALESCE(SUM(valor_pago),0) AS total_pago FROM fin_parcelas_pagar WHERE id_conta_pagar=$1`, [idConta]);
+  const { total, pagas, total_pago } = t.rows[0];
+  const status = parseInt(total) > 0 && parseInt(total) === parseInt(pagas) ? 'PAGO' : 'ABERTO';
+  await client.query(`UPDATE fin_contas_pagar SET valor_pago=$1, status=$2::varchar,
+    data_pagamento = CASE WHEN $2::varchar='PAGO' THEN (SELECT MAX(data_pagamento) FROM fin_parcelas_pagar WHERE id_conta_pagar=$3) ELSE NULL END
+    WHERE id=$3`, [total_pago, status, idConta]);
+}
+
+// POST /contas-pagar/:id/baixa — registra UMA baixa (integral/parcial) no ledger + espelha no caixa
+export async function baixaContaPagar(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!; const { id } = req.params;
+    const { id_parcela, data_pagamento, valor_pago, juros = 0, desconto = 0, observacoes, id_conta_caixa } = req.body;
+    // Conta de caixa é OPCIONAL (ofício do dono, 10/08/2026): "aqui não precisamos de caixa, não
+    // são comércios". Exportadora não opera com caixa de loja — exigir a conta travava a baixa, e
+    // como nenhum tenant tinha conta cadastrada, NENHUMA duplicata podia ser paga em lugar nenhum.
+    // Informada, o pagamento também vira lançamento no Livro Caixa; em branco, apenas quita.
+    if (!data_pagamento) { res.status(400).json({ success: false, message: 'Informe a data do pagamento.' }); return; }
+    if (!id_parcela) { res.status(400).json({ success: false, message: 'Parcela inválida.' }); return; }
+    if (!(Number(valor_pago) > 0)) { res.status(400).json({ success: false, message: 'O valor pago deve ser maior que zero.' }); return; }
+    if (Number(juros) < 0 || Number(desconto) < 0) { res.status(400).json({ success: false, message: 'Juros e desconto não podem ser negativos.' }); return; }
+    // M2: a parcela TEM que pertencer à conta da URL (senão a baixa recai em outra conta, corrompendo o caixa).
+    const prc = (await db.query(`SELECT 1 FROM fin_parcelas_pagar WHERE id=$1 AND id_conta_pagar=$2`, [Number(id_parcela), id])).rows[0];
+    if (!prc) { res.status(400).json({ success: false, message: 'Parcela não pertence a esta conta a pagar.' }); return; }
+    const userId = null; // RepOne created_by é INTEGER; nossos users são UUID → null por ora
+    await db.transaction(async (client) => {
+      // $1: trava a parcela e valida o teto pelo LEDGER (fecha o TOCTOU). O abatimento do débito é
+      //     valor_pago + desconto (juros vai só p/ o caixa, não abate a dívida — igual ao recompute/quitada).
+      const pr = await client.query(`SELECT valor FROM fin_parcelas_pagar WHERE id=$1 FOR UPDATE`, [Number(id_parcela)]);
+      const led = await client.query(
+        `SELECT COALESCE(SUM(CASE WHEN tipo='BAIXA' THEN valor_pago ELSE -valor_pago END),0) AS pago,
+                COALESCE(SUM(CASE WHEN tipo='BAIXA' THEN desconto  ELSE -desconto  END),0) AS descontos
+           FROM fin_baixas_pagar WHERE id_parcela=$1`, [Number(id_parcela)]);
+      const saldoP = (Number(pr.rows[0].valor) || 0) - Number(led.rows[0].pago) - Number(led.rows[0].descontos);
+      const abatimento = Number(valor_pago) + Number(desconto);
+      if (abatimento - saldoP > 0.01) { const e: any = new Error(`Valor da baixa (${abatimento.toFixed(2)}) excede o saldo da parcela (${saldoP.toFixed(2)}).`); e.status = 400; throw e; }
+      const ins = await client.query(`
+        INSERT INTO fin_baixas_pagar (id_parcela, tipo, data, valor_pago, juros, desconto, id_conta_caixa, observacoes, created_by)
+        VALUES ($1,'BAIXA',$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+        [id_parcela, data_pagamento, Number(valor_pago), Number(juros), Number(desconto), id_conta_caixa ? Number(id_conta_caixa) : null, observacoes ?? null, userId]);
+      const idBaixa = ins.rows[0].id;
+      const valorCaixa = Number(valor_pago) + Number(juros);
+      if (valorCaixa > 0 && id_conta_caixa) {
+        const cab = await client.query('SELECT descricao, numero_documento, id_plano_contas, id_centro_custo FROM fin_contas_pagar WHERE id=$1', [id]);
+        const c = cab.rows[0] || {};
+        const idLanc = await lancarBaixaNoCaixa(client, {
+          conta_id: Number(id_conta_caixa), data: data_pagamento, valor: valorCaixa, tipo: 'D', origem: 'CP',
+          id_parcela_origem: Number(id_parcela), historico: `Pagto: ${c.descricao ?? 'conta a pagar'}${c.numero_documento ? ' • Doc ' + c.numero_documento : ''}`,
+          id_plano_contas: c.id_plano_contas, id_centro_custo: c.id_centro_custo, documento: c.numero_documento ?? null,
+        });
+        await client.query('UPDATE fin_baixas_pagar SET id_lancamento_caixa=$1 WHERE id=$2', [idLanc, idBaixa]);
+      }
+      const idConta = await recomputeParcelaFromLedger(client, Number(id_parcela));
+      await recomputeContaFromParcelas(client, idConta);
+    });
+    res.json({ success: true, message: 'Pagamento registrado com sucesso.' });
+  } catch (e) { next(e); }
+}
+
+// POST /contas-pagar/baixa/:idBaixa/estornar
+export async function estornoBaixaPagar(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!; const { idBaixa } = req.params; const { data, observacoes } = req.body || {};
+    const userId = null; // RepOne created_by é INTEGER; nossos users são UUID → null por ora
+    await db.transaction(async (client) => {
+      const b = await client.query('SELECT * FROM fin_baixas_pagar WHERE id = $1', [idBaixa]);
+      if (!b.rows.length) throw new Error('Baixa não encontrada.');
+      const mov = b.rows[0];
+      if (mov.tipo !== 'BAIXA') throw new Error('Só é possível estornar um pagamento (baixa).');
+      const jaEst = await client.query('SELECT 1 FROM fin_baixas_pagar WHERE estorno_de = $1 LIMIT 1', [idBaixa]);
+      if (jaEst.rows.length) throw new Error('Esta baixa já foi estornada.');
+      const dataEstorno = data || new Date().toISOString().split('T')[0];
+      const ins = await client.query(`
+        INSERT INTO fin_baixas_pagar (id_parcela, tipo, data, valor_pago, juros, desconto, id_conta_caixa, estorno_de, observacoes, created_by)
+        VALUES ($1,'ESTORNO',$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+        [mov.id_parcela, dataEstorno, mov.valor_pago, mov.juros, mov.desconto, mov.id_conta_caixa, idBaixa, observacoes ?? `Estorno do pagamento #${idBaixa}`, userId]);
+      const idEst = ins.rows[0].id;
+      const valorCaixa = Number(mov.valor_pago) + Number(mov.juros);
+      if (valorCaixa > 0 && mov.id_conta_caixa) {
+        const idLanc = await lancarBaixaNoCaixa(client, {
+          conta_id: Number(mov.id_conta_caixa), data: dataEstorno, valor: valorCaixa, tipo: 'C', origem: 'CP',
+          id_parcela_origem: Number(mov.id_parcela), historico: `Estorno de pagamento (baixa #${idBaixa})`,
+        });
+        await client.query('UPDATE fin_baixas_pagar SET id_lancamento_caixa=$1 WHERE id=$2', [idLanc, idEst]);
+      }
+      const idConta = await recomputeParcelaFromLedger(client, Number(mov.id_parcela));
+      await recomputeContaFromParcelas(client, idConta);
+    });
+    res.json({ success: true, message: 'Baixa estornada com sucesso.' });
+  } catch (e) { next(e); }
+}
+
+// GET /contas-pagar/:id/extrato — movimentos (baixas/estornos) da conta
+/**
+ * GET /api/financeiro/contas-pagar/abertas?de=&ate=&idFornecedor=&idCentro=
+ *
+ * As parcelas EM ABERTO no período, para a tela de baixa em lote. Enxerga as duas fontes de
+ * pagamento (ledger e campos migrados), senão listaria como aberta parcela que já foi paga.
+ */
+export async function parcelasAbertas(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const { de, ate, idFornecedor, idCentro } = req.query as Record<string, string>;
+    if (!de || !ate) { res.status(400).json({ success: false, message: 'Informe o período.' }); return; }
+    const params: any[] = [de, ate];
+    let i = 3;
+    const extra: string[] = [];
+    if (idFornecedor) { extra.push(`cp.id_fornecedor = $${i++}`); params.push(Number(idFornecedor)); }
+    if (idCentro) { extra.push(`cp.id_centro_custo = $${i++}`); params.push(Number(idCentro)); }
+
+    const r = await req.db!.query(`
+      SELECT * FROM (
+        SELECT pp.id AS id_parcela, pp.id_conta_pagar, pp.numero_parcela,
+               cp.numero_documento, cp.descricao,
+               COALESCE(f.nome_razao, cp.descricao) AS favorecido,
+               COALESCE(NULLIF(TRIM(cc.descricao),''),'(Sem centro)') AS centro,
+               to_char(pp.data_vencimento,'DD/MM/YYYY') AS vencimento,
+               pp.data_vencimento AS dt_venc,
+               pp.valor::numeric AS valor,
+               (CASE WHEN lg.n > 0 THEN lg.pago ELSE COALESCE(pp.valor_pago,0) END)::numeric AS pago,
+               (pp.valor
+                 - (CASE WHEN lg.n > 0 THEN lg.pago     ELSE COALESCE(pp.valor_pago,0) END)
+                 - (CASE WHEN lg.n > 0 THEN lg.desconto ELSE COALESCE(pp.desconto,0)  END))::numeric AS saldo
+          FROM fin_parcelas_pagar pp
+          JOIN fin_contas_pagar cp ON cp.id = pp.id_conta_pagar
+          LEFT JOIN LATERAL (
+            SELECT COUNT(*) FILTER (WHERE b.tipo='BAIXA')::int AS n,
+                   COALESCE(SUM(CASE WHEN b.tipo='BAIXA' THEN b.valor_pago ELSE -b.valor_pago END),0) AS pago,
+                   COALESCE(SUM(CASE WHEN b.tipo='BAIXA' THEN b.desconto ELSE -b.desconto END),0) AS desconto
+              FROM fin_baixas_pagar b WHERE b.id_parcela = pp.id
+          ) lg ON true
+          LEFT JOIN fin_fornecedores f  ON f.id  = cp.id_fornecedor
+          LEFT JOIN fin_centro_custo cc ON cc.id = cp.id_centro_custo
+         WHERE cp.status <> 'CANCELADO'
+           AND pp.data_vencimento BETWEEN $1 AND $2
+           ${extra.length ? 'AND ' + extra.join(' AND ') : ''}
+      ) t
+      WHERE t.saldo > 0.009
+      ORDER BY t.dt_venc, t.favorecido, t.numero_documento, t.numero_parcela`, params);
+    res.json({ success: true, data: r.rows });
+  } catch (e) { next(e); }
+}
+
+/**
+ * POST /api/financeiro/contas-pagar/baixa-lote
+ * body: { parcelas: number[], data_pagamento, id_conta_caixa? }
+ *
+ * Quita VÁRIAS parcelas de uma vez, cada uma pelo seu saldo. Nasceu de uma fita de somadora que o
+ * operador imprimia e marcava à caneta, linha por linha, para depois lançar uma a uma na tela.
+ *
+ * Tudo numa transação: ou todas entram, ou nenhuma. Uma parcela que já tenha sido quitada entre a
+ * consulta e o clique é PULADA, não derruba o lote — e volta no relatório do que foi feito.
+ */
+export async function baixaLoteContasPagar(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!;
+    const { parcelas, data_pagamento, id_conta_caixa, observacoes } = req.body as any;
+    if (!Array.isArray(parcelas) || !parcelas.length) { res.status(400).json({ success: false, message: 'Selecione ao menos uma parcela.' }); return; }
+    if (!data_pagamento) { res.status(400).json({ success: false, message: 'Informe a data do pagamento.' }); return; }
+    if (parcelas.length > 500) { res.status(400).json({ success: false, message: 'Baixe no máximo 500 parcelas por vez.' }); return; }
+
+    const resultado = await db.transaction(async (c) => {
+      const feitas: any[] = []; const puladas: any[] = [];
+      let total = 0;
+      for (const raw of parcelas) {
+        const idParcela = Number(raw);
+        if (!Number.isFinite(idParcela)) continue;
+        // O pagamento migrado vira baixa ANTES de qualquer coisa; daí em diante o ledger manda.
+        await materializarPagamentoMigrado(c, idParcela);
+        const pr = await c.query(`SELECT valor, id_conta_pagar FROM fin_parcelas_pagar WHERE id=$1 FOR UPDATE`, [idParcela]);
+        if (!pr.rows.length) { puladas.push({ id: idParcela, motivo: 'parcela não encontrada' }); continue; }
+        const led = await c.query(`
+          SELECT COALESCE(SUM(CASE WHEN tipo='BAIXA' THEN valor_pago ELSE -valor_pago END),0) AS pago,
+                 COALESCE(SUM(CASE WHEN tipo='BAIXA' THEN desconto ELSE -desconto END),0) AS desc
+            FROM fin_baixas_pagar WHERE id_parcela=$1`, [idParcela]);
+        const saldo = Number(pr.rows[0].valor) - Number(led.rows[0].pago) - Number(led.rows[0].desc);
+        if (saldo <= 0.009) { puladas.push({ id: idParcela, motivo: 'já estava quitada' }); continue; }
+
+        const ins = await c.query(`
+          INSERT INTO fin_baixas_pagar (id_parcela, tipo, data, valor_pago, juros, desconto, id_conta_caixa, observacoes)
+          VALUES ($1,'BAIXA',$2,$3,0,0,$4,$5) RETURNING id`,
+          [idParcela, data_pagamento, saldo, id_conta_caixa ? Number(id_conta_caixa) : null, observacoes || 'Baixa em lote']);
+
+        if (id_conta_caixa) {
+          const cab = await c.query('SELECT descricao, numero_documento, id_plano_contas, id_centro_custo FROM fin_contas_pagar WHERE id=$1', [pr.rows[0].id_conta_pagar]);
+          const cc = cab.rows[0] || {};
+          const idLanc = await lancarBaixaNoCaixa(c, {
+            conta_id: Number(id_conta_caixa), data: data_pagamento, valor: saldo, tipo: 'D', origem: 'CP',
+            id_parcela_origem: idParcela, historico: `Pagto: ${cc.descricao ?? 'conta a pagar'}${cc.numero_documento ? ' • Doc ' + cc.numero_documento : ''}`,
+            id_plano_contas: cc.id_plano_contas, id_centro_custo: cc.id_centro_custo, documento: cc.numero_documento ?? null,
+          });
+          await c.query('UPDATE fin_baixas_pagar SET id_lancamento_caixa=$1 WHERE id=$2', [idLanc, ins.rows[0].id]);
+        }
+
+        const idConta = await recomputeParcelaFromLedger(c, idParcela);
+        await recomputeContaFromParcelas(c, idConta);
+        feitas.push({ id: idParcela, valor: saldo });
+        total += saldo;
+      }
+      return { feitas: feitas.length, puladas, total: Math.round(total * 100) / 100 };
+    });
+
+    res.json({
+      success: true,
+      data: resultado,
+      message: `${resultado.feitas} parcela(s) baixada(s) · R$ ${resultado.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+        + (resultado.puladas.length ? ` · ${resultado.puladas.length} pulada(s)` : ''),
+    });
+  } catch (e) { next(e); }
+}
+
+/** GET /api/financeiro/fornecedores — só quem TEM conta a pagar, para alimentar o filtro do
+ *  relatório. Trazer o cadastro inteiro encheria o combo de gente que nunca aparece no período. */
+export async function listFornecedoresComConta(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const r = await req.db!.query(`
+      SELECT f.id, f.nome_razao AS nome, count(cp.id)::int AS contas
+        FROM fin_fornecedores f
+        JOIN fin_contas_pagar cp ON cp.id_fornecedor = f.id
+       GROUP BY f.id, f.nome_razao
+       ORDER BY f.nome_razao`);
+    res.json({ success: true, data: r.rows });
+  } catch (e) { next(e); }
+}
+
+/**
+ * GET /api/financeiro/contas-pagar/relatorio?de=&ate=&modo=pagas|apagar
+ *
+ * O relatório que a contabilidade recebe todo mês. Cópia fiel do que o sistema antigo imprimia
+ * (modelo conferido com o dono em 10/08/2026): uma linha por PARCELA, agrupada pela empresa —
+ * que aqui é o centro de custo (ÓPERA, CIMENTÃO) — com Nº do documento trazendo a parcela junto,
+ * no formato `175698/04`.
+ *
+ * Dois modos, e o que muda entre eles é a DATA do corte:
+ *   · `pagas`  → recorta pela data do PAGAMENTO (é o que a contabilidade fecha no mês);
+ *   · `apagar` → recorta pelo VENCIMENTO e traz só o que ainda está em aberto.
+ *
+ * O valor pago sai do LEDGER (baixas menos estornos), nunca do campo desnormalizado: uma baixa
+ * estornada não pode continuar aparecendo como paga num relatório que vai para o contador.
+ */
+export async function relatorioContasPagar(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!;
+    const { de, ate } = req.query as Record<string, string>;
+    const modo = String(req.query.modo || 'pagas') === 'apagar' ? 'apagar' : 'pagas';
+    if (!de || !ate) { res.status(400).json({ success: false, message: 'Informe o período (de e até).' }); return; }
+
+    const { idFornecedor, idCentro } = req.query as Record<string, string>;
+    const params: any[] = [de, ate];
+    let i = 3;
+    const extra: string[] = [];
+    if (idFornecedor) { extra.push(`cp.id_fornecedor = $${i++}`); params.push(Number(idFornecedor)); }
+    if (idCentro) { extra.push(`cp.id_centro_custo = $${i++}`); params.push(Number(idCentro)); }
+
+    // ── De onde vem "quanto foi pago" ───────────────────────────────────────────────────────
+    // DUAS fontes, e ignorar uma delas quebra o relatório:
+    //   · o LEDGER (fin_baixas_pagar) — pagamentos feitos DENTRO do AduanExp, com estorno;
+    //   · os campos da PARCELA (valor_pago/data_pagamento) — o histórico MIGRADO do legado,
+    //     que entrou direto no registro, sem baixa correspondente.
+    // Em 10/08/2026 a colorado tinha 1.731 parcelas pagas (R$ 6,8 mi) só nos campos da parcela e
+    // 1 baixa no ledger: lendo apenas o ledger, o relatório de pagas trazia UMA linha, e as
+    // quitadas ainda apareciam como "a pagar". Havendo baixa, o ledger manda (é ele que sabe de
+    // estorno); não havendo, valem os campos da parcela.
+    const base = `
+      SELECT COALESCE(NULLIF(TRIM(cc.descricao),''), '(Sem centro de custo)') AS grupo,
+             cp.numero_documento, pp.numero_parcela,
+             to_char(cp.data_emissao,'DD/MM/YYYY')    AS data_emissao,
+             to_char(pp.data_vencimento,'DD/MM/YYYY') AS vencimento,
+             COALESCE(f.nome_razao, cp.descricao)     AS favorecido,
+             pp.valor::numeric                        AS valor,
+             CASE WHEN lg.n_baixas > 0 THEN lg.pago     ELSE COALESCE(pp.valor_pago,0) END::numeric AS valor_pago,
+             CASE WHEN lg.n_baixas > 0 THEN lg.desconto ELSE COALESCE(pp.desconto,0)  END::numeric AS desconto,
+             CASE WHEN lg.n_baixas > 0 THEN lg.juros    ELSE COALESCE(pp.juros,0)     END::numeric AS juros,
+             COALESCE(lg.data_pago, pp.data_pagamento) AS dt_pago,
+             pp.data_vencimento AS dt_venc
+        FROM fin_parcelas_pagar pp
+        JOIN fin_contas_pagar cp ON cp.id = pp.id_conta_pagar
+        LEFT JOIN LATERAL (
+          SELECT COUNT(*) FILTER (WHERE b.tipo='BAIXA')::int AS n_baixas,
+                 COALESCE(SUM(CASE WHEN b.tipo='BAIXA' THEN b.valor_pago ELSE -b.valor_pago END),0) AS pago,
+                 COALESCE(SUM(CASE WHEN b.tipo='BAIXA' THEN b.juros    ELSE -b.juros    END),0) AS juros,
+                 COALESCE(SUM(CASE WHEN b.tipo='BAIXA' THEN b.desconto ELSE -b.desconto END),0) AS desconto,
+                 MAX(b.data) FILTER (
+                   WHERE b.tipo='BAIXA' AND NOT EXISTS (SELECT 1 FROM fin_baixas_pagar e WHERE e.estorno_de = b.id)
+                 ) AS data_pago
+            FROM fin_baixas_pagar b WHERE b.id_parcela = pp.id
+        ) lg ON true
+        LEFT JOIN fin_fornecedores f  ON f.id  = cp.id_fornecedor
+        LEFT JOIN fin_centro_custo cc ON cc.id = cp.id_centro_custo
+       WHERE cp.status <> 'CANCELADO'${extra.length ? ' AND ' + extra.join(' AND ') : ''}`;
+
+    const filtro = modo === 'pagas'
+      ? `t.valor_pago > 0 AND t.dt_pago BETWEEN $1 AND $2`
+      : `t.dt_venc BETWEEN $1 AND $2 AND (t.valor - t.valor_pago - t.desconto) > 0.009`;
+
+    const r = await db.query(`
+      SELECT t.*, to_char(t.dt_pago,'DD/MM/YYYY') AS data_pago,
+             (t.valor - t.valor_pago - t.desconto)::numeric AS saldo
+        FROM (${base}) t
+       WHERE ${filtro}
+       -- Ordem por VENCIMENTO nos dois modos (31/08/2026, pedido do dono).
+       -- O relatório de pagas ordenava por data de PAGAMENTO. Parece natural — é um relatório
+       -- de pagamentos — mas quem confere procura pelo vencimento: é ele que aparece no boleto,
+       -- no contrato e na cobrança do fornecedor. Ordenado por pagamento, duas parcelas do mesmo
+       -- fornecedor que venceram juntas e foram pagas em dias diferentes caem longe uma da outra,
+       -- e conferir vira caça. A data de pagamento continua na coluna, só não manda na ordem.
+       ORDER BY t.grupo, t.dt_venc, t.numero_documento, t.numero_parcela`,
+      params);
+
+    // Agrupa aqui: a folha só desenha. Subtotal por empresa é o que o contador confere primeiro.
+    const grupos: Record<string, any> = {};
+    for (const l of r.rows) {
+      const k = l.grupo;
+      grupos[k] = grupos[k] || { grupo: k, linhas: [], total_valor: 0, total_pago: 0, total_saldo: 0 };
+      grupos[k].linhas.push(l);
+      grupos[k].total_valor += Number(l.valor);
+      grupos[k].total_pago += Number(l.valor_pago);
+      grupos[k].total_saldo += Number(l.saldo);
+    }
+    const lista = Object.values(grupos);
+    res.json({
+      success: true,
+      data: {
+        modo, de, ate, grupos: lista,
+        total_geral: {
+          linhas: r.rowCount,
+          valor: r.rows.reduce((s: number, l: any) => s + Number(l.valor), 0),
+          pago: r.rows.reduce((s: number, l: any) => s + Number(l.valor_pago), 0),
+          saldo: r.rows.reduce((s: number, l: any) => s + Number(l.saldo), 0),
+        },
+      },
+    });
+  } catch (e) { next(e); }
+}
+
+export async function extratoContaPagar(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const r = await req.db!.query(`
+      SELECT b.id, b.id_parcela, p.numero_parcela, b.tipo, b.data, b.valor_pago, b.juros, b.desconto,
+             b.id_conta_caixa, cx.conta_nome AS caixa_nome, b.estorno_de, b.observacoes,
+             EXISTS (SELECT 1 FROM fin_baixas_pagar e WHERE e.estorno_de = b.id) AS estornada
+      FROM fin_baixas_pagar b
+      JOIN fin_parcelas_pagar p ON p.id = b.id_parcela
+      LEFT JOIN livro_caixa_contas cx ON cx.id = b.id_conta_caixa
+      WHERE p.id_conta_pagar = $1 ORDER BY b.data DESC, b.id DESC`, [req.params.id]);
+    res.json({ success: true, data: r.rows });
+  } catch (e) { next(e); }
+}

@@ -1,0 +1,50 @@
+    ...
+    <GoodsShipment>
+        <GovernmentAgencyGoodsItem>
+            ...
+            <Commodity>
+                ...                 
+                <InvoiceLine>
+                    <!-- Número do item de nota -->
+                    <SequenceNumeric>1</SequenceNumeric>
+                    <ReferencedInvoiceLine>
+                        <SequenceNumeric>1</SequenceNumeric>
+                        <InvoiceIdentificationID>FSP18070000000000019101222115327274</InvoiceIdentificationID>
+                        <GoodsMeasure>
+                            <TariffQuantity unitCode="">0.5</TariffQuantity>
+                        </GoodsMeasure>
+                    </ReferencedInvoiceLine>
+                    <ReferencedInvoiceLine>
+                        <SequenceNumeric>1</SequenceNumeric>
+                        <InvoiceIdentificationID>FSP18070000000000019101222193051112</InvoiceIdentificationID>
+                        <GoodsMeasure>
+                            <TariffQuantity unitCode="">0.5</TariffQuantity>
+                        </GoodsMeasure>
+                    </ReferencedInvoiceLine>
+                </InvoiceLine>  
+            </Commodity>
+            ...         
+        </GovernmentAgencyGoodsItem>
+        <Invoice>
+            <!-- Chave de acesso da NFE  -->
+            <ID>35180700000000002720550900012418781000000006</ID>
+            <TypeCode>388</TypeCode>
+            <!-- Chave da NFF ou NFE de remessa  -->
+            <ReferencedInvoice>
+                <ID>FSP18070000000000019101222115327274</ID>
+                <TypeCode>REM</TypeCode>
+                <Submitter>
+                    <ID schemeID="token">00000000000191</ID>
+                </Submitter>
+            </ReferencedInvoice>
+            <ReferencedInvoice>
+                <ID>FSP18070000000000019101222193051112</ID>
+                <TypeCode>REM</TypeCode>
+                <Submitter>
+                    <ID schemeID="token">00000000000191</ID>
+                </Submitter>
+            </ReferencedInvoice>
+        </Invoice>      
+        ...
+    </GoodsShipment>
+    ...

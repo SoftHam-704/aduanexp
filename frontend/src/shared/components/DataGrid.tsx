@@ -1,0 +1,137 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from 'react';
+
+/**
+ * Grid padrão do AduanExp: colunas ORDENÁVEIS (clique no cabeçalho) + largura
+ * AJUSTÁVEL (arrastar a borda) + linhas de grade fraquíssimas. Padrão obrigatório
+ * de todo grid do app (mesma UX do CrudPage). Tema escuro via tokens --ae-*.
+ */
+export interface GridCol<T = any> {
+  key: string;
+  label: string;
+  align?: 'left' | 'right';
+  width?: number;            // largura inicial (px); senão auto
+  mono?: boolean;
+  sortable?: boolean;        // default true
+  sortValue?: (row: T) => any;
+  render?: (row: T) => ReactNode;
+}
+
+const mono = "'IBM Plex Mono',monospace";
+
+export function DataGrid<T = any>({ columns, rows, rowKey, actions, actionsWidth = 110, loading, emptyText = 'Nenhum registro.', maxHeight, fill, footer, onRowClick, selectedKey }: {
+  columns: GridCol<T>[];
+  rows: T[];
+  rowKey: (row: T) => string | number;
+  actions?: (row: T) => ReactNode;
+  actionsWidth?: number;
+  loading?: boolean;
+  emptyText?: string;
+  maxHeight?: number | string;  // quando setado: scroll interno + cabeçalho fixo (sticky). aceita px ou calc()
+  fill?: boolean;               // preenche a altura do pai flex (flex:1) e rola internamente, cabeçalho fixo
+  footer?: (rows: T[]) => Record<string, ReactNode>; // linha de TOTAIS (sticky no rodapé) por coluna (key→conteúdo)
+  onRowClick?: (row: T) => void;          // clique na linha (seleção)
+  selectedKey?: string | number | null;   // linha destacada
+}) {
+  const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' } | null>(null);
+  const [widths, setWidths] = useState<Record<string, number>>({});
+  const resizing = useRef<{ key: string; startX: number; startW: number } | null>(null);
+
+  const toggleSort = (key: string) =>
+    setSort((s) => (s?.key === key ? (s.dir === 'asc' ? { key, dir: 'desc' } : null) : { key, dir: 'asc' }));
+
+  const startResize = (key: string, e: React.MouseEvent) => {
+    e.preventDefault(); e.stopPropagation();
+    const th = (e.currentTarget as HTMLElement).parentElement as HTMLElement;
+    resizing.current = { key, startX: e.clientX, startW: th.offsetWidth };
+    document.body.style.cursor = 'col-resize'; document.body.style.userSelect = 'none';
+  };
+  useEffect(() => {
+    const move = (e: MouseEvent) => { const r = resizing.current; if (!r) return; setWidths((p) => ({ ...p, [r.key]: Math.max(60, r.startW + (e.clientX - r.startX)) })); };
+    const up = () => { resizing.current = null; document.body.style.cursor = ''; document.body.style.userSelect = ''; };
+    window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+    return () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+  }, []);
+
+  const colMap = useMemo(() => Object.fromEntries(columns.map((c) => [c.key, c])), [columns]);
+  const sortedRows = useMemo(() => {
+    if (!sort) return rows;
+    const col = colMap[sort.key]; const m = sort.dir === 'asc' ? 1 : -1;
+    const val = (r: T) => (col?.sortValue ? col.sortValue(r) : (r as any)[sort.key]);
+    return [...rows].sort((a, b) => {
+      const av = val(a), bv = val(b);
+      if (av == null || av === '') return 1; if (bv == null || bv === '') return -1;
+      const na = Number(av), nb = Number(bv);
+      if (!isNaN(na) && !isNaN(nb) && String(av).trim() !== '' && String(bv).trim() !== '') return (na - nb) * m;
+      return String(av).localeCompare(String(bv), 'pt-BR', { numeric: true, sensitivity: 'base' }) * m;
+    });
+  }, [rows, sort, colMap]);
+
+  const border = 'var(--ae-border)', subtle = 'var(--ae-text-subtle)', muted = 'var(--ae-text-muted)', accent = 'var(--ae-accent-bright)';
+  const colSpan = columns.length + (actions ? 1 : 0);
+  const sticky = maxHeight != null || fill;
+  const thSticky = sticky ? { position: 'sticky' as const, top: 0, zIndex: 1, background: 'var(--ae-panel-solid, #06243c)' } : {};
+  const footerMap = footer ? footer(rows) : null;
+  const tdFoot: CSSProperties = { position: 'sticky', bottom: 0, zIndex: 1, background: 'var(--ae-panel-solid, #06243c)', borderTop: `1px solid ${border}`, padding: '9px 14px', fontFamily: mono, fontWeight: 700, color: 'var(--ae-text)', whiteSpace: 'nowrap' };
+  const wrapStyle: CSSProperties = fill
+    ? { overflowX: 'auto', overflowY: 'auto', flex: 1, minHeight: 0 }
+    : { overflowX: 'auto', overflowY: sticky ? 'auto' : undefined, maxHeight };
+
+  return (
+    <div style={wrapStyle}>
+      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5, tableLayout: 'fixed' }}>
+        <thead>
+          <tr>
+            {columns.map((col) => {
+              const on = sort?.key === col.key; const sortable = col.sortable !== false;
+              return (
+                <th key={col.key} style={{ padding: 0, borderBottom: `1px solid ${border}`, borderRight: `1px solid var(--ae-grid, rgba(174,191,206,.07))`, position: 'relative', width: widths[col.key] ? widths[col.key] : col.width, ...thSticky }}>
+                  <div onClick={sortable ? () => toggleSort(col.key) : undefined} title={sortable ? 'Ordenar' : undefined}
+                    style={{ display: 'flex', alignItems: 'center', justifyContent: col.align === 'right' ? 'flex-end' : 'flex-start', gap: 5, padding: '11px 14px', cursor: sortable ? 'pointer' : 'default', userSelect: 'none', fontFamily: mono, fontSize: 9.5, textTransform: 'uppercase', letterSpacing: '.08em', color: on ? 'var(--ae-text)' : subtle }}>
+                    {col.label}{sortable && <span style={{ color: accent, fontSize: 10, width: 8 }}>{on ? (sort!.dir === 'asc' ? '▲' : '▼') : ''}</span>}
+                  </div>
+                  <span onMouseDown={(e) => startResize(col.key, e)} title="Ajustar largura"
+                    style={{ position: 'absolute', right: 0, top: 7, bottom: 7, width: 8, cursor: 'col-resize' }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--ae-accent-edge, rgba(25,182,130,.32))')}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')} />
+                </th>
+              );
+            })}
+            {/* UAT 2026-08-01: a coluna de ações precisa ficar FIXA na borda direita. Ao
+                acrescentar colunas (Peso br./Peso lq.), o grid passou a rolar na horizontal e o
+                botão de excluir saiu do campo visível — o dono ficou preso achando que ele não
+                existia. Ação nunca pode depender de rolagem. */}
+            {actions && <th style={{ borderBottom: `1px solid ${border}`, width: actionsWidth, ...thSticky, position: 'sticky', right: 0, zIndex: 2, background: 'var(--ae-panel-solid, #06243c)' }} />}
+          </tr>
+        </thead>
+        <tbody>
+          {loading && <tr><td colSpan={colSpan} style={{ padding: 24, color: subtle, textAlign: 'center' }}>Carregando…</td></tr>}
+          {!loading && sortedRows.length === 0 && <tr><td colSpan={colSpan} style={{ padding: 24, color: subtle, textAlign: 'center' }}>{emptyText}</td></tr>}
+          {!loading && sortedRows.map((row) => {
+            const sel = selectedKey != null && rowKey(row) === selectedKey;
+            return (
+            <tr key={rowKey(row)} onClick={onRowClick ? () => onRowClick(row) : undefined}
+              style={{ borderTop: '1px solid var(--ae-hairline, rgba(174,191,206,.08))', cursor: onRowClick ? 'pointer' : undefined, background: sel ? 'var(--ae-accent-soft, rgba(25,182,130,.14))' : undefined, boxShadow: sel ? 'inset 3px 0 0 var(--ae-accent, #19B682)' : undefined }}>
+              {columns.map((col) => (
+                <td key={col.key} style={{ padding: '10px 14px', textAlign: col.align || 'left', color: muted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', borderRight: `1px solid var(--ae-grid, rgba(174,191,206,.06))`, fontFamily: col.mono ? mono : undefined }}>
+                  {col.render ? col.render(row) : ((row as any)[col.key] ?? '—')}
+                </td>
+              ))}
+              {actions && <td style={{ padding: '8px 14px', textAlign: 'right', whiteSpace: 'nowrap', position: 'sticky', right: 0, zIndex: 1, background: 'var(--ae-panel-solid, #06243c)' }}>{actions(row)}</td>}
+            </tr>
+            );
+          })}
+        </tbody>
+        {footerMap && !loading && sortedRows.length > 0 && (
+          <tfoot>
+            <tr>
+              {columns.map((col) => (
+                <td key={col.key} style={{ ...tdFoot, textAlign: col.align || 'left', color: footerMap[col.key] != null ? accent : 'var(--ae-text)' }}>{footerMap[col.key] ?? ''}</td>
+              ))}
+              {actions && <td style={{ ...tdFoot, right: 0, zIndex: 2 }} />}
+            </tr>
+          </tfoot>
+        )}
+      </table>
+    </div>
+  );
+}

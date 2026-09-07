@@ -1,0 +1,11 @@
+/* ============ AduanExp — Signature effects ============
+   The brand signature: a fine dot-matrix world map glowing behind FROSTED GLASS.
+   Apply --ae-glass background + the blur token + glass border. */
+:root {
+  --ae-blur-glass:blur(16px) saturate(1.2);
+  --ae-blur-glass-strong:blur(18px) saturate(1.25);
+  --ae-blur-chrome:blur(14px) saturate(1.1);
+  --ae-ease:cubic-bezier(0.4,0,0.2,1);
+  --ae-dur-fast:140ms;
+  --ae-dur-base:200ms;
+}

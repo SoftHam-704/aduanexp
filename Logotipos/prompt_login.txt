@@ -1,0 +1,233 @@
+🚀 PROMPT TÉCNICO — GERAR TELA DE LOGIN ADUANAEXP EM NEXT.JS 14+
+
+Desenvolver uma tela de login corporativa para o sistema Aduanaexp — Sistema de Gestão Aduaneira, utilizando:
+
+Next.js 14+
+
+App Router
+
+TypeScript
+
+Tailwind CSS
+
+Arquitetura modular
+
+Código limpo e organizado
+
+Padrão SaaS corporativo
+
+🏗️ ESTRUTURA OBRIGATÓRIA
+
+Criar a seguinte estrutura:
+
+/app
+   /login
+      page.tsx
+
+/components
+   LoginForm.tsx
+   InsightCard.tsx
+   InsightsPanel.tsx
+
+/lib
+   utils.ts
+
+Separar corretamente:
+
+Layout visual
+
+Componente de formulário
+
+Componente de cards
+
+Lógica de máscara
+
+Validações
+
+🎨 DESIGN SYSTEM OBRIGATÓRIO
+Paleta de cores
+
+Azul institucional profundo: #0D2B45
+Azul médio corporativo: #1F4E79
+Verde institucional: #1FA463
+Verde escuro hover: #0F7A4F
+Cinza claro: #F4F6F8
+
+Não usar:
+
+Laranja
+
+Vermelho
+
+Cores vibrantes
+
+Gradientes chamativos
+
+Estética deve remeter a:
+Sistema bancário corporativo + software fiscal.
+
+🖥️ LAYOUT
+
+Dividir tela em duas áreas:
+
+🔵 Lado esquerdo (60%)
+
+Fundo com gradiente azul institucional
+
+Cards flutuantes com glass effect leve
+
+Métricas fictícias aduaneiras:
+
+Declarações Registradas
+
+Despachos Liberados
+
+Volume de Importações
+
+Empresas Ativas
+
+Barras verdes simples simulando gráficos
+
+Efeito blur leve
+
+Sem poluição visual
+
+Criar componente: InsightsPanel
+
+Cada card deve ser componente reutilizável: InsightCard
+
+⚪ Lado direito (40%)
+
+Container centralizado verticalmente.
+
+Criar componente LoginForm.
+
+Card branco com:
+
+border-radius 12px
+
+sombra suave
+
+padding confortável
+
+🔐 FORMULÁRIO (OBRIGATÓRIO)
+
+Campos obrigatórios na ordem:
+
+CNPJ
+
+Email
+
+Senha
+
+Sem login social.
+
+Sem cadastro público.
+
+🧾 VALIDAÇÃO OBRIGATÓRIA
+
+Usar:
+
+React Hook Form
+
+Zod para schema validation
+
+Regras:
+
+CNPJ:
+
+Máscara automática 00.000.000/0000-00
+
+Apenas números
+
+14 dígitos obrigatórios
+
+Email:
+
+Validação padrão email
+
+Senha:
+
+Obrigatória
+
+Mínimo 6 caracteres
+
+🔒 BOTÃO
+
+Botão “Entrar”:
+
+Fundo verde institucional
+
+Hover verde escuro
+
+Transição suave
+
+100% largura
+
+🧠 UX
+
+Focus ring verde institucional
+
+Transições suaves
+
+Responsivo
+
+Mobile: layout empilhado
+
+No mobile esconder cards de insight
+
+📱 RESPONSIVIDADE
+
+Desktop:
+
+Grid 60/40
+
+Tablet:
+
+Ajustar proporção
+
+Mobile:
+
+Apenas formulário
+
+Fundo simplificado azul
+
+🏛️ LOGOTIPO
+
+O logotipo do Aduanaexp deve ser:
+
+Importado como imagem
+
+Não sofrer alteração
+
+Não recriar com SVG manual
+
+Apenas posicionar
+
+🧹 BOAS PRÁTICAS
+
+Usar Server Components quando possível
+
+LoginForm deve ser Client Component
+
+Tipagem correta
+
+Código limpo
+
+Sem warnings
+
+Sem any
+
+📦 RESULTADO ESPERADO
+
+Tela premium, corporativa, estilo bancário moderno, robusta, institucional, com código organizado e pronto para integrar backend.
+
+🔥 EXTRA (SE POSSÍVEL)
+
+Adicionar animação leve nos cards com framer-motion
+
+Loading state no botão
+
+Estrutura preparada para futura autenticação JWT
+
+🎯 Fim do Prompt

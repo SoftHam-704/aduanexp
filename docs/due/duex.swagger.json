@@ -1,0 +1,3816 @@
+{
+ "basePath": "/due/api",
+ "definitions": {
+  "AdditionalDocument": {
+   "properties": {
+    "categoryCode": {
+     "enum": [
+      "AC",
+      "DSG",
+      "DBSI",
+      "DSIG",
+      "DSEC",
+      "DSEG",
+      "DSMC",
+      "DSMG",
+      "DBI",
+      "DBII",
+      "LPCO",
+      "DSI",
+      "DSIF",
+      "DI",
+      "EDBV",
+      "DUIMP",
+      "DDE",
+      "DE",
+      "DSE",
+      "DSEF",
+      "RE",
+      "DUE",
+      "COM",
+      "CON"
+     ],
+     "type": "string",
+     "xml": {
+      "name": "CategoryCode",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    },
+    "drawbackHsClassification": {
+     "$ref": "#/definitions/AdditionalDocumentDrawbackHsClassificationTextType",
+     "xml": {
+      "name": "DrawbackHsClassification",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    },
+    "drawbackRecipientId": {
+     "$ref": "#/definitions/AdditionalDocumentDrawbackRecipientIdTextType",
+     "xml": {
+      "name": "DrawbackRecipientId",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    },
+    "id": {
+     "$ref": "#/definitions/AdditionalDocumentIdentificationIDType",
+     "xml": {
+      "name": "ID",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    },
+    "itemID": {
+     "$ref": "#/definitions/AdditionalDocumentItemIDType",
+     "xml": {
+      "name": "ItemID",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    },
+    "quantityQuantity": {
+     "$ref": "#/definitions/AdditionalDocumentQuantityQuantityType",
+     "xml": {
+      "name": "QuantityQuantity",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    },
+    "valueWithExchangeCoverAmount": {
+     "$ref": "#/definitions/AdditionalDocumentValueWithExchangeCoverAmountType",
+     "xml": {
+      "name": "ValueWithExchangeCoverAmount",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    }
+   },
+   "required": [
+    "categoryCode",
+    "drawbackHsClassification",
+    "drawbackRecipientId",
+    "id",
+    "quantityQuantity",
+    "valueWithExchangeCoverAmount"
+   ],
+   "type": "object"
+  },
+  "AdditionalDocumentDrawbackHsClassificationTextType": {
+   "properties": {
+    "value": {
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "AdditionalDocumentDrawbackRecipientIdTextType": {
+   "properties": {
+    "value": {
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "AdditionalDocumentIdentificationIDType": {
+   "properties": {
+    "schemeID": {
+     "type": "string",
+     "xml": {
+      "attribute": true
+     }
+    },
+    "value": {
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "AdditionalDocumentItemIDType": {
+   "properties": {
+    "schemeID": {
+     "type": "string",
+     "xml": {
+      "attribute": true
+     }
+    },
+    "value": {
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "AdditionalDocumentQuantityQuantityType": {
+   "properties": {
+    "unitCode": {
+     "type": "string",
+     "xml": {
+      "attribute": true
+     }
+    },
+    "value": {
+     "type": "number"
+    }
+   },
+   "type": "object"
+  },
+  "AdditionalDocumentValueWithExchangeCoverAmountType": {
+   "properties": {
+    "value": {
+     "type": "number"
+    }
+   },
+   "type": "object"
+  },
+  "AdditionalInformation": {
+   "properties": {
+    "statementCode": {
+     "type": "string",
+     "xml": {
+      "name": "StatementCode",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    },
+    "statementTypeCode": {
+     "enum": [
+      "ACT",
+      "AAI",
+      "AGT",
+      "AHZ",
+      "CUS",
+      "DEF",
+      "FGH",
+      "TRA",
+      "ACG",
+      "AAZ",
+      "ABA",
+      "AVD",
+      "PRI",
+      "ABC"
+     ],
+     "type": "string",
+     "xml": {
+      "name": "StatementTypeCode",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    }
+   },
+   "required": [
+    "statementTypeCode"
+   ],
+   "type": "object"
+  },
+  "Address": {
+   "properties": {
+    "line": {
+     "$ref": "#/definitions/AddressLineTextType",
+     "xml": {
+      "name": "Line",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    }
+   },
+   "required": [
+    "line"
+   ],
+   "type": "object"
+  },
+  "AddressLineTextType": {
+   "properties": {
+    "languageID": {
+     "type": "string",
+     "xml": {
+      "attribute": true
+     }
+    },
+    "value": {
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "AtoConcessorio": {
+   "properties": {
+    "beneficiario": {
+     "$ref": "#/definitions/Beneficiario"
+    },
+    "item": {
+     "$ref": "#/definitions/ItemDoAtoConcessorio"
+    },
+    "itemDeDUE": {
+     "$ref": "#/definitions/ItemDeDUE"
+    },
+    "motivosDeNaoVinculacao": {
+     "items": {
+      "$ref": "#/definitions/MotivoDeNaoVinculacao"
+     },
+     "type": "array",
+     "uniqueItems": true
+    },
+    "numero": {
+     "description": "N\u00famero <br />Tamanho m\u00ednimo: 1<br />Tamanho m\u00e1ximo: 11",
+     "type": "string"
+    },
+    "quantidadeExportada": {
+     "description": "Quantidade exportada<br />Tamanho: 14,5<br />Formato: Decimal, com at\u00e9 5 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "situacao": {
+     "$ref": "#/definitions/Situacao"
+    },
+    "tipo": {
+     "$ref": "#/definitions/TipoDeAtoConcessorio"
+    },
+    "valorComCoberturaCambial": {
+     "description": "Valor com cobertura cambial<br />Tamanho: 15,2<br />Formato: Decimal, com at\u00e9 2 casas decimais separadas por ponto.",
+     "type": "number"
+    }
+   },
+   "type": "object"
+  },
+  "AtributoDto": {
+   "properties": {
+    "codigo": {
+     "description": "C\u00f3digo<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 19",
+     "type": "string"
+    },
+    "conteudo": {
+     "allowEmptyValue": true,
+     "description": "Conte\u00fado<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 512",
+     "type": "string"
+    },
+    "descricao": {
+     "description": "Descri\u00e7\u00e3o<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 100",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "Beneficiario": {
+   "properties": {
+    "cnpj": {
+     "description": "CNPJ<br />Tamanho: 14<br />Formato: 'NNNNNNNNNNNNNN'",
+     "example": "81783734000196",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "CNPJ": {
+   "properties": {
+    "cnpj": {
+     "type": "boolean"
+    },
+    "cpf": {
+     "type": "boolean"
+    },
+    "nome": {
+     "description": "Nome<br />Tamanho m\u00ednimo: 1<br />Tamanho m\u00e1ximo: 150",
+     "type": "string"
+    },
+    "numero": {
+     "description": "Numero<br />Tamanho: 14<br />Formato: 'NNNNNNNNNNNNNN'",
+     "example": "84982428000177",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "CalculoTributarioDto": {
+   "properties": {
+    "quadroDeCalculos": {
+     "items": {
+      "$ref": "#/definitions/QuadroCalculoDto"
+     },
+     "type": "array"
+    },
+    "tratamentosTributarios": {
+     "items": {
+      "$ref": "#/definitions/TratamentoTributarioDto"
+     },
+     "type": "array"
+    }
+   },
+   "type": "object"
+  },
+  "CertificadoDTO": {
+   "properties": {
+    "codigoCertificado": {
+     "type": "string"
+    },
+    "dataRegistro": {
+     "format": "date-time",
+     "type": "string"
+    },
+    "qtdUnidadeEstatistica": {
+     "type": "number"
+    },
+    "tipoCertificadoMercosul": {
+     "enum": [
+      "MERCADORIA_AMPARADA_CCPTC",
+      "MERCADORIA_AMPARADA_CCROM"
+     ],
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "Communication": {
+   "properties": {
+    "id": {
+     "$ref": "#/definitions/CommunicationIdentificationIDType",
+     "xml": {
+      "name": "ID",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    },
+    "typeCode": {
+     "enum": [
+      "EM",
+      "TE"
+     ],
+     "type": "string",
+     "xml": {
+      "name": "TypeCode",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    }
+   },
+   "required": [
+    "id",
+    "typeCode"
+   ],
+   "type": "object"
+  },
+  "CommunicationIdentificationIDType": {
+   "properties": {
+    "value": {
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "Compensacao": {
+   "properties": {
+    "dataDoRegistro": {
+     "description": "Data do Registro<br />Formato:'yyyy-MM-dd'T'HH:mm:ss.SSSZ'",
+     "example": "2019-09-20T14:13:46.966Z",
+     "format": "date-time",
+     "type": "string"
+    },
+    "numeroDaDeclaracao": {
+     "description": "N\u00famero da declara\u00e7\u00e3o<br />Tamanho m\u00ednimo: 1<br />Tamanho m\u00e1ximo: 24",
+     "type": "string"
+    },
+    "valorCompensado": {
+     "description": "Valor compensado<br />Tamanho: 15,2<br />Formato: Decimal, com at\u00e9 2 casas decimais separadas por ponto.",
+     "type": "number"
+    }
+   },
+   "type": "object"
+  },
+  "CondicaoVendaDTO": {
+   "properties": {
+    "codigo": {
+     "description": "C\u00f3digo<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 3",
+     "type": "string"
+    },
+    "descricao": {
+     "description": "Descri\u00e7\u00e3o<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 100",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "Contact": {
+   "properties": {
+    "communication": {
+     "items": {
+      "$ref": "#/definitions/Communication",
+      "xml": {
+       "name": "Communication"
+      }
+     },
+     "type": "array",
+     "xml": {
+      "name": "Communication",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    },
+    "name": {
+     "$ref": "#/definitions/ContactNameTextType",
+     "xml": {
+      "name": "Name",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    }
+   },
+   "required": [
+    "communication",
+    "name"
+   ],
+   "type": "object"
+  },
+  "ContactNameTextType": {
+   "properties": {
+    "value": {
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "Contestacao": {
+   "properties": {
+    "dataDoRegistro": {
+     "description": "Data do Registro<br />Formato:'yyyy-MM-dd'T'HH:mm:ss.SSSZ'",
+     "example": "2019-09-20T14:13:46.966Z",
+     "format": "date-time",
+     "type": "string"
+    },
+    "numeroDoProcesso": {
+     "description": "N\u00famero do processo<br />Tamanho m\u00ednimo: 1<br />Tamanho m\u00e1ximo: 50",
+     "type": "string"
+    },
+    "valorContestado": {
+     "description": "Valor contestado<br />Tamanho: 15,2<br />Formato: Decimal, com at\u00e9 2 casas decimais separadas por ponto.",
+     "type": "number"
+    }
+   },
+   "type": "object"
+  },
+  "CoordenadaGeograficaDto": {
+   "properties": {
+    "coordenadaArrayLatitudeLongitude": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "latitude": {
+     "description": "Latitude<br />Regex: \"^((-)?90(\\\\.[0]{6}))|((-)?([0-9]|[1-8][0-9])(\\\\.[0-9]{6}))$\"",
+     "type": "string"
+    },
+    "longitude": {
+     "description": "Longitude<br />Regex: \"^((-)?90(\\\\.[0]{6}))|((-)?([0-9]|[1-8][0-9])(\\\\.[0-9]{6}))$\"",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "CurrencyExchange": {
+   "properties": {
+    "currencyTypeCode": {
+     "enum": [
+      "AED",
+      "AFN",
+      "ALL",
+      "AMD",
+      "ANG",
+      "AOA",
+      "ARS",
+      "AUD",
+      "AWG",
+      "BBD",
+      "BDT",
+      "BGN",
+      "BHD",
+      "BIF",
+      "BMD",
+      "BND",
+      "BOB",
+      "BRL",
+      "BSD",
+      "BTN",
+      "BWP",
+      "BYN",
+      "BZD",
+      "CAD",
+      "CDF",
+      "CHF",
+      "CLF",
+      "CLP",
+      "CNH",
+      "CNY",
+      "COP",
+      "CRC",
+      "CUP",
+      "CVE",
+      "CZK",
+      "DJF",
+      "DKK",
+      "DOP",
+      "DZD",
+      "EGP",
+      "ERN",
+      "ETB",
+      "EUR",
+      "FJD",
+      "FKP",
+      "GBP",
+      "GEL",
+      "GHS",
+      "GIP",
+      "GMD",
+      "GNF",
+      "GTQ",
+      "GYD",
+      "HKD",
+      "HNL",
+      "HRK",
+      "HTG",
+      "HUF",
+      "IDR",
+      "ILS",
+      "INR",
+      "IQD",
+      "IRR",
+      "ISK",
+      "JMD",
+      "JOD",
+      "JPY",
+      "KES",
+      "KGS",
+      "KHR",
+      "KMF",
+      "KRW",
+      "KWD",
+      "KYD",
+      "KZT",
+      "LAK",
+      "LBP",
+      "LKR",
+      "LRD",
+      "LSL",
+      "LYD",
+      "MAD",
+      "MDL",
+      "MGA",
+      "MKD",
+      "MMK",
+      "MNT",
+      "MOP",
+      "MRO",
+      "MUR",
+      "MVR",
+      "MWK",
+      "MXN",
+      "MYR",
+      "MZN",
+      "NAD",
+      "NGN",
+      "NIO",
+      "NOK",
+      "NPR",
+      "NZD",
+      "OMR",
+      "PAB",
+      "PEN",
+      "PGK",
+      "PHP",
+      "PKR",
+      "PLN",
+      "PYG",
+      "QAR",
+      "RON",
+      "RSD",
+      "RUB",
+      "RWF",
+      "SAR",
+      "SBD",
+      "SCR",
+      "SDG",
+      "SDR",
+      "SEK",
+      "SGD",
+      "SHP",
+      "SLL",
+      "SOS",
+      "SRD",
+      "SSP",
+      "STD",
+      "SVC",
+      "SYP",
+      "SZL",
+      "THB",
+      "TJS",
+      "TMT",
+      "TND",
+      "TOP",
+      "TRY",
+      "TTD",
+      "TWD",
+      "TZS",
+      "UAH",
+      "UGX",
+      "USD",
+      "UYU",
+      "UZS",
+      "VEF",
+      "VND",
+      "VUV",
+      "WST",
+      "XAF",
+      "XAU",
+      "XCD",
+      "XOF",
+      "XPF",
+      "YER",
+      "ZAR",
+      "ZMW"
+     ],
+     "type": "string",
+     "xml": {
+      "name": "CurrencyTypeCode",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    }
+   },
+   "required": [
+    "currencyTypeCode"
+   ],
+   "type": "object"
+  },
+  "DUE": {
+   "properties": {
+    "atosConcessoriosIsencao": {
+     "$ref": "#/definitions/Link"
+    },
+    "atosConcessoriosSuspensao": {
+     "$ref": "#/definitions/Link"
+    },
+    "bloqueio": {
+     "type": "boolean"
+    },
+    "canal": {
+     "enum": [
+      "VERDE",
+      "LARANJA",
+      "VERMELHO"
+     ],
+     "type": "string"
+    },
+    "chaveDeAcesso": {
+     "description": "Chave de acesso<br />Tamanho: 11<br />Formato: 'NNAAANNNNNN'",
+     "example": "17AAA101000",
+     "type": "string"
+    },
+    "consorciada": {
+     "type": "boolean"
+    },
+    "dat": {
+     "type": "boolean"
+    },
+    "dataDaAverbacao": {
+     "description": "Data da averba\u00e7\u00e3o da DU-E.<br />Formato:'yyyy-MM-dd'T'HH:mm:ss.SSSZ'",
+     "example": "2019-09-20T14:13:46.966Z",
+     "format": "date-time",
+     "type": "string"
+    },
+    "dataDeCriacao": {
+     "description": "Data de cria\u00e7\u00e3o da DU-E. Esta data \u00e9 atualizada apenas uma vez quando o documento DU-E \u00e9 criado.<br />Formato:'yyyy-MM-dd'T'HH:mm:ss.SSSZ'",
+     "example": "2019-09-20T14:13:46.966Z",
+     "format": "date-time",
+     "type": "string"
+    },
+    "dataDeRegistro": {
+     "description": "Data de registro da DU-E. Esta data \u00e9 atualizada quando a DU-E recebe qualquer tipo de movimenta\u00e7\u00e3o.<br />Formato:'yyyy-MM-dd'T'HH:mm:ss.SSSZ'",
+     "example": "2019-09-20T14:13:46.966Z",
+     "format": "date-time",
+     "type": "string"
+    },
+    "dataDoAcd": {
+     "description": "Data do ACD(Apresenta\u00e7\u00e3o da Carga pra Despacho) da DU-E.<br />Formato:'yyyy-MM-dd'T'HH:mm:ss.SSSZ'",
+     "example": "2019-09-20T14:13:46.966Z",
+     "format": "date-time",
+     "type": "string"
+    },
+    "dataDoCCE": {
+     "description": "Data em que a carga foi completamente exportada(CCE).<br />Formato:'yyyy-MM-dd'T'HH:mm:ss.SSSZ'",
+     "example": "2019-09-20T14:13:46.966Z",
+     "format": "date-time",
+     "type": "string"
+    },
+    "dataDoDesembaraco": {
+     "description": "Data do desembara\u00e7o da DU-E.<br />Formato:'yyyy-MM-dd'T'HH:mm:ss.SSSZ'",
+     "example": "2019-09-20T14:13:46.966Z",
+     "format": "date-time",
+     "type": "string"
+    },
+    "declaracaoTributaria": {
+     "$ref": "#/definitions/DeclaracaoTributaria"
+    },
+    "declarante": {
+     "$ref": "#/definitions/PessoaDTO"
+    },
+    "despachoEmRecintoAlfandegado": {
+     "type": "boolean"
+    },
+    "despachoEmRecintoDomiciliar": {
+     "type": "boolean"
+    },
+    "embarqueEmRecintoAlfandegado": {
+     "type": "boolean"
+    },
+    "enderecoDoEstabelecimentoDoLocalDeDespacho": {
+     "description": "Endere\u00e7o do estabelecimento do local de despacho<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 240",
+     "type": "string"
+    },
+    "enderecoDoEstabelecimentoDoLocalDeEmbarque": {
+     "description": "Endere\u00e7o do estabelecimento do local de embarque<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 240",
+     "type": "string"
+    },
+    "estabelecimentoDoLocalDeDespacho": {
+     "$ref": "#/definitions/CNPJ"
+    },
+    "eventosDoHistorico": {
+     "items": {
+      "$ref": "#/definitions/EventoDoHistoricoDTO"
+     },
+     "type": "array"
+    },
+    "exigenciaAtiva": {
+     "type": "boolean"
+    },
+    "exigenciasFiscaisEstruturadas": {
+     "$ref": "#/definitions/Link"
+    },
+    "formaDeExportacao": {
+     "description": "Forma de Exporta\u00e7\u00e3o da DU-E",
+     "enum": [
+      "POR_CONTA_PROPRIA",
+      "POR_CONTA_E_ORDEM_TERCEIROS",
+      "POR_OPERADOR_REMESSA_POSTAL"
+     ],
+     "type": "string"
+    },
+    "impedidoDeEmbarque": {
+     "type": "boolean"
+    },
+    "inclusaoNotaFiscal": {
+     "type": "boolean"
+    },
+    "informacoesComplementares": {
+     "description": "Informa\u00e7\u00f5es complementares<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 2000",
+     "type": "string"
+    },
+    "itens": {
+     "items": {
+      "$ref": "#/definitions/ItemDUERemoteDTO"
+     },
+     "type": "array"
+    },
+    "justificativaDeDispensaDaNotaFiscal": {
+     "description": "Justificativa de dispensa da Nota Fiscal<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 1000",
+     "type": "string"
+    },
+    "latitudeDoLocalDeDespacho": {
+     "description": "Latitude do Local de Despacho<br />Regex: \"^((-)?90(\\\\.[0]{6}))|((-)?([0-9]|[1-8][0-9])(\\\\.[0-9]{6}))$\"",
+     "type": "string"
+    },
+    "longitudeDoLocalDeDespacho": {
+     "description": "Longitude do Local de Despacho<br />Regex: \"^((-)?90(\\\\.[0]{6}))|((-)?([0-9]|[1-8][0-9])(\\\\.[0-9]{6}))$\"",
+     "type": "string"
+    },
+    "moeda": {
+     "$ref": "#/definitions/MoedaDto"
+    },
+    "motivoDeDispensaDaNotaFiscal": {
+     "$ref": "#/definitions/MotivoDispensaNotaFiscalDTO"
+    },
+    "numero": {
+     "description": "N\u00famero da DUE<br />Tamanho: 14<br />Formato: 'NNAANNNNNNNNNN'",
+     "example": "19BR0000056196",
+     "type": "string"
+    },
+    "oea": {
+     "type": "boolean"
+    },
+    "paisImportador": {
+     "$ref": "#/definitions/PaisDto"
+    },
+    "recintoAduaneiroDeDespacho": {
+     "$ref": "#/definitions/RecintoAduaneiroDto"
+    },
+    "recintoAduaneiroDeEmbarque": {
+     "$ref": "#/definitions/RecintoAduaneiroDto"
+    },
+    "referenciaDoEnderecoDoLocalDeDespacho": {
+     "description": "Refer\u00eancia do endere\u00e7o do local de despacho<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 240",
+     "type": "string"
+    },
+    "referenciaDoEnderecoDoLocalDeEmbarque": {
+     "description": "Refer\u00eancia do endere\u00e7o do local de embarque<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 240",
+     "type": "string"
+    },
+    "responsavelPeloACD": {
+     "enum": [
+      "REGISTRO_DA_DUE",
+      "RECEPCAO_NO_CCT"
+     ],
+     "type": "string"
+    },
+    "ruc": {
+     "description": "RUC - N\u00famero da refer\u00eancia \u00fanica de carga<br />Tamanho: 35<br />Formato: 'NAANNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN'",
+     "example": "9BR00000000100000000000000000023366",
+     "type": "string"
+    },
+    "situacao": {
+     "enum": [
+      "EM_ELABORACAO",
+      "REGISTRADA",
+      "ACD_EM_PROCESSAMENTO",
+      "CARGA_APRESENTADA_PARA_DESPACHO",
+      "LIBERADA_SEM_CONFERENCIA_ADUANEIRA",
+      "SELECIONADA_PARA_FISCALIZACAO",
+      "EMBARQUE_ANTECIPADO_COM_PENDENCIA_LPCO",
+      "EMBARQUE_ANTECIPADO_AUTORIZADO",
+      "EMBARQUE_ANTECIPADO_PENDENTE_DE_AUTORIZACAO",
+      "EM_ANALISE_FISCAL",
+      "CONCLUSAO_DA_CONFERENCIA_ADUANA",
+      "DESEMBARACADA_COM_PENDENCIA_LPCO",
+      "DESEMBARACADA",
+      "AVERBADA_SEM_DIVERGENCIA",
+      "CANCELADA_PELO_EXPORTADOR",
+      "CANCELADA_POR_EXPIRACAO_DE_PRAZO",
+      "CANCELADA_PELA_ADUANA",
+      "CANCELADA_PELA_ADUANA_A_PEDIDO_DO_EXPORTADOR",
+      "INTERROMPIDA"
+     ],
+     "type": "string"
+    },
+    "situacaoDoTratamentoAdministrativo": {
+     "enum": [
+      "DEFERIDO",
+      "DISPENSADO",
+      "PENDENTE",
+      "EM_PROCESSAMENTO",
+      "IMPEDIDO"
+     ],
+     "type": "string"
+    },
+    "situacaoEspecial": {
+     "enum": [
+      "DUE_A_POSTERIORI",
+      "EMBARQUE_ANTECIPADO",
+      "EXPORTACAO_SEM_SAIDA_PAIS"
+     ],
+     "type": "string"
+    },
+    "situacoesDaCarga": {
+     "items": {
+      "$ref": "#/definitions/SituacaoDaCargaDTO"
+     },
+     "type": "array"
+    },
+    "solicitacoes": {
+     "items": {
+      "$ref": "#/definitions/SolicitacaoDTO"
+     },
+     "type": "array"
+    },
+    "tipo": {
+     "enum": [
+      "NOTA_FISCAL_ELETRONICA",
+      "NOTA_FISCAL_FORMULARIO",
+      "SEM_NOTA"
+     ],
+     "type": "string"
+    },
+    "tratamentoPrioritario": {
+     "type": "boolean"
+    },
+    "unidadeLocalDeAnaliseFiscal": {
+     "$ref": "#/definitions/UnidadeLocalRFBDto"
+    },
+    "unidadeLocalDeDespacho": {
+     "$ref": "#/definitions/UnidadeLocalRFBDto"
+    },
+    "unidadeLocalDeEmbarque": {
+     "$ref": "#/definitions/UnidadeLocalRFBDto"
+    },
+    "valorTotalMercadoria": {
+     "description": "Valor total da mercadoria<br />Tamanho: 15,2<br />Formato: Decimal, com at\u00e9 2 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "viaDeTransporteEspecial": {
+     "$ref": "#/definitions/ViaTransporteEspecialDTO"
+    }
+   },
+   "type": "object"
+  },
+  "DUEResumida": {
+   "properties": {
+    "codigoRecintoAduaneiroDespacho": {
+     "description": "C\u00f3digo do recinto aduaneiro de despacho<br />Tamanho: 7<br />Formato: 'NNNNNNN'",
+     "example": "8911101",
+     "type": "string"
+    },
+    "codigoRecintoAduaneiroEmbarque": {
+     "description": "C\u00f3digo do recinto aduaneiro de embarque<br />Tamanho: 7<br />Formato: 'NNNNNNN'",
+     "example": "7911101",
+     "type": "string"
+    },
+    "controleAdministrativo": {
+     "allowEmptyValue": true,
+     "description": "Controle Administrativo<br />Dom\u00ednio: <br />1 = Deferido<br /> 2 = Dispensado<br />3 = Pendente<br />4 = Em processamento<br />5 = Impedido",
+     "format": "int32",
+     "type": "integer"
+    },
+    "dataSituacaoDUE": {
+     "description": "Data da situa\u00e7\u00e3o<br />Formato:'yyyy-MM-dd'T'HH:mm:ss.SSSZ'",
+     "example": "2019-09-20T14:13:46.966Z",
+     "type": "string"
+    },
+    "declarante": {
+     "$ref": "#/definitions/Declarante"
+    },
+    "exportadores": {
+     "items": {
+      "$ref": "#/definitions/Exportador"
+     },
+     "type": "array"
+    },
+    "indicadorBloqueio": {
+     "description": "Indicador de bloqueio<br />Dom\u00ednio: <br />1 = Bloqueado<br />2 = Desbloqueado",
+     "format": "int32",
+     "type": "integer"
+    },
+    "latitudeDespacho": {
+     "description": "Latitude do Local de Despacho<br />Regex: \"^((-)?90(\\\\.[0]{6}))|((-)?([0-9]|[1-8][0-9])(\\\\.[0-9]{6}))$\"",
+     "type": "string"
+    },
+    "longitudeDespacho": {
+     "description": "Latitude do Local de embarque<br />Regex: \"^((-)?90(\\\\.[0]{6}))|((-)?([0-9]|[1-8][0-9])(\\\\.[0-9]{6}))$\"",
+     "type": "string"
+    },
+    "numeroDUE": {
+     "description": "N\u00famero da DUE<br />Tamanho: 14<br />Formato: 'NNAANNNNNNNNNN'",
+     "example": "19BR0000056196",
+     "type": "string"
+    },
+    "numeroRUC": {
+     "description": "RUC - N\u00famero da refer\u00eancia \u00fanica de carga<br />Tamanho: 35<br />Formato: 'NAANNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN'",
+     "example": "9BR00000000100000000000000000023366",
+     "type": "string"
+    },
+    "responsavelUADespacho": {
+     "description": "Respons\u00e1vel pela Unidade Aduaneira do Despacho<br />Tamanho m\u00ednimo: 1<br />Tamanho m\u00e1ximo: 14",
+     "type": "string"
+    },
+    "situacaoCarga": {
+     "description": "Situa\u00e7\u00e3o da Carga<br />Dom\u00ednio: <br />1 = Estocada<br />2 = Em Tr\u00e2nsito<br />3 = Carga Completamente Exportada",
+     "items": {
+      "format": "int32",
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "situacaoDUE": {
+     "description": "Situa\u00e7\u00e3o<br />Dom\u00ednio: <br />1 = Em elabora\u00e7\u00e3o<br /> 10 = Registrada<br />11 = Declara\u00e7\u00e3o apresentada para despacho<br /> 15 = ACD em processamento<br />20 = Liberada sem confer\u00eancia aduaneira<br /> 21 = Selecionada para confer\u00eancia aduaneira<br />24 = Embarque antecipado pendente de LPCO<br /> 25 = Embarque antecipado autorizado<br />26 = Embarque antecipado pendente de autoriza\u00e7\u00e3o<br /> 30 = Em an\u00e1lise fiscal<br />35 = Conclu\u00edda an\u00e1lise fiscal<br /> 36 = Desembara\u00e7o pendente de LPCO<br /> 40 = Desembara\u00e7ada<br />70 = Averbada<br /> 80 = Cancelada pelo exportador<br /> 81 = Cancelada por expira\u00e7\u00e3o de prazo<br />82 = Cancelada pela RFB<br /> 83 = Cancelada pela RFB a pedido do exportador<br /> 86 = Interrompida",
+     "format": "int32",
+     "type": "integer"
+    },
+    "uaDespacho": {
+     "description": "Unidade aduaneira de despacho<br />Tamanho: 7<br />Formato: 'NNNNNNN'",
+     "example": "0317900",
+     "type": "string"
+    },
+    "uaEmbarque": {
+     "description": "Unidade aduaneira de Embarque<br />Tamanho: 7<br />Formato: 'NNNNNNN'",
+     "example": "0317900",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "DeclaracaoTributaria": {
+   "properties": {
+    "compensacoes": {
+     "items": {
+      "$ref": "#/definitions/Compensacao"
+     },
+     "type": "array"
+    },
+    "contestacoes": {
+     "items": {
+      "$ref": "#/definitions/Contestacao"
+     },
+     "type": "array"
+    },
+    "divergente": {
+     "type": "boolean"
+    },
+    "recolhimentos": {
+     "items": {
+      "$ref": "#/definitions/Recolhimento"
+     },
+     "type": "array"
+    }
+   },
+   "type": "object"
+  },
+  "Declarant": {
+   "properties": {
+    "contact": {
+     "$ref": "#/definitions/Contact",
+     "xml": {
+      "name": "Contact",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    },
+    "id": {
+     "$ref": "#/definitions/DeclarantIdentificationIDType",
+     "xml": {
+      "name": "ID",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  },
+  "DeclarantIdentificationIDType": {
+   "properties": {
+    "schemeID": {
+     "type": "string",
+     "xml": {
+      "attribute": true
+     }
+    },
+    "value": {
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "Declarante": {
+   "properties": {
+    "numero": {
+     "description": "N\u00famero do documento<br />Tamanho m\u00ednimo: 1<br />Tamanho m\u00e1ximo: 20",
+     "type": "string"
+    },
+    "tipo": {
+     "description": "Tipo<br />Dom\u00ednio: <br />'PF' = Pessoa F\u00edsica<br />'PJ' = Pessoa Jur\u00eddica<br />'ES' = Estrangeiro ",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "Declaration": {
+   "properties": {
+    "declarationDrawbackIsencao": {
+     "$ref": "#/definitions/DeclarationDrawbackIsencao",
+     "xml": {
+      "name": "DeclarationDrawbackIsencao",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    },
+    "declarationNFe": {
+     "$ref": "#/definitions/DeclarationNFe",
+     "xml": {
+      "name": "DeclarationNFe",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    },
+    "declarationNoNF": {
+     "$ref": "#/definitions/DeclarationNoNF",
+     "xml": {
+      "name": "DeclarationNoNF",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    },
+    "declarationNoNFSimplified": {
+     "$ref": "#/definitions/DeclarationNoNFSimplified",
+     "xml": {
+      "name": "DeclarationNoNFSimplified",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    }
+   },
+   "type": "object",
+   "xml": {
+    "name": "Declaration",
+    "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+   }
+  },
+  "DeclarationDrawbackIsencao": {
+   "properties": {
+    "goodsShipment": {
+     "items": {
+      "$ref": "#/definitions/GoodsShipment",
+      "xml": {
+       "name": "GoodsShipment"
+      }
+     },
+     "type": "array",
+     "xml": {
+      "name": "GoodsShipment"
+     }
+    }
+   },
+   "required": [
+    "goodsShipment"
+   ],
+   "type": "object"
+  },
+  "DeclarationIdentificationIDType": {
+   "properties": {
+    "schemeID": {
+     "type": "string",
+     "xml": {
+      "attribute": true
+     }
+    },
+    "value": {
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "DeclarationNFe": {
+   "properties": {
+    "additionalDocument": {
+     "items": {
+      "$ref": "#/definitions/AdditionalDocument",
+      "xml": {
+       "name": "AdditionalDocument"
+      }
+     },
+     "type": "array",
+     "xml": {
+      "name": "AdditionalDocument"
+     }
+    },
+    "additionalInformation": {
+     "items": {
+      "$ref": "#/definitions/AdditionalInformation",
+      "xml": {
+       "name": "AdditionalInformation"
+      }
+     },
+     "type": "array",
+     "xml": {
+      "name": "AdditionalInformation"
+     }
+    },
+    "currencyExchange": {
+     "$ref": "#/definitions/CurrencyExchange",
+     "xml": {
+      "name": "CurrencyExchange"
+     }
+    },
+    "declarant": {
+     "$ref": "#/definitions/Declarant",
+     "xml": {
+      "name": "Declarant"
+     }
+    },
+    "declarationOffice": {
+     "$ref": "#/definitions/DeclarationOffice",
+     "xml": {
+      "name": "DeclarationOffice"
+     }
+    },
+    "dutyTaxFee": {
+     "items": {
+      "$ref": "#/definitions/DutyTaxFee",
+      "xml": {
+       "name": "DutyTaxFee"
+      }
+     },
+     "type": "array",
+     "xml": {
+      "name": "DutyTaxFee"
+     }
+    },
+    "exitOffice": {
+     "$ref": "#/definitions/ExitOffice",
+     "xml": {
+      "name": "ExitOffice"
+     }
+    },
+    "goodsShipment": {
+     "items": {
+      "$ref": "#/definitions/GoodsShipment",
+      "xml": {
+       "name": "GoodsShipment"
+      }
+     },
+     "type": "array",
+     "xml": {
+      "name": "GoodsShipment"
+     }
+    },
+    "id": {
+     "$ref": "#/definitions/DeclarationIdentificationIDType",
+     "xml": {
+      "name": "ID"
+     }
+    },
+    "ucr": {
+     "$ref": "#/definitions/UCR",
+     "xml": {
+      "name": "UCR"
+     }
+    }
+   },
+   "required": [
+    "currencyExchange",
+    "declarant",
+    "declarationOffice",
+    "exitOffice",
+    "goodsShipment"
+   ],
+   "type": "object"
+  },
+  "DeclarationNoNF": {
+   "properties": {
+    "additionalInformation": {
+     "items": {
+      "$ref": "#/definitions/AdditionalInformation",
+      "xml": {
+       "name": "AdditionalInformation"
+      }
+     },
+     "type": "array",
+     "xml": {
+      "name": "AdditionalInformation"
+     }
+    },
+    "currencyExchange": {
+     "$ref": "#/definitions/CurrencyExchange",
+     "xml": {
+      "name": "CurrencyExchange"
+     }
+    },
+    "declarant": {
+     "$ref": "#/definitions/Declarant",
+     "xml": {
+      "name": "Declarant"
+     }
+    },
+    "declarationOffice": {
+     "$ref": "#/definitions/DeclarationOffice",
+     "xml": {
+      "name": "DeclarationOffice"
+     }
+    },
+    "exitOffice": {
+     "$ref": "#/definitions/ExitOffice",
+     "xml": {
+      "name": "ExitOffice"
+     }
+    },
+    "goodsShipment": {
+     "items": {
+      "$ref": "#/definitions/GoodsShipment",
+      "xml": {
+       "name": "GoodsShipment"
+      }
+     },
+     "type": "array",
+     "xml": {
+      "name": "GoodsShipment"
+     }
+    },
+    "id": {
+     "$ref": "#/definitions/DeclarationIdentificationIDType",
+     "xml": {
+      "name": "ID"
+     }
+    },
+    "ucr": {
+     "$ref": "#/definitions/UCR",
+     "xml": {
+      "name": "UCR"
+     }
+    }
+   },
+   "required": [
+    "currencyExchange",
+    "declarant",
+    "declarationOffice",
+    "exitOffice",
+    "goodsShipment"
+   ],
+   "type": "object"
+  },
+  "DeclarationNoNFSimplified": {
+   "properties": {
+    "additionalInformation": {
+     "items": {
+      "$ref": "#/definitions/AdditionalInformation",
+      "xml": {
+       "name": "AdditionalInformation"
+      }
+     },
+     "type": "array",
+     "xml": {
+      "name": "AdditionalInformation"
+     }
+    },
+    "currencyExchange": {
+     "$ref": "#/definitions/CurrencyExchange",
+     "xml": {
+      "name": "CurrencyExchange"
+     }
+    },
+    "declarant": {
+     "$ref": "#/definitions/Declarant",
+     "xml": {
+      "name": "Declarant"
+     }
+    },
+    "declarationOffice": {
+     "$ref": "#/definitions/DeclarationOffice",
+     "xml": {
+      "name": "DeclarationOffice"
+     }
+    },
+    "exitOffice": {
+     "$ref": "#/definitions/ExitOffice",
+     "xml": {
+      "name": "ExitOffice"
+     }
+    },
+    "goodsShipment": {
+     "items": {
+      "$ref": "#/definitions/GoodsShipment",
+      "xml": {
+       "name": "GoodsShipment"
+      }
+     },
+     "type": "array",
+     "xml": {
+      "name": "GoodsShipment"
+     }
+    },
+    "invoice": {
+     "$ref": "#/definitions/Invoice",
+     "xml": {
+      "name": "Invoice"
+     }
+    },
+    "ucr": {
+     "$ref": "#/definitions/UCR",
+     "xml": {
+      "name": "UCR"
+     }
+    }
+   },
+   "required": [
+    "currencyExchange",
+    "declarant",
+    "declarationOffice",
+    "exitOffice",
+    "goodsShipment",
+    "invoice"
+   ],
+   "type": "object"
+  },
+  "DeclarationOffice": {
+   "properties": {
+    "id": {
+     "$ref": "#/definitions/DeclarationOfficeIdentificationCodeType",
+     "xml": {
+      "name": "ID",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    },
+    "warehouse": {
+     "$ref": "#/definitions/Warehouse",
+     "xml": {
+      "name": "Warehouse",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    }
+   },
+   "required": [
+    "id",
+    "warehouse"
+   ],
+   "type": "object"
+  },
+  "DeclarationOfficeIdentificationCodeType": {
+   "properties": {
+    "listID": {
+     "type": "string",
+     "xml": {
+      "attribute": true
+     }
+    },
+    "value": {
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "DocumentoDeTransformacao": {
+   "properties": {
+    "numero": {
+     "description": "N\u00famero<br />Tamanho m\u00ednimo: 1<br />Tamanho m\u00e1ximo: 30",
+     "type": "string"
+    },
+    "numeroDoItem": {
+     "description": "N\u00famero<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 20",
+     "type": "string"
+    },
+    "numeroDoProcesso": {
+     "description": "N\u00famero do processo<br />Formato: Inteiro, com at\u00e9 17 digitos",
+     "format": "int64",
+     "type": "integer"
+    },
+    "quantidadeUtilizada": {
+     "description": "Quantidade utilizada<br />Tamanho: 19,5<br />Formato: Decimal, com at\u00e9 5 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "tipo": {
+     "enum": [
+      "DI",
+      "DSI_ELETRONICA",
+      "DSI_FORMULARIO",
+      "E_DBV",
+      "DUE_ITEM",
+      "DSE",
+      "RE",
+      "DUIMP",
+      "DSE_FORMULARIO"
+     ],
+     "type": "string"
+    }
+   },
+   "required": [
+    "numero"
+   ],
+   "type": "object"
+  },
+  "DocumentoImportacao": {
+   "properties": {
+    "complemento": {
+     "description": "Informa\u00e7\u00e3o complementar<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 20",
+     "type": "string"
+    },
+    "dataRegistro": {
+     "description": "Data de registro<br />Formato:'yyyy-MM-dd'T'HH:mm:ss.SSSZ'",
+     "example": "2019-09-20T14:13:46.966Z",
+     "format": "date-time",
+     "type": "string"
+    },
+    "numero": {
+     "type": "string"
+    },
+    "numeroDI": {
+     "description": "N\u00famero do documento de Importa\u00e7\u00e3o<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 30",
+     "type": "string"
+    },
+    "numeroDSI": {
+     "description": "N\u00famero da declara\u00e7\u00e3o simplificada de importa\u00e7\u00e3o<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 30",
+     "type": "string"
+    },
+    "numeroDSIFormulario": {
+     "description": "N\u00famero da declara\u00e7\u00e3o simplificada de importa\u00e7\u00e3o formul\u00e1rio<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 30",
+     "type": "string"
+    },
+    "numeroEDBV": {
+     "description": "N\u00famero da Declar\u00e7\u00e3o de Bens e Valores<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 30",
+     "type": "string"
+    },
+    "numeroProcesso": {
+     "description": "N\u00famero do processo<br />Formato: Inteiro, com at\u00e9 17 digitos",
+     "format": "int64",
+     "type": "integer"
+    },
+    "quantidadeUtilizada": {
+     "description": "Valor da mercadoria na condi\u00e7\u00e3o de venda<br />Tamanho: 14,5<br />Formato: Decimal, com at\u00e9 5 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "tipo": {
+     "enum": [
+      "DI",
+      "DSI_ELETRONICA",
+      "DSI_FORMULARIO",
+      "E_DBV",
+      "DUE_ITEM",
+      "DSE",
+      "RE",
+      "DUIMP",
+      "DSE_FORMULARIO"
+     ],
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "DutyTaxFee": {
+   "properties": {
+    "payment": {
+     "$ref": "#/definitions/Payment",
+     "xml": {
+      "name": "Payment",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    }
+   },
+   "required": [
+    "payment"
+   ],
+   "type": "object"
+  },
+  "Enquadramento": {
+   "properties": {
+    "codigo": {
+     "description": "C\u00f3digo<br />Formato: Inteiro, com at\u00e9 5 digitos",
+     "format": "int32",
+     "type": "integer"
+    },
+    "dataRegistro": {
+     "description": "Data de Registro<br />Formato:'yyyy-MM-dd'T'HH:mm:ss.SSSZ'",
+     "example": "2019-09-20T14:13:46.966Z",
+     "format": "date-time",
+     "type": "string"
+    },
+    "descricao": {
+     "description": "Descri\u00e7\u00e3o<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 50",
+     "type": "string"
+    },
+    "grupo": {
+     "description": "C\u00f3digo<br />Formato: Inteiro, com 1 digito",
+     "format": "int32",
+     "type": "integer"
+    },
+    "tipo": {
+     "description": "C\u00f3digo<br />Formato: Inteiro, com 1 digito",
+     "format": "int32",
+     "type": "integer"
+    }
+   },
+   "type": "object"
+  },
+  "EventoDoHistoricoDTO": {
+   "properties": {
+    "dataEHoraDoEvento": {
+     "description": "Data e hora do evento<br />Formato:'yyyy-MM-dd'T'HH:mm:ss.SSSZ'",
+     "example": "2019-09-20T14:13:46.966Z",
+     "format": "date-time",
+     "type": "string"
+    },
+    "detalhes": {
+     "allowEmptyValue": true,
+     "description": "Detalhes<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 400",
+     "type": "string"
+    },
+    "evento": {
+     "description": "Evento<br />Tamanho m\u00ednimo: 1<br />Tamanho m\u00e1ximo: 150",
+     "type": "string"
+    },
+    "informacoesAdicionais": {
+     "allowEmptyValue": true,
+     "description": "Informa\u00e7\u00f5es adicionais<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 4000",
+     "type": "string"
+    },
+    "motivo": {
+     "description": "Motivo<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 150",
+     "type": "string"
+    },
+    "responsavel": {
+     "description": "Respons\u00e1vel<br />Tamanho m\u00ednimo: 1<br />Tamanho m\u00e1ximo: 100",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "ExigenciaFiscalEstruturada": {
+   "properties": {
+    "dataLiberacao": {
+     "description": "Data do atendimento ou dispensa da exig\u00eancia<br />Formato:'yyyy-MM-dd'T'HH:mm:ss.SSSZ'",
+     "example": "2019-09-20T14:13:46.966Z",
+     "format": "date-time",
+     "type": "string"
+    },
+    "dataRegistro": {
+     "description": "Data de registro da exig\u00eancia<br />Formato:'yyyy-MM-dd'T'HH:mm:ss.SSSZ'",
+     "example": "2019-09-20T14:13:46.966Z",
+     "format": "date-time",
+     "type": "string"
+    },
+    "descricaoComplementar": {
+     "description": "Descri\u00e7\u00e3o complementar da exig\u00eancia<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 4000",
+     "type": "string"
+    },
+    "descricaoExigencia": {
+     "description": "Texto do modelo da exig\u00eancia<br />Tamanho m\u00ednimo: 1<br />Tamanho m\u00e1ximo: 8000",
+     "type": "string"
+    },
+    "itemDue": {
+     "$ref": "#/definitions/ItemDueExigenciaFiscalDTO"
+    },
+    "justificativaDispensa": {
+     "description": "Justificativa do servidor ao dispensar uma exig\u00eancia<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 4000",
+     "type": "string"
+    },
+    "listaFundamentoLegal": {
+     "items": {
+      "$ref": "#/definitions/FundamentoLegalExigenciaFiscalDTO"
+     },
+     "type": "array"
+    },
+    "matriculaServidorResp": {
+     "description": "Matr\u00edcula do servidor respons\u00e1vel pela cria\u00e7\u00e3o da exig\u00eancia<br />Tamanho m\u00ednimo: 1<br />Tamanho m\u00e1ximo: 15",
+     "type": "string"
+    },
+    "matriculaServidorRespLiberacao": {
+     "description": "Matr\u00edcula servidor do servidor respons\u00e1vel pela dispensa ou atendimento da exig\u00eancia<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 15",
+     "type": "string"
+    },
+    "ncmSugerida": {
+     "description": "NCM sugerida<br />Tamanho: 8",
+     "type": "string"
+    },
+    "numeroDocumento": {
+     "description": "N\u00famero da DU-E<br />Tamanho: 14<br />Formato: 'NNAANNNNNNNNNN'",
+     "example": "21BR0004507604",
+     "type": "string"
+    },
+    "numeroExigencia": {
+     "description": "N\u00famero de ordem da exig\u00eancia<br />Formato: Inteiro, com at\u00e9 3 digitos",
+     "format": "int32",
+     "type": "integer"
+    },
+    "observacaoAtendimento": {
+     "description": "Observa\u00e7\u00e3o do servidor ao atender uma exig\u00eancia<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 4000",
+     "type": "string"
+    },
+    "orgao": {
+     "description": "\u00d3rg\u00e3o respons\u00e1vel pela cria\u00e7\u00e3o da exig\u00eancia<br />Tamanho m\u00ednimo: 1<br />Tamanho m\u00e1ximo: 10",
+     "type": "string"
+    },
+    "situacao": {
+     "$ref": "#/definitions/SituacaoExigenciaFiscalDTO"
+    },
+    "valorRecolherMulta": {
+     "description": "Valor a recolher de Multa<br />Tamanho: 15,2<br />Formato: Decimal, com at\u00e9 2 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "versaoDocumento": {
+     "description": "N\u00famero da vers\u00e3o da DU-E<br />Formato: Inteiro, com at\u00e9 10 digitos",
+     "format": "int32",
+     "type": "integer"
+    }
+   },
+   "type": "object"
+  },
+  "ExitOffice": {
+   "properties": {
+    "id": {
+     "$ref": "#/definitions/ExitOfficeIdentificationCodeType",
+     "xml": {
+      "name": "ID",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    },
+    "warehouse": {
+     "$ref": "#/definitions/Warehouse",
+     "xml": {
+      "name": "Warehouse",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  },
+  "ExitOfficeIdentificationCodeType": {
+   "properties": {
+    "schemeID": {
+     "type": "string",
+     "xml": {
+      "attribute": true
+     }
+    },
+    "value": {
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "ExportacaoTemporaria": {
+   "properties": {
+    "numeroDoProcesso": {
+     "description": "N\u00famero do processo<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 17",
+     "type": "string"
+    },
+    "prazo": {
+     "description": "Prazo<br />Formato: Inteiro, com at\u00e9 4 digitos",
+     "format": "int32",
+     "type": "integer"
+    },
+    "temporaria": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "temporaria"
+   ],
+   "type": "object"
+  },
+  "Exportador": {
+   "properties": {
+    "numero": {
+     "description": "N\u00famero do documento<br />Tamanho m\u00ednimo: 1<br />Tamanho m\u00e1ximo: 20",
+     "type": "string"
+    },
+    "tipo": {
+     "description": "Tipo<br />Dom\u00ednio: <br />'PF' = Pessoa F\u00edsica<br />'PJ' = Pessoa Jur\u00eddica<br />'ES' = Estrangeiro ",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "FundamentoLegal": {
+   "properties": {
+    "codigo": {
+     "description": "C\u00f3digo<br />Formato: Inteiro, com at\u00e9 17 digitos",
+     "format": "int64",
+     "type": "integer"
+    },
+    "nome": {
+     "description": "Nome<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 100",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "FundamentoLegalExigenciaFiscalDTO": {
+   "properties": {
+    "linkNorma": {
+     "description": "Link da norma <br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 500",
+     "type": "string"
+    },
+    "textoFundamentoLegal": {
+     "description": "Dados do fundamento legal <br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 80",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "GoodsShipment": {
+   "properties": {
+    "governmentAgencyGoodsItem": {
+     "items": {
+      "$ref": "#/definitions/GovernmentAgencyGoodsItem",
+      "xml": {
+       "name": "GovernmentAgencyGoodsItem"
+      }
+     },
+     "type": "array",
+     "xml": {
+      "name": "GovernmentAgencyGoodsItem",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    }
+   },
+   "required": [
+    "governmentAgencyGoodsItem"
+   ],
+   "type": "object"
+  },
+  "GovernmentAgencyGoodsItem": {
+   "properties": {
+    "additionalDocument": {
+     "items": {
+      "$ref": "#/definitions/AdditionalDocument",
+      "xml": {
+       "name": "AdditionalDocument"
+      }
+     },
+     "type": "array",
+     "xml": {
+      "name": "AdditionalDocument",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    },
+    "governmentProcedure": {
+     "items": {
+      "$ref": "#/definitions/GovernmentProcedure",
+      "xml": {
+       "name": "GovernmentProcedure"
+      }
+     },
+     "type": "array",
+     "xml": {
+      "name": "GovernmentProcedure",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    },
+    "sequenceNumeric": {
+     "type": "number",
+     "xml": {
+      "name": "SequenceNumeric",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    }
+   },
+   "required": [
+    "additionalDocument",
+    "governmentProcedure",
+    "sequenceNumeric"
+   ],
+   "type": "object"
+  },
+  "GovernmentProcedure": {
+   "properties": {
+    "currentCode": {
+     "$ref": "#/definitions/GovernmentProcedureCurrentCodeType",
+     "xml": {
+      "name": "CurrentCode",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    }
+   },
+   "required": [
+    "currentCode"
+   ],
+   "type": "object"
+  },
+  "GovernmentProcedureCurrentCodeType": {
+   "properties": {
+    "schemeID": {
+     "type": "string",
+     "xml": {
+      "attribute": true
+     }
+    },
+    "value": {
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "Invoice": {
+   "properties": {
+    "additionalInformation": {
+     "$ref": "#/definitions/AdditionalInformation",
+     "xml": {
+      "name": "AdditionalInformation",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    },
+    "typeCode": {
+     "type": "string",
+     "xml": {
+      "name": "TypeCode",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    }
+   },
+   "type": "object"
+  },
+  "ItemDUERemoteDTO": {
+   "properties": {
+    "atributoDestaqueNcmBD": {
+     "description": "Atributo de destaque da NCM<br />Tamanho: 2<br />Formato: 'NN'",
+     "example": "01",
+     "type": "string"
+    },
+    "atributos": {
+     "items": {
+      "$ref": "#/definitions/AtributoDto"
+     },
+     "type": "array"
+    },
+    "calculoTributario": {
+     "$ref": "#/definitions/CalculoTributarioDto"
+    },
+    "codigoCondicaoVenda": {
+     "$ref": "#/definitions/CondicaoVendaDTO"
+    },
+    "dataDeConversao": {
+     "description": "Data de convers\u00e3o<br />Formato:'yyyy-MM-dd'T'HH:mm:ss.SSSZ'",
+     "example": "2019-09-20T14:13:46.966Z",
+     "format": "date-time",
+     "type": "string"
+    },
+    "descricaoComplementar": {
+     "description": "Descri\u00e7\u00e3o complementar<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 2000",
+     "type": "string"
+    },
+    "descricaoDaMercadoria": {
+     "description": "Descri\u00e7\u00e3o da Mercadoria<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 2000",
+     "type": "string"
+    },
+    "documentosDeTransformacao": {
+     "items": {
+      "$ref": "#/definitions/DocumentoDeTransformacao"
+     },
+     "type": "array"
+    },
+    "documentosImportacao": {
+     "items": {
+      "$ref": "#/definitions/DocumentoImportacao"
+     },
+     "type": "array"
+    },
+    "enderecoImportador": {
+     "description": "Endere\u00e7o do importador<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 380",
+     "type": "string"
+    },
+    "exportacaoTemporaria": {
+     "$ref": "#/definitions/ExportacaoTemporaria"
+    },
+    "exportador": {
+     "$ref": "#/definitions/PessoaDTO"
+    },
+    "itemDaNotaFiscalDeExportacao": {
+     "$ref": "#/definitions/ItemDaNotaFiscalRemoteDTO"
+    },
+    "itensDaNotaDeRemessa": {
+     "items": {
+      "$ref": "#/definitions/ItemDaNotaFiscalRemoteDTO"
+     },
+     "type": "array"
+    },
+    "itensDeNotaComplementar": {
+     "items": {
+      "$ref": "#/definitions/ItemDaNotaFiscalRemoteDTO"
+     },
+     "type": "array"
+    },
+    "listaCertificado": {
+     "description": "Lista de certificados de origem associados ao item.",
+     "items": {
+      "$ref": "#/definitions/CertificadoDTO"
+     },
+     "type": "array"
+    },
+    "listaDeEnquadramentos": {
+     "items": {
+      "$ref": "#/definitions/Enquadramento"
+     },
+     "type": "array"
+    },
+    "listaPaisDestino": {
+     "items": {
+      "$ref": "#/definitions/PaisDto"
+     },
+     "type": "array"
+    },
+    "motivoDoTratamentoPrioritario": {
+     "description": "Motivo do Tratamento priorit\u00e1rio<br />Dom\u00ednio: <br />1 = Carga viva<br />2 = Carga perec\u00edvel<br />3 = Carga perigosa<br />4 = Urna funer\u00e1ria<br />5 = \u00d3rg\u00e3os humano<br />6 = Partes/pe\u00e7as de aeronave",
+     "type": "string"
+    },
+    "ncm": {
+     "$ref": "#/definitions/NcmDto"
+    },
+    "nomeImportador": {
+     "description": "Nome do importador<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 60",
+     "type": "string"
+    },
+    "numero": {
+     "description": "N\u00famero do item<br />Formato: Inteiro, com at\u00e9 5 digitos",
+     "format": "int32",
+     "type": "integer"
+    },
+    "percentualDeComissaoDoAgente": {
+     "description": "Percentual de comiss\u00e3o do Agente<br />Tamanho: 3,2<br />Formato: Decimal, com at\u00e9 2 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "pesoLiquidoTotal": {
+     "description": "Peso l\u00edquido total<br />Tamanho: 14,5<br />Formato: Decimal, com at\u00e9 5 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "quantidadeNaUnidadeComercializada": {
+     "description": "Quantidade na unidade comercializada<br />Tamanho: 14,5<br />Formato: Decimal, com at\u00e9 5 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "quantidadeNaUnidadeEstatistica": {
+     "description": "Quantidade na unidade comercializada<br />Tamanho: 14,5<br />Formato: Decimal, com at\u00e9 5 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "tratamentosAdministrativos": {
+     "items": {
+      "$ref": "#/definitions/TratamentoAdministrativo"
+     },
+     "type": "array"
+    },
+    "unidadeComercializada": {
+     "allowEmptyValue": true,
+     "description": "Unidade comercializada<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 20",
+     "type": "string"
+    },
+    "valorDaMercadoriaNaCondicaoDeVenda": {
+     "description": "Valor da mercadoria na condi\u00e7\u00e3o de venda<br />Tamanho: 15,2<br />Formato: Decimal, com at\u00e9 2 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "valorDaMercadoriaNaCondicaoDeVendaEmReais": {
+     "type": "number"
+    },
+    "valorDaMercadoriaNoLocalDeEmbarque": {
+     "description": "Valor da Mercadoria no local de embarque<br />Tamanho: 15,2<br />Formato: Decimal, com at\u00e9 2 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "valorDaMercadoriaNoLocalDeEmbarqueEmReais": {
+     "description": "Valor da Mercadoria no local de embarque em reais<br />Tamanho: 15,2<br />Formato: Decimal, com at\u00e9 2 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "valorFinanciado": {
+     "description": "Valor Financiado<br />Tamanho: 15,2<br />Formato: Decimal, com at\u00e9 2 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "valorTotal": {
+     "description": "Valor total<br />Tamanho: 15,2<br />Formato: Decimal, com at\u00e9 2 casas decimais separadas por ponto.",
+     "type": "number"
+    }
+   },
+   "type": "object"
+  },
+  "ItemDaNotaFiscalRemoteDTO": {
+   "properties": {
+    "apresentadaParaDespacho": {
+     "type": "boolean"
+    },
+    "cfop": {
+     "description": "CFOP<br />Formato: Inteiro, com at\u00e9 3 digitos",
+     "format": "int32",
+     "type": "integer"
+    },
+    "codigoDoProduto": {
+     "description": "C\u00f3digo do produto<br />Tamanho m\u00ednimo: 1<br />Tamanho m\u00e1ximo: 60",
+     "type": "string"
+    },
+    "ncm": {
+     "$ref": "#/definitions/NcmDto",
+     "description": "NCM<br />Formato: Inteiro, com at\u00e9 8 digitos"
+    },
+    "notaFiscal": {
+     "$ref": "#/definitions/NotaFiscalRemoteDTO"
+    },
+    "numeroDoItem": {
+     "description": "N\u00famero<br />Tamanho: 3,0<br />Formato: Decimal, com 0 casas decimais.",
+     "type": "number"
+    },
+    "quantidadeComercial": {
+     "description": "Quantidade comercializada<br />Tamanho: 11,4<br />Formato: Decimal, com at\u00e9 4 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "quantidadeConsumida": {
+     "allowEmptyValue": true,
+     "description": "Quantidade consumida<br />Tamanho: 14,5<br />Formato: Decimal, com at\u00e9 5 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "quantidadeEstatistica": {
+     "description": "Quantidade estat\u00edstica<br />Tamanho: 11,4<br />Formato: Decimal, com at\u00e9 4 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "unidadeComercial": {
+     "allowEmptyValue": true,
+     "description": "Unidade comercial<br />Tamanho m\u00ednimo: 1<br />Tamanho m\u00e1ximo: 6",
+     "type": "string"
+    },
+    "valorTotalBruto": {
+     "description": "Valor total bruto<br />Tamanho: 13,2<br />Formato: Decimal, com at\u00e9 2 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "valorTotalCalculado": {
+     "description": "Valor total calculado<br />Tamanho: 13,2<br />Formato: Decimal, com at\u00e9 2 casas decimais separadas por ponto.",
+     "type": "number"
+    }
+   },
+   "type": "object"
+  },
+  "ItemDeDUE": {
+   "properties": {
+    "numero": {
+     "description": "N\u00famero<br />Formato: Inteiro, com at\u00e9 5 digitos",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "ItemDoAtoConcessorio": {
+   "properties": {
+    "ncm": {
+     "description": "NCM<br />Tamanho: 8<br />Formato: 'NNNNNNNN'",
+     "example": "01013000",
+     "type": "string"
+    },
+    "numero": {
+     "description": "N\u00famero<br />Formato: Inteiro, com at\u00e9 5 digitos",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "ItemDueExigenciaFiscalDTO": {
+   "properties": {
+    "codigoNCM": {
+     "description": "NCM <br />Tamanho: 8",
+     "type": "string"
+    },
+    "descricaoMercadoria": {
+     "description": "Descri\u00e7\u00e3o da mercadoria ou descri\u00e7\u00e3o do item de nota fiscal<br />Tamanho m\u00e1ximo: 256",
+     "type": "string"
+    },
+    "numeroItemDue": {
+     "description": "N\u00famero do item<br />Formato: Inteiro, com at\u00e9 5 digitos",
+     "type": "string"
+    },
+    "numeroItemNotaFiscal": {
+     "description": "N\u00famero<br />Tamanho: 3,0<br />Formato: Decimal, com 0 casas decimais.",
+     "type": "string"
+    },
+    "numeroNotaFiscal": {
+     "allowEmptyValue": true,
+     "description": "Chave de acesso<br />Tamanho: 44<br />Formato: 'NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN'",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "Link": {
+   "properties": {
+    "href": {
+     "description": "Href<br />Tamanho m\u00ednimo: 1<br />Tamanho m\u00e1ximo: 1024",
+     "type": "string"
+    },
+    "method": {
+     "enum": [
+      "GET",
+      "HEAD",
+      "POST",
+      "PUT",
+      "DELETE",
+      "OPTIONS",
+      "TRACE",
+      "PATCH"
+     ],
+     "type": "string"
+    },
+    "rel": {
+     "description": "Rel<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 200",
+     "type": "string"
+    },
+    "title": {
+     "description": "Title<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 200",
+     "type": "string"
+    },
+    "type": {
+     "description": "Media Type<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 50",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "MemoriaCalculoDto": {
+   "properties": {
+    "percentualDeReducaoDaAliquota": {
+     "description": "Percentual de redu\u00e7\u00e3o da al\u00edquota<br />Tamanho: 16,5<br />Formato: Decimal, com at\u00e9 5 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "percentualDeReducaoDaBaseCalculado": {
+     "description": "Percentual da redu\u00e7\u00e3o da base de c\u00e1lculo<br />Tamanho: 16,5<br />Formato: Decimal, com at\u00e9 5 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "tipoDeAliquota": {
+     "enum": [
+      "AD_VALOREM",
+      "ESPECIFICA"
+     ],
+     "type": "string"
+    },
+    "valorBaseDeCalculo": {
+     "description": "Valor da base de c\u00e1lculo<br />Tamanho: 16,7<br />Formato: Decimal, com at\u00e9 7 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "valorBaseDeCalculoEspecifico": {
+     "description": "Valor da base de c\u00e1lculo espec\u00edfica<br />Tamanho: 16,7<br />Formato: Decimal, com at\u00e9 7 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "valorBaseDeCalculoReduzido": {
+     "description": "Valor da base de c\u00e1lculo reduzido<br />Tamanho: 16,7<br />Formato: Decimal, com at\u00e9 7 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "valorDaAliquota": {
+     "description": "Valor da al\u00edquota<br />Tamanho: 16,7<br />Formato: Decimal, com at\u00e9 7 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "valorDaAliquotaEspecifica": {
+     "description": "Valor da al\u00edquota espec\u00edfica<br />Tamanho: 16,7<br />Formato: Decimal, com at\u00e9 7 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "valorDaAliquotaReduzida": {
+     "description": "Valor da aliquota reduzida<br />Tamanho: 16,7<br />Formato: Decimal, com at\u00e9 7 casas decimais separadas por ponto.",
+     "type": "number"
+    }
+   },
+   "type": "object"
+  },
+  "MoedaDto": {
+   "properties": {
+    "codigo": {
+     "description": "C\u00f3digo<br />Formato: Inteiro, com at\u00e9 3 digitos",
+     "format": "int32",
+     "type": "integer"
+    },
+    "descricao": {
+     "description": "Descri\u00e7\u00e3o<br />Tamanho m\u00ednimo: 1<br />Tamanho m\u00e1ximo: 50",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "MotivoDeNaoVinculacao": {
+   "properties": {
+    "dataDeRecebimentoDaAnaliseDoDrawback": {
+     "description": "Data de cria\u00e7\u00e3o<br />Formato:'yyyy-MM-dd'T'HH:mm:ss.SSSZ'",
+     "example": "2019-09-20T14:13:46.966Z",
+     "format": "date-time",
+     "type": "string"
+    },
+    "descricao": {
+     "description": "Descri\u00e7\u00e3o complementar<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 100",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "MotivoDispensaNotaFiscalDTO": {
+   "properties": {
+    "codigo": {
+     "description": "C\u00f3digo<br />Formato: Inteiro, com at\u00e9 3 digitos",
+     "format": "int32",
+     "type": "integer"
+    },
+    "descricao": {
+     "description": "Descri\u00e7\u00e3o<br />Tamanho m\u00ednimo: 1<br />Tamanho m\u00e1ximo: 50",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "NcmDto": {
+   "properties": {
+    "codigo": {
+     "description": "C\u00f3digo<br />Tamanho: 8<br />Formato: 'NNNNNNNN'",
+     "example": "01013000",
+     "type": "string"
+    },
+    "descricao": {
+     "description": "Descri\u00e7\u00e3o<br />Tamanho m\u00ednimo: 1<br />Tamanho m\u00e1ximo: 50",
+     "type": "string"
+    },
+    "unidadeMedidaEstatistica": {
+     "description": "Unidade de Medida Estat\u00edstica<br />Tamanho: 2<br />Formato: 'AA'",
+     "example": "KG",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "NotaFiscalRemoteDTO": {
+   "properties": {
+    "chaveDeAcesso": {
+     "allowEmptyValue": true,
+     "description": "Chave de acesso<br />Tamanho: 44<br />Formato: 'NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN'",
+     "type": "string"
+    },
+    "dataEmissao": {
+     "description": "Data de emiss\u00e3o da NF<br />Formato:'yyyy-MM-dd'T'HH:mm:ss.SSSZ'",
+     "example": "2019-09-20T14:13:46.966Z",
+     "format": "date-time",
+     "type": "string"
+    },
+    "finalidade": {
+     "allowEmptyValue": true,
+     "description": "Finalidade<br />Tamanho m\u00ednimo: 1<br />Tamanho m\u00e1ximo: 25",
+     "type": "string"
+    },
+    "identificacaoDoEmitente": {
+     "$ref": "#/definitions/NumeroIdentificacaoDTO"
+    },
+    "modelo": {
+     "description": "Modelo<br />Tamanho: 2<br />Formato: 'NN'",
+     "example": "01",
+     "type": "string"
+    },
+    "notaFicalEletronica": {
+     "type": "boolean"
+    },
+    "numeroDoDocumento": {
+     "allowEmptyValue": true,
+     "description": "N\u00famero do documento<br />Formato: Inteiro, com at\u00e9 9 digitos",
+     "format": "int32",
+     "type": "integer"
+    },
+    "quantidadeDeItens": {
+     "description": "Quantidade de itens<br />Formato: Inteiro, com at\u00e9 3 digitos",
+     "format": "int32",
+     "type": "integer"
+    },
+    "serie": {
+     "description": "Serie<br />Formato: Inteiro, com at\u00e9 3 digitos",
+     "example": 90,
+     "format": "int32",
+     "type": "integer"
+    },
+    "ufDoEmissor": {
+     "description": "UF do emissor<br />Tamanho: 2<br />Formato: 'AAS'",
+     "example": "RJ",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "NumeroIdentificacaoDTO": {
+   "properties": {
+    "cnpj": {
+     "type": "boolean"
+    },
+    "cpf": {
+     "type": "boolean"
+    },
+    "nome": {
+     "description": "Nome<br />Tamanho m\u00ednimo: 1<br />Tamanho m\u00e1ximo: 100",
+     "type": "string"
+    },
+    "numero": {
+     "description": "Numero<br />Tamanho m\u00ednimo: 1<br />Tamanho m\u00e1ximo: 14",
+     "example": "06297127000109",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "PaisDto": {
+   "properties": {
+    "codigo": {
+     "description": "C\u00f3digo<br />Formato: Inteiro, com at\u00e9 3 digitos",
+     "format": "int64",
+     "type": "integer"
+    },
+    "nome": {
+     "description": "Nome<br />Tamanho m\u00ednimo: 1<br />Tamanho m\u00e1ximo: 50",
+     "type": "string"
+    },
+    "nomeResumido": {
+     "description": "Nome<br />Tamanho: 3",
+     "example": "BRA",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "Payment": {
+   "properties": {
+    "dueDateTime": {
+     "$ref": "#/definitions/PaymentDueDateTimeType",
+     "xml": {
+      "name": "DueDateTime",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    },
+    "interest": {
+     "$ref": "#/definitions/PaymentInterestType",
+     "xml": {
+      "name": "Interest",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    },
+    "paymentAmount": {
+     "$ref": "#/definitions/PaymentPaymentAmountType",
+     "xml": {
+      "name": "PaymentAmount",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    },
+    "penalty": {
+     "$ref": "#/definitions/PaymentPenaltyType",
+     "xml": {
+      "name": "Penalty",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    }
+   },
+   "required": [
+    "dueDateTime",
+    "interest",
+    "paymentAmount",
+    "penalty"
+   ],
+   "type": "object"
+  },
+  "PaymentDueDateTimeType": {
+   "properties": {
+    "languageID": {
+     "type": "string",
+     "xml": {
+      "attribute": true
+     }
+    },
+    "value": {
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "PaymentInterestType": {
+   "properties": {
+    "value": {
+     "type": "number"
+    }
+   },
+   "type": "object"
+  },
+  "PaymentPaymentAmountType": {
+   "properties": {
+    "value": {
+     "type": "number"
+    }
+   },
+   "type": "object"
+  },
+  "PaymentPenaltyType": {
+   "properties": {
+    "value": {
+     "type": "number"
+    }
+   },
+   "type": "object"
+  },
+  "PessoaDTO": {
+   "properties": {
+    "estrangeiro": {
+     "type": "boolean"
+    },
+    "nacionalidade": {
+     "$ref": "#/definitions/PaisDto"
+    },
+    "nome": {
+     "description": "Nome<br />Tamanho m\u00ednimo: 1<br />Tamanho m\u00e1ximo: 150",
+     "type": "string"
+    },
+    "numeroDoDocumento": {
+     "description": "N\u00famero do documento<br />Tamanho m\u00ednimo: 1<br />Tamanho m\u00e1ximo: 20",
+     "type": "string"
+    },
+    "tipoDoDocumento": {
+     "enum": [
+      "CPF",
+      "CNPJ",
+      "PASSAPORTE",
+      "ID"
+     ],
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "PucomexReturn": {
+   "properties": {
+    "chaveDeAcesso": {
+     "description": "Chave de acesso<br />Tamanho: 11<br />Formato: 'NNAAANNNNNN'",
+     "example": "17AAA101000",
+     "type": "string"
+    },
+    "cpf": {
+     "description": "CPF<br />Tamanho: 11<br />Formato: 'NNNNNNNNNNN'",
+     "example": "23648359096",
+     "type": "string"
+    },
+    "date": {
+     "description": "Data<br />Formato:'yyyy-MM-dd'T'HH:mm:ss.SSSZ'",
+     "example": "2019-09-20T14:13:46.966Z",
+     "type": "string"
+    },
+    "due": {
+     "description": "N\u00famero da DUE<br />Tamanho: 14<br />Formato: 'NNAANNNNNNNNNN'",
+     "example": "19BR0000056196",
+     "type": "string"
+    },
+    "message": {
+     "description": "Mensagem<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 500",
+     "type": "string"
+    },
+    "ruc": {
+     "description": "RUC - N\u00famero da refer\u00eancia \u00fanica de carga<br />Tamanho: 35<br />Formato: 'NAANNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN'",
+     "example": "9BR00000000100000000000000000023366",
+     "type": "string"
+    },
+    "warnings": {
+     "$ref": "#/definitions/Warnings"
+    }
+   },
+   "type": "object"
+  },
+  "QuadroCalculoDto": {
+   "properties": {
+    "dataDoRegistro": {
+     "description": "Data do registro<br />Formato:'yyyy-MM-dd'T'HH:mm:ss.SSSZ'",
+     "example": "2019-09-20T14:13:46.966Z",
+     "format": "date-time",
+     "type": "string"
+    },
+    "memoriaDeCalculo": {
+     "$ref": "#/definitions/MemoriaCalculoDto"
+    },
+    "tipo": {
+     "$ref": "#/definitions/TipoTributoDto"
+    },
+    "tributado": {
+     "type": "boolean"
+    },
+    "tributo": {
+     "$ref": "#/definitions/TributoDto"
+    },
+    "valorARecolher": {
+     "description": "Valor a recolher<br />Tamanho: 16,7<br />Formato: Decimal, com at\u00e9 7 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "valorAReduzir": {
+     "description": "Valor a reduzir<br />Tamanho: 16,7<br />Formato: Decimal, com at\u00e9 7 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "valorCalculado": {
+     "description": "Valor total da mercadoria<br />Tamanho: 16,7<br />Formato: Decimal, com at\u00e9 7 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "valorDevido": {
+     "description": "Valor devido<br />Tamanho: 16,7<br />Formato: Decimal, com at\u00e9 7 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "valorNormal": {
+     "description": "Valor normal<br />Tamanho: 16,7<br />Formato: Decimal, com at\u00e9 7 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "valorSuspenso": {
+     "description": "Valor suspenso<br />Tamanho: 16,7<br />Formato: Decimal, com at\u00e9 7 casas decimais separadas por ponto.",
+     "type": "number"
+    }
+   },
+   "type": "object"
+  },
+  "RecintoAduaneiroDto": {
+   "properties": {
+    "codigo": {
+     "description": "C\u00f3digo<br />Tamanho: 7<br />Formato: 'NNNNNNN'",
+     "example": "8911101",
+     "type": "string"
+    },
+    "cooordenada": {
+     "$ref": "#/definitions/CoordenadaGeograficaDto"
+    },
+    "descricao": {
+     "description": "Descri\u00e7\u00e3o<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 50",
+     "type": "string"
+    },
+    "unidadeLocalRFB": {
+     "$ref": "#/definitions/UnidadeLocalRFBDto"
+    },
+    "zona": {
+     "description": "Zona<br />Dom\u00ednio: <br />1 = Prim\u00e1ria<br />2 = Secund\u00e1ria",
+     "example": "1",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "Recolhimento": {
+   "properties": {
+    "dataDoPagamento": {
+     "description": "Data do pagamento<br />Formato:'yyyy-MM-dd'T'HH:mm:ss.SSSZ'",
+     "example": "2019-09-20T14:13:46.966Z",
+     "format": "date-time",
+     "type": "string"
+    },
+    "dataDoRegistro": {
+     "description": "Data do Registro<br />Formato:'yyyy-MM-dd'T'HH:mm:ss.SSSZ'",
+     "example": "2019-09-20T14:13:46.966Z",
+     "format": "date-time",
+     "type": "string"
+    },
+    "valorDaMulta": {
+     "description": "Valor da multa<br />Tamanho: 7,2<br />Formato: Decimal, com at\u00e9 2 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "valorDoImpostoRecolhido": {
+     "description": "Valor do imposto recolhido<br />Tamanho: 15,2<br />Formato: Decimal, com at\u00e9 2 casas decimais separadas por ponto.",
+     "type": "number"
+    },
+    "valorDoJurosMora": {
+     "description": "Valor do Juros de Mora<br />Tamanho: 7,2<br />Formato: Decimal, com at\u00e9 2 casas decimais separadas por ponto.",
+     "type": "number"
+    }
+   },
+   "type": "object"
+  },
+  "RegimeTributarioDto": {
+   "properties": {
+    "codigo": {
+     "description": "C\u00f3digo<br />Formato: Inteiro, com at\u00e9 17 digitos",
+     "format": "int64",
+     "type": "integer"
+    },
+    "nome": {
+     "description": "Nome<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 100",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "Situacao": {
+   "properties": {
+    "codigo": {
+     "description": "C\u00f3digo<br />Formato: Inteiro, com 1 digito",
+     "enum": [
+      "AGUARDANDO_VINCULO",
+      "VINCULADO",
+      "NAO_VINCULADO"
+     ],
+     "type": "string"
+    },
+    "descricao": {
+     "description": "Descri\u00e7\u00e3o<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 50",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "SituacaoDaCargaDTO": {
+   "properties": {
+    "cargaOperada": {
+     "type": "boolean"
+    },
+    "codigo": {
+     "description": "C\u00f3digo da situa\u00e7\u00e3o da Carga<br />Formato: Inteiro, com 1 digito",
+     "format": "int32",
+     "type": "integer"
+    },
+    "cpfOuCnpjDoResponsavel": {
+     "description": "CPF ou CNPJ do respons\u00e1vel<br />Tamanho m\u00ednimo: 11<br />Tamanho m\u00e1ximo: 14",
+     "example": "27015886006",
+     "type": "string"
+    },
+    "descricao": {
+     "description": "Descri\u00e7\u00e3o da situa\u00e7\u00e3o da Carga<br />Tamanho m\u00ednimo: 1<br />Tamanho m\u00e1ximo: 50",
+     "example": "Estocada",
+     "type": "string"
+    },
+    "latitude": {
+     "description": "Latitude<br />Regex: \"^((-)?90(\\\\.[0]{6}))|((-)?([0-9]|[1-8][0-9])(\\\\.[0-9]{6}))$\"",
+     "type": "string"
+    },
+    "longitude": {
+     "description": "Longitude<br />Regex: \"^((-)?90(\\\\.[0]{6}))|((-)?([0-9]|[1-8][0-9])(\\\\.[0-9]{6}))$\"",
+     "type": "string"
+    },
+    "recintoAduaneiro": {
+     "description": "Recinto Aduaneiro<br />Tamanho: 7<br />Formato: 'NNNNNNN'",
+     "example": "8911101",
+     "type": "string"
+    },
+    "urfDeDespacho": {
+     "description": "Unidade da Receita Federal de despacho<br />Tamanho: 7<br />Formato: 'NNNNNNN'",
+     "example": "0817600",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "SituacaoExigenciaFiscalDTO": {
+   "properties": {
+    "descricao": {
+     "description": "Descri\u00e7ao da situa\u00e7\u00e3o<br />Dom\u00ednio: <br />Ativa<br />Dispensada<br />Atendida<br />Encerrada (DU-E Cancelada)<br />Encerrada (DU-E Cancelada por Of\u00edcio)",
+     "example": "Ativa",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "SolicitacaoDTO": {
+   "properties": {
+    "dataDaSolicitacao": {
+     "description": "Data da solicita\u00e7\u00e3o<br />Formato:'yyyy-MM-dd'T'HH:mm:ss.SSSZ'",
+     "example": "2019-09-20T14:13:46.966Z",
+     "format": "date-time",
+     "type": "string"
+    },
+    "dataDeApreciacao": {
+     "allowEmptyValue": true,
+     "description": "Data de aprecia\u00e7\u00e3o<br />Formato:'yyyy-MM-dd'T'HH:mm:ss.SSSZ'",
+     "example": "2019-09-20T14:13:46.966Z",
+     "format": "date-time",
+     "type": "string"
+    },
+    "motivo": {
+     "allowEmptyValue": true,
+     "description": "Motivo<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 600",
+     "type": "string"
+    },
+    "motivoDoIndeferimento": {
+     "allowEmptyValue": true,
+     "description": "Motivo do indeferimento<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 4000",
+     "type": "string"
+    },
+    "numeroDoComprot": {
+     "allowEmptyValue": true,
+     "description": "N\u00famero do comprot<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 17",
+     "type": "string"
+    },
+    "situacaoSolicitacaoDue": {
+     "enum": [
+      "PENDENTE",
+      "EM_ANALISE",
+      "DEFERIDA",
+      "EXIGENCIA",
+      "DEFERIDA_COM_EXIGENCIA",
+      "INDEFERIDA",
+      "CANCELADA"
+     ],
+     "type": "string"
+    },
+    "tipoSolicitacao": {
+     "enum": [
+      "RETIFICACAO",
+      "CANCELAMENTO"
+     ],
+     "type": "string"
+    },
+    "usuarioQueAnalisou": {
+     "allowEmptyValue": true,
+     "description": "Status da Solicita\u00e7\u00e3o<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 8",
+     "type": "string"
+    },
+    "usuarioResponsavel": {
+     "allowEmptyValue": true,
+     "description": "Usu\u00e1rio respons\u00e1vel<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 11",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "TipoDeAtoConcessorio": {
+   "properties": {
+    "codigo": {
+     "description": "C\u00f3digo<br />Formato: Inteiro, com 1 digito",
+     "format": "int32",
+     "type": "integer"
+    },
+    "descricao": {
+     "description": "Descri\u00e7\u00e3o<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 50",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "TipoTributoDto": {
+   "properties": {
+    "codigo": {
+     "description": "C\u00f3digo<br />Formato: Inteiro, com at\u00e9 17 digitos",
+     "format": "int64",
+     "type": "integer"
+    },
+    "nome": {
+     "description": "Nome<br />Tamanho m\u00ednimo: 1<br />Tamanho m\u00e1ximo: 100",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "TratamentoAdministrativo": {
+   "properties": {
+    "codigoLPCO": {
+     "description": "C\u00f3digo LPCO<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 11",
+     "type": "string"
+    },
+    "impeditivoDeEmbarque": {
+     "type": "boolean"
+    },
+    "mensagem": {
+     "description": "Mensagem<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 2000",
+     "type": "string"
+    },
+    "orgaos": {
+     "description": "\u00d3rg\u00e3os<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 15",
+     "items": {
+      "type": "string"
+     },
+     "type": "array",
+     "uniqueItems": true
+    },
+    "situacao": {
+     "enum": [
+      "PARA_ANALISE",
+      "EM_ANALISE",
+      "INDEFERIDO",
+      "EM_EXIGENCIA",
+      "RESPOSTA_EXIGENCIA",
+      "CANCELADO",
+      "ESGOTADO",
+      "DEFERIDO",
+      "VENCIDO",
+      "ANULADO_REVOGADO",
+      "EM_VERIFICACAO",
+      "EM_INSPECAO",
+      "RASCUNHO_RETIFICACAO",
+      "RASCUNHO_LPCO",
+      "AGUARDANDO_PAGAMENTO",
+      "AUTORIZACAO_IMPORTACAO_EMITIDA",
+      "PARAMETRIZADO",
+      "CONFERENCIA_DOCUMENTAL",
+      "INSPECAO_FISICA",
+      "RECURSO_INDEFERIMENTO",
+      "RECURSO_DIVERSO"
+     ],
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "TratamentoTributarioDto": {
+   "properties": {
+    "dataDoRegistro": {
+     "description": "Data do registro<br />Formato:'yyyy-MM-dd'T'HH:mm:ss.SSSZ'",
+     "example": "2019-09-20T14:13:46.966Z",
+     "format": "date-time",
+     "type": "string"
+    },
+    "fundamentoLegal": {
+     "$ref": "#/definitions/FundamentoLegal"
+    },
+    "regimeTributario": {
+     "$ref": "#/definitions/RegimeTributarioDto"
+    },
+    "tributos": {
+     "items": {
+      "$ref": "#/definitions/TratamentoTributoDto"
+     },
+     "type": "array"
+    }
+   },
+   "type": "object"
+  },
+  "TratamentoTributoDto": {
+   "properties": {
+    "tipo": {
+     "$ref": "#/definitions/TipoTributoDto"
+    },
+    "tributo": {
+     "$ref": "#/definitions/TributoDto"
+    }
+   },
+   "type": "object"
+  },
+  "TributoDto": {
+   "properties": {
+    "codigo": {
+     "description": "C\u00f3digo<br />Formato: Inteiro, com at\u00e9 17 digitos",
+     "format": "int64",
+     "type": "integer"
+    },
+    "nome": {
+     "description": "Nome<br />Tamanho m\u00ednimo: 1<br />Tamanho m\u00e1ximo: 100",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "UCR": {
+   "properties": {
+    "traderAssignedReferenceID": {
+     "$ref": "#/definitions/UCRTraderAssignedReferenceIDType",
+     "xml": {
+      "name": "TraderAssignedReferenceID",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    }
+   },
+   "required": [
+    "traderAssignedReferenceID"
+   ],
+   "type": "object"
+  },
+  "UCRTraderAssignedReferenceIDType": {
+   "properties": {
+    "schemeID": {
+     "type": "string",
+     "xml": {
+      "attribute": true
+     }
+    },
+    "value": {
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "UnidadeLocalRFBDto": {
+   "properties": {
+    "codigo": {
+     "description": "C\u00f3digo<br />Tamanho: 7<br />Formato: 'NNNNNNN'",
+     "example": "0817600",
+     "type": "string"
+    },
+    "descricao": {
+     "description": "Descri\u00e7\u00e3o<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 50",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "ViaTransporteEspecialDTO": {
+   "properties": {
+    "codigo": {
+     "description": "C\u00f3digo<br />Formato: Inteiro, com 1 digito",
+     "format": "int32",
+     "type": "integer"
+    },
+    "descricao": {
+     "description": "Descri\u00e7\u00e3o<br />Tamanho m\u00ednimo: 0<br />Tamanho m\u00e1ximo: 50",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "Warehouse": {
+   "properties": {
+    "address": {
+     "$ref": "#/definitions/Address",
+     "xml": {
+      "name": "Address",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    },
+    "id": {
+     "$ref": "#/definitions/WarehouseIdentificationIDType",
+     "xml": {
+      "name": "ID",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    },
+    "typeCode": {
+     "type": "string",
+     "xml": {
+      "name": "TypeCode",
+      "namespace": "urn:wco:datamodel:WCO:GoodsDeclaration:1"
+     }
+    }
+   },
+   "required": [
+    "typeCode"
+   ],
+   "type": "object"
+  },
+  "WarehouseIdentificationIDType": {
+   "properties": {
+    "schemeID": {
+     "type": "string",
+     "xml": {
+      "attribute": true
+     }
+    },
+    "value": {
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "Warnings": {
+   "properties": {
+    "empty": {
+     "type": "boolean"
+    },
+    "warning": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "info": {
+  "description": "<p>Bem-vindo \u00e0 API do sistema Pucomex - Declara\u00e7\u00e3o \u00danica de Exporta\u00e7\u00e3o.</p><p>A Declara\u00e7\u00e3o \u00danica de Exporta\u00e7\u00e3o (DU-E) re\u00fane as informa\u00e7\u00f5es comercias, tribut\u00e1rias e aduaneiras necess\u00e1rias para a realiza\u00e7\u00e3o de todos os tipos de exporta\u00e7\u00e3o. As informa\u00e7\u00f5es prestadas pelo exportador permitem que sejam realizadas autoriza\u00e7\u00f5es e fiscaliza\u00e7\u00f5es por parte dos diversos \u00f3rg\u00e3os competentes da administra\u00e7\u00e3o p\u00fablica brasileira na execu\u00e7\u00e3o de suas atribui\u00e7\u00f5es legais.</p><p>A DU-E \u00e9 elaborada a partir das informa\u00e7\u00f5es prestadas nas notas fiscais de exporta\u00e7\u00e3o eliminando com isso a redund\u00e2ncia de informa\u00e7\u00f5es a serem prestadas pelos exportadores. As informa\u00e7\u00f5es relativas \u00e0 carga, LPCO, e tributa\u00e7\u00e3o podem ser prestadas nos momentos mais oportunos permitindo uma maior flexibilidade e agilidade no processo de exporta\u00e7\u00e3o.</p><p>A DU-E permite que com uma consulta todo o fluxo seguido pela declara\u00e7\u00e3o seja visualizado tanto por parte dos operadores privados quando pelos \u00f3rg\u00e3os diversos governamentais. </p><h4>URLs de Acesso</h4><p>Para utilizar os servi&ccedil;os dispon&iacute;veis nessa API deve-se seguir o seguinte padr&atilde;o de URL:</p><p><em>https://{ambiente}/<strong>due</strong>/api/{servi&ccedil;o}</em></p><p>Onde, em <strong>{ambiente}</strong> deve-se informar o ambiente desejado dentro os ambientes dispon&iacute;veis na tabela abaixo e em <strong>{servi&ccedil;o}</strong> utilizar a URI do servi&ccedil;o desejado.</p> <style type=\"text/css\">  .tg  {border-collapse:collapse;border-color:#bbb;border-spacing:0;width: 100%;}  .tg td{background-color:#E0FFEB;border-color:#bbb;border-style:solid;    border-width:1px;color:#594F4F;    font-family:Arial, sans-serif;font-size:14px;overflow:hidden;    padding:10px 5px;word-break:normal;}  .tg th{background-color:#9DE0AD;border-color:#bbb;border-style:solid;       border-width:1px;color:#493F3F;       font-family:Arial, sans-serif;font-size:14px;font-weight:normal;         overflow:hidden;padding:10px 5px;word-break:normal;}  .tg .tg-cabecalho{text-align:left;vertical-align:top}  .tg .tg-corpo{border-color:inherit;text-align:left;vertical-align:top}</style><table class=\"tg\" style=\"width: 100%;\"><thead><tr><th class=\"tg-cabecalho\"><span style=\"font-weight:bold\">Nome do ambiente</span></th><th class=\"tg-cabecalho\"><span style=\"font-weight:bold\">URL de acesso</span></th><th class=\"tg-cabecalho\"><span style=\"font-weight:bold\">P\u00fablico alvo</span></th></tr></thead><tbody><tr><td class=\"tg-corpo\">Ambiente de Homologa\u00e7\u00e3o</td><td class=\"tg-corpo\">hom.pucomex.serpro.gov.br</td><td class=\"tg-corpo\">Intervenientes p\u00fablicos (conforme perfil de acesso)</td></tr><tr><td class=\"tg-corpo\">Ambiente de Valida\u00e7\u00e3o das Empresas</td><td class=\"tg-corpo\">val.portalunico.siscomex.gov.br</td><td class=\"tg-corpo\">Intervenientes privados</td></tr><tr><td class=\"tg-corpo\">Ambiente de Produ\u00e7\u00e3o</td><td class=\"tg-corpo\">portalunico.siscomex.gov.br</td><td class=\"tg-corpo\">Todos os intervenientes (p\u00fablicos e privados)</td></tr></tbody></table><p>&nbsp;</p><p><strong>Exemplo:</strong> Para o servi&ccedil;o \"Retorna Declara\u00e7\u00e3o \u00danica de Exporta\u00e7\u00e3o - DUE, por n\u00famero\" a URI &eacute; \"due/api/ext/due/{numero}\".</p><p>Logo, abaixo temos um exemplo de URL completa considerando o ambiente de Valida&ccedil;&atilde;o, consumindo este servi&ccedil;o </p> <p><em>https://val.portalunico.siscomex.gov.br/due/api/ext/due/17BR0055562808</em></p>",
+  "title": "Declara\u00e7\u00e3o \u00danica de Exporta\u00e7\u00e3o",
+  "version": "1.0.0"
+ },
+ "paths": {
+  "/ext/due": {
+   "get": {
+    "description": "",
+    "operationId": "buscar",
+    "parameters": [
+     {
+      "description": "Chave de acesso da Nota Fiscal<br />Tamanho: 44<br />Formato: 'NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN'",
+      "in": "query",
+      "name": "nota-fiscal",
+      "required": true,
+      "type": "string"
+     },
+     {
+      "description": "JSON Web Token (JWT) contendo as informa\u00e7\u00f5es do usu\u00e1rio. Este token \u00e9 recuperado no par\u00e2metro Set-Token no response da autentica\u00e7\u00e3o",
+      "in": "header",
+      "name": "Authorization",
+      "required": true,
+      "type": "string"
+     },
+     {
+      "description": "Token de preven\u00e7\u00e3o contra ataques CSRF. Este token \u00e9 recuperado no par\u00e2metro X-CSRF-Token no response da autentica\u00e7\u00e3o",
+      "in": "header",
+      "name": "X-CSRF-Token",
+      "required": true,
+      "type": "string"
+     }
+    ],
+    "produces": [
+     "application/json"
+    ],
+    "responses": {
+     "200": {
+      "description": "Opera\u00e7\u00e3o realizada com sucesso",
+      "schema": {
+       "items": {
+        "$ref": "#/definitions/Link"
+       },
+       "type": "array"
+      }
+     },
+     "204": {
+      "description": "Opera\u00e7\u00e3o realizada com sucesso. Nenhum conte\u00fado retornado"
+     },
+     "400": {
+      "description": "Requisi\u00e7\u00e3o mal formatada"
+     },
+     "401": {
+      "description": "Usu\u00e1rio n\u00e3o autenticado ou autentica\u00e7\u00e3o inv\u00e1lida"
+     },
+     "403": {
+      "description": "Usu\u00e1rio n\u00e3o tem permiss\u00e3o de acesso ao recurso"
+     },
+     "500": {
+      "description": "Erro interno no servidor"
+     }
+    },
+    "summary": "Consulta que retorna uma lista de Links para as DUEs encontradas.",
+    "tags": [
+     "due"
+    ]
+   },
+   "post": {
+    "consumes": [
+     "application/xml"
+    ],
+    "description": "<p><a rel=\"noopener noreferrer\" href=\"../../pages/exemplos/duex/registro-retificacao/\">Exemplos adicionais da DUE</a><br><br><a rel=\"noopener noreferrer\" href=\"../../pages/exemplos/duex/oma-xsd.zip\">XSD para download</a></p>",
+    "operationId": "inserir",
+    "parameters": [
+     {
+      "in": "body",
+      "name": "declaration",
+      "required": true,
+      "schema": {
+       "$ref": "#/definitions/Declaration"
+      }
+     },
+     {
+      "description": "JSON Web Token (JWT) contendo as informa\u00e7\u00f5es do usu\u00e1rio. Este token \u00e9 recuperado no par\u00e2metro Set-Token no response da autentica\u00e7\u00e3o",
+      "in": "header",
+      "name": "Authorization",
+      "required": true,
+      "type": "string"
+     },
+     {
+      "description": "Token de preven\u00e7\u00e3o contra ataques CSRF. Este token \u00e9 recuperado no par\u00e2metro X-CSRF-Token no response da autentica\u00e7\u00e3o",
+      "in": "header",
+      "name": "X-CSRF-Token",
+      "required": true,
+      "type": "string"
+     }
+    ],
+    "produces": [
+     "application/xml",
+     "application/json"
+    ],
+    "responses": {
+     "200": {
+      "description": "Opera\u00e7\u00e3o realizada com sucesso",
+      "schema": {
+       "$ref": "#/definitions/PucomexReturn"
+      }
+     },
+     "400": {
+      "description": "Requisi\u00e7\u00e3o mal formatada"
+     },
+     "401": {
+      "description": "Usu\u00e1rio n\u00e3o autenticado ou autentica\u00e7\u00e3o inv\u00e1lida"
+     },
+     "403": {
+      "description": "Usu\u00e1rio n\u00e3o tem permiss\u00e3o de acesso ao recurso"
+     },
+     "422": {
+      "description": "Erro(s) de valida\u00e7\u00e3o da camada de neg\u00f3cio"
+     },
+     "500": {
+      "description": "Erro interno no servidor"
+     }
+    },
+    "summary": "Servi\u00e7o para cria\u00e7\u00e3o do documento \u00fanico de exporta\u00e7\u00e3o - DUE.",
+    "tags": [
+     "due"
+    ]
+   }
+  },
+  "/ext/due/consultarDadosResumidosDUE": {
+   "get": {
+    "consumes": [
+     "application/xml",
+     "application/json"
+    ],
+    "description": "",
+    "operationId": "consultarDadosResumidosDUE",
+    "parameters": [
+     {
+      "description": "N\u00famero da DUE<br />Tamanho: 14<br />Formato: 'NNAANNNNNNNNNN'<br />ou<br />RUC - N\u00famero da refer\u00eancia \u00fanica de carga<br />Tamanho: 35<br />Formato: 'NAANNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN'",
+      "in": "query",
+      "name": "numero",
+      "required": true,
+      "type": "string"
+     },
+     {
+      "description": "JSON Web Token (JWT) contendo as informa\u00e7\u00f5es do usu\u00e1rio. Este token \u00e9 recuperado no par\u00e2metro Set-Token no response da autentica\u00e7\u00e3o",
+      "in": "header",
+      "name": "Authorization",
+      "required": true,
+      "type": "string"
+     },
+     {
+      "description": "Token de preven\u00e7\u00e3o contra ataques CSRF. Este token \u00e9 recuperado no par\u00e2metro X-CSRF-Token no response da autentica\u00e7\u00e3o",
+      "in": "header",
+      "name": "X-CSRF-Token",
+      "required": true,
+      "type": "string"
+     }
+    ],
+    "produces": [
+     "application/json"
+    ],
+    "responses": {
+     "200": {
+      "description": "Opera\u00e7\u00e3o realizada com sucesso",
+      "schema": {
+       "$ref": "#/definitions/DUEResumida"
+      }
+     },
+     "204": {
+      "description": "Opera\u00e7\u00e3o realizada com sucesso. Nenhum conte\u00fado retornado"
+     },
+     "400": {
+      "description": "Requisi\u00e7\u00e3o mal formatada"
+     },
+     "401": {
+      "description": "Usu\u00e1rio n\u00e3o autenticado ou autentica\u00e7\u00e3o inv\u00e1lida"
+     },
+     "500": {
+      "description": "Erro interno no servidor"
+     }
+    },
+    "summary": "Consulta DUE com dados resumidos.",
+    "tags": [
+     "due"
+    ]
+   }
+  },
+  "/ext/due/numero-da-due/{numero}": {
+   "get": {
+    "description": "",
+    "operationId": "obterPorDUE",
+    "parameters": [
+     {
+      "description": "N\u00famero da DUE<br />Tamanho: 14<br />Formato: 'NNAANNNNNNNNNN'",
+      "in": "path",
+      "name": "numero",
+      "required": true,
+      "type": "string"
+     },
+     {
+      "description": "JSON Web Token (JWT) contendo as informa\u00e7\u00f5es do usu\u00e1rio. Este token \u00e9 recuperado no par\u00e2metro Set-Token no response da autentica\u00e7\u00e3o",
+      "in": "header",
+      "name": "Authorization",
+      "required": true,
+      "type": "string"
+     },
+     {
+      "description": "Token de preven\u00e7\u00e3o contra ataques CSRF. Este token \u00e9 recuperado no par\u00e2metro X-CSRF-Token no response da autentica\u00e7\u00e3o",
+      "in": "header",
+      "name": "X-CSRF-Token",
+      "required": true,
+      "type": "string"
+     }
+    ],
+    "produces": [
+     "application/json"
+    ],
+    "responses": {
+     "200": {
+      "description": "Opera\u00e7\u00e3o realizada com sucesso",
+      "schema": {
+       "$ref": "#/definitions/DUE"
+      }
+     },
+     "400": {
+      "description": "Requisi\u00e7\u00e3o mal formatada"
+     },
+     "401": {
+      "description": "Usu\u00e1rio n\u00e3o autenticado ou autentica\u00e7\u00e3o inv\u00e1lida"
+     },
+     "403": {
+      "description": "Usu\u00e1rio n\u00e3o tem permiss\u00e3o de acesso ao recurso"
+     },
+     "404": {
+      "description": "Recurso n\u00e3o localizado"
+     },
+     "500": {
+      "description": "Erro interno no servidor"
+     }
+    },
+    "summary": "Retorna Declara\u00e7\u00e3o \u00danica de Exporta\u00e7\u00e3o - DUE, por n\u00famero.",
+    "tags": [
+     "due"
+    ]
+   }
+  },
+  "/ext/due/numero-da-ruc/{numero}": {
+   "get": {
+    "description": "",
+    "operationId": "obterPorRUC",
+    "parameters": [
+     {
+      "description": "RUC - N\u00famero da refer\u00eancia \u00fanica de carga<br />Tamanho: 35<br />Formato: 'NAANNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN'",
+      "in": "path",
+      "name": "numero",
+      "required": true,
+      "type": "string"
+     },
+     {
+      "description": "JSON Web Token (JWT) contendo as informa\u00e7\u00f5es do usu\u00e1rio. Este token \u00e9 recuperado no par\u00e2metro Set-Token no response da autentica\u00e7\u00e3o",
+      "in": "header",
+      "name": "Authorization",
+      "required": true,
+      "type": "string"
+     },
+     {
+      "description": "Token de preven\u00e7\u00e3o contra ataques CSRF. Este token \u00e9 recuperado no par\u00e2metro X-CSRF-Token no response da autentica\u00e7\u00e3o",
+      "in": "header",
+      "name": "X-CSRF-Token",
+      "required": true,
+      "type": "string"
+     }
+    ],
+    "produces": [
+     "application/json"
+    ],
+    "responses": {
+     "200": {
+      "description": "Opera\u00e7\u00e3o realizada com sucesso",
+      "schema": {
+       "$ref": "#/definitions/DUE"
+      }
+     },
+     "400": {
+      "description": "Requisi\u00e7\u00e3o mal formatada"
+     },
+     "401": {
+      "description": "Usu\u00e1rio n\u00e3o autenticado ou autentica\u00e7\u00e3o inv\u00e1lida"
+     },
+     "403": {
+      "description": "Usu\u00e1rio n\u00e3o tem permiss\u00e3o de acesso ao recurso"
+     },
+     "404": {
+      "description": "Recurso n\u00e3o localizado"
+     },
+     "500": {
+      "description": "Erro interno no servidor"
+     }
+    },
+    "summary": "Retorna Declara\u00e7\u00e3o \u00danica de Exporta\u00e7\u00e3o - DUE, por n\u00famero da RUC.",
+    "tags": [
+     "due"
+    ]
+   }
+  },
+  "/ext/due/{numero-da-due}/drawback/isencao/atos-concessorios": {
+   "get": {
+    "description": "",
+    "operationId": "lista_1",
+    "parameters": [
+     {
+      "description": "N\u00famero da DUE<br />Tamanho: 14<br />Formato: 'NNAANNNNNNNNNN'",
+      "in": "path",
+      "name": "numero-da-due",
+      "required": true,
+      "type": "string"
+     },
+     {
+      "description": "N\u00famero do Item de DU-E<br />Formato: Inteiro, com at\u00e9 5 digitos",
+      "in": "query",
+      "name": "numero-item-de-due",
+      "required": false,
+      "type": "string"
+     },
+     {
+      "default": 0,
+      "description": "\u00cdndice do primeiro elemento<br />Formato: Inteiro, com at\u00e9 10 digitos",
+      "format": "int32",
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "type": "integer"
+     },
+     {
+      "default": 49,
+      "description": "\u00cdndice do \u00faltimo elemento<br />Formato: Inteiro, com at\u00e9 10 digitos",
+      "format": "int32",
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "type": "integer"
+     },
+     {
+      "description": "N\u00famero do ato concess\u00f3rio<br />Tamanho: 8<br />Formato: 'NNNNNNNN'",
+      "in": "query",
+      "name": "numero",
+      "required": false,
+      "type": "string"
+     },
+     {
+      "description": "Item do ato concess\u00f3rio<br />Formato: Inteiro, com at\u00e9 5 digitos",
+      "in": "query",
+      "name": "numero-do-item",
+      "required": false,
+      "type": "string"
+     },
+     {
+      "description": "CNPJ do Benefici\u00e1rio<br />Tamanho: 14<br />Formato: 'NNNNNNNNNNNNNN'",
+      "in": "query",
+      "name": "cnpj-do-beneficiario",
+      "required": false,
+      "type": "string"
+     },
+     {
+      "description": "Ordena\u00e7\u00e3o",
+      "enum": [
+       "NUMERO",
+       "ITEM",
+       "CNPJ_DO_BENEFICIARIO",
+       "NUMERO_ITEM_DUE",
+       "DATA_DE_REGISTRO"
+      ],
+      "in": "query",
+      "name": "ordenacao",
+      "required": false,
+      "type": "string"
+     },
+     {
+      "description": "Tipo de Ordena\u00e7\u00e3o",
+      "enum": [
+       "ASC",
+       "DESC"
+      ],
+      "in": "query",
+      "name": "tipoDeOrdenacao",
+      "required": false,
+      "type": "string"
+     },
+     {
+      "description": "JSON Web Token (JWT) contendo as informa\u00e7\u00f5es do usu\u00e1rio. Este token \u00e9 recuperado no par\u00e2metro Set-Token no response da autentica\u00e7\u00e3o",
+      "in": "header",
+      "name": "Authorization",
+      "required": true,
+      "type": "string"
+     },
+     {
+      "description": "Token de preven\u00e7\u00e3o contra ataques CSRF. Este token \u00e9 recuperado no par\u00e2metro X-CSRF-Token no response da autentica\u00e7\u00e3o",
+      "in": "header",
+      "name": "X-CSRF-Token",
+      "required": true,
+      "type": "string"
+     }
+    ],
+    "produces": [
+     "application/json"
+    ],
+    "responses": {
+     "200": {
+      "description": "Opera\u00e7\u00e3o realizada com sucesso",
+      "schema": {
+       "items": {
+        "$ref": "#/definitions/AtoConcessorio"
+       },
+       "type": "array"
+      }
+     },
+     "204": {
+      "description": "Opera\u00e7\u00e3o realizada com sucesso. Nenhum conte\u00fado retornado"
+     },
+     "206": {
+      "description": "Retorno do conte\u00fado particionado"
+     },
+     "400": {
+      "description": "Requisi\u00e7\u00e3o mal formatada"
+     },
+     "401": {
+      "description": "Usu\u00e1rio n\u00e3o autenticado ou autentica\u00e7\u00e3o inv\u00e1lida"
+     },
+     "403": {
+      "description": "Usu\u00e1rio n\u00e3o tem permiss\u00e3o de acesso ao recurso"
+     },
+     "422": {
+      "description": "Erro(s) de valida\u00e7\u00e3o da camada de neg\u00f3cio"
+     },
+     "500": {
+      "description": "Erro interno no servidor"
+     }
+    },
+    "summary": "Retorna lista de atos concess\u00f3rios do tipo isen\u00e7\u00e3o",
+    "tags": [
+     "due"
+    ]
+   }
+  },
+  "/ext/due/{numero-da-due}/drawback/suspensao/atos-concessorios": {
+   "get": {
+    "description": "",
+    "operationId": "lista_2",
+    "parameters": [
+     {
+      "description": "N\u00famero da DUE<br />Tamanho: 14<br />Formato: 'NNAANNNNNNNNNN'",
+      "in": "path",
+      "name": "numero-da-due",
+      "required": true,
+      "type": "string"
+     },
+     {
+      "description": "N\u00famero do Item de DU-E<br />Formato: Inteiro, com at\u00e9 5 digitos",
+      "in": "query",
+      "name": "numero-item-de-due",
+      "required": false,
+      "type": "string"
+     },
+     {
+      "default": 0,
+      "description": "\u00cdndice do primeiro elemento<br />Formato: Inteiro, com at\u00e9 10 digitos",
+      "format": "int32",
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "type": "integer"
+     },
+     {
+      "default": 49,
+      "description": "\u00cdndice do \u00faltimo elemento<br />Formato: Inteiro, com at\u00e9 10 digitos",
+      "format": "int32",
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "type": "integer"
+     },
+     {
+      "description": "N\u00famero do ato concess\u00f3rio<br />Tamanho: 8<br />Formato: 'NNNNNNNN'",
+      "in": "query",
+      "name": "numero",
+      "required": false,
+      "type": "string"
+     },
+     {
+      "description": "Item do ato concess\u00f3rio<br />Formato: Inteiro, com at\u00e9 5 digitos",
+      "in": "query",
+      "name": "numero-do-item",
+      "required": false,
+      "type": "string"
+     },
+     {
+      "description": "CNPJ do Benefici\u00e1rio<br />Tamanho: 14<br />Formato: 'NNNNNNNNNNNNNN'",
+      "in": "query",
+      "name": "cnpj-do-beneficiario",
+      "required": false,
+      "type": "string"
+     },
+     {
+      "description": "Ordena\u00e7\u00e3o",
+      "enum": [
+       "NUMERO",
+       "ITEM",
+       "CNPJ_DO_BENEFICIARIO",
+       "NUMERO_ITEM_DUE",
+       "DATA_DE_REGISTRO"
+      ],
+      "in": "query",
+      "name": "ordenacao",
+      "required": false,
+      "type": "string"
+     },
+     {
+      "description": "Tipo de Ordena\u00e7\u00e3o",
+      "enum": [
+       "ASC",
+       "DESC"
+      ],
+      "in": "query",
+      "name": "tipoDeOrdenacao",
+      "required": false,
+      "type": "string"
+     },
+     {
+      "description": "JSON Web Token (JWT) contendo as informa\u00e7\u00f5es do usu\u00e1rio. Este token \u00e9 recuperado no par\u00e2metro Set-Token no response da autentica\u00e7\u00e3o",
+      "in": "header",
+      "name": "Authorization",
+      "required": true,
+      "type": "string"
+     },
+     {
+      "description": "Token de preven\u00e7\u00e3o contra ataques CSRF. Este token \u00e9 recuperado no par\u00e2metro X-CSRF-Token no response da autentica\u00e7\u00e3o",
+      "in": "header",
+      "name": "X-CSRF-Token",
+      "required": true,
+      "type": "string"
+     }
+    ],
+    "produces": [
+     "application/json"
+    ],
+    "responses": {
+     "200": {
+      "description": "Opera\u00e7\u00e3o realizada com sucesso",
+      "schema": {
+       "items": {
+        "$ref": "#/definitions/AtoConcessorio"
+       },
+       "type": "array"
+      }
+     },
+     "204": {
+      "description": "Opera\u00e7\u00e3o realizada com sucesso. Nenhum conte\u00fado retornado"
+     },
+     "206": {
+      "description": "Retorno do conte\u00fado particionado"
+     },
+     "400": {
+      "description": "Requisi\u00e7\u00e3o mal formatada"
+     },
+     "401": {
+      "description": "Usu\u00e1rio n\u00e3o autenticado ou autentica\u00e7\u00e3o inv\u00e1lida"
+     },
+     "403": {
+      "description": "Usu\u00e1rio n\u00e3o tem permiss\u00e3o de acesso ao recurso"
+     },
+     "422": {
+      "description": "Erro(s) de valida\u00e7\u00e3o da camada de neg\u00f3cio"
+     },
+     "500": {
+      "description": "Erro interno no servidor"
+     }
+    },
+    "summary": "Retorna lista de atos concess\u00f3rios do tipo suspens\u00e3o",
+    "tags": [
+     "due"
+    ]
+   }
+  },
+  "/ext/due/{numero-da-due}/exigencias-fiscais": {
+   "get": {
+    "description": "",
+    "operationId": "obter",
+    "parameters": [
+     {
+      "description": "N\u00famero da DUE<br />Tamanho: 14<br />Formato: 'NNAANNNNNNNNNN'",
+      "in": "path",
+      "name": "numero-da-due",
+      "required": true,
+      "type": "string"
+     },
+     {
+      "description": "JSON Web Token (JWT) contendo as informa\u00e7\u00f5es do usu\u00e1rio. Este token \u00e9 recuperado no par\u00e2metro Set-Token no response da autentica\u00e7\u00e3o",
+      "in": "header",
+      "name": "Authorization",
+      "required": true,
+      "type": "string"
+     },
+     {
+      "description": "Token de preven\u00e7\u00e3o contra ataques CSRF. Este token \u00e9 recuperado no par\u00e2metro X-CSRF-Token no response da autentica\u00e7\u00e3o",
+      "in": "header",
+      "name": "X-CSRF-Token",
+      "required": true,
+      "type": "string"
+     }
+    ],
+    "produces": [
+     "application/json"
+    ],
+    "responses": {
+     "200": {
+      "description": "Opera\u00e7\u00e3o realizada com sucesso",
+      "schema": {
+       "items": {
+        "$ref": "#/definitions/ExigenciaFiscalEstruturada"
+       },
+       "type": "array"
+      }
+     },
+     "204": {
+      "description": "Opera\u00e7\u00e3o realizada com sucesso. Nenhum conte\u00fado retornado"
+     },
+     "400": {
+      "description": "Requisi\u00e7\u00e3o mal formatada"
+     },
+     "401": {
+      "description": "Usu\u00e1rio n\u00e3o autenticado ou autentica\u00e7\u00e3o inv\u00e1lida"
+     },
+     "403": {
+      "description": "Usu\u00e1rio n\u00e3o tem permiss\u00e3o de acesso ao recurso"
+     },
+     "422": {
+      "description": "Erro(s) de valida\u00e7\u00e3o da camada de neg\u00f3cio"
+     },
+     "500": {
+      "description": "Erro interno no servidor"
+     }
+    },
+    "summary": "Retorna lista de exig\u00eancias fiscais de uma DUE.",
+    "tags": [
+     "due"
+    ]
+   }
+  },
+  "/ext/due/{numero}": {
+   "put": {
+    "consumes": [
+     "application/xml"
+    ],
+    "description": "<p><a rel=\"noopener noreferrer\" href=\"../../pages/exemplos/duex/registro-retificacao/\">Exemplos adicionais da DUE</a><br><br><a rel=\"noopener noreferrer\" href=\"../../pages/exemplos/duex/oma-xsd.zip\">XSD para download</a></p>",
+    "operationId": "alterar",
+    "parameters": [
+     {
+      "description": "N\u00famero da DUE<br />Tamanho: 14<br />Formato: 'NNAANNNNNNNNNN'",
+      "in": "path",
+      "name": "numero",
+      "required": true,
+      "type": "string"
+     },
+     {
+      "in": "body",
+      "name": "declaration",
+      "required": true,
+      "schema": {
+       "$ref": "#/definitions/Declaration"
+      }
+     },
+     {
+      "description": "JSON Web Token (JWT) contendo as informa\u00e7\u00f5es do usu\u00e1rio. Este token \u00e9 recuperado no par\u00e2metro Set-Token no response da autentica\u00e7\u00e3o",
+      "in": "header",
+      "name": "Authorization",
+      "required": true,
+      "type": "string"
+     },
+     {
+      "description": "Token de preven\u00e7\u00e3o contra ataques CSRF. Este token \u00e9 recuperado no par\u00e2metro X-CSRF-Token no response da autentica\u00e7\u00e3o",
+      "in": "header",
+      "name": "X-CSRF-Token",
+      "required": true,
+      "type": "string"
+     }
+    ],
+    "produces": [
+     "application/xml",
+     "application/json"
+    ],
+    "responses": {
+     "200": {
+      "description": "Opera\u00e7\u00e3o realizada com sucesso",
+      "schema": {
+       "$ref": "#/definitions/PucomexReturn"
+      }
+     },
+     "400": {
+      "description": "Requisi\u00e7\u00e3o mal formatada"
+     },
+     "401": {
+      "description": "Usu\u00e1rio n\u00e3o autenticado ou autentica\u00e7\u00e3o inv\u00e1lida"
+     },
+     "403": {
+      "description": "Usu\u00e1rio n\u00e3o tem permiss\u00e3o de acesso ao recurso"
+     },
+     "422": {
+      "description": "Erro(s) de valida\u00e7\u00e3o da camada de neg\u00f3cio"
+     },
+     "500": {
+      "description": "Erro interno no servidor"
+     }
+    },
+    "summary": "Altera Declara\u00e7\u00e3o de Documento \u00danico de Exporta\u00e7\u00e3o - DUE.",
+    "tags": [
+     "due"
+    ]
+   }
+  },
+  "/ext/due/{numero}/ato-concessorio-isencao": {
+   "put": {
+    "consumes": [
+     "application/xml",
+     "application/json"
+    ],
+    "description": "<p><a rel=\"noopener noreferrer\" href=\"../../pages/exemplos/duex/vinculo-drawback-isencao/\">Exemplos adicionais da DUE</a><br><br><a rel=\"noopener noreferrer\" href=\"../../pages/exemplos/duex/oma-xsd.zip\">XSD para download</a></p>",
+    "operationId": "vinculaAtosConcessorios",
+    "parameters": [
+     {
+      "description": "N\u00famero da DUE<br />Tamanho: 14<br />Formato: 'NNAANNNNNNNNNN'",
+      "in": "path",
+      "name": "numero",
+      "required": true,
+      "type": "string"
+     },
+     {
+      "description": "Declaration",
+      "in": "body",
+      "name": "body",
+      "required": true,
+      "schema": {
+       "$ref": "#/definitions/Declaration"
+      }
+     },
+     {
+      "description": "Authorization token",
+      "in": "header",
+      "name": "javax.servlet.request.X509Certificate",
+      "required": true,
+      "type": "string"
+     },
+     {
+      "default": "application/xml",
+      "description": "Content-Type",
+      "in": "header",
+      "name": "Content-Type",
+      "required": true,
+      "type": "string"
+     },
+     {
+      "default": "application/xml",
+      "description": "Accept",
+      "in": "header",
+      "name": "Accept",
+      "required": true,
+      "type": "string"
+     }
+    ],
+    "produces": [
+     "application/xml",
+     "application/json"
+    ],
+    "responses": {
+     "default": {
+      "description": "successful operation"
+     }
+    },
+    "summary": "Servi\u00e7o para vincula\u00e7\u00e3o de atos concess\u00f3rios de Drawback Isen\u00e7\u00e3o ao documento \u00fanico de exporta\u00e7\u00e3o - DUE.",
+    "tags": [
+     "due"
+    ]
+   }
+  }
+ },
+ "swagger": "2.0"
+}

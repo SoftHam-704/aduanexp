@@ -1,0 +1,12 @@
+/* ============ AduanExp — Spacing (4px grid) ============ */
+:root {
+  --ae-sp-1:4px;
+  --ae-sp-2:8px;
+  --ae-sp-3:12px;
+  --ae-sp-4:16px;
+  --ae-sp-5:20px;
+  --ae-sp-6:24px;
+  --ae-sp-8:32px;
+  --ae-sp-10:40px;
+  --ae-sp-12:48px;
+}

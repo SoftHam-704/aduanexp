@@ -1,0 +1,30 @@
+import { Router } from 'express';
+import { authMiddleware } from '../../middleware/auth';
+import { tenantMiddleware } from '../../middleware/tenant';
+import {
+  listMdfe, proximoNumeroMdfe, nfesDisponiveisMdfe, sugestaoMdfe, getMdfe, previaMdfe,
+  createMdfe, updateMdfe, deleteMdfe,
+  emitirMdfeCtrl, consultarMdfeCtrl, cancelarMdfeCtrl, encerrarMdfeCtrl, pdfMdfe,
+} from './mdfe.controller';
+
+const router = Router();
+router.use(authMiddleware, tenantMiddleware);
+
+// Rotas literais ANTES de `/:id` — senão "proximo-numero" seria capturado como id (a mesma
+// pegadinha que já mordeu o módulo da DU-E com `/config`).
+router.get('/', listMdfe);
+router.get('/proximo-numero', proximoNumeroMdfe);
+router.get('/nfes-disponiveis', nfesDisponiveisMdfe);
+router.post('/sugestao', sugestaoMdfe);   // antes de POST '/' não é necessário, mas mantém o par com o MIC
+router.get('/:id/previa', previaMdfe);
+router.get('/:id/pdf', pdfMdfe);
+router.get('/:id', getMdfe);
+router.post('/', createMdfe);
+router.put('/:id', updateMdfe);
+router.delete('/:id', deleteMdfe);
+router.post('/:id/emitir', emitirMdfeCtrl);
+router.post('/:id/consultar', consultarMdfeCtrl);
+router.post('/:id/cancelar', cancelarMdfeCtrl);
+router.post('/:id/encerrar', encerrarMdfeCtrl);
+
+export default router;

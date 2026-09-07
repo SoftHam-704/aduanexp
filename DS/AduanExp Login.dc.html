@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  :root{
+    --ae-bg-base:#031C33; --ae-bg:#042B4A; --ae-surface:#0A3A52; --ae-border:#17475D; --ae-steel:#305D78;
+    --ae-emerald-d:#177561; --ae-emerald:#19B682; --ae-emerald-l:#3DD797; --ae-blue:#107DC2; --ae-cyan:#41C0E1; --ae-orange:#E35A0A;
+    --ae-fg:#FFFFFF; --ae-muted:#AEBFCE; --ae-subtle:#6F879B;
+    --ae-bg-grad: radial-gradient(1200px 800px at 50% 8%, #0a3a63 0%, rgba(7,40,66,0) 60%), linear-gradient(180deg,#042B4A 0%,#031C33 58%,#021526 100%);
+    --ae-glass: rgba(8,42,64,0.46);
+    --ae-glass-2: rgba(8,42,64,0.62);
+    --ae-glass-border: rgba(126,206,216,0.20);
+    --ae-input-bg: rgba(2,15,28,0.55);
+    --ae-hover: rgba(255,255,255,0.05);
+    --ae-emerald-soft: rgba(25,182,130,0.12);
+    --ae-emerald-edge: rgba(25,182,130,0.32);
+    --ae-danger:#FF8A5C; --ae-danger-soft:rgba(227,90,10,0.14); --ae-danger-border:rgba(227,90,10,0.40);
+    --ae-shadow: 0 28px 70px -24px rgba(0,0,0,0.75);
+  }
+  [data-theme="light"]{
+    --ae-bg-base:#DCE7EF; --ae-bg:#EAF1F6; --ae-surface:#FFFFFF; --ae-border:#CAD9E5; --ae-steel:#5B7790;
+    --ae-fg:#0B2A42; --ae-muted:#43617A; --ae-subtle:#7790A4;
+    --ae-bg-grad: radial-gradient(1200px 800px at 50% 8%, #d4e6f2 0%, rgba(212,230,242,0) 62%), linear-gradient(180deg,#EAF1F6 0%,#DCE7EF 100%);
+    --ae-glass: rgba(255,255,255,0.62);
+    --ae-glass-2: rgba(255,255,255,0.78);
+    --ae-glass-border: rgba(20,80,110,0.16);
+    --ae-input-bg: rgba(244,247,250,0.92);
+    --ae-hover: rgba(16,90,130,0.05);
+    --ae-emerald-soft: rgba(23,117,97,0.10);
+    --ae-emerald-edge: rgba(23,117,97,0.30);
+    --ae-danger:#C24A06; --ae-danger-soft:rgba(227,90,10,0.10); --ae-danger-border:rgba(227,90,10,0.28);
+    --ae-shadow: 0 22px 54px -22px rgba(0,0,0,0.28);
+  }
+  @keyframes aeShake{ 0%,100%{transform:translateX(0);} 20%,60%{transform:translateX(-5px);} 40%,80%{transform:translateX(5px);} }
+  @keyframes aePop{ from{opacity:0; transform:scale(.97);} to{opacity:1; transform:none;} }
+  input::placeholder{ color:var(--ae-subtle); opacity:0.8; }
+</style>
+</helmet>
+
+<div data-theme="{{ theme }}" data-screen-label="Login" style="min-height:100vh; position:relative; overflow-x:hidden; display:flex; align-items:center; justify-content:center; padding:40px 16px; font-family:'IBM Plex Sans',system-ui,sans-serif; font-size:11px; color:var(--ae-fg); background:var(--ae-bg-grad); -webkit-font-smoothing:antialiased;">
+
+  <!-- network map background -->
+  <div style="position:absolute; inset:0; z-index:0; overflow:hidden; pointer-events:none; -webkit-mask-image:radial-gradient(125% 115% at 50% 44%, #000 0%, #000 52%, rgba(0,0,0,0.4) 80%, transparent 100%); mask-image:radial-gradient(125% 115% at 50% 44%, #000 0%, #000 52%, rgba(0,0,0,0.4) 80%, transparent 100%);">
+    <canvas ref="{{ mapRef }}" style="display:block; width:100%; height:100%;"></canvas>
+  </div>
+
+  <!-- theme toggle -->
+  <button onClick="{{ toggleTheme }}" aria-label="Alternar tema" style="position:absolute; top:22px; right:22px; z-index:5; display:grid; place-items:center; width:38px; height:38px; border-radius:10px; border:1px solid var(--ae-border); background:var(--ae-glass-2); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); color:var(--ae-muted); cursor:pointer;" style-hover="border-color:var(--ae-emerald-edge); color:var(--ae-emerald-l);">
+    <sc-if value="{{ isDark }}" hint-placeholder-val="{{ true }}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg></sc-if>
+    <sc-if value="{{ isLight }}" hint-placeholder-val="{{ false }}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"></path></svg></sc-if>
+  </button>
+
+  <div style="width:100%; max-width:436px; position:relative; z-index:1; display:flex; flex-direction:column; gap:22px;">
+
+    <!-- brand -->
+    <div style="text-align:center;">
+      <img src="assets/aduanexp-icon.png" alt="AduanExp" width="66" height="66" style="display:block; margin:0 auto 13px; filter:drop-shadow(0 12px 28px rgba(25,182,130,0.32));" />
+      <h1 style="margin:0; font-size:24px; font-weight:300; letter-spacing:-0.01em;"><strong style="font-weight:700;">Aduan</strong><span style="color:var(--ae-emerald-l);">Exp</span></h1>
+      <p style="margin:8px 0 0; font-size:10px; color:var(--ae-subtle); font-family:'IBM Plex Mono',monospace; letter-spacing:0.16em; text-transform:uppercase;">Sistema de Gestão Aduaneira</p>
+    </div>
+
+    <!-- SUCCESS -->
+    <sc-if value="{{ authed }}" hint-placeholder-val="{{ false }}">
+      <div style="background:var(--ae-glass); backdrop-filter:blur(16px) saturate(1.2); -webkit-backdrop-filter:blur(16px) saturate(1.2); border:1px solid var(--ae-emerald-edge); border-radius:18px; padding:34px 28px; box-shadow:var(--ae-shadow); text-align:center;">
+        <div style="width:56px; height:56px; border-radius:9999px; background:var(--ae-emerald-soft); border:1px solid var(--ae-emerald-edge); display:grid; place-items:center; margin:0 auto 16px; color:var(--ae-emerald-l); box-shadow:0 0 30px -8px rgba(25,182,130,0.6);"><svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></div>
+        <h2 style="margin:0; font-size:17px; font-weight:600;">Acesso autorizado</h2>
+        <p style="margin:8px 0 0; font-size:12.5px; color:var(--ae-muted); line-height:1.5;">Bem-vindo, <strong style="color:var(--ae-fg);">{{ fullName }}</strong>. Terminais operacionais liberados.</p>
+        <div style="display:flex; flex-direction:column; gap:9px; margin-top:22px;">
+          <a href="AduanExp Hub.dc.html" style="text-decoration:none; display:flex; align-items:center; justify-content:center; gap:8px; color:#fff; font-family:'IBM Plex Mono',monospace; font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:0.06em; padding:13px; border-radius:11px; background:linear-gradient(135deg,#19B682,#107DC2); box-shadow:0 8px 20px -8px rgba(25,182,130,0.7);" style-hover="filter:brightness(1.07);">Entrar no Hub
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+          </a>
+          <button onClick="{{ logout }}" style="background:transparent; border:1px solid var(--ae-border); color:var(--ae-muted); font-family:'IBM Plex Mono',monospace; font-size:10.5px; text-transform:uppercase; letter-spacing:0.06em; padding:10px; border-radius:11px; cursor:pointer;" style-hover="background:var(--ae-hover); color:var(--ae-fg);">Encerrar Sessão</button>
+        </div>
+      </div>
+    </sc-if>
+
+    <!-- FORM -->
+    <sc-if value="{{ notAuthed }}" hint-placeholder-val="{{ true }}">
+    <div style="position:relative; overflow:hidden; background:var(--ae-glass); backdrop-filter:blur(16px) saturate(1.2); -webkit-backdrop-filter:blur(16px) saturate(1.2); border:1px solid var(--ae-glass-border); border-radius:18px; padding:26px; box-shadow:var(--ae-shadow);">
+      <div style="position:absolute; top:0; left:0; right:0; height:3px; background:linear-gradient(90deg,var(--ae-emerald-l),var(--ae-emerald),var(--ae-blue));"></div>
+
+      <div style="display:flex; align-items:center; justify-content:space-between; padding-bottom:15px; margin-bottom:19px; border-bottom:1px solid var(--ae-border);">
+        <span style="font-size:10px; font-family:'IBM Plex Mono',monospace; color:var(--ae-muted); text-transform:uppercase; letter-spacing:0.13em; display:flex; align-items:center; gap:7px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ae-emerald-l)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>Acesso Restrito</span>
+        <span style="font-size:9px; font-family:'IBM Plex Mono',monospace; color:var(--ae-subtle); letter-spacing:0.08em;">RFB · SISCOMEX</span>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:15px;">
+
+        <div>
+          <label style="display:block; font-size:10px; font-family:'IBM Plex Mono',monospace; color:var(--ae-muted); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:6px;">CNPJ do Exportador</label>
+          <div style="position:relative;">
+            <span style="position:absolute; left:11px; top:50%; transform:translateY(-50%); color:var(--ae-subtle); display:flex;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-3"></path><path d="M9 9v.01M9 12v.01M9 15v.01"></path></svg></span>
+            <input value="{{ cnpj }}" onInput="{{ onCnpj }}" placeholder="00.000.000/0000-00" style="width:100%; background:var(--ae-input-bg); border:1px solid var(--ae-border); color:var(--ae-fg); border-radius:10px; padding:11px 12px 11px 36px; font-size:13px; font-family:'IBM Plex Mono',monospace; outline:none;" style-focus="border-color:var(--ae-emerald);" />
+          </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:13px;">
+          <div>
+            <label style="display:block; font-size:10px; font-family:'IBM Plex Mono',monospace; color:var(--ae-muted); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:6px;">Nome</label>
+            <div style="position:relative;">
+              <span style="position:absolute; left:11px; top:50%; transform:translateY(-50%); color:var(--ae-subtle); display:flex;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21a8 8 0 1 0-16 0M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8"></path></svg></span>
+              <input value="{{ nome }}" onInput="{{ onNome }}" placeholder="Ricardo" style="width:100%; background:var(--ae-input-bg); border:1px solid var(--ae-border); color:var(--ae-fg); border-radius:10px; padding:11px 12px 11px 34px; font-size:13px; outline:none; font-family:'IBM Plex Sans',sans-serif;" style-focus="border-color:var(--ae-emerald);" />
+            </div>
+          </div>
+          <div>
+            <label style="display:block; font-size:10px; font-family:'IBM Plex Mono',monospace; color:var(--ae-muted); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:6px;">Sobrenome</label>
+            <div style="position:relative;">
+              <span style="position:absolute; left:11px; top:50%; transform:translateY(-50%); color:var(--ae-subtle); display:flex;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21a8 8 0 1 0-16 0M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8"></path></svg></span>
+              <input value="{{ sobrenome }}" onInput="{{ onSobrenome }}" placeholder="Mendes" style="width:100%; background:var(--ae-input-bg); border:1px solid var(--ae-border); color:var(--ae-fg); border-radius:10px; padding:11px 12px 11px 34px; font-size:13px; outline:none; font-family:'IBM Plex Sans',sans-serif;" style-focus="border-color:var(--ae-emerald);" />
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label style="display:block; font-size:10px; font-family:'IBM Plex Mono',monospace; color:var(--ae-muted); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:6px;">Senha</label>
+          <div style="position:relative;">
+            <span style="position:absolute; left:11px; top:50%; transform:translateY(-50%); color:var(--ae-subtle); display:flex;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></span>
+            <input value="{{ password }}" onInput="{{ onPassword }}" type="{{ pwType }}" placeholder="••••••••" style="width:100%; background:var(--ae-input-bg); border:1px solid var(--ae-border); color:var(--ae-fg); border-radius:10px; padding:11px 38px 11px 34px; font-size:13px; outline:none; font-family:'IBM Plex Sans',sans-serif;" style-focus="border-color:var(--ae-emerald);" />
+            <button onClick="{{ togglePw }}" type="button" aria-label="Mostrar senha" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:transparent; border:none; color:var(--ae-subtle); cursor:pointer; display:flex; padding:4px;" style-hover="color:var(--ae-fg);">
+              <sc-if value="{{ pwVisible }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9.9 4.2A9.1 9.1 0 0 1 12 4c6 0 10 8 10 8a17 17 0 0 1-2.2 3.2M6.6 6.6A17 17 0 0 0 2 12s4 8 10 8a9 9 0 0 0 5.4-1.6M2 2l20 20M9.9 9.9a3 3 0 0 0 4.2 4.2"></path></svg></sc-if>
+              <sc-if value="{{ pwHidden }}" hint-placeholder-val="{{ true }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-8 10-8 10 8 10 8-4 8-10 8-10-8-10-8Z"></path><circle cx="12" cy="12" r="3"></circle></svg></sc-if>
+            </button>
+          </div>
+        </div>
+
+        <sc-if value="{{ error }}" hint-placeholder-val="{{ false }}">
+          <div style="padding:11px; background:var(--ae-danger-soft); border:1px solid var(--ae-danger-border); color:var(--ae-danger); font-size:12px; border-radius:10px; display:flex; align-items:flex-start; gap:8px; animation:aeShake .4s ease;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="flex:none; margin-top:1px;"><path d="M12 2 2 21h20L12 2Z"></path><path d="M12 9v5M12 18v.01"></path></svg><span>{{ errorMsg }}</span></div>
+        </sc-if>
+
+        <button onClick="{{ submit }}" style="width:100%; color:#fff; font-family:'IBM Plex Mono',monospace; font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:0.06em; padding:13px; border:none; border-radius:12px; cursor:pointer; margin-top:3px; background:linear-gradient(135deg,#19B682,#107DC2); box-shadow:0 8px 20px -8px rgba(25,182,130,0.7);" style-hover="filter:brightness(1.07);" style-active="transform:scale(0.99);">Autenticar Acesso</button>
+
+      </div>
+
+      <div style="border-top:1px solid var(--ae-border); margin-top:20px; padding-top:16px; display:flex; flex-direction:column; align-items:center; gap:9px;">
+        <span style="font-size:10px; color:var(--ae-subtle); font-family:'IBM Plex Mono',monospace; letter-spacing:0.04em;">Modo de Demonstração</span>
+        <button onClick="{{ demoFill }}" style="font-size:10px; font-family:'IBM Plex Mono',monospace; color:var(--ae-emerald-l); background:var(--ae-emerald-soft); border:1px solid var(--ae-emerald-edge); border-radius:9px; padding:7px 12px; cursor:pointer; display:flex; align-items:center; gap:7px;" style-hover="filter:brightness(1.1);"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6z"></path></svg>Autopreencher Dados de Demonstração</button>
+      </div>
+
+    </div>
+    </sc-if>
+
+    <div style="text-align:center; font-size:10px; font-family:'IBM Plex Mono',monospace; color:var(--ae-subtle); line-height:1.8;">
+      <div>© AduanExp — Plataforma de Exportação Aduaneira</div>
+      <div style="display:flex; align-items:center; justify-content:center; gap:6px;"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>Conexão Criptografada SSL · Ambiente Homologado</div>
+    </div>
+
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:820},&quot;defaultTheme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;dark&quot;,&quot;light&quot;],&quot;default&quot;:&quot;dark&quot;,&quot;tsType&quot;:&quot;'dark'|'light'&quot;},&quot;mapGlow&quot;:{&quot;editor&quot;:&quot;float&quot;,&quot;default&quot;:1,&quot;min&quot;:0.4,&quot;max&quot;:1.6,&quot;step&quot;:0.1,&quot;tsType&quot;:&quot;number&quot;},&quot;animateArcs&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;}}">
+class Component extends DCLogic {
+  constructor(props){
+    super(props);
+    let t = (props.defaultTheme === 'light' ? 'light' : 'dark');
+    try { const s = localStorage.getItem('aduanexp_theme'); if(s === 'light' || s === 'dark') t = s; } catch(e){}
+    this.state = { theme:t, cnpj:'', nome:'', sobrenome:'', password:'', pwVisible:false, error:null, authed:false, fullName:'' };
+    this.mapRef = React.createRef();
+  }
+
+  componentDidMount(){
+    this._onResize = () => this.setup();
+    window.addEventListener('resize', this._onResize);
+    this.setup();
+  }
+  componentDidUpdate(_p, prev){ if(prev && prev.theme !== this.state.theme) this.setup(); }
+  componentWillUnmount(){ cancelAnimationFrame(this._raf); window.removeEventListener('resize', this._onResize); }
+
+  toggleTheme = () => this.setState(s => {
+    const t = s.theme === 'dark' ? 'light' : 'dark';
+    try { localStorage.setItem('aduanexp_theme', t); } catch(e){}
+    return { theme:t };
+  });
+
+  /* ---------- form ---------- */
+  maskCnpj(raw){
+    let v = (raw||'').replace(/\D/g,'').substring(0,14);
+    let f = v;
+    if(v.length>2) f = v.substring(0,2)+'.'+v.substring(2);
+    if(v.length>5) f = f.substring(0,6)+'.'+f.substring(6);
+    if(v.length>8) f = f.substring(0,10)+'/'+f.substring(10);
+    if(v.length>12) f = f.substring(0,15)+'-'+f.substring(15);
+    return f;
+  }
+  onCnpj = (e) => this.setState({ cnpj:this.maskCnpj(e.target.value), error:null });
+  onNome = (e) => this.setState({ nome:e.target.value, error:null });
+  onSobrenome = (e) => this.setState({ sobrenome:e.target.value, error:null });
+  onPassword = (e) => this.setState({ password:e.target.value, error:null });
+  togglePw = () => this.setState(s => ({ pwVisible:!s.pwVisible }));
+
+  submit = () => {
+    const clean = this.state.cnpj.replace(/\D/g,'');
+    if(clean.length !== 14){ this.setState({ error:'O CNPJ deve conter 14 dígitos (formato XX.XXX.XXX/XXXX-XX).' }); return; }
+    if(!this.state.nome.trim()){ this.setState({ error:'Favor preencher o campo Nome.' }); return; }
+    if(!this.state.sobrenome.trim()){ this.setState({ error:'Favor preencher o campo Sobrenome.' }); return; }
+    if(this.state.password.length < 4){ this.setState({ error:'A senha deve conter no mínimo 4 caracteres.' }); return; }
+    this.setState({ error:null, authed:true, fullName:(this.state.nome.trim()+' '+this.state.sobrenome.trim()) });
+  };
+  demoFill = () => this.setState({ cnpj:'33.592.510/0001-54', nome:'Ricardo', sobrenome:'Mendes', password:'aduan2026', error:null });
+  logout = () => this.setState({ authed:false, password:'' });
+
+  /* ---------- network map ---------- */
+  themeColors(){
+    if(this.state.theme === 'light'){
+      return { land:[40,110,150], emerald:[20,120,95], arc1:'rgba(16,125,194,', arc2:'rgba(23,117,97,', node:'rgba(16,125,194,', pulse:'rgba(20,120,95,', tealGlow:'90,160,200', emGlow:'60,170,130', baseA:0.55 };
+    }
+    return { land:[104,176,198], emerald:[61,215,151], arc1:'rgba(65,192,225,', arc2:'rgba(25,182,130,', node:'rgba(61,215,151,', pulse:'rgba(120,240,200,', tealGlow:'70,205,222', emGlow:'40,205,165', baseA:0.74 };
+  }
+  proj(lon, lat, w, h){ return [ (lon+180)/360*w, (78-lat)/134*h ]; }
+
+  setup(){
+    const c = this.mapRef && this.mapRef.current;
+    if(!c) return;
+    const wrap = c.parentElement;
+    const rect = wrap.getBoundingClientRect();
+    const w = Math.max(320, rect.width), h = Math.max(360, rect.height);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    c.width = w * dpr; c.height = h * dpr;
+    const ctx = c.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const C = this.themeColors();
+    const glow = (this.props.mapGlow != null ? this.props.mapGlow : 1);
+
+    const base = document.createElement('canvas');
+    base.width = w * dpr; base.height = h * dpr;
+    const b = base.getContext('2d');
+    b.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // soft glow washes (bleed through the glass card)
+    const glow2 = (cx,cy,r,rgb,a) => {
+      const g = b.createRadialGradient(cx,cy,0,cx,cy,r);
+      g.addColorStop(0,'rgba('+rgb+','+(a*glow).toFixed(3)+')');
+      g.addColorStop(1,'rgba('+rgb+',0)');
+      b.fillStyle=g; b.fillRect(cx-r,cy-r,r*2,r*2);
+    };
+    glow2(w*0.50, h*0.44, w*0.26, C.tealGlow, 0.16);
+    glow2(w*0.50, h*0.46, w*0.52, C.emGlow,  0.05);
+    glow2(w*0.76, h*0.26, w*0.22, C.tealGlow, 0.12);
+    glow2(w*0.24, h*0.70, w*0.20, C.emGlow,  0.10);
+
+    const E = [
+      [-100,46,32,17],[-78,38,18,15],[-92,20,11,11],[-120,55,16,11],
+      [-40,71,11,8],
+      [-62,-8,15,15],[-65,4,13,8],[-66,-30,8,14],[-70,-45,5,9],
+      [12,52,20,11],[26,58,12,9],
+      [18,4,21,22],[12,24,24,11],[40,8,10,12],
+      [92,52,42,20],[140,62,24,14],[78,24,12,12],[105,16,13,9],[120,38,16,12],[60,40,16,12],
+      [134,-25,15,10]
+    ];
+    const inLand = (lon,lat) => {
+      for(let i=0;i<E.length;i++){ const e=E[i], dx=(lon-e[0])/e[2], dy=(lat-e[1])/e[3]; if(dx*dx+dy*dy <= 1) return true; }
+      return false;
+    };
+
+    const step = 2.0;
+    for(let lat=78; lat>=-56; lat-=step){
+      for(let lon=-180; lon<=180; lon+=step){
+        if(!inLand(lon,lat)) continue;
+        const [x,y] = this.proj(lon,lat,w,h);
+        const jx = (Math.random()-0.5)*1.6, jy=(Math.random()-0.5)*1.6;
+        const dx2 = (x/w - 0.5), dy2 = (y/h - 0.44);
+        const d = Math.sqrt(dx2*dx2 + dy2*dy2*1.25);
+        let f = (1.04 - d*1.28) * glow;
+        if(f <= 0.08) continue;
+        if(Math.random() < 0.10) continue;
+        const accent = Math.random() < 0.09;
+        const col = accent ? C.emerald : C.land;
+        let a = (accent ? C.baseA+0.12 : C.baseA) * Math.min(1.05, Math.max(0.1, f));
+        b.beginPath();
+        b.arc(x+jx, y+jy, accent?1.35:1.05, 0, 6.2832);
+        b.fillStyle = 'rgba('+col[0]+','+col[1]+','+col[2]+','+a.toFixed(3)+')';
+        b.fill();
+      }
+    }
+
+    const hub = [-46.3,-23.9];
+    const targets = [[121.5,31.2],[4.5,51.9],[10,53.5],[103.8,1.35],[-74,40.7],[55.3,25.2],[31,-29.9],[8,5]];
+    const arcs = [];
+    const [hx,hy] = this.proj(hub[0],hub[1],w,h);
+    for(const t of targets){
+      const [tx,ty] = this.proj(t[0],t[1],w,h);
+      const mx=(hx+tx)/2, my=(hy+ty)/2;
+      const dist=Math.hypot(tx-hx,ty-hy);
+      const cx=mx, cy=my - Math.min(150, dist*0.42) - 18;
+      arcs.push({hx,hy,tx,ty,cx,cy});
+    }
+    for(const a of arcs){
+      const grad = b.createLinearGradient(a.hx,a.hy,a.tx,a.ty);
+      grad.addColorStop(0, C.arc2+(0.42*glow).toFixed(3)+')');
+      grad.addColorStop(1, C.arc1+(0.38*glow).toFixed(3)+')');
+      b.beginPath(); b.moveTo(a.hx,a.hy); b.quadraticCurveTo(a.cx,a.cy,a.tx,a.ty);
+      b.strokeStyle = grad; b.lineWidth = 1; b.stroke();
+    }
+    const nodes = [[hx,hy]].concat(arcs.map(a=>[a.tx,a.ty]));
+    for(let i=0;i<nodes.length;i++){
+      const n=nodes[i], main=(i===0);
+      b.beginPath(); b.arc(n[0],n[1], main?3.2:2.0, 0,6.2832); b.fillStyle = C.node+(main?0.95:0.8)+')'; b.fill();
+      b.beginPath(); b.arc(n[0],n[1], main?7:5, 0,6.2832); b.fillStyle = C.node+'0.12)'; b.fill();
+    }
+
+    this._base = base; this._arcs = arcs;
+    cancelAnimationFrame(this._raf);
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const animate = (this.props.animateArcs !== false) && !reduce;
+
+    const drawFrame = (ts) => {
+      ctx.clearRect(0,0,w,h);
+      ctx.drawImage(base, 0, 0, w, h);
+      if(animate){
+        const speed = 0.00013;
+        for(let i=0;i<this._arcs.length;i++){
+          const a=this._arcs[i];
+          for(let p=0;p<2;p++){
+            let tt = ((ts*speed) + i*0.17 + p*0.5) % 1;
+            const u=1-tt;
+            const px = u*u*a.hx + 2*u*tt*a.cx + tt*tt*a.tx;
+            const py = u*u*a.hy + 2*u*tt*a.cy + tt*tt*a.ty;
+            const al = Math.sin(tt*Math.PI);
+            ctx.beginPath(); ctx.arc(px,py, 6, 0,6.2832); ctx.fillStyle = C.pulse+(0.10*al*glow).toFixed(3)+')'; ctx.fill();
+            ctx.beginPath(); ctx.arc(px,py, 1.7, 0,6.2832); ctx.fillStyle = C.pulse+(0.95*al).toFixed(3)+')'; ctx.fill();
+          }
+        }
+        this._raf = requestAnimationFrame(drawFrame);
+      }
+    };
+    this._raf = requestAnimationFrame(drawFrame);
+  }
+
+  renderVals(){
+    return {
+      theme:this.state.theme, isDark:this.state.theme==='dark', isLight:this.state.theme==='light', toggleTheme:this.toggleTheme,
+      mapRef:this.mapRef,
+      cnpj:this.state.cnpj, nome:this.state.nome, sobrenome:this.state.sobrenome, password:this.state.password,
+      onCnpj:this.onCnpj, onNome:this.onNome, onSobrenome:this.onSobrenome, onPassword:this.onPassword,
+      pwType:this.state.pwVisible?'text':'password', pwVisible:this.state.pwVisible, pwHidden:!this.state.pwVisible, togglePw:this.togglePw,
+      error:!!this.state.error, errorMsg:this.state.error||'',
+      submit:this.submit, demoFill:this.demoFill, logout:this.logout,
+      authed:this.state.authed, notAuthed:!this.state.authed, fullName:this.state.fullName
+    };
+  }
+}
+</script>
+</body>
+</html>

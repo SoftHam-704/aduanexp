@@ -1,0 +1,119 @@
+-- =============================================================================
+-- AduanExp — Auditoria de Performance de TODOS os schemas  ·  2026-07-04
+-- Cluster SaveInCloud salesmaster (SP1) · PostgreSQL 16.11 · db `mastersexport`
+-- Schemas auditados: colorado, cosmos, public, softhamdev
+-- (continuação de db/perf_audit_20260629.sql)
+-- =============================================================================
+--
+-- DIAGNÓSTICO RESUMIDO
+-- --------------------
+-- Estado geral SAUDÁVEL. Correções das auditorias anteriores estão de pé:
+--   * FK-SEM-ÍNDICE = 0 em TODOS os 4 schemas (regra #2 satisfeita).
+--   * Índices INVÁLIDOS (indisvalid=false): NENHUM.
+--   * Tabelas SEM PK: NENHUMA.
+--   * Estatísticas: FRESCAS em todos os schemas (ANALYZE/autoanalyze em dia).
+--   * cosmos recebeu carga de cadastros e foi (re)analisado hoje 2026-07-04:
+--       fornecedores=188, veiculos=719, motoristas=254, clientes_locais=23,
+--       transportadoras=16, clientes=1  -> reltuples corretos, last_analyze=hoje.
+--   * cosmos é clone ESTRUTURAL EXATO de softhamdev: 44 tabelas, 186 índices,
+--       diff de nomes = 0; os 7 índices de performance da Seção 1 (audit 06-29)
+--       estão presentes. FK-sem-índice=0. Carga usa UUID (gen_random_uuid);
+--       sequences integer do cosmos estão todas zeradas (sem risco pós-carga).
+--
+-- ACHADOS ACIONÁVEIS (todos como PROPOSTA — ver seções abaixo):
+--   (1) public.*: 6 SEQUENCES ATRÁS do MAX() da tabela (pós-seed/ETL). Risco de
+--       colisão de PK se a manutenção central inserir via nextval. -> setval.
+--   (2) Índices REDUNDANTES (duplicado exato + prefixo coberto por índice maior):
+--       candidatos a DROP em softhamdev/cosmos e colorado.
+--
+-- NADA APLICADO NESTA RODADA:
+--   - softhamdev (DEV) já está com cobertura completa (FK=0, Seção 1 aplicada em
+--     06-29); esta auditoria não encontrou índice ADITIVO novo a criar.
+--   - Remoção de índice é DESTRUTIVA -> só proposta (mesmo no DEV).
+--   - public/cosmos/colorado são schemas REAIS -> guardrail: proposta p/ o dono aplicar.
+--
+-- =============================================================================
+-- SEÇÃO 1 — public.*  ·  SEQUENCES DESALINHADAS (setval)   [PROPOSTA — dono aplica]
+-- -----------------------------------------------------------------------------
+-- public = referência global compartilhada. NÃO altero (regra #1). Estas 6 seqs
+-- estão em last_value=1 / is_called=false enquanto a tabela já tem linhas com id
+-- maior (carregadas por seed com id explícito). Antes de QUALQUER insert central
+-- que use a sequence, rodar os setval abaixo (is_called=true -> próximo = MAX+1).
+-- Idempotente (recalcula do MAX): seguro reexecutar.
+-- =============================================================================
+--   Evidência (last_value -> MAX):
+--     public.cidades_id_seq          1 -> 5597   (rows 5569)
+--     public.ncm_id_seq              1 -> 13730  (rows 13730)
+--     public.paises_id_seq           1 -> 848    (rows 18; ids esparsos/pré-atribuídos)
+--     public.unidades_medida_id_seq  1 -> 24     (rows 15)
+--     public.incoterms_id_seq        1 -> 11     (rows 11)
+--     public.moedas_id_seq           1 -> 4      (rows 4)
+--
+--   SELECT setval('public.cidades_id_seq',         (SELECT MAX(id) FROM public.cidades),         true);
+--   SELECT setval('public.ncm_id_seq',             (SELECT MAX(id) FROM public.ncm),             true);
+--   SELECT setval('public.paises_id_seq',          (SELECT MAX(id) FROM public.paises),          true);
+--   SELECT setval('public.unidades_medida_id_seq', (SELECT MAX(id) FROM public.unidades_medida), true);
+--   SELECT setval('public.incoterms_id_seq',       (SELECT MAX(id) FROM public.incoterms),       true);
+--   SELECT setval('public.moedas_id_seq',          (SELECT MAX(id) FROM public.moedas),          true);
+--
+-- (Sequences órfãs: NENHUMA. Demais seqs de tenant estão OK — várias estão à
+--  FRENTE do MAX, o que é seguro/normal, sem risco de colisão.)
+
+
+-- =============================================================================
+-- SEÇÃO 2 — ÍNDICES REDUNDANTES   [PROPOSTA — DROP é destrutivo, requer OK]
+-- -----------------------------------------------------------------------------
+-- 2.a DUPLICADOS EXATOS (mesma coluna de um índice de constraint já existente).
+--     O índice de constraint (PK/UNIQUE) já cobre 100% -> o índice avulso é morto.
+-- =============================================================================
+-- softhamdev + cosmos (mesmo desenho nos dois):
+--   -- documentos_emitente_pkey (tipo_documento_codigo) já cobre:
+--   -- DROP INDEX CONCURRENTLY IF EXISTS softhamdev.idx_documentos_emitente_tipo;
+--   -- DROP INDEX CONCURRENTLY IF EXISTS cosmos.idx_documentos_emitente_tipo;
+--   -- unq_fatura_agregada_numero (numero) já cobre:
+--   -- DROP INDEX CONCURRENTLY IF EXISTS softhamdev.idx_faturas_agregadas_numero;
+--   -- DROP INDEX CONCURRENTLY IF EXISTS cosmos.idx_faturas_agregadas_numero;
+
+-- 2.b PREFIXO-REDUNDANTE (índice de 1 coluna coberto por índice/constraint maior
+--     que começa pela mesma coluna; equality no 1º campo é servida pelo maior).
+--     Confirmado que o FK correspondente continua coberto pelo índice maior
+--     (por isso FK-sem-índice segue = 0 mesmo removendo o avulso).
+-- =============================================================================
+-- softhamdev + cosmos:
+--   -- pkey mic_nfes_saida (mic_id, nfe_saida_id) cobre mic_id (FK):
+--   -- DROP INDEX CONCURRENTLY IF EXISTS softhamdev.idx_mic_nfes_saida_mic_id;
+--   -- DROP INDEX CONCURRENTLY IF EXISTS cosmos.idx_mic_nfes_saida_mic_id;
+--   -- unq_numeracao_tipo_serie (tipo, serie) cobre tipo:
+--   -- DROP INDEX CONCURRENTLY IF EXISTS softhamdev.idx_numeracao_fiscal_tipo;
+--   -- DROP INDEX CONCURRENTLY IF EXISTS cosmos.idx_numeracao_fiscal_tipo;
+--   -- unq_produto_cod_forn (codigo_fabrica, fornecedor_id) cobre codigo_fabrica:
+--   -- DROP INDEX CONCURRENTLY IF EXISTS softhamdev.idx_produtos_codigo_fabrica;
+--   -- DROP INDEX CONCURRENTLY IF EXISTS cosmos.idx_produtos_codigo_fabrica;
+-- colorado (schema LEGADO):
+--   -- unq_hub_perm_usuario_rotina (usuario, rotina) cobre usuario:
+--   -- DROP INDEX CONCURRENTLY IF EXISTS colorado.idx_hub_perm_usuario;
+--   -- unq_prod_cod_forn (codigo_fabrica, fornecedor_id) cobre codigo_fabrica:
+--   -- DROP INDEX CONCURRENTLY IF EXISTS colorado.idx_produtos_cod_fabrica;
+--
+-- OBS: ganho de remover estes é pequeno hoje (tabelas pequenas), mas reduz custo
+-- de escrita/manutenção e bloat. Baixo risco. Aplicar em janela de baixo uso,
+-- statement a statement (CONCURRENTLY, fora de transação). Recomendo aplicar
+-- PRIMEIRO no softhamdev (DEV) para validar e só depois no cosmos/colorado.
+
+
+-- =============================================================================
+-- SEÇÃO 3 — ITENS SEM AÇÃO (registro)
+-- -----------------------------------------------------------------------------
+-- * FK-sem-índice: 0 em colorado/cosmos/public/softhamdev.
+-- * Índices inválidos: 0.  * Tabelas sem PK: 0.  * Stats: frescas.
+-- * pg_stat_statements: extensão criada em public (06-29) mas AINDA NÃO FUNCIONAL
+--   (shared_preload_libraries vazio) -> depende de restart do cluster (infra/
+--   webadmin no painel SaveInCloud). Sem ela, não há ranking real de slow queries.
+-- * Índices ADITIVOS novos para padrões do app: nenhum necessário além dos já
+--   aplicados em 06-29 (faturas/crt/mic/processos/memorandos/nfes/financeiro).
+-- * cosmos: como é clone exato de softhamdev e a carga é cadastral (baixa
+--   cardinalidade de escrita), não há gargalo específico pós-carga; as colunas
+--   de filtro/ordem dos cadastros (veiculos.placa/tipo/motorista_id/transportadora_id,
+--   motoristas.cpf/nome, fornecedores.cnpj/nome-trgm, clientes.doc) já têm índice
+--   herdado do clone.
+-- =============================================================================

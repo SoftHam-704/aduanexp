@@ -1,0 +1,100 @@
+/* ============ AduanExp — Color tokens ============
+   Two layers: raw palette (--ae-c-*) and semantic aliases (--ae-*).
+   Always build with the SEMANTIC tokens; the palette is the source.
+   Theme is switched with [data-theme="light"] on a container (default = dark). */
+:root {
+  /* ---- raw palette ---- */
+  --ae-c-navy-900:#021526;
+  --ae-c-navy-850:#031C33;
+  --ae-c-navy-800:#042B4A;
+  --ae-c-navy-700:#06243C;
+  --ae-c-teal-700:#0A3A52;
+  --ae-c-teal-650:#11464B;
+  --ae-c-line:#17475D;
+  --ae-c-steel-600:#305D78;
+  --ae-c-steel-500:#46617A;
+  --ae-c-emerald-700:#177561;
+  --ae-c-emerald-500:#19B682;
+  --ae-c-emerald-300:#3DD797;
+  --ae-c-blue-600:#107DC2;
+  --ae-c-cyan-400:#41C0E1;
+  --ae-c-cyan-300:#5FD0E8;
+  --ae-c-orange-600:#E35A0A;
+  --ae-c-orange-400:#FF8A4D;
+  --ae-c-white:#FFFFFF;
+  --ae-c-fog:#AEBFCE;
+  --ae-c-slate:#6F879B;
+
+  /* ---- semantic: surfaces ---- */
+  --ae-bg-base:#031C33;
+  --ae-bg:#042B4A;
+  --ae-surface:var(--ae-c-teal-700);
+  --ae-panel:rgba(7,40,66,0.62);
+  --ae-panel-solid:rgba(6,34,56,0.85);
+  --ae-glass:rgba(11,58,82,0.30);
+  --ae-glass-border:rgba(126,206,216,0.20);
+  --ae-input-bg:rgba(2,15,28,0.50);
+
+  /* ---- semantic: lines ---- */
+  --ae-border:var(--ae-c-line);
+  --ae-hairline:rgba(174,191,206,0.08);
+  --ae-hover:rgba(255,255,255,0.045);
+
+  /* ---- semantic: text ---- */
+  --ae-text:var(--ae-c-white);
+  --ae-text-muted:var(--ae-c-fog);
+  --ae-text-subtle:var(--ae-c-slate);
+  --ae-text-code:var(--ae-c-cyan-300);
+
+  /* ---- semantic: brand / accents ---- */
+  --ae-accent:var(--ae-c-emerald-500);
+  --ae-accent-bright:var(--ae-c-emerald-300);
+  --ae-accent-deep:var(--ae-c-emerald-700);
+  --ae-info:var(--ae-c-cyan-400);
+  --ae-warning:var(--ae-c-orange-600);
+  --ae-accent-soft:rgba(25,182,130,0.14);
+  --ae-accent-edge:rgba(25,182,130,0.32);
+
+  /* ---- semantic: fiscal status ---- */
+  --ae-status-ok:#3DD797;        --ae-status-ok-bg:rgba(25,182,130,0.14);
+  --ae-status-info:#52C7E6;      --ae-status-info-bg:rgba(16,125,194,0.18);
+  --ae-status-warn:#FF8A4D;      --ae-status-warn-bg:rgba(227,90,10,0.18);
+
+  /* ---- gradients ---- */
+  --ae-grad-brand:linear-gradient(135deg,#19B682,#107DC2);
+  --ae-grad-accent-line:linear-gradient(90deg,#3DD797,#19B682,#107DC2);
+  --ae-bg-grad:radial-gradient(1100px 560px at 82% -12%, #0a3a63 0%, rgba(7,40,66,0) 58%), linear-gradient(180deg,#042B4A 0%,#031C33 56%,#021425 100%);
+}
+
+[data-theme="light"] {
+  --ae-bg-base:#DCE7EF;
+  --ae-bg:#EAF1F6;
+  --ae-surface:#FFFFFF;
+  --ae-panel:rgba(255,255,255,0.86);
+  --ae-panel-solid:rgba(255,255,255,0.95);
+  --ae-glass:rgba(255,255,255,0.55);
+  --ae-glass-border:rgba(20,80,110,0.16);
+  --ae-input-bg:rgba(244,247,250,0.92);
+
+  --ae-border:#CAD9E5;
+  --ae-hairline:rgba(20,60,90,0.10);
+  --ae-hover:rgba(16,90,130,0.05);
+
+  --ae-text:#0B2A42;
+  --ae-text-muted:#43617A;
+  --ae-text-subtle:#7790A4;
+  --ae-text-code:#0A6CA8;
+
+  --ae-accent:#19B682;
+  --ae-accent-bright:#0E8F63;
+  --ae-info:#0A6CA8;
+  --ae-warning:#C24A06;
+  --ae-accent-soft:rgba(23,117,97,0.10);
+  --ae-accent-edge:rgba(23,117,97,0.30);
+
+  --ae-status-ok:#0E8F63;        --ae-status-ok-bg:rgba(23,117,97,0.12);
+  --ae-status-info:#0A6CA8;      --ae-status-info-bg:rgba(16,125,194,0.12);
+  --ae-status-warn:#C24A06;      --ae-status-warn-bg:rgba(227,90,10,0.12);
+
+  --ae-bg-grad:radial-gradient(1100px 560px at 82% -12%, #d4e6f2 0%, rgba(212,230,242,0) 60%), linear-gradient(180deg,#EAF1F6 0%,#DCE7EF 100%);
+}

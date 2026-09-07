@@ -1,0 +1,463 @@
+import { useEffect, useState } from 'react';
+import { api } from '@/shared/lib/api';
+import { DataGrid } from '@/shared/components/DataGrid';
+
+// MDF-e (modelo 58) — módulo DFe. Cobre o trecho BRASILEIRO do transporte; MIC e CRT cobrem o
+// internacional. Padrões visuais copiados do CRT/MIC para a tela não parecer de outro sistema.
+
+const G = {
+  hero: '#06243C', card: 'var(--ae-panel)', border: 'var(--ae-border)',
+  text: 'var(--ae-text)', muted: 'var(--ae-text-subtle)',
+  input: 'var(--ae-input-bg, rgba(2,15,28,.5))', mustard: '#FFD200', green: '#3DD797', red: '#F2606B',
+  accent: 'var(--ae-accent-bright)', accentSoft: 'var(--ae-accent-soft, rgba(25,182,130,.14))',
+  accentEdge: 'var(--ae-accent-edge, rgba(25,182,130,.32))', subtle: 'var(--ae-text-subtle)',
+};
+const mono = "'IBM Plex Mono',monospace";
+const GRID_BG = `url("data:image/svg+xml,%3Csvg width='40' height='40' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0v40M40 0v40M0 0h40M0 40h40' stroke='%23ffffff' stroke-width='0.4' stroke-opacity='0.06'/%3E%3C/svg%3E")`;
+const Ico = ({ d, size = 16, color = 'currentColor' }: { d: string; size?: number; color?: string }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: d }} />
+);
+const I = {
+  truck: '<path d="M10 17h4V5H2v12h3"/><path d="M20 17h2v-3.34a4 4 0 0 0-1.17-2.83L19 9h-5v8h1"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/>',
+  trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
+  send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  printer: '<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/>',
+  flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>',
+};
+const lbl: React.CSSProperties = { fontSize: 10, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.06em', color: G.muted, display: 'block', marginBottom: 4 };
+const inp: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '8px 10px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 12.5, background: G.input, color: G.text, outline: 'none' };
+const btnPri: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, padding: '9px 16px', border: 'none', borderRadius: 8, fontSize: 13, fontWeight: 700, color: '#04231b', background: G.green, cursor: 'pointer' };
+const btnSec: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, padding: '9px 14px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 12.5, color: G.text, cursor: 'pointer', background: 'transparent' };
+const fmtBRL = (v: any) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
+const q4 = (v: any) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+
+// Situação: cor + rótulo. ENCERRADO é o estado FINAL desejado, não um "cancelado leve" —
+// manifesto autorizado e não encerrado fica pendente na SEFAZ e bloqueia o próximo.
+const ST: Record<string, { c: string; t: string }> = {
+  RASCUNHO:    { c: G.muted,   t: 'Rascunho' },
+  PROCESSANDO: { c: G.mustard, t: 'Processando' },
+  AUTORIZADO:  { c: G.green,   t: 'Autorizado' },
+  REJEITADO:   { c: G.red,     t: 'Rejeitado' },
+  CANCELADO:   { c: G.red,     t: 'Cancelado' },
+  ENCERRADO:   { c: '#5FD0E8', t: 'Encerrado' },
+};
+
+const UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
+
+export function MdfePage() {
+  const [rows, setRows] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [editing, setEditing] = useState<any>(null);
+  const [msg, setMsg] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null);
+
+  function load() {
+    setLoading(true);
+    api.get('/mdfe').then((r) => setRows(r.data.data || [])).catch(() => setRows([])).finally(() => setLoading(false));
+  }
+  useEffect(() => { load(); }, []);
+
+  async function novo() {
+    const n = await api.get('/mdfe/proximo-numero').then((r) => r.data.data).catch(() => ({ serie: 1, proximo: 1 }));
+    setEditing({ _novo: true, serie: n.serie, numero: n.proximo, tipo_emitente: 2, unidade_peso: 1, uf_inicio: 'MS', uf_fim: 'MS', condutores: [], documentos: [] });
+  }
+  async function editar(id: string) {
+    const m = await api.get(`/mdfe/${id}`).then((r) => r.data.data).catch(() => null);
+    if (m) setEditing({ ...m, data_emissao: m.data_emissao ? String(m.data_emissao).slice(0, 10) : '' });
+  }
+
+  // Uma função só para as quatro ações que falam com a SEFAZ — todas devolvem mensagem e recarregam.
+  async function acao(id: string, rota: string, body?: any, confirmacao?: string) {
+    if (confirmacao && !confirm(confirmacao)) return;
+    setMsg(null);
+    try {
+      const r = await api.post(`/mdfe/${id}/${rota}`, body || {});
+      setMsg({ tipo: r.data.success === false ? 'erro' : 'ok', texto: r.data.message || 'Feito.' });
+    } catch (e: any) {
+      const d = e?.response?.data;
+      const pend = d?.data?.pendencias;
+      setMsg({ tipo: 'erro', texto: pend?.length ? `${d.message} ${pend.map((p: any) => p.mensagem).join(' ')}` : (d?.message || 'Erro.') });
+    } finally { load(); }
+  }
+
+  async function emitir(m: any) {
+    // Prévia ANTES de transmitir: mostra as pendências sem gastar crédito da ACBr nem queimar número.
+    const prev = await api.get(`/mdfe/${m.id}/previa`).then((r) => r.data.data).catch(() => null);
+    if (prev?.pendencias?.length) {
+      setMsg({ tipo: 'erro', texto: `Faltam ${prev.pendencias.length} item(ns) antes de transmitir: ` + prev.pendencias.map((p: any) => p.mensagem).join(' · ') });
+      return;
+    }
+    await acao(m.id, 'emitir', {}, `Transmitir o MDF-e ${m.serie}/${m.numero} à SEFAZ?`);
+  }
+  async function cancelar(m: any) {
+    const j = prompt('Justificativa do cancelamento (mínimo 15 caracteres):');
+    if (j == null) return;
+    await acao(m.id, 'cancelar', { justificativa: j });
+  }
+  // Encerramento pede o MUNICÍPIO, e município se escolhe numa lista — pedir o id por `prompt`
+  // seria empurrar para o operador um dado que ele não tem como saber.
+  const [encerrarDe, setEncerrarDe] = useState<any>(null);
+  async function excluir(m: any) {
+    if (!confirm(`Excluir o rascunho ${m.serie}/${m.numero}?`)) return;
+    try { await api.delete(`/mdfe/${m.id}`); load(); }
+    catch (e: any) { setMsg({ tipo: 'erro', texto: e?.response?.data?.message || 'Erro' }); }
+  }
+
+  if (editing) return <MdfeForm editing={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />;
+
+  return (
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '24px 32px 20px', position: 'relative', overflow: 'hidden', flex: 'none' }}>
+        <div style={{ maxWidth: 1480, margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Ico d={I.truck} size={22} color={G.mustard} />
+            <div>
+              <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#fff' }}>MDF-e · Manifesto Eletrônico de Documentos Fiscais</h1>
+              <p style={{ margin: 0, fontSize: 12, color: 'rgba(255,255,255,.5)' }}>Modelo 58 · trecho brasileiro do transporte · manifesta as NF-es de exportação autorizadas</p>
+            </div>
+          </div>
+          <button onClick={novo} style={{ ...btnPri, background: G.mustard, color: '#1E2D3D' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Novo MDF-e</button>
+        </div>
+      </div>
+
+      <div style={{ maxWidth: 1480, margin: '16px auto 0', padding: '0 32px 24px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {msg && (
+          <div style={{ padding: '10px 14px', borderRadius: 8, fontSize: 12.5, lineHeight: 1.5, background: msg.tipo === 'ok' ? 'rgba(61,215,151,.12)' : 'rgba(242,96,107,.12)', color: msg.tipo === 'ok' ? G.green : G.red, border: `1px solid ${msg.tipo === 'ok' ? 'rgba(61,215,151,.3)' : 'rgba(242,96,107,.3)'}` }}>
+            {msg.texto}
+          </div>
+        )}
+        {/* Aviso de pendência de encerramento: é o tropeço clássico do modelo 58. */}
+        {rows.some((r) => r.status === 'AUTORIZADO' && !r.encerrado_em) && (
+          <div style={{ padding: '10px 14px', borderRadius: 8, fontSize: 12.5, background: 'rgba(255,210,0,.12)', color: G.mustard, border: '1px solid rgba(255,210,0,.28)' }}>
+            ⚠️ {rows.filter((r) => r.status === 'AUTORIZADO' && !r.encerrado_em).length} manifesto(s) autorizado(s) e <b>não encerrado(s)</b>. MDF-e sem encerramento fica pendente na SEFAZ e pode impedir o próximo — encerre ao fim de cada viagem.
+          </div>
+        )}
+        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+          <DataGrid
+            rows={rows} loading={loading} rowKey={(m: any) => m.id} fill actionsWidth={210}
+            emptyText="Nenhum MDF-e. Clique em “Novo MDF-e” para manifestar uma viagem."
+            columns={[
+              { key: 'numero', label: 'Série/Nº', width: 110, mono: true, sortValue: (m: any) => Number(m.numero), render: (m: any) => <span style={{ fontWeight: 700, color: G.text }}>{m.serie}/{m.numero}</span> },
+              { key: 'data_fmt', label: 'Emissão', width: 100, mono: true, sortValue: (m: any) => m.data_iso || '' },
+              { key: 'status', label: 'Situação', width: 120, render: (m: any) => { const s = ST[m.status] || { c: G.muted, t: m.status }; return <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontFamily: mono, fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: s.c }}><span style={{ width: 6, height: 6, borderRadius: '50%', background: s.c }} />{s.t}</span>; } },
+              { key: 'tipo_emitente', label: 'Emitente', width: 130, render: (m: any) => (Number(m.tipo_emitente) === 1 ? 'Prestador serviço' : 'Carga própria') },
+              { key: 'placa', label: 'Placa', width: 100, mono: true, render: (m: any) => m.placa || '—' },
+              { key: 'percurso', label: 'Percurso', width: 100, render: (m: any) => `${m.uf_inicio} → ${m.uf_fim}` },
+              { key: 'documentos', label: 'Docs', width: 70, align: 'right', mono: true },
+              { key: 'peso_carga', label: 'Peso (kg)', width: 120, align: 'right', mono: true, sortValue: (m: any) => Number(m.peso_carga), render: (m: any) => q4(m.peso_carga) },
+              { key: 'valor_carga', label: 'Valor', width: 130, align: 'right', mono: true, sortValue: (m: any) => Number(m.valor_carga), render: (m: any) => fmtBRL(m.valor_carga) },
+            ]}
+            actions={(m: any) => (
+              <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
+                {['RASCUNHO', 'REJEITADO'].includes(m.status) && (
+                  <>
+                    <button title="Editar" onClick={() => editar(m.id)} style={{ ...btnSec, padding: 6 }}><Ico d={I.edit} size={14} /></button>
+                    <button title="Transmitir à SEFAZ" onClick={() => emitir(m)} style={{ ...btnSec, padding: 6, borderColor: G.accentEdge, color: G.accent }}><Ico d={I.send} size={14} /></button>
+                  </>
+                )}
+                {m.status === 'RASCUNHO' && <button title="Excluir" onClick={() => excluir(m)} style={{ ...btnSec, padding: 6, color: G.red }}><Ico d={I.trash} size={14} /></button>}
+                {['PROCESSANDO', 'AUTORIZADO'].includes(m.status) && (
+                  <button title="Consultar situação na SEFAZ" onClick={() => acao(m.id, 'consultar')} style={{ ...btnSec, padding: 6 }}><Ico d={I.refresh} size={14} /></button>
+                )}
+                {m.status === 'AUTORIZADO' && (
+                  <>
+                    <button title="Encerrar a viagem" onClick={() => setEncerrarDe(m)} style={{ ...btnSec, padding: 6, borderColor: 'rgba(95,208,232,.4)', color: '#5FD0E8' }}><Ico d={I.flag} size={14} /></button>
+                    <button title="Cancelar o manifesto" onClick={() => cancelar(m)} style={{ ...btnSec, padding: 6, color: G.red }}><Ico d={I.x} size={14} /></button>
+                  </>
+                )}
+                {['AUTORIZADO', 'ENCERRADO', 'CANCELADO'].includes(m.status) && (
+                  <button title="DAMDFE (PDF)" onClick={() => window.open(`/api/mdfe/${m.id}/pdf`, '_blank')} style={{ ...btnSec, padding: 6 }}><Ico d={I.printer} size={14} /></button>
+                )}
+              </div>
+            )}
+          />
+        </div>
+      </div>
+
+      {encerrarDe && (
+        <EncerrarModal
+          mdfe={encerrarDe}
+          onClose={() => setEncerrarDe(null)}
+          onConfirm={async (municipioId) => {
+            setEncerrarDe(null);
+            await acao(encerrarDe.id, 'encerrar', { municipio_id: municipioId });
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+// ── Modal de encerramento ───────────────────────────────────────────────────────────────────
+// Escopo de módulo (nunca dentro do render). O município vem de `public.cidades` filtrado pela
+// UF de fim do percurso, que é onde a viagem termina em 100% dos casos normais.
+function EncerrarModal({ mdfe, onClose, onConfirm }: { mdfe: any; onClose: () => void; onConfirm: (municipioId: number) => void }) {
+  const [cidades, setCidades] = useState<any[]>([]);
+  const [uf, setUf] = useState<string>(mdfe.uf_fim || 'MS');
+  const [id, setId] = useState<string>('');
+  useEffect(() => {
+    setId('');
+    api.get(`/ref/cidades?uf=${uf}`).then((r) => setCidades(r.data.data || [])).catch(() => setCidades([]));
+  }, [uf]);
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 20 }}>
+      <div style={{ width: 460, background: 'var(--ae-panel-solid, #06243c)', border: `1px solid ${G.border}`, borderRadius: 12, padding: 18 }}>
+        <div style={{ fontSize: 14, fontWeight: 700, color: G.text }}>Encerrar MDF-e {mdfe.serie}/{mdfe.numero}</div>
+        <div style={{ fontSize: 11.5, color: G.subtle, marginTop: 4, lineHeight: 1.5 }}>
+          Informe onde a viagem terminou. <b>O encerramento é obrigatório</b>: manifesto autorizado e não encerrado fica pendente na SEFAZ e pode impedir o próximo.
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr', gap: 10, marginTop: 14 }}>
+          <div><span style={lbl}>UF</span><select value={uf} onChange={(e) => setUf(e.target.value)} style={inp}>{UFS.map((u) => <option key={u} value={u}>{u}</option>)}</select></div>
+          <div><span style={lbl}>Município</span>
+            <select value={id} onChange={(e) => setId(e.target.value)} style={inp}>
+              <option value="">— selecione —</option>
+              {cidades.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+            </select>
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 18 }}>
+          <button onClick={onClose} style={btnSec}>Cancelar</button>
+          <button onClick={() => id && onConfirm(Number(id))} disabled={!id} style={{ ...btnPri, opacity: id ? 1 : .5 }}>
+            <Ico d={I.flag} size={14} color="#04231b" /> Encerrar viagem
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Formulário ──────────────────────────────────────────────────────────────────────────────
+// Componente de escopo de MÓDULO (nunca dentro do render — input perderia o foco a cada tecla).
+function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => void; onSaved: () => void }) {
+  const [f, setF] = useState<any>(editing);
+  const [nfes, setNfes] = useState<any[]>([]);
+  const [refs, setRefs] = useState<{ veiculos: any[]; motoristas: any[]; transportadoras: any[]; cidades: any[] }>({ veiculos: [], motoristas: [], transportadoras: [], cidades: [] });
+  const [sel, setSel] = useState<Set<string>>(new Set((editing.documentos || []).map((d: any) => d.nfe_saida_id).filter(Boolean)));
+  const [cond, setCond] = useState<any[]>(editing.condutores?.length ? editing.condutores : []);
+  const [err, setErr] = useState(''); const [sv, setSv] = useState(false);
+  const set = (k: string, v: any) => setF((o: any) => ({ ...o, [k]: v }));
+
+  useEffect(() => {
+    Promise.all([
+      api.get(`/mdfe/nfes-disponiveis${editing.id ? `?mdfe_id=${editing.id}` : ''}`).then((r) => r.data.data || []).catch(() => []),
+      api.get('/cadastros/veiculos').then((r) => r.data.data || []).catch(() => []),
+      api.get('/cadastros/motoristas').then((r) => r.data.data || []).catch(() => []),
+      api.get('/cadastros/transportadoras').then((r) => r.data.data || []).catch(() => []),
+      api.get('/ref/cidades?uf=MS').then((r) => r.data.data || []).catch(() => []),
+    ]).then(([n, veiculos, motoristas, transportadoras, cidades]) => {
+      setNfes(n); setRefs({ veiculos, motoristas, transportadoras, cidades });
+    });
+  }, [editing.id]);
+
+  // Somatória automática: o manifesto declara valor e peso da carga, e os dois já existem nas
+  // notas selecionadas. Digitar à mão aqui é convite a divergência com o que foi manifestado.
+  const selecionadas = nfes.filter((n) => sel.has(n.id));
+  const totalValor = selecionadas.reduce((a, n) => a + Number(n.valor || 0), 0);
+  const totalPeso = selecionadas.reduce((a, n) => a + Number(n.peso || 0), 0);
+
+  function toggleNfe(id: string) {
+    setSel((s) => { const ns = new Set(s); ns.has(id) ? ns.delete(id) : ns.add(id); return ns; });
+  }
+
+  /**
+   * Puxa do PROCESSO das notas escolhidas o que ele já sabe do transporte: veículo,
+   * transportadora, RNTRC do proprietário, produto predominante (item de maior peso) e o
+   * condutor cadastrado no veículo.
+   *
+   * Regra: **nunca sobrescreve o que já está preenchido.** Quem digitou tem razão sobre o
+   * sistema — a sugestão só preenche buraco. Foi a mesma escolha feita no "Preencher dos MICs"
+   * do CRT, e é o que permite clicar sem medo depois de já ter mexido no formulário.
+   */
+  async function preencherDasNfes() {
+    setErr('');
+    if (!sel.size) { setErr('Selecione as NF-es primeiro.'); return; }
+    const s = await api.post('/mdfe/sugestao', { nfe_ids: [...sel] })
+      .then((r) => r.data.data)
+      .catch((e: any) => { setErr(e?.response?.data?.message || 'Falha ao buscar os dados das notas.'); return null; });
+    if (!s) return;
+    if (s.divergencia?.length) { setErr(s.divergencia.join(' ')); return; }
+    setF((o: any) => ({
+      ...o,
+      veiculo_id: o.veiculo_id || s.veiculo_id || null,
+      transportadora_id: o.transportadora_id || s.transportadora_id || null,
+      rntrc: o.rntrc || s.rntrc || '',
+      produto_predominante: o.produto_predominante || s.produto_predominante || '',
+    }));
+    if (!cond.length && s.condutores?.length) setCond(s.condutores);
+  }
+  function addCondutor() { setCond((c) => [...c, { nome: '', cpf: '', motorista_id: '' }]); }
+  function setCondutor(i: number, k: string, v: any) {
+    setCond((arr) => arr.map((c, idx) => {
+      if (idx !== i) return c;
+      if (k === 'motorista_id') {
+        const m = refs.motoristas.find((x) => x.id === v);
+        // Puxa nome e CPF do cadastro: o MDF-e exige CPF de 11 dígitos, e digitar de novo é
+        // onde nasce a divergência entre o condutor cadastrado e o manifestado.
+        return { ...c, motorista_id: v, nome: m ? `${m.nome} ${m.sobrenome || ''}`.trim() : c.nome, cpf: m?.cpf || c.cpf };
+      }
+      return { ...c, [k]: v };
+    }));
+  }
+
+  async function salvar() {
+    setErr('');
+    if (!f.uf_inicio || !f.uf_fim) { setErr('Informe as UFs de início e fim do percurso.'); return; }
+    if (!sel.size) { setErr('Selecione ao menos uma NF-e para manifestar.'); return; }
+    setSv(true);
+    const payload = {
+      ...f,
+      valor_carga: totalValor, peso_carga: totalPeso,
+      condutores: cond.filter((c) => String(c.nome || '').trim()),
+      documentos: selecionadas.map((n) => ({
+        tipo: 'NFE', chave: n.chave_acesso, nfe_saida_id: n.id, valor: n.valor, peso: n.peso,
+        municipio_descarga_id: f.municipio_carga_id || null,
+      })),
+    };
+    try {
+      if (editing._novo) await api.post('/mdfe', payload);
+      else await api.put(`/mdfe/${editing.id}`, payload);
+      onSaved();
+    } catch (e: any) { setErr(e?.response?.data?.message || 'Falha ao salvar.'); } finally { setSv(false); }
+  }
+
+  return (
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '20px 32px', flex: 'none' }}>
+        <div style={{ maxWidth: 1480, margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Ico d={I.truck} size={20} color={G.mustard} />
+            <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#fff' }}>
+              {editing._novo ? 'Novo MDF-e' : `MDF-e ${f.serie}/${f.numero}`}
+            </h1>
+          </div>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.25)' }}>Cancelar</button>
+            <button onClick={salvar} disabled={sv} style={btnPri}><Ico d={I.check} size={15} color="#04231b" /> {sv ? 'Salvando…' : 'Salvar'}</button>
+          </div>
+        </div>
+      </div>
+
+      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '16px 32px 32px' }}>
+        <div style={{ maxWidth: 1480, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {err && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '9px 13px', borderRadius: 8, fontSize: 12.5 }}>{err}</div>}
+
+          {/* Cabeçalho */}
+          <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12,1fr)', gap: 12 }}>
+              <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Série</span><input type="number" value={f.serie ?? 1} onChange={(e) => set('serie', Number(e.target.value))} style={{ ...inp, fontFamily: mono }} /></div>
+              <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Número</span><input type="number" value={f.numero ?? ''} onChange={(e) => set('numero', Number(e.target.value))} disabled={!editing._novo} style={{ ...inp, fontFamily: mono }} /></div>
+              <div style={{ gridColumn: 'span 4' }}>
+                <span style={lbl}>Tipo de emitente</span>
+                <select value={f.tipo_emitente ?? 2} onChange={(e) => set('tipo_emitente', Number(e.target.value))} style={inp}>
+                  <option value={2}>Carga própria — manifesta NF-es</option>
+                  <option value={1}>Prestador de serviço — manifesta CT-es</option>
+                </select>
+              </div>
+              <div style={{ gridColumn: 'span 2' }}><span style={lbl}>UF início</span><select value={f.uf_inicio || 'MS'} onChange={(e) => set('uf_inicio', e.target.value)} style={inp}>{UFS.map((u) => <option key={u} value={u}>{u}</option>)}</select></div>
+              <div style={{ gridColumn: 'span 2' }}><span style={lbl}>UF fim</span><select value={f.uf_fim || 'MS'} onChange={(e) => set('uf_fim', e.target.value)} style={inp}>{UFS.map((u) => <option key={u} value={u}>{u}</option>)}</select></div>
+
+              <div style={{ gridColumn: 'span 4' }}>
+                <span style={lbl}>Município de carregamento</span>
+                <select value={f.municipio_carga_id || ''} onChange={(e) => set('municipio_carga_id', e.target.value ? Number(e.target.value) : null)} style={inp}>
+                  <option value="">—</option>
+                  {refs.cidades.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+                </select>
+              </div>
+              <div style={{ gridColumn: 'span 4' }}>
+                <span style={lbl}>Veículo de tração</span>
+                <select value={f.veiculo_id || ''} onChange={(e) => set('veiculo_id', e.target.value || null)} style={inp}>
+                  <option value="">—</option>
+                  {refs.veiculos.filter((v) => !v.tipo || /cavalo|tra/i.test(v.tipo)).map((v) => (
+                    <option key={v.id} value={v.id}>{v.placa}{v.proprietario_nome ? ` · ${v.proprietario_nome}` : ''}</option>
+                  ))}
+                </select>
+              </div>
+              <div style={{ gridColumn: 'span 4' }}>
+                <span style={lbl}>Transportadora</span>
+                <select value={f.transportadora_id || ''} onChange={(e) => set('transportadora_id', e.target.value || null)} style={inp}>
+                  <option value="">—</option>
+                  {refs.transportadoras.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
+                </select>
+              </div>
+
+              <div style={{ gridColumn: 'span 6' }}><span style={lbl}>Produto predominante</span><input value={f.produto_predominante || ''} onChange={(e) => set('produto_predominante', e.target.value)} placeholder="ex.: PORTAS E JANELAS DE FERRO" style={inp} /></div>
+              <div style={{ gridColumn: 'span 3' }}><span style={lbl}>RNTRC (se prestador)</span><input value={f.rntrc || ''} onChange={(e) => set('rntrc', e.target.value)} style={{ ...inp, fontFamily: mono }} /></div>
+              <div style={{ gridColumn: 'span 3' }}>
+                <span style={lbl}>Unidade do peso</span>
+                <select value={f.unidade_peso ?? 1} onChange={(e) => set('unidade_peso', Number(e.target.value))} style={inp}><option value={1}>KG</option><option value={2}>TON</option></select>
+              </div>
+              <div style={{ gridColumn: 'span 12' }}><span style={lbl}>Observações</span><input value={f.observacoes || ''} onChange={(e) => set('observacoes', e.target.value)} style={inp} /></div>
+            </div>
+            {Number(f.tipo_emitente) === 1 && (
+              <div style={{ marginTop: 12, padding: '9px 12px', borderRadius: 8, background: 'rgba(255,210,0,.1)', color: G.mustard, fontSize: 11.5, lineHeight: 1.5 }}>
+                Como <b>prestador de serviço</b> o manifesto leva <b>CT-es</b>, não NF-es, e o <b>RNTRC é obrigatório</b> (rejeição 578). Se a carga é da própria empresa, use “Carga própria”.
+              </div>
+            )}
+          </div>
+
+          {/* Condutores */}
+          <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 16 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>Condutores</div>
+                <div style={{ fontSize: 11, color: G.subtle, marginTop: 2 }}>O MDF-e exige <b>CPF de 11 dígitos</b> — motorista estrangeiro sem CPF não pode conduzir o trecho brasileiro manifestado.</div>
+              </div>
+              <button onClick={addCondutor} style={{ ...btnSec, padding: '6px 12px' }}><Ico d={I.plus} size={13} /> Adicionar</button>
+            </div>
+            {cond.length === 0 && <div style={{ fontSize: 12, color: G.subtle }}>Nenhum condutor. Adicione ao menos um.</div>}
+            {cond.map((c, i) => (
+              <div key={i} style={{ display: 'grid', gridTemplateColumns: '1.4fr 1.2fr .8fr auto', gap: 10, marginBottom: 8, alignItems: 'end' }}>
+                <div><span style={lbl}>Do cadastro</span>
+                  <select value={c.motorista_id || ''} onChange={(e) => setCondutor(i, 'motorista_id', e.target.value)} style={inp}>
+                    <option value="">— digitar manualmente —</option>
+                    {refs.motoristas.map((m) => <option key={m.id} value={m.id}>{`${m.nome} ${m.sobrenome || ''}`.trim()}</option>)}
+                  </select>
+                </div>
+                <div><span style={lbl}>Nome</span><input value={c.nome || ''} onChange={(e) => setCondutor(i, 'nome', e.target.value)} style={inp} /></div>
+                <div><span style={lbl}>CPF</span><input value={c.cpf || ''} onChange={(e) => setCondutor(i, 'cpf', e.target.value)} style={{ ...inp, fontFamily: mono }} /></div>
+                <button onClick={() => setCond((arr) => arr.filter((_, idx) => idx !== i))} style={{ ...btnSec, padding: 8, color: G.red }}><Ico d={I.trash} size={14} /></button>
+              </div>
+            ))}
+          </div>
+
+          {/* NF-es manifestadas */}
+          <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 16 }}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>NF-es de exportação a manifestar</div>
+                <div style={{ fontSize: 11, color: G.subtle, marginTop: 2 }}>
+                  Só notas <b>autorizadas</b> e ainda não manifestadas em outro MDF-e. Valor e peso da carga são somados daqui — não se digita.
+                </div>
+              </div>
+              <button type="button" onClick={preencherDasNfes} disabled={!sel.size}
+                title="Traz veículo, transportadora, RNTRC, produto predominante e condutor do processo das notas selecionadas"
+                style={{ ...btnSec, padding: '6px 12px', flex: 'none', borderColor: G.accentEdge, color: G.accent, opacity: sel.size ? 1 : .5 }}>
+                <Ico d={I.refresh} size={13} /> Preencher das NF-es
+              </button>
+            </div>
+            {nfes.length === 0 && <div style={{ fontSize: 12, color: G.subtle }}>Nenhuma NF-e autorizada disponível.</div>}
+            <div style={{ display: 'grid', gap: 6 }}>
+              {nfes.map((n) => (
+                <label key={n.id} style={{ display: 'grid', gridTemplateColumns: '24px 90px 1fr 130px 120px', gap: 10, alignItems: 'center', padding: '8px 10px', borderRadius: 8, cursor: 'pointer', border: `1px solid ${sel.has(n.id) ? G.accentEdge : G.border}`, background: sel.has(n.id) ? G.accentSoft : 'transparent' }}>
+                  <input type="checkbox" checked={sel.has(n.id)} onChange={() => toggleNfe(n.id)} />
+                  <span style={{ fontFamily: mono, fontSize: 12.5, fontWeight: 700, color: G.text }}>{n.numero}</span>
+                  <span style={{ fontSize: 12, color: G.muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{n.cliente || '—'}</span>
+                  <span style={{ fontFamily: mono, fontSize: 11.5, textAlign: 'right', color: G.muted }}>{q4(n.peso)} kg</span>
+                  <span style={{ fontFamily: mono, fontSize: 11.5, textAlign: 'right', color: G.text }}>{fmtBRL(n.valor)}</span>
+                </label>
+              ))}
+            </div>
+            <div style={{ display: 'flex', gap: 24, justifyContent: 'flex-end', marginTop: 12, paddingTop: 12, borderTop: `1px solid ${G.border}` }}>
+              <div style={{ textAlign: 'right' }}><span style={lbl}>Peso total</span><div style={{ fontFamily: mono, fontSize: 15, fontWeight: 700, color: G.text }}>{q4(totalPeso)} kg</div></div>
+              <div style={{ textAlign: 'right' }}><span style={lbl}>Valor da carga</span><div style={{ fontFamily: mono, fontSize: 15, fontWeight: 700, color: G.accent }}>{fmtBRL(totalValor)}</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,24 @@
+/* Reset global do app (o DS não reseta body/#root). Carregado APÓS o DS. */
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #root { margin: 0; padding: 0; }
+html, body { height: 100%; }
+#root { height: 100%; }
+/* app-shell trava a janela: o scroll mora nas regiões internas (main/grids), nunca na página */
+body { overflow: hidden; }
+
+/* ──────────────────────────────────────────────────────────────────────────
+   SCROLLBAR OCULTA — padrão da casa (mesmo do IrisChat no SoftHam-ADM).
+   A barra some visualmente mas o scroll continua funcionando: a região rola
+   por roda, teclado e toque. Só se insinua quando o ponteiro está sobre ela.
+   Regra: ocultar a barra NUNCA pode ocultar o conteúdo — quem depende de ver
+   que "tem mais coisa abaixo" continua com a rolagem viva.
+   ────────────────────────────────────────────────────────────────────────── */
+* { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+*:hover { scrollbar-color: rgba(255, 255, 255, .16) transparent; }
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: transparent; border-radius: 4px; }
+*:hover::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .10); }
+::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, .22); }
+::-webkit-scrollbar-corner { background: transparent; }

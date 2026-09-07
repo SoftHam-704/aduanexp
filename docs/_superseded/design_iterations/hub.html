@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AduanExp — Hub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ===========================================================
+   ADUANEXP — Hub (self-contained) · SoftHam · IBM Plex Sans 11px
+=========================================================== */
+:root{
+  --bg:#061C2E; --header:#0A2438; --panel:#16384D; --panel2:#1B4058;
+  --border:#4DD8FF; --glow:rgba(77,216,255,.45);
+  --text:#F5F7F9; --text2:#C2D2DE;
+  --green:#1BC57A; --orange:#FF8C32; --blue:#38B8FF; --radius:18px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%}
+body{font-family:'IBM Plex Sans',sans-serif;font-size:11px;color:var(--text);
+  background:linear-gradient(180deg,#071A2C,#082238);overflow:hidden}
+
+/* mapa de fundo (dot-matrix) — mais presente que 8% */
+.background-map{position:fixed;inset:0;background:url("world-map.png") center center no-repeat;
+  background-size:78%;opacity:.14;pointer-events:none}
+
+.dashboard{width:100%;height:100vh;padding:22px;display:flex;flex-direction:column;gap:18px}
+
+.hero{height:110px;border-radius:20px;
+  background:linear-gradient(180deg,rgba(32,71,96,.92),rgba(14,37,56,.92));
+  border:1px solid rgba(90,220,255,.25);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 0 25px rgba(48,170,255,.15);
+  display:flex;align-items:center;justify-content:center}
+.hero h1{font-size:32px;font-weight:700;letter-spacing:.5px}
+
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.card{min-height:130px;border-radius:18px;
+  background:linear-gradient(180deg,rgba(31,71,96,.88),rgba(19,51,71,.92));
+  border:1px solid rgba(75,220,255,.28);
+  box-shadow:0 12px 35px rgba(0,0,0,.30),0 0 18px rgba(70,205,255,.10),inset 0 1px rgba(255,255,255,.05);
+  backdrop-filter:blur(12px);padding:18px}
+.card-title{color:#D5E5EF;font-size:11px;font-weight:600;letter-spacing:.8px;margin-bottom:18px}
+.card-content{display:flex;justify-content:space-between;align-items:center}
+.value{font-size:36px;font-weight:700}
+.money{font-size:32px;font-weight:700}
+.variation{margin-top:6px;color:var(--green);font-weight:600}
+.badge{margin-top:10px;display:inline-flex;align-items:center;padding:5px 12px;border-radius:30px;font-size:10px;font-weight:600}
+.orange{background:rgba(255,140,0,.15);color:var(--orange)}
+
+.progress-circle{width:74px;height:74px;border-radius:50%;border:6px solid rgba(255,255,255,.08);
+  position:relative;display:flex;justify-content:center;align-items:center}
+.progress-circle::after{content:"";position:absolute;inset:-4px;border-radius:50%;
+  border:4px solid var(--border);clip-path:polygon(0 0,100% 0,100% 65%,0 65%)}
+.progress-circle span{font-size:14px;font-weight:700}
+
+.content{flex:1;display:grid;grid-template-columns:2.3fr .9fr;gap:18px}
+.table-panel{border-radius:18px;
+  background:linear-gradient(180deg,rgba(31,71,96,.90),rgba(18,48,67,.95));
+  border:1px solid rgba(90,220,255,.22);overflow:hidden}
+table{width:100%;border-collapse:collapse}
+thead{background:#13354A}
+thead th{padding:16px;color:#D5E6F0;text-align:left;font-size:11px;font-weight:600}
+tbody td{padding:16px;border-bottom:1px solid rgba(255,255,255,.05);color:#C6D8E3}
+tbody tr{transition:.25s}
+tbody tr:hover{background:rgba(60,180,255,.08)}
+.ok{color:var(--green);font-weight:600}
+.pending{color:var(--orange);font-weight:600}
+.waiting{color:var(--blue);font-weight:600}
+
+.sidebar-right{display:flex;flex-direction:column;gap:18px}
+.panel{flex:1;border-radius:18px;
+  background:linear-gradient(180deg,rgba(31,71,96,.88),rgba(18,49,68,.92));
+  border:1px solid rgba(75,220,255,.25);padding:18px;box-shadow:0 0 18px rgba(50,180,255,.10)}
+.panel-title{font-size:12px;font-weight:600;color:#E8F2F8;margin-bottom:18px}
+.timeline{list-style:none}
+.timeline li{display:flex;align-items:center;gap:10px;padding:10px 0;color:#C7D9E4}
+.dot{width:9px;height:9px;border-radius:50%}
+.dot.green{background:var(--green)} .dot.blue{background:var(--blue)} .dot.cyan{background:#59E7FF}
+
+canvas{width:100%!important;height:120px!important}
+
+.card:hover,.panel:hover,.table-panel:hover{transform:translateY(-2px);transition:.25s;
+  box-shadow:0 15px 35px rgba(0,0,0,.35),0 0 22px rgba(72,215,255,.18)}
+::-webkit-scrollbar{width:8px}
+::-webkit-scrollbar-thumb{background:#3BAFFF;border-radius:20px}
+</style>
+</head>
+<body>
+
+<div class="background-map"></div>
+
+<div class="dashboard">
+
+  <header class="hero"><div class="hero-title"><h1>AduanExp</h1></div></header>
+
+  <section class="cards">
+    <div class="card">
+      <div class="card-title">EXPORTAÇÕES</div>
+      <div class="card-content">
+        <div class="card-left">
+          <div class="value">3.245</div>
+          <div class="variation"><span class="positive">+18,5%</span></div>
+        </div>
+        <div class="card-right"><canvas id="chartExportacoes"></canvas></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">PROCESSOS ATIVOS</div>
+      <div class="card-content">
+        <div class="card-left"><div class="value">1.890</div></div>
+        <div class="card-right">
+          <div class="progress-circle"><span>88%</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">PENDÊNCIAS</div>
+      <div class="card-content">
+        <div class="card-left">
+          <div class="value">27</div>
+          <div class="badge orange">Urgente</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">RECEITA PROJETADA</div>
+      <div class="card-content">
+        <div class="card-left"><div class="money">R$ 4,2M</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="content">
+    <section class="table-panel">
+      <table>
+        <thead><tr>
+          <th>ID PROCESSO</th><th>EXPORTADOR</th><th>MERCADORIA</th><th>DESTINO</th><th>STATUS</th><th>DATA</th><th>VALOR</th>
+        </tr></thead>
+        <tbody>
+          <tr><td>EXP-23901</td><td>AgroNorte S.A.</td><td>Soja em Grão</td><td>Xangai (CHN)</td><td class="ok">Liberado</td><td>21/10/2023</td><td>R$ 480.500</td></tr>
+          <tr><td>EXP-23900</td><td>Global Metals S.A.</td><td>Minério de Ferro</td><td>Rotterdam (NLD)</td><td class="pending">Pendente</td><td>21/10/2023</td><td>R$ 1,2M</td></tr>
+          <tr><td>EXP-23899</td><td>Ind. Têxtil Silva</td><td>Tecidos</td><td>Hamburgo (DEU)</td><td class="waiting">Aguardando</td><td>20/10/2023</td><td>R$ 580K</td></tr>
+          <tr><td>EXP-23898</td><td>AgroNorte S.A.</td><td>Café Arábica</td><td>Antuérpia (BEL)</td><td class="ok">Liberado</td><td>20/10/2023</td><td>R$ 980K</td></tr>
+          <tr><td>EXP-23897</td><td>Vale Export</td><td>Aço Laminado</td><td>Roterdã (NLD)</td><td class="pending">Pendente</td><td>19/10/2023</td><td>R$ 3,5M</td></tr>
+          <tr><td>EXP-23896</td><td>Sucos Brasil</td><td>Suco Concentrado</td><td>Miami (USA)</td><td class="ok">Liberado</td><td>19/10/2023</td><td>R$ 410K</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <aside class="sidebar-right">
+      <div class="panel">
+        <div class="panel-title">Visão Geral de Fretes</div>
+        <canvas id="chartFretes"></canvas>
+      </div>
+      <div class="panel">
+        <div class="panel-title">Últimas Atualizações</div>
+        <ul class="timeline">
+          <li><span class="dot green"></span>Processo EXP-23901 liberado</li>
+          <li><span class="dot blue"></span>Pendência fiscal — Global Metals</li>
+          <li><span class="dot blue"></span>MIC emitido — Vale Export</li>
+          <li><span class="dot cyan"></span>Saldo reconciliado — Soja</li>
+        </ul>
+      </div>
+    </aside>
+  </section>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+(function(){
+  if(typeof Chart==='undefined')return;
+  Chart.defaults.font.family="'IBM Plex Sans', sans-serif";
+  Chart.defaults.font.size=10; Chart.defaults.color='#9FB6C6';
+  var e=document.getElementById('chartExportacoes');
+  if(e)new Chart(e,{type:'line',data:{labels:['','','','','','',''],datasets:[{data:[14,19,16,23,20,27,31],
+    borderColor:'#1BC57A',backgroundColor:'rgba(27,197,122,.15)',fill:true,tension:.4,borderWidth:2,pointRadius:0}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{enabled:false}},
+    scales:{x:{display:false},y:{display:false}}}});
+  var f=document.getElementById('chartFretes');
+  if(f)new Chart(f,{type:'bar',data:{labels:['S38','S39','S40','S41','S42','S43','S44'],datasets:[{data:[55,78,48,92,64,83,70],
+    backgroundColor:'rgba(56,184,255,.65)',hoverBackgroundColor:'#4DD8FF',borderRadius:4,borderSkipped:false}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{enabled:false}},
+    scales:{x:{grid:{display:false},ticks:{color:'#9FB6C6',font:{size:9}}},y:{display:false,beginAtZero:true}}}});
+})();
+</script>
+</body>
+</html>

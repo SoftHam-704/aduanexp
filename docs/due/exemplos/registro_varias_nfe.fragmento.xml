@@ -1,0 +1,16 @@
+...  
+<GoodsShipment>
+    <GovernmentAgencyGoodsItem>
+        ...
+        <!-- Identificador do item de due -->
+        <SequenceNumeric>0002</SequenceNumeric>
+        ...
+    </GovernmentAgencyGoodsItem>
+    <Invoice>
+        <!-- Chave de acesso da NFE  -->
+        <ID schemeID="token">35180600000000002720550900011764551000000007</ID>
+        <TypeCode>388</TypeCode>
+    </Invoice>
+    ...     
+</GoodsShipment>
+...

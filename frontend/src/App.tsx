@@ -1,0 +1,119 @@
+import { Routes, Route, Navigate, useParams } from 'react-router-dom';
+import { lazy, Suspense } from 'react';
+import { IrisModal } from '@/shared/components/iris/IrisModal';
+import { useIris, useAtalhoIris } from '@/shared/components/iris/useIris';
+import { AppHeader } from '@/shared/components/layout/AppHeader';
+import { StatusBar } from '@/shared/components/layout/StatusBar';
+import { AuthGuard } from '@/shared/components/AuthGuard';
+import { useSobreStore } from '@/shared/stores/useSobreStore';
+import { LoginPage } from '@/modules/auth/pages/LoginPage';
+import { ConfiguracoesPage } from '@/modules/config/pages/ConfiguracoesPage';
+// ── SOBRE sob demanda (02/09/2026) ──────────────────────────────────────────────────────────
+// A pagina Sobre traz os logos SVG dos 11 produtos da frota — quase 600 KB, sendo 290 KB so do
+// Parking e 188 KB do RepOne. Com `import` direto isso entrava no bundle PRINCIPAL: toda tela
+// do sistema baixava os logos de produtos que o AduanExp nem usa, para uma pagina institucional
+// que se abre uma vez por ano.
+// Em maquina modesta (o caso do PC do operador da Cosmos) isso e meio segundo de parse de JS
+// antes do primeiro pixel. `lazy` faz o pedaco ser buscado so quando alguem abre o modal.
+const SobrePage = lazy(() => import('@/modules/sobre/SobrePage').then((m) => ({ default: m.SobrePage })));
+import { FinanceiroHubPage } from '@/modules/financeiro/pages/FinanceiroHubPage';
+import { PlanoContasPage } from '@/modules/financeiro/pages/PlanoContasPage';
+import { CentroCustoPage } from '@/modules/financeiro/pages/CentroCustoPage';
+import { ContasPagarPage } from '@/modules/financeiro/pages/ContasPagarPage';
+import { LivroCaixaPage } from '@/modules/financeiro/pages/LivroCaixaPage';
+import { ComprasPage } from '@/modules/compras/pages/ComprasPage';
+import { ProcessosHubPage } from '@/modules/processos/pages/ProcessosHubPage';
+import { FiscalNfePage } from '@/modules/fiscal/pages/FiscalNfePage';
+import { EmailsPage } from '@/modules/email/pages/EmailsPage';
+import { MicPage } from '@/modules/mic/pages/MicPage';
+import { MdfePage } from '@/modules/mdfe/pages/MdfePage';
+import { ProformaPage } from '@/modules/proforma/pages/ProformaPage';
+import { CrtPage } from '@/modules/crt/pages/CrtPage';
+import { DuePage } from '@/modules/due/pages/DuePage';
+import { FaturaPage } from '@/modules/fatura/pages/FaturaPage';
+import { ChaveamentoPage } from '@/modules/chaveamento/pages/ChaveamentoPage';
+import { DevolucaoPage } from '@/modules/devolucao/pages/DevolucaoPage';
+import { RelatoriosPage } from '@/modules/relatorios/pages/RelatoriosPage';
+import { HubPage } from '@/modules/hub/pages/HubPage';
+import { FornecedoresPage } from '@/modules/cadastros/fornecedores/FornecedoresPage';
+import { ClientesExportacaoPage } from '@/modules/cadastros/clientes/ClientesExportacaoPage';
+import { ClientesLocaisPage } from '@/modules/cadastros/clientes-locais/ClientesLocaisPage';
+import { ProdutosPage } from '@/modules/cadastros/produtos/ProdutosPage';
+import { TransportadorasPage } from '@/modules/cadastros/transportadoras/TransportadorasPage';
+import { MotoristasPage } from '@/modules/cadastros/motoristas/MotoristasPage';
+import { VeiculosPage } from '@/modules/cadastros/veiculos/VeiculosPage';
+import { UsuariosPage } from '@/modules/cadastros/usuarios/UsuariosPage';
+
+const cap = (s = '') => s.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+function ModulePlaceholder() {
+  const { group, item } = useParams();
+  const titulo = [group, item].filter(Boolean).map(cap).join(' · ');
+  return (
+    <section style={{ maxWidth: 1480, margin: '0 auto', padding: '24px 22px', color: 'var(--ae-text-muted)' }}>
+      <div style={{ fontSize: 18, fontWeight: 600, color: 'var(--ae-text)' }}>{titulo}</div>
+      <div style={{ marginTop: 6 }}>Módulo em construção.</div>
+    </section>
+  );
+}
+
+function AppShell() {
+  const sobreOpen = useSobreStore((s) => s.open);
+  // Atalho global Ctrl+K — ligado UMA vez, aqui no shell.
+  useAtalhoIris();
+  const irisAberta = useIris((s) => s.aberta);
+  const fecharIris = useIris((s) => s.fechar);
+  return (
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--ae-bg-grad)', color: 'var(--ae-text)' }}>
+      <AppHeader />
+      <main style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', paddingBottom: 38 }}>
+        <Routes>
+          <Route path="/" element={<HubPage />} />
+          <Route path="/cadastros/fornecedores" element={<FornecedoresPage />} />
+          <Route path="/cadastros/clientes" element={<ClientesExportacaoPage />} />
+          <Route path="/cadastros/clientes-locais" element={<ClientesLocaisPage />} />
+          <Route path="/cadastros/produtos" element={<ProdutosPage />} />
+          <Route path="/cadastros/transportadoras" element={<TransportadorasPage />} />
+          <Route path="/cadastros/motoristas" element={<MotoristasPage />} />
+          <Route path="/cadastros/veiculos" element={<VeiculosPage />} />
+          <Route path="/cadastros/usuarios" element={<UsuariosPage />} />
+          <Route path="/utilitarios/config" element={<ConfiguracoesPage />} />
+          <Route path="/financeiro" element={<FinanceiroHubPage />} />
+          <Route path="/financeiro/plano-contas" element={<PlanoContasPage />} />
+          <Route path="/financeiro/centro-custo" element={<CentroCustoPage />} />
+          <Route path="/financeiro/contas-pagar" element={<ContasPagarPage />} />
+          <Route path="/financeiro/livro-caixa" element={<LivroCaixaPage />} />
+          <Route path="/exportacao/nfe-compra" element={<ComprasPage />} />
+          <Route path="/exportacao/processos" element={<ProcessosHubPage />} />
+          <Route path="/fiscal/mdfe" element={<MdfePage />} />
+          <Route path="/fiscal/nfe" element={<FiscalNfePage />} />
+          <Route path="/utilitarios/emails" element={<EmailsPage />} />
+          <Route path="/exportacao/mic" element={<MicPage />} />
+          <Route path="/exportacao/crt" element={<CrtPage />} />
+          <Route path="/exportacao/due" element={<DuePage />} />
+          <Route path="/exportacao/proforma" element={<ProformaPage />} />
+          <Route path="/exportacao/fatura-agregada" element={<FaturaPage />} />
+          <Route path="/exportacao/chaveamento" element={<ChaveamentoPage />} />
+          <Route path="/exportacao/devolucao" element={<DevolucaoPage />} />
+          <Route path="/relatorios" element={<RelatoriosPage />} />
+          <Route path="/relatorios/:rel" element={<RelatoriosPage />} />
+          <Route path="/:group" element={<ModulePlaceholder />} />
+          <Route path="/:group/:item" element={<ModulePlaceholder />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </main>
+      <StatusBar />
+      {sobreOpen && <Suspense fallback={null}><SobrePage /></Suspense>}
+      <IrisModal aberto={irisAberta} aoFechar={fecharIris} />
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/*" element={<AuthGuard><AppShell /></AuthGuard>} />
+    </Routes>
+  );
+}

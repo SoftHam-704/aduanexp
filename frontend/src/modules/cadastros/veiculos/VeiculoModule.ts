@@ -1,0 +1,63 @@
+import { CrudModule } from '@/shared/crud/CrudModule';
+import type { CrudField, CrudColumn } from '@/shared/crud/CrudModule';
+
+const TIPO = [
+  { value: 'Cavalo', label: 'Cavalo' },
+  { value: 'Reboque', label: 'Reboque' },
+  { value: 'Semi-reboque', label: 'Semi-reboque' },
+  { value: 'Truck', label: 'Truck / VUC' },
+];
+const PROP_TIPO = [
+  { value: 'TAC', label: 'TAC' },
+  { value: 'ETC', label: 'ETC' },
+  { value: 'CTC', label: 'CTC' },
+  { value: 'TAC-Agregado', label: 'TAC-Agregado' },
+];
+
+export class VeiculoModule extends CrudModule {
+  endpoint = 'cadastros/veiculos';
+  title = 'Veículos';
+  singular = 'Veículo';
+
+  fields: CrudField[] = [
+    // Identificação
+    { name: 'tipo', label: 'Tipo', type: 'select', span: 3, section: 'Identificação', required: true, options: TIPO },
+    { name: 'placa', label: 'Placa', span: 3, section: 'Identificação', required: true, mono: true, maxLength: 8 },
+    { name: 'uf', label: 'UF', span: 2, section: 'Identificação', maxLength: 2 },
+    { name: 'proprio', label: 'Próprio', type: 'switch', span: 2, section: 'Identificação' },
+    { name: 'ativo', label: 'Situação', type: 'switch', span: 2, section: 'Identificação' },
+    { name: 'transportadora_id', label: 'Transportadora Habilitada', type: 'select', span: 6, section: 'Identificação', optionsUrl: '/cadastros/transportadoras', optionValueKey: 'id', optionLabelKey: 'nome' },
+    { name: 'motorista_id', label: 'Motorista', type: 'select', span: 6, section: 'Identificação', showWhen: { field: 'tipo', in: ['Cavalo', 'Truck'] }, optionsUrl: '/cadastros/motoristas', optionValueKey: 'id', optionLabelKey: 'nome' },
+    { name: 'marca', label: 'Marca', span: 4, section: 'Identificação' },
+    { name: 'ano', label: 'Ano', type: 'number', span: 2, section: 'Identificação' },
+    { name: 'renavam', label: 'Renavam', span: 3, section: 'Identificação', mono: true },
+    { name: 'tipo_rodado', label: 'Tipo de Rodado', span: 3, section: 'Identificação' },
+    { name: 'tipo_carroceria', label: 'Tipo de Carroceria', span: 4, section: 'Identificação' },
+    { name: 'capacidade', label: 'Capacidade (kg)', type: 'number', span: 3, section: 'Identificação' },
+    { name: 'tara', label: 'Tara (kg)', type: 'number', span: 3, section: 'Identificação' },
+    { name: 'frete', label: 'Frete', type: 'number', span: 2, section: 'Identificação' },
+    // vínculos (só p/ Cavalo) — FK a outros veículos cadastrados
+    { name: 'reboque_id', label: 'Reboque vinculado', type: 'select', span: 6, section: 'Identificação', showWhen: { field: 'tipo', in: ['Cavalo'] }, optionsUrl: '/cadastros/veiculos', optionValueKey: 'id', optionLabelKey: 'placa', optionsWhere: { tipo: 'Reboque' } },
+    { name: 'semi_reboque_id', label: 'Semi-reboque vinculado', type: 'select', span: 6, section: 'Identificação', showWhen: { field: 'tipo', in: ['Cavalo'] }, optionsUrl: '/cadastros/veiculos', optionValueKey: 'id', optionLabelKey: 'placa', optionsWhere: { tipo: 'Semi-reboque' } },
+    { name: 'descricao', label: 'Descrição', span: 12, section: 'Identificação' },
+    // Proprietário
+    { name: 'proprietario_nome', label: 'Nome / Razão Social', span: 6, section: 'Proprietário' },
+    { name: 'proprietario_cpf_cnpj', label: 'CPF / CNPJ', span: 6, section: 'Proprietário', mono: true },
+    { name: 'proprietario_ie', label: 'Inscrição Estadual', span: 3, section: 'Proprietário' },
+    { name: 'proprietario_rntrc', label: 'RNTRC', span: 3, section: 'Proprietário', mono: true },
+    { name: 'proprietario_tipo', label: 'Tipo', type: 'select', span: 3, section: 'Proprietário', options: PROP_TIPO },
+    { name: 'proprietario_uf', label: 'UF', span: 3, section: 'Proprietário', maxLength: 2 },
+    { name: 'proprietario_cidade', label: 'Cidade', span: 4, section: 'Proprietário' },
+    { name: 'proprietario_pais', label: 'País', span: 4, section: 'Proprietário' },
+    { name: 'proprietario_responsavel', label: 'Responsável pelo Veículo', span: 4, section: 'Proprietário' },
+  ];
+
+  columns: CrudColumn[] = [
+    { key: 'placa', label: 'Placa' },
+    { key: 'tipo', label: 'Tipo' },
+    { key: 'marca', label: 'Marca' },
+    { key: 'capacidade', label: 'Capac. (kg)', align: 'right' },
+    { key: 'proprietario_nome', label: 'Proprietário' },
+    { key: 'ativo', label: 'Situação', render: (r) => (r.ativo ? 'Ativo' : 'Inativo') },
+  ];
+}

@@ -1,0 +1,121 @@
+import type { ReactNode } from 'react';
+import { api } from '@/shared/lib/api';
+
+export type FieldType = 'text' | 'email' | 'number' | 'date' | 'password' | 'select' | 'switch' | 'textarea';
+
+export interface CrudField {
+  name: string;
+  label: string;
+  type?: FieldType;
+  required?: boolean;
+  span?: number;            // 1..12 (grid)
+  section?: string;
+  mono?: boolean;
+  mask?: 'cnpj' | 'cpf' | 'cep';
+  placeholder?: string;
+  options?: { value: any; label: string }[];
+  optionsUrl?: string;        // ex.: '/ref/paises' → carrega opções
+  optionValueKey?: string;    // chave do value na linha (default 'value'; ex.: 'id')
+  optionLabelKey?: string;    // chave do label na linha (default 'label'; ex.: 'nome')
+  optionsWhere?: Record<string, any>;  // filtra as linhas de optionsUrl (ex.: { tipo: 'Reboque' })
+  optionHelp?: Record<string, string>; // texto de ajuda exibido conforme o valor selecionado (select)
+  showWhen?: { field: string; in: any[] };  // só exibe se form[field] ∈ in (campo condicional)
+  confirm?: boolean;        // password: exige campo "confirmar"
+  maxLength?: number;
+}
+
+export interface CrudColumn {
+  key: string;
+  label: string;
+  align?: 'left' | 'right';
+  render?: (row: any) => ReactNode;
+}
+
+/**
+ * Base OOP de um cadastro CRUD. Cada módulo ESTENDE esta classe definindo
+ * endpoint/título/campos/colunas. Helpers (máscaras, lookups BrasilAPI, hooks
+ * toForm/beforeSave) são HERDADOS e podem ser sobrescritos.
+ */
+export abstract class CrudModule {
+  abstract endpoint: string;   // ex.: 'cadastros/fornecedores'
+  abstract title: string;      // ex.: 'Fornecedores'
+  abstract singular: string;   // ex.: 'Fornecedor'
+  abstract fields: CrudField[];
+  abstract columns: CrudColumn[];
+
+  get sections(): string[] {
+    return [...new Set(this.fields.map((f) => f.section || 'Dados'))];
+  }
+
+  /** Layout do form: 'sections' (wizard, p/ cadastros grandes) ou 'flat'. Override à vontade. */
+  get layout(): 'flat' | 'sections' {
+    return (this.sections.length >= 4 || this.fields.length >= 12) ? 'sections' : 'flat';
+  }
+
+  emptyForm(): Record<string, any> {
+    const o: Record<string, any> = {};
+    for (const f of this.fields) o[f.name] = f.type === 'switch' ? true : '';
+    return o;
+  }
+
+  toForm(row: any): Record<string, any> {
+    return { ...this.emptyForm(), ...row };
+  }
+
+  /** hook antes de salvar (override p/ converter tipos) */
+  beforeSave(data: Record<string, any>): Record<string, any> {
+    return data;
+  }
+
+  // ───── helpers herdados ─────
+  maskCnpj(v: string) {
+    return v.replace(/\D/g, '').slice(0, 14)
+      .replace(/^(\d{2})(\d)/, '$1.$2').replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
+      .replace(/\.(\d{3})(\d)/, '.$1/$2').replace(/(\d{4})(\d)/, '$1-$2');
+  }
+  maskCpf(v: string) {
+    return v.replace(/\D/g, '').slice(0, 11)
+      .replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3')
+      .replace(/\.(\d{3})(\d)/, '.$1-$2');
+  }
+  maskCep(v: string) {
+    return v.replace(/\D/g, '').slice(0, 8).replace(/^(\d{5})(\d)/, '$1-$2');
+  }
+  applyMask(field: CrudField, v: string) {
+    if (field.mask === 'cnpj') return this.maskCnpj(v);
+    if (field.mask === 'cpf') return this.maskCpf(v);
+    if (field.mask === 'cep') return this.maskCep(v);
+    return v;
+  }
+
+  /** Autofill por CNPJ (BrasilAPI) → patch do form. Override p/ mapear outros campos. */
+  async lookupCnpj(cnpj: string): Promise<Record<string, any> | null> {
+    const d = cnpj.replace(/\D/g, '');
+    if (d.length !== 14) return null;
+    try {
+      const { data } = await api.get('/lookup/cnpj/' + d);
+      const j = data.data;
+      return {
+        nome: j.razao_social || '',
+        nome_fantasia: j.nome_fantasia || '',
+        endereco: [j.descricao_tipo_de_logradouro, j.logradouro].filter(Boolean).join(' '),
+        numero: j.numero ? String(j.numero) : '',
+        bairro: j.bairro || '',
+        uf: j.uf || '',
+        cep: j.cep ? this.maskCep(String(j.cep)) : '',
+        email: j.email || '',
+      };
+    } catch { return null; }
+  }
+
+  /** Autofill por CEP (BrasilAPI) → patch. */
+  async lookupCep(cep: string): Promise<Record<string, any> | null> {
+    const d = cep.replace(/\D/g, '');
+    if (d.length !== 8) return null;
+    try {
+      const { data } = await api.get('/lookup/cep/' + d);
+      const j = data.data;
+      return { endereco: j.street || '', bairro: j.neighborhood || '', uf: j.state || '' };
+    } catch { return null; }
+  }
+}

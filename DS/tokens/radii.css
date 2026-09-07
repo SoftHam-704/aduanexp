@@ -1,0 +1,10 @@
+/* ============ AduanExp — Corner radii ============
+   Soft, generous rounding. Inputs/buttons 9-12, cards 14-18, pills 999. */
+:root {
+  --ae-r-xs:6px;
+  --ae-r-sm:8px;
+  --ae-r-md:10px;
+  --ae-r-lg:14px;
+  --ae-r-xl:18px;
+  --ae-r-pill:999px;
+}

@@ -1,0 +1,34 @@
+/* ============ AduanExp — Typography tokens ============
+   IBM Plex Sans for UI/body. IBM Plex Mono for labels (UPPERCASE + tracking),
+   codes (process IDs, CNPJ, NCM) and numerals (tabular). Base UI size is 11px
+   for ERP density; numbers and headings scale up. */
+:root {
+  --ae-font-sans:'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+  --ae-font-mono:'IBM Plex Mono', ui-monospace, 'SF Mono', monospace;
+
+  --ae-fs-10:10px;
+  --ae-fs-11:11px;
+  --ae-fs-12:12px;
+  --ae-fs-13:13px;
+  --ae-fs-15:15px;
+  --ae-fs-18:18px;
+  --ae-fs-24:24px;
+  --ae-fs-27:27px;
+  --ae-fs-30:30px;
+  --ae-fs-34:34px;
+
+  --ae-fw-light:300;
+  --ae-fw-regular:400;
+  --ae-fw-medium:500;
+  --ae-fw-semi:600;
+  --ae-fw-bold:700;
+
+  --ae-ls-tight:-0.02em;
+  --ae-ls-normal:0;
+  --ae-ls-label:0.06em;
+  --ae-ls-over:0.16em;
+
+  --ae-lh-tight:1.0;
+  --ae-lh-snug:1.3;
+  --ae-lh-normal:1.45;
+}

@@ -1,0 +1,418 @@
+// =============================================================
+// MASTERSEXPORT - Schema Prisma v2.0
+// Baseado fielmente na estrutura Firebird do sistema legado (6 anos produção)
+// Stack: Node.js + TypeScript + PostgreSQL
+// Modelo: Multi-tenant (schema por tenant)
+// =============================================================
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["multiSchema"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  schemas  = ["public", "tenant"]
+}
+
+// =============================================================
+// SCHEMA PUBLIC - Tabelas compartilhadas entre todos os tenants
+// =============================================================
+
+model Tenant {
+  id            String       @id @default(uuid()) @db.Uuid
+  razaoSocial   String       @map("razao_social") @db.VarChar(150)
+  cnpj          String       @unique @db.Char(14)
+  schemaName    String       @unique @map("schema_name") @db.VarChar(50)
+  plano         PlanoTenant  @default(BASICO)
+  ativo         Boolean      @default(true)
+  dataCriacao   DateTime     @default(now()) @map("data_criacao")
+  dataExpiracao DateTime?    @map("data_expiracao") @db.Date
+
+  @@map("tenants")
+  @@schema("public")
+}
+
+model Pais {
+  id              Int       @id @default(autoincrement())
+  codigo          String    @unique @db.VarChar(4) // EX: "5860" (Paraguai)
+  codigoBacen     String?   @map("codigo_bacen") @db.VarChar(5)
+  codigoIso       String?   @map("codigo_iso") @db.Char(2)
+  nome            String    @db.VarChar(80)
+  ativo           Boolean   @default(true)
+
+  cidades         Cidade[]
+
+  @@map("paises")
+  @@schema("public")
+}
+
+model Cidade {
+  id            Int     @id @default(autoincrement())
+  codigoIbge    String  @unique @map("codigo_ibge") @db.Char(7)
+  nome          String  @db.VarChar(100)
+  uf            String  @db.Char(2)
+  codigoUf      Int     @map("codigo_uf") @db.SmallInt
+  paisId        Int     @map("pais_id")
+  ativo         Boolean @default(true)
+
+  pais            Pais        @relation(fields: [paisId], references: [id])
+  clientes        Cliente[]
+  transportadoras Transportadora[]
+
+  @@map("cidades")
+  @@schema("public")
+}
+
+model Ncm {
+  id            Int     @id @default(autoincrement())
+  codigo        String  @unique @db.Char(8)
+  descricao     String  @db.VarChar(300)
+  unidadeMedida String  @map("unidade_medida") @db.VarChar(6)
+  ativo         Boolean @default(true)
+
+  produtos      Produto[]
+
+  @@map("ncm")
+  @@schema("public")
+}
+
+// =============================================================
+// SCHEMA TENANT - Replicado por empresa
+// =============================================================
+
+model Usuario {
+  id            String        @id @default(uuid()) @db.Uuid
+  nome          String        @db.VarChar(100)
+  email         String        @unique @db.VarChar(100)
+  senhaHash     String        @map("senha_hash") @db.VarChar(255)
+  perfil        PerfilUsuario
+  ativo         Boolean       @default(true)
+  ultimoAcesso  DateTime?     @map("ultimo_acesso")
+  criadoEm      DateTime      @default(now()) @map("criado_em")
+
+  manifestosCriados   Manifesto[] @relation("ManifestoCriador")
+  manifestosVendedor  Manifesto[] @relation("ManifestoVendedor")
+
+  @@map("usuarios")
+  @@schema("tenant")
+}
+
+// =============================================================
+// CLIENTES (TABELA ÚNICA - exportação + nacional + fornecedor)
+// =============================================================
+
+model Cliente {
+  id                  String    @id @default(uuid()) @db.Uuid
+  tipo                TipoCliente // EXPORTACAO, NACIONAL, FORNECEDOR
+  tipoContribuinte    Int?      @map("tipo_contribuinte") // 1=Contrib ICMS, 2=Isento, 9=Não contrib
+  status              String?   @db.Char(1) // A=Ativo, I=Inativo
+  cnpjCpf             String?   @map("cnpj_cpf") @db.VarChar(18)
+  nome                String    @db.VarChar(60)
+  fantasia            String?   @db.VarChar(25)
+  endereco            String?   @db.VarChar(80)
+  enderecoNumero      Int?      @map("endereco_numero")
+  bairro              String?   @db.VarChar(25)
+  cidadeId            Int?      @map("cidade_id") // FK Cidade
+  cidadeNome          String?   @map("cidade_nome") @db.VarChar(25) // Desnormalizado (legado)
+  cep                 String?   @db.VarChar(11)
+  uf                  String?   @db.Char(2)
+  telefone            String?   @db.VarChar(20)
+  celular             String?   @db.VarChar(20)
+  email               String?   @db.VarChar(60)
+  inscricaoEstadual   String?   @map("inscricao_estadual") @db.VarChar(14)
+  dataCadastro        DateTime? @map("data_cadastro") @db.Date
+  codigoCidade        Int?      @map("codigo_cidade") // Código IBGE
+  paisCodigo          String?   @map("pais_codigo") @db.VarChar(4) // "5860", "EX"
+  paisNome            String?   @map("pais_nome") @db.VarChar(35)
+  observacoes         String?   @db.VarChar(500)
+  ativo               Boolean   @default(true)
+  criadoEm            DateTime  @default(now()) @map("criado_em")
+
+  cidade              Cidade?   @relation(fields: [cidadeId], references: [id])
+  manifestos          Manifesto[]
+  nfesEntrada         NfeEntrada[]
+
+  @@index([tipo, ativo])
+  @@index([cnpjCpf])
+  @@map("clientes")
+  @@schema("tenant")
+}
+
+// =============================================================
+// PRODUTOS
+// =============================================================
+
+model Produto {
+  id                Int       @id @default(autoincrement())
+  codigoInterno     String    @unique @map("codigo_interno") @db.VarChar(20)
+  codigoFabrica     String?   @map("codigo_fabrica") @db.VarChar(20)
+  codigoBarras      String?   @map("codigo_barras") @db.VarChar(20)
+  nome              String    @db.VarChar(80)
+  grupo             String?   @db.VarChar(6)
+  marca             String?   @db.VarChar(25)
+  fornecedorId      Int?      @map("fornecedor_id") // FK Cliente
+  unidadeComercial  String    @map("unidade_comercial") @db.VarChar(6) // CX, UN, KG
+  estoque           Decimal?  @db.Decimal(11,4)
+  minimo            Int?
+  unidadeTributaria String    @map("unidade_tributaria") @db.VarChar(6)
+  local             Int?      // Local estoque
+  custoBruto        Decimal?  @map("custo_bruto") @db.Decimal(10,2)
+  icms              Float?    @db.DoublePrecision
+  ipi               Float?    @db.DoublePrecision
+  frete             Float?    @db.DoublePrecision
+  custoOperacional  Decimal?  @map("custo_operacional") @db.Decimal(15,10)
+  outrosCustos      Decimal?  @map("outros_custos") @db.Decimal(15,10)
+  custoFinal        Decimal?  @map("custo_final") @db.Decimal(15,10)
+  margem            Float?    @db.DoublePrecision
+  venda             Float?    @db.DoublePrecision
+  venda2            Float?    @db.DoublePrecision
+  ncmCodigo         String?   @map("ncm_codigo") @db.VarChar(10)
+  ncmId             Int?      @map("ncm_id") // FK NCM
+  mva               Float?    @db.DoublePrecision // Margem valor agregado
+  cest              String?   @db.VarChar(10)
+  imagem            String?   @db.VarChar(60)
+  tipoPeso          String?   @map("tipo_peso") @db.Char(1) // B=Bruto, L=Líquido
+  numeroLote        String?   @map("numero_lote") @db.VarChar(20)
+  validadeLote      DateTime? @map("validade_lote") @db.Date
+  pesoPallet        String?   @map("peso_pallet") @db.VarChar(25)
+  pesoBruto         Decimal?  @map("peso_bruto") @db.Decimal(15,10)
+  pesoLiquido       Decimal?  @map("peso_liquido") @db.Decimal(15,10)
+  ativo             Boolean   @default(true)
+  criadoEm          DateTime  @default(now()) @map("criado_em")
+
+  ncm               Ncm?      @relation(fields: [ncmId], references: [id])
+  manifestosItens   ManifestoItem[]
+
+  @@index([codigoInterno])
+  @@index([codigoBarras])
+  @@map("produtos")
+  @@schema("tenant")
+}
+
+// =============================================================
+// TRANSPORTADORA
+// =============================================================
+
+model Transportadora {
+  id          String    @id @default(uuid()) @db.Uuid
+  cnpj        String?   @db.VarChar(18)
+  nome        String    @db.VarChar(60)
+  endereco    String?   @db.VarChar(45)
+  endNumero   Int?      @map("end_numero")
+  bairro      String?   @db.VarChar(25)
+  cidadeId    Int?      @map("cidade_id")
+  cidadeNome  String?   @map("cidade_nome") @db.VarChar(25)
+  cep         String?   @db.VarChar(11)
+  uf          String?   @db.Char(2)
+  contato     String?   @db.VarChar(20)
+  email       String?   @db.VarChar(50)
+  telefone1   String?   @db.VarChar(15)
+  telefone2   String?   @db.VarChar(15)
+  fax         String?   @db.VarChar(15)
+  ie          String?   @db.VarChar(15)
+  ativo       Boolean   @default(true)
+  criadoEm    DateTime  @default(now()) @map("criado_em")
+
+  cidade      Cidade?   @relation(fields: [cidadeId], references: [id])
+  veiculos    Veiculo[]
+  manifestos  Manifesto[]
+
+  @@map("transportadoras")
+  @@schema("tenant")
+}
+
+model Veiculo {
+  id                String    @id @default(uuid()) @db.Uuid
+  transportadoraId  String    @map("transportadora_id") @db.Uuid
+  placa             String    @db.VarChar(10)
+  tipo              String?   @db.VarChar(30) // "Cavalo mecânico", "Truck", etc
+  ativo             Boolean   @default(true)
+
+  transportadora  Transportadora  @relation(fields: [transportadoraId], references: [id])
+  manifestos      Manifesto[]
+
+  @@map("veiculos")
+  @@schema("tenant")
+}
+
+// =============================================================
+// MANIFESTO (CORE)
+// =============================================================
+
+model Manifesto {
+  id                    String    @id @default(uuid()) @db.Uuid
+  lancamento            Int       @unique // Sequencial auto-increment (legado: MAN_LANCAMENTO)
+  memorando             String    @db.VarChar(10)
+  status                String?   @db.Char(1) // R=Rascunho, A=Aprovado, E=Embarcado, C=Cancelado
+  data                  DateTime  @db.Date
+  clienteId             String    @map("cliente_id") @db.Uuid // FK Cliente (importador)
+  vendedorId            String?   @map("vendedor_id") @db.Uuid // FK Usuario (operador/vendedor)
+  veiculoId             String?   @map("veiculo_id") @db.Uuid // FK Veiculo
+  transportadoraId      String?   @map("transportadora_id") @db.Uuid // FK Transportadora
+  clienteNome           String?   @map("cliente_nome") @db.VarChar(50) // Desnormalizado
+  -- VALORES CALCULADOS (salvos, não recalculados)
+  subtotal              Decimal?  @db.Decimal(9,2)
+  percentualDesconto    Float?    @map("percentual_desconto") @db.DoublePrecision
+  valorDesconto         Float?    @map("valor_desconto") @db.DoublePrecision
+  totalProdutos         Decimal?  @map("total_produtos") @db.Decimal(9,2)
+  totalNota             Decimal?  @map("total_nota") @db.Decimal(9,2)
+  -- DOCUMENTOS
+  numeroNota            Int?      @map("numero_nota") // NF-e exportação
+  registroExportacao    String?   @map("registro_exportacao") @db.VarChar(60) // RE
+  declaracaoDespacho    String?   @map("declaracao_despacho") @db.VarChar(60) // DDE
+  crt                   String?   @db.VarChar(15) // Conhecimento Rodoviário Transporte
+  mic                   String?   @db.VarChar(15) // Manifesto Internacional Carga
+  micCheck              String?   @map("mic_check") @db.Char(1) // S/N
+  chaveDue              String?   @map("chave_due") @db.VarChar(30)
+  numeroFaturaAgrupada  String?   @map("numero_fatura_agrupada") @db.VarChar(30)
+  -- XML NF-E ENTRADA PRINCIPAL (se houver uma predominante)
+  pathXmlEntrada        String?   @map("path_xml_entrada") @db.VarChar(200)
+  chaveXmlEntrada       String?   @map("chave_xml_entrada") @db.VarChar(44)
+  protocoloEntrada      String?   @map("protocolo_entrada") @db.VarChar(20)
+  numeroNotaEntrada     Int?      @map("numero_nota_entrada")
+  -- OBSERVAÇÕES
+  observacoes           String?   @db.Text
+  -- AUDITORIA
+  criadoEm              DateTime  @default(now()) @map("criado_em")
+  criadoPor             String    @map("criado_por") @db.Uuid
+  atualizadoEm          DateTime  @updatedAt @map("atualizado_em")
+
+  cliente         Cliente         @relation(fields: [clienteId], references: [id])
+  vendedor        Usuario?        @relation("ManifestoVendedor", fields: [vendedorId], references: [id])
+  veiculo         Veiculo?        @relation(fields: [veiculoId], references: [id])
+  transportadora  Transportadora? @relation(fields: [transportadoraId], references: [id])
+  criador         Usuario         @relation("ManifestoCriador", fields: [criadoPor], references: [id])
+  itens           ManifestoItem[]
+  nfesEntrada     NfeEntrada[]
+
+  @@index([lancamento])
+  @@index([status])
+  @@index([data])
+  @@map("manifestos")
+  @@schema("tenant")
+}
+
+// =============================================================
+// ITENS DO MANIFESTO
+// =============================================================
+
+model ManifestoItem {
+  id                  String    @id @default(uuid()) @db.Uuid
+  lancamento          Int       // Sequencial do item (legado: ITE_LANCAMENTO)
+  manifestoId         String    @map("manifesto_id") @db.Uuid
+  numeroManifesto     Int       @map("numero_manifesto") // Redundante mas mantido (legado)
+  produtoId           Int?      @map("produto_id") // FK Produto
+  codigoFabrica       String    @map("codigo_fabrica") @db.VarChar(20)
+  itemNome            String?   @map("item_nome") @db.VarChar(80)
+  valorUnitario       Decimal   @map("valor_unitario") @db.Decimal(9,4)
+  valorTotal          Decimal   @map("valor_total") @db.Decimal(9,4)
+  quantidade          Decimal   @db.Decimal(9,4)
+  precoTabela         Decimal?  @map("preco_tabela") @db.Decimal(9,2)
+  desconto            Float?    @db.DoublePrecision
+  precoDesconto       Float?    @map("preco_desconto") @db.DoublePrecision
+  registroExportacao  String?   @map("registro_exportacao") @db.VarChar(15) // RE do item
+  -- TRIBUTAÇÃO
+  unidadeTributaria   String?   @map("unidade_tributaria") @db.VarChar(6)
+  quantidadeTrib      Decimal?  @map("quantidade_trib") @db.Decimal(9,4)
+  precoUnitarioTrib   Decimal?  @map("preco_unitario_trib") @db.Decimal(15,10)
+  -- ADICIONAL
+  informacaoAdicional String?   @map("informacao_adicional") @db.VarChar(80)
+  numeroLote          String?   @map("numero_lote") @db.VarChar(50)
+  validadeLote        DateTime? @map("validade_lote") @db.Date
+  sequenciaXml        Int       @map("sequencia_xml") // Ordem no XML (ITE_SEQXML)
+  nfeEntradaId        String?   @map("nfe_entrada_id") @db.Uuid // FK NfeEntrada (principal)
+  pesoBruto           Float?    @map("peso_bruto") @db.DoublePrecision
+  pesoLiquido         Float?    @map("peso_liquido") @db.DoublePrecision
+
+  manifesto       Manifesto           @relation(fields: [manifestoId], references: [id], onDelete: Cascade)
+  produto         Produto?            @relation(fields: [produtoId], references: [id])
+  nfeEntrada      NfeEntrada?         @relation(fields: [nfeEntradaId], references: [id])
+  detalhamentos   ItemNfeVinculo[]    // Rastreabilidade N:N
+
+  @@index([manifestoId])
+  @@index([produtoId])
+  @@map("manifestos_itens")
+  @@schema("tenant")
+}
+
+// =============================================================
+// DETALHAMENTO ITENS (rastreabilidade N:N item x nfe_entrada)
+// Equivalente a DETITENSEXP do Firebird
+// =============================================================
+
+model ItemNfeVinculo {
+  id                String    @id @default(uuid()) @db.Uuid
+  manifestoId       String    @map("manifesto_id") @db.Uuid // Redundante mas mantido (legado)
+  manifestoItemId   String    @map("manifesto_item_id") @db.Uuid
+  produtoId         Int       @map("produto_id") // Redundante mas mantido (legado)
+  registroExportacao String?  @map("registro_exportacao") @db.VarChar(20) // RE
+  quantidade        Decimal   @db.Decimal(15,4)
+  nfeReferencia     String    @map("nfe_referencia") @db.VarChar(60) // Chave NF-e ou número
+  sequenciaXml      Int       @map("sequencia_xml") // Ordem item no XML
+
+  manifestoItem   ManifestoItem @relation(fields: [manifestoItemId], references: [id], onDelete: Cascade)
+
+  @@index([manifestoItemId])
+  @@index([nfeReferencia])
+  @@map("itens_nfe_vinculos")
+  @@schema("tenant")
+}
+
+// =============================================================
+// NF-E FORNECEDOR (notas de compra vinculadas ao manifesto)
+// Equivalente a NFEFORNEC do Firebird
+// =============================================================
+
+model NfeEntrada {
+  id              String    @id @default(uuid()) @db.Uuid
+  manifestoId     String    @map("manifesto_id") @db.Uuid
+  numero          Int
+  data            DateTime? @db.Date
+  quantComercial  Decimal?  @map("quant_comercial") @db.Decimal(9,2) // NFE_QUANT
+  chave           String?   @db.VarChar(50)
+  fornecedorId    String    @map("fornecedor_id") @db.Uuid // FK Cliente
+  quantTributavel Int?      @map("quant_tributavel") // NFE_QTD
+  especie         String?   @db.VarChar(35)
+  marca           String?   @db.VarChar(35)
+  pesoBruto       Decimal?  @map("peso_bruto") @db.Decimal(15,4)
+  pesoLiquido     Decimal?  @map("peso_liquido") @db.Decimal(15,4)
+  valorFrete      Decimal?  @map("valor_frete") @db.Decimal(15,2)
+  valorTotal      Decimal?  @map("valor_total") @db.Decimal(15,2)
+
+  manifesto       Manifesto       @relation(fields: [manifestoId], references: [id], onDelete: Cascade)
+  fornecedor      Cliente         @relation(fields: [fornecedorId], references: [id])
+  itensManifesto  ManifestoItem[] // Items que usam esta NF-e
+
+  @@index([manifestoId])
+  @@index([chave])
+  @@map("nfes_entrada")
+  @@schema("tenant")
+}
+
+// =============================================================
+// ENUMS
+// =============================================================
+
+enum PlanoTenant {
+  BASICO
+  PROFISSIONAL
+  ENTERPRISE
+  @@schema("public")
+}
+
+enum PerfilUsuario {
+  ADMIN
+  OPERADOR
+  FINANCEIRO
+  VISUALIZADOR
+  @@schema("tenant")
+}
+
+enum TipoCliente {
+  EXPORTACAO    // Cliente estrangeiro (importador)
+  NACIONAL      // Cliente brasileiro (NF-e devolução)
+  FORNECEDOR    // Fornecedor nacional (NF-e entrada)
+  @@schema("tenant")
+}

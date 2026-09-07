@@ -1,0 +1,183 @@
+/**
+ * Parser de NF-e (modelo 55) SEM dependência externa. O XML da NF-e usa namespace
+ * DEFAULT (xmlns sem prefixo) → as tags são simples (<emit>, <prod>, <det nItem="1">),
+ * o que torna a extração por tag confiável. Foca no que a importação de COMPRA precisa.
+ * O XML cru é preservado em notas_entrada.xml_conteudo (snapshot legal — regra 4).
+ */
+
+const strip = (s: string) => s.replace(/<!\[CDATA\[(.*?)\]\]>/gs, '$1').trim();
+
+/** primeiro valor da tag <name>…</name> dentro de `scope` (não-guloso). */
+export function tag(scope: string, name: string): string {
+  const m = scope.match(new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`, 'i'));
+  return m ? strip(m[1]) : '';
+}
+const num = (v: string) => (v ? Number(v) : null);
+
+/** extrai o primeiro bloco <name ...>…</name> (com atributos) de `scope`. */
+export function block(scope: string, name: string): string {
+  const m = scope.match(new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`, 'i'));
+  return m ? m[1] : '';
+}
+/** todos os blocos <name ...>…</name>. */
+export function blocks(scope: string, name: string): string[] {
+  const out: string[] = [];
+  const re = new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`, 'gi');
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(scope))) out.push(m[1]);
+  return out;
+}
+
+export interface NFeItem {
+  numero_item: number; codigo_fornecedor: string; descricao: string; ncm: string; cfop: string;
+  unidade: string; quantidade: number; valor_unitario: number | null; valor_total: number | null;
+  valor_icms: number | null; valor_ipi: number | null;
+  // UAT 2026-08-01: a NF-e traz DUPLA unidade por item — uCom/qCom (comercial) e uTrib/qTrib
+  // (tributável = onde mora o PESO real, ex. uTrib=KG). Antes só uCom/qCom eram lidos e o peso
+  // se perdia. Aditivo — unidade/quantidade (comercial) continuam intocadas.
+  unidade_trib: string; quantidade_trib: number;
+}
+export interface NFeDuplicata { numero: string; vencimento: string | null; valor: number | null }
+export interface NFeParsed {
+  chave: string; numero: string; serie: string; data_emissao: string | null; natureza: string;
+  emit: { cnpj: string; nome: string; fantasia: string; ie: string; uf: string };
+  dest: { cnpj: string; nome: string };
+  valor_total: number | null; valor_produtos: number | null; bc_icms: number | null;
+  valor_icms: number | null; valor_ipi: number | null; modalidade_frete: string | null;
+  frete: number | null;
+  seguro: number | null; outras_despesas: number | null; desconto: number | null; valor_st: number | null;
+  vol: { quantidade: number | null; especie: string; marca: string; numeracao: string; peso_liquido: number | null; peso_bruto: number | null };
+  itens: NFeItem[]; duplicatas: NFeDuplicata[];
+}
+
+const onlyDate = (raw: string): string | null => {
+  if (!raw) return null;
+  const m = raw.match(/(\d{4}-\d{2}-\d{2})/); return m ? m[1] : null;
+};
+
+export function parseNFe(xml: string): NFeParsed {
+  // normaliza: remove prefixos de namespace das tags (<ns2:emit> → <emit>) p/ robustez
+  xml = xml.replace(/<(\/?)[A-Za-z][\w.-]*:/g, '<$1');
+  // chave: Id="NFe<44>" (tolera aspas simples/duplas e o prefixo NFe opcional)
+  const idm = xml.match(/<infNFe[^>]*\bId=["']?(?:NFe)?(\d{44})/i);
+  const chave = idm ? idm[1] : '';
+  if (chave.length !== 44) throw new Error('XML não é uma NF-e modelo 55 válida (chave de 44 dígitos não encontrada). Pode ser NFC-e/CT-e/evento.');
+
+  const ide = block(xml, 'ide');
+  const emitB = block(xml, 'emit');
+  const destB = block(xml, 'dest');
+  const enderEmit = block(emitB, 'enderEmit');
+  const total = block(xml, 'total');
+  const icmsTot = block(total, 'ICMSTot');
+  const transp = block(xml, 'transp');
+  const volB = block(transp, 'vol');
+  const cobr = block(xml, 'cobr');
+
+  const itens: NFeItem[] = blocks(xml, 'det').map((det, i) => {
+    const prod = block(det, 'prod');
+    const imposto = block(det, 'imposto'); // nItem é atributo do <det> → usamos a ordem (i+1)
+    return {
+      numero_item: i + 1,
+      codigo_fornecedor: tag(prod, 'cProd'),
+      descricao: tag(prod, 'xProd'),
+      ncm: tag(prod, 'NCM'),
+      cfop: tag(prod, 'CFOP'),
+      unidade: tag(prod, 'uCom'),
+      quantidade: Number(tag(prod, 'qCom')) || 0,
+      valor_unitario: num(tag(prod, 'vUnCom')),
+      valor_total: num(tag(prod, 'vProd')),
+      valor_icms: num(tag(imposto, 'vICMS')),
+      valor_ipi: num(tag(imposto, 'vIPI')),
+      unidade_trib: tag(prod, 'uTrib'),
+      quantidade_trib: Number(tag(prod, 'qTrib')) || 0,
+    };
+  });
+
+  const duplicatas: NFeDuplicata[] = blocks(cobr, 'dup').map((d) => ({
+    numero: tag(d, 'nDup'), vencimento: onlyDate(tag(d, 'dVenc')), valor: num(tag(d, 'vDup')),
+  }));
+
+  return {
+    chave,
+    numero: tag(ide, 'nNF'),
+    serie: tag(ide, 'serie'),
+    data_emissao: onlyDate(tag(ide, 'dhEmi') || tag(ide, 'dEmi')),
+    natureza: tag(ide, 'natOp'),
+    emit: {
+      cnpj: tag(emitB, 'CNPJ') || tag(emitB, 'CPF'),
+      nome: tag(emitB, 'xNome'),
+      fantasia: tag(emitB, 'xFant'),
+      ie: tag(emitB, 'IE'),
+      uf: tag(enderEmit, 'UF'),
+    },
+    dest: {
+      cnpj: tag(destB, 'CNPJ') || tag(destB, 'CPF'),
+      nome: tag(destB, 'xNome'),
+    },
+    valor_total: num(tag(icmsTot, 'vNF')),
+    valor_produtos: num(tag(icmsTot, 'vProd')),
+    bc_icms: num(tag(icmsTot, 'vBC')),
+    valor_icms: num(tag(icmsTot, 'vICMS')),
+    valor_ipi: num(tag(icmsTot, 'vIPI')),
+    modalidade_frete: tag(transp, 'modFrete') || null,
+    frete: num(tag(icmsTot, 'vFrete')),
+    // ── DESPESAS QUE COMPÕEM O CUSTO (03/09/2026) ───────────────────────────────────────────
+    // O que a indústria cobra ALÉM da mercadoria e que o operador rateava na mão antes de
+    // aplicar a margem. Ficavam de fora do custo, e a venda saía barata: na nota 113339 da
+    // Colorado, R$ 144,46 de frete viraram R$ 156,02 a menos no preço de venda.
+    // `vDesc` entra NEGATIVO — desconto reduz o custo, não aumenta.
+    seguro: num(tag(icmsTot, 'vSeg')),
+    outras_despesas: num(tag(icmsTot, 'vOutro')),
+    desconto: num(tag(icmsTot, 'vDesc')),
+    valor_st: num(tag(icmsTot, 'vST')),
+    vol: {
+      quantidade: num(tag(volB, 'qVol')),
+      especie: tag(volB, 'esp'),
+      marca: tag(volB, 'marca'),
+      numeracao: tag(volB, 'nVol'),
+      peso_liquido: num(tag(volB, 'pesoL')),
+      peso_bruto: num(tag(volB, 'pesoB')),
+    },
+    itens,
+    duplicatas,
+  };
+}
+
+// ════════════════════════════════════════════════════════════════════
+// UAT 2026-08-01: diagnóstico de consistência da NF-e importada (Importar XML no
+// Processo). Três travas de severidades DIFERENTES:
+//  T1 destinatário ≠ empresa do tenant → sem caso legítimo, o CALLER bloqueia (400).
+//  T2 emitente ≠ fornecedor do memorando → misturar fornecedores é suportado (toggle
+//     "todos" do estoque) → só avisa.
+//  T3 item com CFOP fora de fim específico (5501/5502/6501/6502) → não é mercadoria de
+//     exportação (erro do comprador/fornecedor, segundo o contador) → só avisa.
+// Função pura (sem I/O) — quem chama busca o CNPJ do tenant (config_emitente) e do
+// fornecedor do memorando e decide o que fazer com destinatario_ok (bloquear ou não).
+// ════════════════════════════════════════════════════════════════════
+const CFOP_FIM_ESPECIFICO = ['5501', '5502', '6501', '6502'];
+
+export interface NFeDiagnostico {
+  destinatario_ok: boolean; destinatario_cnpj: string;
+  fornecedor_confere: boolean; emit_cnpj: string; memorando_fornecedor_cnpj: string;
+  itens_fora_fim_especifico: { numero_item: number; cfop: string; descricao: string }[];
+}
+
+export function diagnosticarNFe(nf: NFeParsed, opts: { tenantCnpj?: string; memorandoFornecedorCnpj?: string } = {}): NFeDiagnostico {
+  const d = (s?: string) => String(s || '').replace(/\D/g, '');
+  const destCnpj = d(nf.dest?.cnpj);
+  const tenantCnpj = d(opts.tenantCnpj);
+  // sem config_emitente preenchido OU sem <dest> no XML → não dá p/ comparar, não bloqueia.
+  const destinatario_ok = !tenantCnpj || !destCnpj || destCnpj === tenantCnpj;
+  const emitCnpj = d(nf.emit.cnpj);
+  const fornCnpj = d(opts.memorandoFornecedorCnpj);
+  // sem memorando/fornecedor pra comparar (fora do contexto de um processo) → não avisa à toa.
+  const fornecedor_confere = !fornCnpj || !emitCnpj || emitCnpj === fornCnpj;
+  const itens_fora_fim_especifico = nf.itens
+    .filter((it) => it.cfop && !CFOP_FIM_ESPECIFICO.includes(it.cfop))
+    .map((it) => ({ numero_item: it.numero_item, cfop: it.cfop, descricao: it.descricao }));
+  return {
+    destinatario_ok, destinatario_cnpj: nf.dest?.cnpj || '',
+    fornecedor_confere, emit_cnpj: nf.emit.cnpj || '', memorando_fornecedor_cnpj: opts.memorandoFornecedorCnpj || '',
+    itens_fora_fim_especifico,
+  };
+}

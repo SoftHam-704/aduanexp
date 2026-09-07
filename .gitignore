@@ -1,0 +1,54 @@
+# ── Dependências ──────────────────────────────────────────────
+node_modules/
+
+# ── Build / saída gerada ────────────────────────────────────────
+dist/
+backend/dist/
+frontend/dist/
+build/
+*.tsbuildinfo
+.vite/
+AduanExp_DEPLOY.zip
+
+# ── 🔴 SEGREDOS — NUNCA commitar ────────────────────────────────
+# .env carrega senha do DB, JWT_SECRET e credenciais ACBr (valor real).
+.env
+.env.*
+!.env.example
+
+# scripts/deploy.env carrega host/porta/usuário SSH de produção e o CAMINHO da
+# chave privada de deploy — achado na checagem de 07/09 (não pego pelo padrão
+# .env acima, por não começar com esse nome).
+scripts/deploy.env
+*.deploy.env
+deploy.env
+
+# ── Certificados fiscais (A1 .pfx / chaves privadas) ────────────
+# O certificado A1 hoje mora em config_certificado.pfx (banco), não em arquivo —
+# mas a regra fica para qualquer .pfx que alguém baixe/salve localmente no futuro.
+*.pfx
+*.pem
+*.p12
+*.key
+
+# ── 🔴 Dado real de cliente (Colorado / Cosmos) — NUNCA commitar ─
+# Exports do sistema legado (SYSEMP.DAT etc.) e qualquer documento com nome,
+# CNPJ ou processo real de um tenant.
+Dados_clientes/
+*.DAT
+
+# ── Documentos comerciais com dado real, soltos na raiz (nome de cliente, valores) ─
+# Restrito à raiz (/*), não ao projeto inteiro — doc técnico legítimo dentro de
+# docs/ não deve ficar de fora só por causa da extensão.
+/*.docx
+/*.pdf
+/*.xlsx
+
+# ── Uploads em runtime (logos, binários — não são fonte) ────────
+DS/uploads/
+**/uploads/
+
+# ── Logs / OS / editor ───────────────────────────────────────────
+*.log
+.DS_Store
+Thumbs.db

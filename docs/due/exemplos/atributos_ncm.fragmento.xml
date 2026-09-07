@@ -1,0 +1,45 @@
+<GoodsShipment>
+    <GovernmentAgencyGoodsItem>
+    ...
+        <Commodity>
+        ...
+
+             <!-- Atributo simples obrigatório de acordo com a NCM - real -->
+            <ProductCharacteristics>
+                <TypeCode>ATT_777779900</TypeCode>
+                <Description>1.9</Description>
+            </ProductCharacteristics>
+
+             <!-- Atributo condicionante exigido na operação - boolean -->
+            <ProductCharacteristics>
+                <TypeCode>ATT_777778456</TypeCode>
+                <Description>true</Description>
+            </ProductCharacteristics>
+
+            <!-- Atributo condicionado exigido pelo atributo anterior - data -->
+            <ProductCharacteristics>
+                <TypeCode>ATT_777778436</TypeCode>
+                <Description>2017-02-03T00:00:00.00Z</Description>
+            </ProductCharacteristics> 
+
+            <!-- Atributos multivalorados obrigatórios - texto -->
+            <ProductCharacteristics>
+                <TypeCode>ATT_777778916</TypeCode>
+                <Description>texto1</Description>
+            </ProductCharacteristics>
+
+            <ProductCharacteristics>
+                <TypeCode>ATT_777778916</TypeCode>
+                <Description>texto2</Description>
+            </ProductCharacteristics>                   
+
+            <ProductCharacteristics>
+                <TypeCode>ATT_777778916</TypeCode>
+                <Description>texto3</Description>
+            </ProductCharacteristics>   
+
+            ...
+      </Commodity>
+    </GovernmentAgencyGoodsItem>
+    ...
+</GoodsShipment>

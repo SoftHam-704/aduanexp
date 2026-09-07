@@ -1,0 +1,108 @@
+/* ============================================================================
+   AduanExp — Design Tokens (fonte de verdade da identidade visual)
+   Cores FIÉIS ao logo (Logotipos/Aduanexp_fundo1.png). Tema dark-first.
+   Base de fonte: 11px (denso). Tipografia: IBM Plex Sans + IBM Plex Mono.
+   Framework-agnóstico: CSS custom properties. A exposição p/ Tailwind v4
+   (@theme) é finalizada no scaffold do frontend — ver docs/design/README.md.
+   ============================================================================ */
+
+/* Fontes (importar no app; placeholder via Google Fonts até auto-hospedar):
+   @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap'); */
+
+:root {
+  /* ---- CORES: superfícies / fundo (navy-petróleo) ---- */
+  --color-bg-deep:     #031C33;   /* fundo mais profundo */
+  --color-bg:          #042B4A;   /* fundo primário (35% da arte do logo) */
+  --color-surface:     #0A3A52;   /* cartão/elevado */
+  --color-surface-2:   #11464B;   /* elevado petróleo */
+  --color-border:      #17475D;   /* borda/divisória */
+
+  /* ---- CORES: aço (texto secundário / linhas) ---- */
+  --color-steel:        #305D78;
+  --color-steel-muted:  #46617A;
+
+  /* ---- CORES: marca — esmeralda (primary / sucesso / autorizado) ---- */
+  --color-primary:        #19B682;
+  --color-primary-deep:   #177561;  /* hover/pressed, fundos */
+  --color-primary-bright: #3DD797;  /* brilho, foco, realces */
+
+  /* ---- CORES: secundária — azul elétrico (info / "registrado") ---- */
+  --color-secondary:        #107DC2;
+  --color-secondary-bright: #41C0E1; /* ciano (glow) */
+
+  /* ---- CORES: alerta — laranja (pendência / rejeição) ---- */
+  --color-warning: #E35A0A;
+  --color-danger:  #E35A0A;
+
+  /* ---- CORES: texto ---- */
+  --color-text:        #FFFFFF;  /* sobre escuro */
+  --color-text-muted:  #AEBFCE;
+  --color-text-subtle: #6F879B;
+  --color-on-light:    #042B4A;  /* texto sobre superfícies claras */
+
+  /* ---- Estados fiscais (semânticos) ---- */
+  --status-autorizado:  var(--color-primary);   /* esmeralda */
+  --status-processando: var(--color-secondary); /* azul */
+  --status-pendente:    var(--color-warning);   /* laranja */
+  --status-rejeitado:   var(--color-danger);    /* laranja */
+
+  /* ---- Tipografia ---- */
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", monospace;
+
+  /* Escala de tamanhos — BASE 11px (denso). root assume 16px = 1rem. */
+  --fs-2xs: 0.625rem;   /* 10px — micro labels mono (uppercase tracked) */
+  --fs-xs:  0.6875rem;  /* 11px — ★ BASE do corpo */
+  --fs-sm:  0.75rem;    /* 12px */
+  --fs-md:  0.8125rem;  /* 13px — corpo enfatizado */
+  --fs-lg:  0.9375rem;  /* 15px — títulos de seção */
+  --fs-xl:  1.125rem;   /* 18px — números de card */
+  --fs-2xl: 1.5rem;     /* 24px — números de KPI */
+  --fs-3xl: 1.875rem;   /* 30px — números hero */
+
+  --lh-tight:  1.2;
+  --lh-normal: 1.5;     /* corpo */
+  --tracking-label: 0.08em; /* labels mono em maiúsculas */
+
+  --fw-regular: 400;
+  --fw-medium:  500;
+  --fw-semibold:600;
+  --fw-bold:    700;
+
+  /* ---- Raios ---- */
+  --radius-sm: 4px;
+  --radius:    8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+
+  /* ---- Sombras / glow (mínimo, estilo Dark OLED) ---- */
+  --shadow-card: 0 1px 2px rgba(0,0,0,.35), 0 8px 24px rgba(0,0,0,.25);
+  --glow-emerald: 0 0 0 1px rgba(25,182,130,.35), 0 0 24px rgba(25,182,130,.18);
+  --glow-blue:    0 0 0 1px rgba(16,125,194,.35), 0 0 24px rgba(65,192,225,.16);
+
+  /* ---- Espaçamento (denso) ---- */
+  --space-1: 4px;  --space-2: 8px;  --space-3: 12px;
+  --space-4: 16px; --space-5: 24px; --space-6: 32px;
+
+  /* ---- Z-index (escala — evita "z-9999") ---- */
+  --z-base: 0; --z-dropdown: 10; --z-sticky: 20; --z-overlay: 30; --z-modal: 50; --z-toast: 60;
+
+  /* ---- Movimento ---- */
+  --dur: 200ms;
+  --ease: cubic-bezier(.4,0,.2,1);
+}
+
+/* Base do documento (dark-first) */
+html { font-size: 16px; }
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--fs-xs);        /* 11px base */
+  line-height: var(--lh-normal);
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+}

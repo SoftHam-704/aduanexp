@@ -1,0 +1,25 @@
+<svg width="600" height="200" viewBox="0 0 600 200" xmlns="http://www.w3.org/2000/svg">
+  <!-- Symbol/Icon (Abstract Global Management) -->
+  <g transform="translate(40, 50)">
+    <!-- Circuit Lines forming a 'P' and global network -->
+    <rect x="0" y="0" width="10" height="100" fill="#0D2B45" rx="2" /> <!-- Vertical bar -->
+    <path d="M10,10 Q60,10 60,40 T10,70" fill="none" stroke="#0D2B45" stroke-width="12" stroke-linecap="round" /> <!-- Curve -->
+    <!-- Tech/Green Hub Dot -->
+    <circle cx="65" cy="40" r="15" fill="#1FA463" />
+    <circle cx="65" cy="40" r="6" fill="white" />
+    <!-- Network extension lines -->
+    <path d="M70,40 L110,40 M65,55 L65,90" stroke="#1FA463" stroke-width="4" stroke-linecap="round" opacity="0.6" />
+  </g>
+
+  <!-- Text: Aduanexp -->
+  <text x="170" y="115" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="82" fill="#0D2B45" letter-spacing="-2">
+    Aduan<tspan fill="#1FA463">exp</tspan>
+  </text>
+  
+  <text x="172" y="145" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="14" fill="#1F4E79" opacity="0.6" letter-spacing="4">
+    GESTAO ADUANEIRA SISTEMICA
+  </text>
+  
+  <!-- Subtle tech lines for branding style -->
+  <rect x="172" y="155" width="400" height="1" fill="#1FA463" opacity="0.2" />
+</svg>

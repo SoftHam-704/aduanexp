@@ -1,0 +1,206 @@
+import { Request, Response, NextFunction } from 'express';
+import { getNfeXml, getNfePdf, getEventoPdf, extrairEventoId, consultarNfe, cartaCorrecaoNfe, cancelarNfe, AcbrError, type Ambiente } from '../../services/acbr.service';
+
+// ════════════════════════════════════════════════════════════════════
+// FISCAL · NF-e de EXPORTAÇÃO — central das notas emitidas (nfes_saida)
+// Lista com status/chave + ações (XML, DANFE, reconsulta de status).
+// ════════════════════════════════════════════════════════════════════
+
+/** Lista as NF-es de exportação emitidas, com filtros (status / período / busca). */
+export async function listNfes(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!;
+    const status = String(req.query.status || '').trim().toUpperCase();
+    const operacao = String(req.query.operacao || 'EXPORTACAO').trim().toUpperCase(); // EXPORTACAO | LOCAL | TODAS
+    const q = String(req.query.q || '').trim();
+    const de = String(req.query.de || '').trim();
+    const ate = String(req.query.ate || '').trim();
+    const cond: string[] = [];
+    if (operacao === 'EXPORTACAO' || operacao === 'LOCAL') cond.push(`ns.tipo = '${operacao}'`);
+    const params: any[] = [];
+    if (status && ['AUTORIZADA', 'REJEITADA', 'PROCESSANDO', 'CANCELADA'].includes(status)) { params.push(status); cond.push(`ns.status = $${params.length}`); }
+    if (de) { params.push(de); cond.push(`ns.criado_em >= $${params.length}::date`); }
+    if (ate) { params.push(ate); cond.push(`ns.criado_em < ($${params.length}::date + interval '1 day')`); }
+    if (q) { params.push(`%${q}%`); const i = params.length; cond.push(`(p.numero::text ILIKE $${i} OR c.razao_social ILIKE $${i} OR ns.chave_acesso ILIKE $${i} OR ns.numero::text ILIKE $${i})`); }
+    const where = cond.length ? `WHERE ${cond.join(' AND ')}` : '';
+    const rows = (await db.query(`
+      SELECT ns.id, ns.numero, ns.tipo, ns.status, ns.acbr_status, ns.acbr_id, ns.acbr_environment, ns.chave_acesso, ns.motivo_rejeicao,
+             to_char(ns.criado_em,'DD/MM/YYYY HH24:MI') AS emitida_em, ns.criado_em,
+             p.id AS processo_id, p.numero AS processo_numero, p.total_nota AS valor,
+             c.razao_social AS dest_nome
+      FROM nfes_saida ns
+      LEFT JOIN processos p ON p.id = ns.processo_id
+      LEFT JOIN clientes c ON c.id = p.cliente_id
+      ${where}
+      ORDER BY ns.criado_em DESC`, params)).rows;
+    res.json({ success: true, data: rows });
+  } catch (e) { next(e); }
+}
+
+async function loadNfe(req: Request): Promise<{ acbr_id: string; amb: Ambiente } | null> {
+  const db = req.db!; const { id } = req.params;
+  // 21/08/2026 — o filtro `tipo='EXPORTACAO'` saiu daqui. Ele fazia sentido quando a única
+  // NF-e da casa era a de exportação; com a DEVOLUÇÃO (tipo 'LOCAL') o efeito virou defeito:
+  // carta de correção, cancelamento, XML, PDF e reconsulta TODOS respondiam 404 para a
+  // devolução — o operador tinha um documento fiscal real e nenhuma ação possível sobre ele.
+  // Este helper resolve "qual documento na ACBr", e isso não depende do tipo. Quem precisa
+  // distinguir tipo é a LISTA (que já tem filtro próprio), não as ações.
+  const row = (await db.query(`SELECT acbr_id, acbr_environment FROM nfes_saida WHERE id = $1`, [id])).rows[0];
+  if (!row?.acbr_id) return null;
+  return { acbr_id: row.acbr_id, amb: (row.acbr_environment || 'homologacao') as Ambiente };
+}
+
+/** XML da NF-e (download). */
+export async function nfeXml(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const n = await loadNfe(req);
+    if (!n) { res.status(404).json({ success: false, message: 'NF-e sem registro na ACBr (rejeitada/não transmitida).' }); return; }
+    const xml = await getNfeXml(n.amb, n.acbr_id);
+    res.type('application/xml').send(xml);
+  } catch (e) { next(e); }
+}
+
+/** DANFE em PDF. */
+export async function nfePdf(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const n = await loadNfe(req);
+    if (!n) { res.status(404).json({ success: false, message: 'NF-e sem registro na ACBr (rejeitada/não transmitida).' }); return; }
+    const pdf = await getNfePdf(n.amb, n.acbr_id);
+    res.type('application/pdf').send(pdf);
+  } catch (e) { next(e); }
+}
+
+/** Reconsulta o status na SEFAZ e atualiza nfes_saida (p/ notas PROCESSANDO). */
+export async function reconsultar(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!; const { id } = req.params;
+    const n = await loadNfe(req);
+    if (!n) { res.status(404).json({ success: false, message: 'NF-e sem registro na ACBr.' }); return; }
+    let codigo = 0, motivo = '', chave = '', situacao = '';
+    try {
+      const cons = await consultarNfe(n.amb, n.acbr_id);
+      const au = cons?.autorizacao || {};
+      codigo = Number(au.codigo_status || 0); motivo = au.motivo_status || ''; chave = au.chave_acesso || '';
+      // `status` da RAIZ = situação ATUAL do documento (registrado|autorizado|rejeitado|cancelado).
+      // `autorizacao.*` descreve o evento de AUTORIZAÇÃO e fica cravado em 100 para sempre —
+      // inclusive depois de a nota ser cancelada (o bloco vem com tipo_evento:"autorizacao").
+      // Ler só o codigo_status RESSUSCITAVA nota cancelada para AUTORIZADA a cada reconsulta.
+      // Aconteceu ao vivo em 05/08/2026: uma verificação em lote reverteu 10 notas canceladas.
+      situacao = String(cons?.status || '').trim().toLowerCase();
+    } catch (e: any) { motivo = e instanceof AcbrError ? e.message : (e?.message || 'Erro na consulta.'); }
+    // A situação da RAIZ tem precedência (estado atual); o código só decide o que ela não cobre.
+    // `registrado` sem código = ainda aguardando a SEFAZ → NÃO mexe no status (segue PROCESSANDO).
+    // Deixar cair num `else` genérico marcaria a nota como REJEITADA por falta de resposta.
+    // 19/08/2026 — o estado `erro` da ACBr faltava aqui, e o buraco travou um processo inteiro
+    // (17379 da Colorado, com caminhões parados). A transmissão morreu ANTES de a SEFAZ
+    // responder — timeout no webservice de autorização —, então o documento ficou `PROCESSANDO`
+    // para sempre: nenhum ramo casava, `status` saía null e a linha nunca mudava. Como
+    // PROCESSANDO conta como "NF-e ativa", a emissão ficava barrada sem saída pela tela.
+    //
+    // Por que marcar REJEITADA é seguro: `erro` é TERMINAL na ACBr e significa que o lote não
+    // chegou a ser respondido. REJEITADA sai do índice de emissão ativa e libera a reemissão
+    // COM O MESMO NÚMERO. Se a SEFAZ tiver autorizado apesar do timeout, a retransmissão volta
+    // com 204/539 (duplicidade) e a orientação da tela diz o que fazer — quem deduplica é a
+    // SEFAZ. O risco real seria reemitir com número NOVO; isso continua não acontecendo.
+    //
+    // `registrado` sem código segue intocado: ali a SEFAZ ainda pode responder.
+    let status: string | null = null;
+    if (situacao === 'cancelado') status = 'CANCELADA';
+    else if (situacao === 'rejeitado') status = 'REJEITADA';
+    else if (codigo === 100 || codigo === 150) status = 'AUTORIZADA';
+    else if (codigo === 101 || codigo === 151) status = 'CANCELADA';
+    else if (codigo) status = 'REJEITADA';
+    else if (situacao === 'erro') status = 'REJEITADA';
+    if (status) {
+      await db.query(`UPDATE nfes_saida SET status=$2, acbr_status=$3, chave_acesso=COALESCE($4,chave_acesso), motivo_rejeicao=$5, atualizado_em=now() WHERE id=$1`,
+        [id, status, codigo, chave || null, motivo || null]);
+    }
+    res.json({ success: true, data: { codigo, motivo, chave, situacao, status } });
+  } catch (e) { next(e); }
+}
+
+/** Carta de Correção eletrônica (CC-e) — Eventos da NF-e. correcao mínimo 15 chars.
+ *
+ *  A resposta da ACBr era DESCARTADA (`res.json({data: r})` e nada persistido). Sem o id do
+ *  evento não há como pedir o DACCe depois — o operador registrava a correção e ficava sem
+ *  papel para anexar. Pedido dele na operação real de 05/08/2026: "precisa ser impressa, não
+ *  apenas registrada". Agora todo evento vira linha em `nfe_eventos`, com a resposta crua. */
+export async function cartaCorrecao(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!; const { id } = req.params;
+    const correcao = String(req.body?.correcao || '').trim();
+    if (correcao.length < 15) { res.status(400).json({ success: false, message: 'A correção precisa ter ao menos 15 caracteres.' }); return; }
+    const n = await loadNfe(req);
+    if (!n) { res.status(404).json({ success: false, message: 'NF-e sem registro na ACBr.' }); return; }
+    const r = await cartaCorrecaoNfe(n.amb, n.acbr_id, correcao);
+    const eventoId = extrairEventoId(r);
+    // A gravação não pode derrubar a resposta: o evento JÁ foi registrado na SEFAZ neste ponto.
+    // Falhar aqui e devolver erro faria o operador reenviar uma CC-e que já valeu.
+    let registroId: string | null = null;
+    try {
+      const ins = await db.query(
+        `INSERT INTO nfe_eventos (nfe_saida_id, tipo, acbr_evento_id, sequencia, texto, codigo_status, motivo_status, resposta)
+         VALUES ($1,'CCE',$2,$3,$4,$5,$6,$7) RETURNING id`,
+        [id, eventoId, Number((r as any)?.sequencia ?? (r as any)?.nSeqEvento) || null, correcao,
+         Number((r as any)?.codigo_status ?? (r as any)?.autorizacao?.codigo_status) || null,
+         (r as any)?.motivo_status ?? (r as any)?.autorizacao?.motivo_status ?? null,
+         JSON.stringify(r ?? null)]);
+      registroId = ins.rows[0]?.id || null;
+    } catch (err) {
+      console.error('[cce] evento registrado na SEFAZ mas NÃO gravado em nfe_eventos:', err);
+    }
+    res.json({ success: true, data: { ...r, evento_registro_id: registroId, acbr_evento_id: eventoId, imprimivel: !!eventoId } });
+  } catch (e: any) {
+    if (e instanceof AcbrError) { res.status(400).json({ success: false, message: e.message }); return; }
+    next(e);
+  }
+}
+
+/** Eventos já registrados de uma NF-e (para a tela oferecer a impressão). */
+export async function listarEventos(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!; const { id } = req.params;
+    const r = await db.query(
+      `SELECT id, tipo, acbr_evento_id, sequencia, texto, codigo_status, motivo_status, criado_em
+         FROM nfe_eventos WHERE nfe_saida_id = $1 ORDER BY criado_em DESC`, [id]);
+    res.json({ success: true, data: r.rows });
+  } catch (e) { next(e); }
+}
+
+/** DACCe em PDF de um evento já registrado. */
+export async function eventoPdf(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!; const { id, eventoId } = req.params;
+    const ev = (await db.query(
+      `SELECT acbr_evento_id FROM nfe_eventos WHERE id = $1 AND nfe_saida_id = $2`, [eventoId, id])).rows[0];
+    if (!ev) { res.status(404).json({ success: false, message: 'Evento não encontrado.' }); return; }
+    if (!ev.acbr_evento_id) {
+      res.status(409).json({ success: false, message: 'Evento registrado sem identificador da ACBr — impressão indisponível. Reenvie a carta de correção.' });
+      return;
+    }
+    const n = await loadNfe(req);
+    if (!n) { res.status(404).json({ success: false, message: 'NF-e sem registro na ACBr.' }); return; }
+    const pdf = await getEventoPdf(n.amb, ev.acbr_evento_id);
+    res.type('application/pdf').send(pdf);
+  } catch (e: any) {
+    if (e instanceof AcbrError) { res.status(400).json({ success: false, message: e.message }); return; }
+    next(e);
+  }
+}
+
+/** Cancelamento da NF-e — justificativa mínimo 15 chars. Atualiza status p/ CANCELADA. */
+export async function cancelar(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!; const { id } = req.params;
+    const justificativa = String(req.body?.justificativa || '').trim();
+    if (justificativa.length < 15) { res.status(400).json({ success: false, message: 'A justificativa precisa ter ao menos 15 caracteres.' }); return; }
+    const n = await loadNfe(req);
+    if (!n) { res.status(404).json({ success: false, message: 'NF-e sem registro na ACBr.' }); return; }
+    const r = await cancelarNfe(n.amb, n.acbr_id, justificativa);
+    await db.query(`UPDATE nfes_saida SET status='CANCELADA', motivo_rejeicao=$2, atualizado_em=now() WHERE id=$1`, [id, justificativa]);
+    res.json({ success: true, data: r });
+  } catch (e: any) {
+    if (e instanceof AcbrError) { res.status(400).json({ success: false, message: e.message }); return; }
+    next(e);
+  }
+}

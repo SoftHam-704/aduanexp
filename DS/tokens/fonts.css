@@ -1,0 +1,4 @@
+/* AduanExp typefaces — IBM Plex Sans (body/UI) + IBM Plex Mono (labels, codes, numerals).
+   Loaded from Google Fonts. To self-host, drop the .woff2 into /assets/fonts and
+   replace this @import with @font-face rules pointing at them. */
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap');

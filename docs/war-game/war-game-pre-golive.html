@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>War Game pré-go-live — AduanExp · 2026-08-01</title>
+<style>
+  :root{--navy:#28374A;--navy2:#1E2B3A;--areia:#E8E1D4;--most:#FFD200;--sec:#8FA3B8;
+        --ok:#3FB950;--warn:#FFD200;--crit:#F85149;--line:#3E5C76}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--navy2);color:var(--areia);
+       font:15px/1.6 -apple-system,Segoe UI,Roboto,sans-serif}
+  .wrap{max-width:1120px;margin:0 auto;padding:28px 20px 80px}
+  header{border-bottom:2px solid var(--most);padding-bottom:18px;margin-bottom:28px}
+  h1{margin:0 0 6px;font-size:26px;letter-spacing:.3px}
+  h2{font-size:17px;margin:34px 0 12px;color:var(--most);
+     text-transform:uppercase;letter-spacing:1.2px}
+  .sub{color:var(--sec);font-size:13px}
+  .grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+  .card{background:var(--navy);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+  .kpi{font-size:26px;font-weight:700;line-height:1.2}
+  .kpi small{display:block;font-size:11px;color:var(--sec);font-weight:400;
+             text-transform:uppercase;letter-spacing:.8px;margin-top:4px}
+  table{width:100%;border-collapse:collapse;margin:10px 0;font-size:13.5px}
+  th{background:var(--navy);text-align:left;padding:9px 11px;color:var(--most);
+     font-size:11px;text-transform:uppercase;letter-spacing:.7px;border:1px solid var(--line)}
+  td{padding:9px 11px;border:1px solid var(--line);vertical-align:top}
+  tr:nth-child(even) td{background:rgba(40,55,74,.45)}
+  .tag{display:inline-block;padding:1px 8px;border-radius:20px;font-size:11px;font-weight:700}
+  .t-crit{background:rgba(248,81,73,.18);color:var(--crit)}
+  .t-alto{background:rgba(255,210,0,.16);color:var(--most)}
+  .t-ok{background:rgba(63,185,80,.16);color:var(--ok)}
+  .t-ref{background:rgba(143,163,184,.16);color:var(--sec);text-decoration:line-through}
+  .flow{background:var(--navy);border-left:3px solid var(--most);padding:12px 16px;
+        border-radius:0 8px 8px 0;margin:12px 0;font-family:ui-monospace,Consolas,monospace;
+        font-size:12.5px;white-space:pre;overflow-x:auto;color:var(--sec)}
+  .note{background:rgba(255,210,0,.09);border:1px solid rgba(255,210,0,.35);
+        border-radius:8px;padding:12px 16px;margin:14px 0}
+  ul{margin:8px 0;padding-left:20px} li{margin:5px 0}
+  code{background:rgba(0,0,0,.35);padding:1px 5px;border-radius:4px;
+       font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:var(--most)}
+  footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);
+         color:var(--sec);font-size:12px}
+</style>
+</head>
+<body><div class="wrap">
+
+<header>
+  <h1>War Game pré-go-live — <span style="color:var(--most)">AduanExp</span></h1>
+  <div class="sub">Rodada de 2026-08-01 · corte de operação definitiva · tenants
+  <code>softhamdev</code> (teste) · <code>colorado</code> e <code>cosmos</code> (reais)</div>
+</header>
+
+<h2>Resumo executivo</h2>
+<div class="grid">
+  <div class="card"><div class="kpi" style="color:var(--ok)">3<small>correções no ar</small></div></div>
+  <div class="card"><div class="kpi">8<small>achados verificados</small></div></div>
+  <div class="card"><div class="kpi" style="color:var(--sec)">1<small>refutado</small></div></div>
+  <div class="card"><div class="kpi" style="color:var(--ok)">13/13<small>manifesto completude</small></div></div>
+  <div class="card"><div class="kpi" style="color:var(--most)">2<small>achados só no UAT</small></div></div>
+</div>
+
+<div class="note">
+  <strong>A lição da rodada.</strong> Três auditorias de código (batedor, arquiteto, revisor) não
+  acharam o seletor de fornecedor sem CNPJ nem a importação de XML sem trava. O <strong>primeiro
+  contato do dono com dados reais</strong> achou os dois em dez minutos. Lendo o código, ambos
+  estavam corretos — o defeito só existe quando há três "Saint-Gobain" na base.
+</div>
+
+<h2>Método aplicado</h2>
+<div class="flow">batedor (Haiku)     → recon mecânico, sem opinião
+arquiteto (Opus)    → análise adversarial da cadeia
+revisor (Opus)      → REFUTAÇÃO antes de consolidar   ← derrubou 1 crítico
+        ▼ gate humano (D-*)
+executor (Sonnet)   → uma fase por vez, spec fechada, para ao final
+        ▼
+UAT manual do dono  → o que a leitura de código não vê</div>
+
+<h2>Achados verificados</h2>
+<table>
+<tr><th>ID</th><th>Sev</th><th>O quê</th><th>Situação</th></tr>
+<tr><td>A-02</td><td><span class="tag t-crit">CRÍTICO</span></td><td>Total transmitido à SEFAZ ≠ total conferido pelo operador. Três fórmulas para o mesmo valor.</td><td><span class="tag t-ok">no ar</span></td></tr>
+<tr><td>A-01</td><td><span class="tag t-crit">CRÍTICO</span></td><td>Item removível após NF-e autorizada → saldo volta ao estoque → mesma mercadoria exportável 2×.</td><td><span class="tag t-ok">no ar</span></td></tr>
+<tr><td>A-04</td><td><span class="tag t-alto">ALTO</span></td><td><code>processos.numero</code> por <code>MAX+1</code> sem lock e sem UNIQUE.</td><td><span class="tag t-ok">no ar</span></td></tr>
+<tr><td>A-05</td><td><span class="tag t-alto">ALTO</span></td><td><code>updateConsumo</code> sem <code>FOR UPDATE</code> → saldo negativo possível.</td><td>adiado</td></tr>
+<tr><td>A-08</td><td><span class="tag t-alto">ALTO</span></td><td>Templates de tenant sem os fixes de 19/07.</td><td>adiado</td></tr>
+<tr><td>A-07</td><td><span class="tag t-alto">PARCIAL</span></td><td>DU-E devolve 500 opaco por <code>peso_liquido</code> nunca gravado.</td><td>adiado</td></tr>
+<tr><td>A-06</td><td><span class="tag t-alto">PARCIAL</span></td><td>Venda Local não existe no backend — decisão de escopo.</td><td>D-04 do dono</td></tr>
+<tr><td>A-03</td><td><span class="tag t-ref">REFUTADO</span></td><td><s>Duplo clique duplica baixa</s> — a trava já existia no frontend e o <code>FOR UPDATE</code> funciona.</td><td>—</td></tr>
+</table>
+
+<h2>Caminho crítico executado</h2>
+<div class="flow">Fase 0 · A-02 → fórmula única vProd − vDesc + vOutro + vFrete + assert 409     ✅
+Fase 1 · A-01 → 7 guardas de estado terminal + trava no frontend             ✅
+Fase 2 · A-04 → 2 índices únicos + advisory lock + 23505 → 409               ✅
+UAT   · blindagem do seletor (CNPJ + estoque) e travas T1/T2/T3 de XML       ✅</div>
+
+<h2>Travas de importação de XML (nascidas no UAT)</h2>
+<table>
+<tr><th>Trava</th><th>O que pega</th><th>Severidade</th><th>Por quê</th></tr>
+<tr><td>T1</td><td>NF-e endereçada a outra empresa</td><td><span class="tag t-crit">bloqueia 400</span></td><td>não existe caso legítimo — cobre os <strong>4</strong> caminhos de entrada</td></tr>
+<tr><td>T2</td><td>Emitente ≠ fornecedor do memorando</td><td><span class="tag t-alto">avisa</span></td><td>misturar fornecedores é cenário suportado</td></tr>
+<tr><td>T3</td><td>Item com CFOP fora de 5501/5502/6501/6502</td><td><span class="tag t-alto">avisa</span></td><td>o contador confirma: acontece por erro, e esses vão para venda interna</td></tr>
+</table>
+
+<h2>Riscos mestres</h2>
+<table>
+<tr><th>Cód</th><th>Risco</th><th>Prob.</th><th>Impacto</th><th>Quem decide</th></tr>
+<tr><td>R-06</td><td>Reforma tributária (NT 2025.002) — emissão passa a rejeitar com 1115</td><td><span class="tag t-crit">Alta</span></td><td>Crítico</td><td>Dono + contador</td></tr>
+<tr><td>R-07</td><td>Venda Local ausente → saldo nunca baixa; sob LC 214/2025 vira tributo exigível</td><td>Alta</td><td>Alto</td><td>Dono + contador</td></tr>
+<tr><td>R-02</td><td>Guarda de estado terminal travar correção legítima pós-rejeição</td><td>Média</td><td>Alto</td><td>Dono</td></tr>
+<tr><td>R-04</td><td>DDL na réplica ou no tenant errado</td><td>Baixa</td><td>Crítico</td><td>Executor (checagem obrigatória)</td></tr>
+<tr><td>R-05</td><td>Deploy derrubar a aplicação no dia do corte</td><td>Baixa</td><td>Alto</td><td>Dono</td></tr>
+</table>
+
+<h2>Critérios de saída e de aborto</h2>
+<div class="grid">
+  <div class="card"><strong style="color:var(--ok)">Saída</strong>
+    <ul><li>Fases 0/1/2 verificadas no <code>softhamdev</code></li>
+    <li>Um processo completo montado à mão: entrada → processo → NF-e 7501 → MIC</li>
+    <li>Todas as <code>D-*</code> decididas no ledger</li></ul></div>
+  <div class="card"><strong style="color:var(--crit)">Aborto</strong>
+    <ul><li>Escrita não autorizada em tenant real</li>
+    <li>Qualquer escrita na réplica</li>
+    <li>Emissão apontando para ambiente de produção</li></ul></div>
+</div>
+
+<h2>Estado do ledger</h2>
+<table>
+<tr><th>Tipo</th><th>Aberto</th><th>Fechado</th><th>Observação</th></tr>
+<tr><td>Decisões <code>D-*</code></td><td>D-04 (Venda Local) · D-05 (templates)</td><td>D-01, D-02, D-03, D-06</td><td>nenhuma decidida pela IA</td></tr>
+<tr><td>Bloqueios <code>B-*</code></td><td>B-02 · B-04 · B-05 · B-06 · B-07</td><td>B-01, B-03</td><td>B-05: 12 achados nunca refutados</td></tr>
+</table>
+
+<h2>Próxima ação humana</h2>
+<div class="note">
+  <strong>UAT manual, em andamento.</strong> Montar os 4 processos por fornecedor no
+  <code>softhamdev</code> e — no mínimo em um deles — preencher <strong>desconto, outras despesas e
+  frete diferentes de zero</strong>. É a única forma de provar a correção do A-02: com valores
+  zerados o defeito é invisível, e era assim que ele passava despercebido.
+  <br><br>
+  Depois: emitir a 7501 e <strong>tentar apagar um item</strong> — tem que devolver 409.
+</div>
+
+<footer>
+  Gerado na rodada de 2026-08-01 · entregável §17 do prompt-mestre v2
+  (<code>estudos/war-game-pa-chat/06-ORDEM-war-game-v2-completa.md</code>) ·
+  fonte normativa: <code>WAR-GAME-pre-golive-2026-07-29.md</code> ·
+  régua de qualidade: <code>success.md</code> · versões em <code>versions/</code>
+</footer>
+
+</div></body>
+</html>

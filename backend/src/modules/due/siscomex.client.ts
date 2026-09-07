@@ -1,0 +1,258 @@
+/**
+ * Cliente Siscomex Portal Único — mTLS ICP-Brasil + sessão com token rolling.
+ * Integração DIRETA (a DU-E não passa pela ACBr — skill due-routines / DUE_BLUEPRINT §4.2).
+ *
+ * Desacoplado de banco/crypto: o certificado (PFX + senha) entra por PARÂMETRO no ctx —
+ * quem carrega/decifra é a Fase E. HTTP via `node:https` built-in (mTLS zero-dependência).
+ *
+ * Sessão: `POST /portal/api/autenticar` devolve `Set-Token` (JWT) + `X-CSRF-Token` +
+ * `X-CSRF-Expiration` (ms epoch, ~60 min). Cada resposta subsequente PODE regenerar o par
+ * (token rolling) — sempre usar o da última resposta, NUNCA reautenticar a cada chamada.
+ * 401 → invalida sessão, reautentica 1× e repete (retry único; 2º 401 propaga).
+ *
+ * `DUE_MOCK=1` (env): curto-circuito ANTES de qualquer rede/certificado — devolve
+ * PucomexReturn fake p/ dev/testes de ponta a ponta sem tocar no Portal.
+ */
+import https from 'node:https';
+
+export type AmbienteDue = 'validacao' | 'producao';
+
+export const BASES: Record<AmbienteDue, string> = {
+  validacao: 'https://val.portalunico.siscomex.gov.br',
+  producao: 'https://portalunico.siscomex.gov.br',
+};
+
+/** Retorno do registro/retificação de DU-E (spec DUEX — PucomexReturn). */
+export interface PucomexReturn {
+  due: string;   // NNAANNNNNNNNNN (14) ex.: 26BR0000000001
+  ruc: string;   // até 35
+  message?: string;
+  date?: string;
+  cpf?: string;
+}
+
+export interface CertificadoMtls { pfx: Buffer; passphrase: string }
+
+/** Contexto por tenant. `cert` é obrigatório fora do mock (validado em autenticar). */
+export interface SiscomexCtx {
+  cnpj: string;
+  ambiente: AmbienteDue;
+  cert?: CertificadoMtls;
+  roleType: string; // interveniente privado: 'IMPEXP'
+}
+
+interface Sessao { jwt: string; csrf: string; expiraEm: number; agent: https.Agent | undefined }
+const sessoes = new Map<string, Sessao>(); // key = `${cnpj}:${ambiente}`
+
+export interface RespostaHttp {
+  status: number;
+  headers: Record<string, string | string[] | undefined>;
+  body: string;
+}
+
+export interface SiscomexResposta extends RespostaHttp {
+  json: any | null;
+}
+
+/** Função de baixo nível que dispara a requisição — injetável p/ teste sem rede. */
+export type Transport = (opts: {
+  metodo: string;
+  url: string;
+  headers: Record<string, string>;
+  body?: string;
+  agent: https.Agent | undefined;
+}) => Promise<RespostaHttp>;
+
+export class SiscomexError extends Error {
+  status: number;
+  /** Corpo bruto da resposta (preservado p/ due.motivo_rejeicao / diagnóstico). */
+  bruto: string;
+  constructor(message: string, status = 0, bruto = '') {
+    super(message); this.name = 'SiscomexError'; this.status = status; this.bruto = bruto;
+  }
+}
+
+const mockAtivo = () => process.env.DUE_MOCK === '1';
+const MOCK_RETURN: PucomexReturn = { due: '26BR0000000001', ruc: '6BR12345678201MOCK' };
+
+/** Lookup case-insensitive de header (node baixa a caixa; transports fake podem não baixar). */
+function header(headers: RespostaHttp['headers'], nome: string): string | undefined {
+  const alvo = nome.toLowerCase();
+  for (const k of Object.keys(headers)) {
+    if (k.toLowerCase() === alvo) {
+      const v = headers[k];
+      return Array.isArray(v) ? v[0] : v;
+    }
+  }
+  return undefined;
+}
+
+// Teto de tempo por request ao Portal Único (conexão + resposta). Evita órfã REGISTRANDO por hang.
+const SISCOMEX_TIMEOUT_MS = 30_000;
+
+/** Transporte default: `https.request` com Agent mTLS (keepAlive). */
+const httpsTransport: Transport = (opts) =>
+  new Promise<RespostaHttp>((resolve, reject) => {
+    const url = new URL(opts.url);
+    const headers: Record<string, string> = { ...opts.headers };
+    if (opts.body != null) headers['Content-Length'] = String(Buffer.byteLength(opts.body));
+    const req = https.request(
+      {
+        hostname: url.hostname,
+        port: url.port ? Number(url.port) : 443,
+        path: url.pathname + url.search,
+        method: opts.metodo,
+        headers,
+        agent: opts.agent,
+        timeout: SISCOMEX_TIMEOUT_MS, // conexão/idle
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => resolve({
+          status: res.statusCode ?? 0,
+          headers: res.headers,
+          body: Buffer.concat(chunks).toString('utf8'),
+        }));
+      },
+    );
+    // Sem isto o request pendura indefinidamente se o Portal não responder → deixaria a DU-E presa
+    // em REGISTRANDO (órfã). O timeout força um erro → o controller resolve para EM_DUVIDA.
+    req.setTimeout(SISCOMEX_TIMEOUT_MS, () => req.destroy(new Error(`Timeout (${SISCOMEX_TIMEOUT_MS}ms) aguardando o Portal Único.`)));
+    req.on('error', reject);
+    if (opts.body != null) req.write(opts.body);
+    req.end();
+  });
+
+/**
+ * 422 (e erros em geral): extrai mensagem amigável do corpo, preservando o bruto —
+ * mesmo espírito do extractErro da ACBr (acbr.service.ts). Formato oficial das páginas
+ * mensagens-erro-due: `{"message":[{"code":"DUEX-ERxxxx","message":"..."}]}` — mas o
+ * parser é liberal (string, array, objetos aninhados).
+ */
+export function parse422(body: string): { mensagem: string; bruto: string } {
+  let json: any = null; try { json = body ? JSON.parse(body) : null; } catch { /* corpo não-JSON */ }
+  const partes: string[] = [];
+  const coletar = (v: any): void => {
+    if (v == null) return;
+    if (typeof v === 'string') { if (v.trim()) partes.push(v.trim()); return; }
+    if (Array.isArray(v)) { for (const i of v) coletar(i); return; }
+    if (typeof v === 'object') {
+      const texto = [v.message, v.mensagem, v.motivo, v.descricao].find((t) => typeof t === 'string' && t.trim());
+      if (texto) partes.push(v.code ? `${v.code}: ${texto.trim()}` : texto.trim());
+      for (const k of ['message', 'mensagem', 'messages', 'erros', 'errors', 'lista']) {
+        if (Array.isArray(v[k])) coletar(v[k]);
+      }
+    }
+  };
+  coletar(json);
+  const uniq = [...new Set(partes)];
+  return { mensagem: uniq.length ? uniq.join(' · ') : body.slice(0, 400), bruto: body };
+}
+
+function chaveSessao(ctx: SiscomexCtx): string {
+  return `${ctx.cnpj}:${ctx.ambiente}`;
+}
+
+function invalidarSessao(ctx: SiscomexCtx): void {
+  const s = sessoes.get(chaveSessao(ctx));
+  if (s) { s.agent?.destroy(); sessoes.delete(chaveSessao(ctx)); }
+}
+
+/** Limpa todas as sessões em cache (uso em testes). */
+export function limparSessoes(): void {
+  for (const s of sessoes.values()) s.agent?.destroy();
+  sessoes.clear();
+}
+
+/** Rolling: headers novos da resposta substituem os da sessão. */
+function atualizarSessao(sessao: Sessao, res: RespostaHttp): void {
+  const jwt = header(res.headers, 'set-token');
+  const csrf = header(res.headers, 'x-csrf-token');
+  const exp = header(res.headers, 'x-csrf-expiration');
+  if (jwt) sessao.jwt = jwt;
+  if (csrf) sessao.csrf = csrf;
+  if (exp && !Number.isNaN(Number(exp))) sessao.expiraEm = Number(exp);
+}
+
+/**
+ * Autentica no Portal (`POST {base}/portal/api/autenticar`) com Agent mTLS + `Role-Type`.
+ * Grava e devolve a sessão. Em `DUE_MOCK=1` devolve sessão fake sem rede/cert.
+ */
+export async function autenticar(ctx: SiscomexCtx, transport: Transport = httpsTransport): Promise<Sessao> {
+  if (mockAtivo()) {
+    const fake: Sessao = { jwt: 'mock-jwt', csrf: 'mock-csrf', expiraEm: Date.now() + 3_600_000, agent: undefined };
+    sessoes.set(chaveSessao(ctx), fake);
+    return fake;
+  }
+  if (!ctx.cert?.pfx?.length || ctx.cert.passphrase == null) {
+    throw new SiscomexError(`Certificado digital (PFX) não configurado para o CNPJ ${ctx.cnpj}. Envie o certificado em Configurações.`, 0);
+  }
+  const agent = new https.Agent({ pfx: ctx.cert.pfx, passphrase: ctx.cert.passphrase, keepAlive: true });
+  const res = await transport({
+    metodo: 'POST',
+    url: `${BASES[ctx.ambiente]}/portal/api/autenticar`,
+    headers: { 'Role-Type': ctx.roleType },
+    agent,
+  });
+  const jwt = header(res.headers, 'set-token');
+  const csrf = header(res.headers, 'x-csrf-token');
+  if (res.status !== 200 || !jwt || !csrf) {
+    agent.destroy();
+    const { mensagem, bruto } = parse422(res.body);
+    throw new SiscomexError(`[Siscomex Auth ${res.status}] ${mensagem || 'autenticação recusada (verifique certificado/Role-Type/habilitação no Portal).'}`, res.status, bruto);
+  }
+  const exp = header(res.headers, 'x-csrf-expiration');
+  const sessao: Sessao = {
+    jwt, csrf,
+    expiraEm: exp && !Number.isNaN(Number(exp)) ? Number(exp) : Date.now() + 55 * 60_000,
+    agent,
+  };
+  sessoes.set(chaveSessao(ctx), sessao);
+  return sessao;
+}
+
+/** Dispara a chamada com os headers da sessão atual e aplica o rolling da resposta. */
+async function executar(sessao: Sessao, metodo: string, url: string, body: string | undefined, transport: Transport): Promise<RespostaHttp> {
+  const headers: Record<string, string> = { Authorization: sessao.jwt, 'X-CSRF-Token': sessao.csrf };
+  if (body != null && (metodo === 'POST' || metodo === 'PUT')) headers['Content-Type'] = 'application/xml';
+  const res = await transport({ metodo, url, headers, body, agent: sessao.agent });
+  atualizarSessao(sessao, res); // token rolling — NUNCA reautenticar por chamada
+  return res;
+}
+
+/**
+ * Chamada autenticada à API do Portal. Reusa a sessão em cache se faltar >60s p/ expirar;
+ * senão (re)autentica. 401 → invalida sessão, reautentica 1× e repete (2º 401 propaga).
+ * 4xx/5xx → SiscomexError com mensagem amigável + corpo bruto preservado.
+ */
+export async function chamar(
+  metodo: 'GET' | 'POST' | 'PUT' | 'DELETE',
+  path: string,
+  body: string | undefined,
+  ctx: SiscomexCtx,
+  transport: Transport = httpsTransport,
+): Promise<SiscomexResposta> {
+  if (mockAtivo()) {
+    // Curto-circuito total: sem rede, sem cert, sem tocar no transporte.
+    const bodyMock = JSON.stringify(MOCK_RETURN);
+    return { status: 200, headers: {}, body: bodyMock, json: { ...MOCK_RETURN } };
+  }
+  const url = `${BASES[ctx.ambiente]}${path}`;
+  let sessao = sessoes.get(chaveSessao(ctx));
+  if (!sessao || sessao.expiraEm - Date.now() <= 60_000) sessao = await autenticar(ctx, transport);
+
+  let res = await executar(sessao, metodo, url, body, transport);
+  if (res.status === 401) {
+    // Sessão caducou no servidor: reautentica UMA vez e repete a chamada.
+    invalidarSessao(ctx);
+    sessao = await autenticar(ctx, transport);
+    res = await executar(sessao, metodo, url, body, transport);
+  }
+  let json: any = null; try { json = res.body ? JSON.parse(res.body) : null; } catch { /* corpo não-JSON (XML/vazio) */ }
+  if (res.status >= 400) {
+    const { mensagem, bruto } = parse422(res.body);
+    throw new SiscomexError(`[Siscomex ${res.status}] ${mensagem}`, res.status, bruto);
+  }
+  return { ...res, json };
+}

@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AduanExp</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+
+<div class="background-map"></div>
+
+<div class="dashboard">
+
+    <!-- HERO -------------------------------------------------->
+
+    <header class="hero">
+
+        <div class="hero-title">
+
+            <h1>AduanExp</h1>
+
+        </div>
+
+    </header>
+
+    <!-- KPI CARDS --------------------------------------------->
+
+    <section class="cards">
+
+        <div class="card">
+
+            <div class="card-title">
+                EXPORTAÇÕES
+            </div>
+
+            <div class="card-content">
+
+                <div class="card-left">
+
+                    <div class="value">
+                        3,245
+                    </div>
+
+                    <div class="variation">
+
+                        <span class="positive">
+                            +18.5%
+                        </span>
+
+                    </div>
+
+                    <div class="badge green">
+                        #19B682
+                    </div>
+
+                </div>
+
+                <div class="card-right">
+
+                    <canvas id="chartExportacoes"></canvas>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- -->
+
+        <div class="card">
+
+            <div class="card-title">
+
+                PROCESSOS ATIVOS
+
+            </div>
+
+            <div class="card-content">
+
+                <div class="card-left">
+
+                    <div class="value">
+                        1,890
+                    </div>
+
+                </div>
+
+                <div class="card-right">
+
+                    <div class="progress-circle">
+
+                        <svg>
+
+                            <circle class="bg"></circle>
+
+                            <circle class="progress"></circle>
+
+                        </svg>
+
+                        <span>88%</span>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- -->
+
+        <div class="card">
+
+            <div class="card-title">
+
+                PENDÊNCIAS
+
+            </div>
+
+            <div class="card-content">
+
+                <div class="card-left">
+
+                    <div class="value">
+
+                        27
+
+                    </div>
+
+                    <div class="badge orange">
+
+                        Urgente
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- -->
+
+        <div class="card">
+
+            <div class="card-title">
+
+                RECEITA PROJETADA
+
+            </div>
+
+            <div class="card-content">
+
+                <div class="card-left">
+
+                    <div class="money">
+
+                        R$ 4.2M
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </section>
+
+    <!-- CONTENT ----------------------------------------------->
+
+    <section class="content">
+
+        <!-- TABELA -->
+
+        <section class="table-panel">
+
+            <table>
+
+                <thead>
+
+                <tr>
+
+                    <th>ID PROCESSO</th>
+
+                    <th>EXPORTADOR</th>
+
+                    <th>MERCADORIA</th>
+
+                    <th>DESTINO</th>
+
+                    <th>STATUS</th>
+
+                    <th>DATA</th>
+
+                    <th>VALOR</th>
+
+                </tr>
+
+                </thead>
+
+                <tbody>
+
+                <tr>
+
+                    <td>1300301</td>
+
+                    <td>Ana Sale Hais</td>
+
+                    <td>Produto de Cas Sauca</td>
+
+                    <td>Brasil</td>
+
+                    <td class="ok">Liberado</td>
+
+                    <td>13/07/2022</td>
+
+                    <td>R$ 2450,00</td>
+
+                </tr>
+
+                <tr>
+
+                    <td>1300302</td>
+
+                    <td>Clinreao Poutos</td>
+
+                    <td>Mercadoria</td>
+
+                    <td>Brasil</td>
+
+                    <td class="pending">Pendente</td>
+
+                    <td>12/07/2022</td>
+
+                    <td>R$ 1290,00</td>
+
+                </tr>
+
+                <tr>
+
+                    <td>1300303</td>
+
+                    <td>Antarao Sautomaro</td>
+
+                    <td>Provuito de Citas</td>
+
+                    <td>Brasil</td>
+
+                    <td class="waiting">Aguardando</td>
+
+                    <td>12/07/2022</td>
+
+                    <td>R$ 1700,00</td>
+
+                </tr>
+
+                </tbody>
+
+            </table>
+
+        </section>
+
+        <!-- RIGHT -->
+
+        <aside class="sidebar-right">
+
+            <div class="panel">
+
+                <div class="panel-title">
+
+                    Visão Geral de Fretes
+
+                </div>
+
+                <canvas id="chartFretes"></canvas>
+
+            </div>
+
+            <div class="panel">
+
+                <div class="panel-title">
+
+                    Últimas Atualizações
+
+                </div>
+
+                <ul class="timeline">
+
+                    <li>
+                        <span class="dot green"></span>
+                        Atualização em exportações
+                    </li>
+
+                    <li>
+                        <span class="dot blue"></span>
+                        Controle de fretes
+                    </li>
+
+                    <li>
+                        <span class="dot blue"></span>
+                        Compras processadas
+                    </li>
+
+                    <li>
+                        <span class="dot cyan"></span>
+                        Sistema atualizado
+                    </li>
+
+                </ul>
+
+            </div>
+
+        </aside>
+
+    </section>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="js/dashboard.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,8 @@
+/* ============ AduanExp — Elevation & glow ============ */
+:root {
+  --ae-shadow-card:0 10px 28px -20px rgba(0,0,0,0.60);
+  --ae-shadow-glass:0 14px 34px -20px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.07);
+  --ae-shadow-float:0 12px 32px -12px rgba(0,0,0,0.60), 0 2px 6px -2px rgba(0,0,0,0.40);
+  --ae-glow-emerald:0 6px 18px -8px rgba(25,182,130,0.80);
+  --ae-glow-card:0 0 44px -26px rgba(25,182,130,0.55);
+}

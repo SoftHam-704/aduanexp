@@ -1,0 +1,572 @@
+/**
+ * MDF-e (modelo 58) — módulo DFe. Iniciado em 07/08/2026.
+ *
+ * O manifesto cobre o trecho BRASILEIRO do transporte (indústria → fronteira); MIC e CRT cobrem
+ * o internacional. Na operação da casa o caso normal é `tipo_emitente = 2` (carga própria): o
+ * manifesto referencia as NF-es de exportação já autorizadas.
+ *
+ * Padrões herdados da emissão da NF-e 7501 deste projeto, não reinventados:
+ *   · reserva ATÔMICA antes de transmitir (anti dupla-emissão)
+ *   · limpeza da reserva quando nada saiu (anti-órfão)
+ *   · poll do `codigo_status` com teto de tentativas
+ *   · snapshot do payload e da resposta preservados (CLAUDE.md §4)
+ */
+import { Request, Response, NextFunction } from 'express';
+import {
+  emitirMdfe as acbrEmitir, consultarMdfe as acbrConsultar, cancelarMdfe as acbrCancelar,
+  encerrarMdfe as acbrEncerrar, getMdfePdf as acbrPdf, configurarMdfeEmpresa as acbrConfigurarMdfe, AcbrError, Ambiente,
+} from '../../services/acbr.service';
+import { buildMdfePayload, MdfeInput } from './mdfe-payload';
+import { validarMdfe } from './mdfe.validator';
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+const COLS = [
+  'serie', 'tipo_emitente', 'uf_inicio', 'uf_fim', 'municipio_carga_id', 'municipio_carga_nome',
+  'transportadora_id', 'veiculo_id', 'rntrc', 'produto_predominante', 'valor_carga', 'peso_carga',
+  'unidade_peso', 'data_emissao', 'data_inicio_viagem', 'observacoes',
+];
+const norm = (v: any) => (v === '' ? null : v);
+
+/**
+ * Recorta do corpo só as colunas que o cliente REALMENTE enviou.
+ *
+ * 🔴 Por que não mapear COLS inteira: `norm(undefined)` devolve `undefined`, o driver `pg`
+ * transmite isso como NULL, e coluna `NOT NULL DEFAULT x` estoura com 23502 — foi exatamente o
+ * que derrubou o primeiro POST deste módulo (`unidade_peso` não veio no corpo e virou NULL em
+ * vez de assumir o default 1). Mandando só o que veio, o default do banco continua valendo, e a
+ * mesma proteção passa a servir para qualquer coluna que entrar aqui no futuro.
+ *
+ * No UPDATE o ganho é outro e igualmente importante: PUT parcial deixa de apagar os campos
+ * ausentes, porque eles simplesmente não entram no SET.
+ */
+function recortar(body: Record<string, any>, cols: string[]): { cols: string[]; vals: any[] } {
+  const presentes = cols.filter((k) => Object.prototype.hasOwnProperty.call(body, k));
+  return { cols: presentes, vals: presentes.map((k) => norm(body[k])) };
+}
+
+/** GET /api/mdfe — lista. */
+export async function listMdfe(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const rows = (await req.db!.query(`
+      SELECT m.id, m.serie, m.numero, m.chave, m.status, m.tipo_emitente,
+             m.uf_inicio, m.uf_fim, m.valor_carga, m.peso_carga,
+             to_char(m.data_emissao, 'DD/MM/YYYY') AS data_fmt, m.data_emissao AS data_iso,
+             m.encerrado_em, t.nome AS transportadora_nome, v.placa,
+             (SELECT COUNT(*)::int FROM mdfe_documentos d WHERE d.mdfe_id = m.id) AS documentos
+        FROM mdfe m
+        LEFT JOIN transportadoras t ON t.id = m.transportadora_id
+        LEFT JOIN veiculos v ON v.id = m.veiculo_id
+       WHERE m.ativo
+       ORDER BY m.criado_em DESC`)).rows;
+    res.json({ success: true, data: rows });
+  } catch (e) { next(e); }
+}
+
+/** GET /api/mdfe/proximo-numero */
+export async function proximoNumeroMdfe(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const n = (await req.db!.query(
+      `SELECT serie, proximo_numero FROM numeracao_fiscal WHERE tipo_documento_codigo = 'MDFE' ORDER BY serie LIMIT 1`)).rows[0];
+    res.json({ success: true, data: { serie: n?.serie ?? 1, proximo: n?.proximo_numero ?? 1 } });
+  } catch (e) { next(e); }
+}
+
+/** GET /api/mdfe/nfes-disponiveis[?mdfe_id=] — NF-es de exportação AUTORIZADAS.
+ *  Mesma regra do MIC: nota já manifestada em OUTRO MDF-e não aparece; as do próprio, sim. */
+export async function nfesDisponiveisMdfe(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const mdfeId = String(req.query.mdfe_id || '') || null;
+    const rows = (await req.db!.query(`
+      SELECT n.id, n.numero, n.chave_acesso, p.total_nota AS valor, c.razao_social AS cliente,
+             (SELECT SUM(i.peso_liquido) FROM itens_processo i WHERE i.processo_id = p.id) AS peso
+        FROM nfes_saida n
+        JOIN processos p ON p.id = n.processo_id
+        LEFT JOIN clientes c ON c.id = p.cliente_id
+       WHERE n.tipo = 'EXPORTACAO' AND n.status = 'AUTORIZADA' AND n.chave_acesso IS NOT NULL
+         AND NOT EXISTS (
+           SELECT 1 FROM mdfe_documentos d
+            WHERE d.nfe_saida_id = n.id AND ($1::uuid IS NULL OR d.mdfe_id <> $1::uuid))
+       ORDER BY n.numero DESC`, [mdfeId])).rows;
+    res.json({ success: true, data: rows });
+  } catch (e) { next(e); }
+}
+
+/**
+ * POST /api/mdfe/sugestao  { nfe_ids: [] } — o que as NF-es escolhidas já sabem sobre o transporte.
+ *
+ * Criado em 07/08/2026 depois da pergunta do dono: *"caso o MDF-e seja vinculado à NF-e, já está
+ * previsto o reaproveitamento de dados?"*. Estava só pela metade — chave, valor e peso vinham das
+ * notas, mas veículo, transportadora e condutor eram escolhidos à mão, embora o PROCESSO da nota
+ * já os tenha (20 de 21 processos da Colorado têm `veiculo_id`, e os 16 veículos têm
+ * `motorista_id`). O MIC faz essa derivação desde o início; o MDF-e nasceu sem ela.
+ *
+ * A rotina SUGERE — nunca sobrescreve o que o operador já preencheu (o frontend só aplica onde
+ * está vazio). E quando as notas discordam entre si (dois veículos, duas transportadoras), ela
+ * devolve `divergencia` em vez de escolher uma: manifesto é um caminhão, e duas placas na mesma
+ * viagem é erro de seleção, não caso de uso.
+ */
+export async function sugestaoMdfe(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!;
+    const ids: string[] = Array.isArray((req.body as any)?.nfe_ids) ? (req.body as any).nfe_ids : [];
+    if (!ids.length) { res.status(400).json({ success: false, message: 'Selecione as NF-es primeiro.' }); return; }
+
+    const rows = (await db.query(`
+      SELECT DISTINCT p.veiculo_id, p.transportadora_id, p.aduana_despacho, p.aduana_saida,
+             v.motorista_id, v.proprietario_rntrc,
+             m.nome AS motorista_nome, m.cpf AS motorista_cpf
+        FROM nfes_saida n
+        JOIN processos p ON p.id = n.processo_id
+        LEFT JOIN veiculos v ON v.id = p.veiculo_id
+        LEFT JOIN motoristas m ON m.id = v.motorista_id
+       WHERE n.id = ANY($1::uuid[])`, [ids])).rows;
+
+    const distintos = (k: string) => [...new Set(rows.map((r: any) => r[k]).filter(Boolean))];
+    const veiculos = distintos('veiculo_id');
+    const transps = distintos('transportadora_id');
+    const divergencia: string[] = [];
+    if (veiculos.length > 1) divergencia.push('As notas escolhidas estão em processos com VEÍCULOS diferentes — um MDF-e é um caminhão. Separe em manifestos distintos.');
+    if (transps.length > 1) divergencia.push('As notas escolhidas têm TRANSPORTADORAS diferentes.');
+
+    // Produto predominante: a descrição do item de MAIOR PESO entre as notas. O XML pede "o que
+    // predomina na carga", e peso é o critério que a legislação usa — não valor, não quantidade.
+    const pred = (await db.query(`
+      SELECT i.descricao, SUM(i.peso_liquido) AS peso
+        FROM nfes_saida n
+        JOIN itens_processo i ON i.processo_id = n.processo_id
+       WHERE n.id = ANY($1::uuid[]) AND i.descricao IS NOT NULL
+       GROUP BY i.descricao ORDER BY SUM(i.peso_liquido) DESC NULLS LAST LIMIT 1`, [ids])).rows[0];
+
+    const primeiro: any = rows[0] || {};
+    const condutores = rows
+      .filter((r: any) => r.motorista_nome)
+      .map((r: any) => ({ motorista_id: r.motorista_id, nome: r.motorista_nome, cpf: r.motorista_cpf }))
+      // dedup por motorista: várias notas do mesmo caminhão trazem o mesmo condutor
+      .filter((c: any, i: number, arr: any[]) => arr.findIndex((x) => x.motorista_id === c.motorista_id) === i);
+
+    res.json({ success: true, data: {
+      veiculo_id: veiculos.length === 1 ? veiculos[0] : null,
+      transportadora_id: transps.length === 1 ? transps[0] : null,
+      rntrc: primeiro.proprietario_rntrc || null,
+      produto_predominante: pred?.descricao || null,
+      condutores,
+      // As alfândegas do processo dizem de onde sai e por onde cruza — a UF vem daí quando dá.
+      aduana_despacho: primeiro.aduana_despacho || null,
+      aduana_saida: primeiro.aduana_saida || null,
+      divergencia,
+    } });
+  } catch (e) { next(e); }
+}
+
+/** GET /api/mdfe/:id */
+export async function getMdfe(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!; const { id } = req.params;
+    const m = (await db.query(`
+      SELECT m.*, t.nome AS transportadora_nome, v.placa, ci.nome AS municipio_carga_cidade
+        FROM mdfe m
+        LEFT JOIN transportadoras t ON t.id = m.transportadora_id
+        LEFT JOIN veiculos v ON v.id = m.veiculo_id
+        LEFT JOIN public.cidades ci ON ci.id = m.municipio_carga_id
+       WHERE m.id = $1`, [id])).rows[0];
+    if (!m) { res.status(404).json({ success: false, message: 'MDF-e não encontrado.' }); return; }
+    const condutores = (await db.query(
+      `SELECT id, motorista_id, nome, cpf FROM mdfe_condutores WHERE mdfe_id = $1 ORDER BY criado_em`, [id])).rows;
+    const documentos = (await db.query(
+      `SELECT d.*, ci.nome AS municipio_descarga_cidade
+         FROM mdfe_documentos d
+         LEFT JOIN public.cidades ci ON ci.id = d.municipio_descarga_id
+        WHERE d.mdfe_id = $1 ORDER BY d.criado_em`, [id])).rows;
+    const eventos = (await db.query(
+      `SELECT evento, sequencia, protocolo, codigo_status, justificativa, data_evento
+         FROM mdfe_eventos WHERE mdfe_id = $1 ORDER BY data_evento DESC`, [id])).rows;
+    res.json({ success: true, data: { ...m, condutores, documentos, eventos } });
+  } catch (e) { next(e); }
+}
+
+/** POST /api/mdfe — cria RASCUNHO com condutores e documentos. */
+export async function createMdfe(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!; const b = req.body as Record<string, any>;
+    const r = await db.transaction(async (c) => {
+      // Número: da sequência fiscal, ou informado (o operador pode retomar numeração do legado).
+      let numero = Number(b.numero) || 0;
+      let serie = Number(b.serie) || 1;
+      if (!numero) {
+        const n = (await c.query(
+          `SELECT serie, proximo_numero FROM numeracao_fiscal WHERE tipo_documento_codigo='MDFE' ORDER BY serie LIMIT 1`)).rows[0];
+        numero = Number(n?.proximo_numero || 1);
+        serie = Number(n?.serie ?? serie);
+      }
+      // `serie` entra sempre (resolvida acima); as demais, só se vieram.
+      const rec = recortar(b, COLS.filter((k) => k !== 'serie'));
+      const cols = ['numero', 'serie', ...rec.cols];
+      const vals = [numero, serie, ...rec.vals];
+      const ph = cols.map((_, i) => `$${i + 1}`).join(',');
+      const ins = await c.query(
+        `INSERT INTO mdfe (${cols.join(',')}) VALUES (${ph}) RETURNING *`, vals);
+      const mdfeId = ins.rows[0].id;
+
+      for (const cond of (Array.isArray(b.condutores) ? b.condutores : [])) {
+        if (!String(cond.nome || '').trim()) continue;
+        await c.query(
+          `INSERT INTO mdfe_condutores (mdfe_id, motorista_id, nome, cpf) VALUES ($1,$2,$3,$4)`,
+          [mdfeId, norm(cond.motorista_id), cond.nome, norm(cond.cpf)]);
+      }
+      for (const d of (Array.isArray(b.documentos) ? b.documentos : [])) {
+        if (!String(d.chave || '').trim()) continue;
+        await c.query(
+          `INSERT INTO mdfe_documentos (mdfe_id, tipo, chave, nfe_saida_id, valor, peso, municipio_descarga_id, municipio_descarga_nome)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+          [mdfeId, d.tipo || 'NFE', String(d.chave).replace(/\D/g, ''), norm(d.nfe_saida_id),
+           norm(d.valor), norm(d.peso), norm(d.municipio_descarga_id), norm(d.municipio_descarga_nome)]);
+      }
+      // Contador avança só depois de gravar, e nunca retrocede (mesma regra do MIC).
+      await c.query(
+        `UPDATE numeracao_fiscal SET proximo_numero = $1, atualizado_em = now()
+          WHERE tipo_documento_codigo='MDFE' AND proximo_numero <= $2`, [numero + 1, numero]);
+      return ins.rows[0];
+    });
+    res.status(201).json({ success: true, data: r });
+  } catch (e: any) {
+    if (e?.code === '23505') { res.status(409).json({ success: false, error: 'NUMERO_DUPLICADO', message: 'Já existe MDF-e com esta série e número. Ajuste a numeração em Configurações → Transporte.' }); return; }
+    next(e);
+  }
+}
+
+/** PUT /api/mdfe/:id — só RASCUNHO ou REJEITADO. Documento transmitido não se edita. */
+export async function updateMdfe(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!; const { id } = req.params; const b = req.body as Record<string, any>;
+    const cur = (await db.query(`SELECT status FROM mdfe WHERE id=$1`, [id])).rows[0];
+    if (!cur) { res.status(404).json({ success: false, message: 'MDF-e não encontrado.' }); return; }
+    if (!['RASCUNHO', 'REJEITADO'].includes(cur.status)) {
+      res.status(409).json({ success: false, error: 'MDFE_TRANSMITIDO', message: `MDF-e com status ${cur.status} não pode ser alterado. Cancele-o e emita outro.` });
+      return;
+    }
+    await db.transaction(async (c) => {
+      const rec = recortar(b, COLS);
+      if (rec.cols.length) {
+        const sets = rec.cols.map((k, i) => `${k} = $${i + 1}`).join(', ');
+        await c.query(`UPDATE mdfe SET ${sets}, atualizado_em = now() WHERE id = $${rec.cols.length + 1}`,
+          [...rec.vals, id]);
+      }
+      if (Array.isArray(b.condutores)) {
+        await c.query(`DELETE FROM mdfe_condutores WHERE mdfe_id=$1`, [id]);
+        for (const cond of b.condutores) {
+          if (!String(cond.nome || '').trim()) continue;
+          await c.query(`INSERT INTO mdfe_condutores (mdfe_id, motorista_id, nome, cpf) VALUES ($1,$2,$3,$4)`,
+            [id, norm(cond.motorista_id), cond.nome, norm(cond.cpf)]);
+        }
+      }
+      if (Array.isArray(b.documentos)) {
+        await c.query(`DELETE FROM mdfe_documentos WHERE mdfe_id=$1`, [id]);
+        for (const d of b.documentos) {
+          if (!String(d.chave || '').trim()) continue;
+          await c.query(
+            `INSERT INTO mdfe_documentos (mdfe_id, tipo, chave, nfe_saida_id, valor, peso, municipio_descarga_id, municipio_descarga_nome)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+            [id, d.tipo || 'NFE', String(d.chave).replace(/\D/g, ''), norm(d.nfe_saida_id),
+             norm(d.valor), norm(d.peso), norm(d.municipio_descarga_id), norm(d.municipio_descarga_nome)]);
+        }
+      }
+    });
+    res.json({ success: true, message: 'MDF-e atualizado.' });
+  } catch (e) { next(e); }
+}
+
+/** DELETE /api/mdfe/:id — só RASCUNHO. */
+export async function deleteMdfe(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!; const { id } = req.params;
+    const cur = (await db.query(`SELECT status FROM mdfe WHERE id=$1`, [id])).rows[0];
+    if (!cur) { res.status(404).json({ success: false, message: 'MDF-e não encontrado.' }); return; }
+    if (cur.status !== 'RASCUNHO') {
+      res.status(409).json({ success: false, message: `Só rascunho pode ser excluído (este está ${cur.status}).` }); return;
+    }
+    await db.query(`DELETE FROM mdfe WHERE id=$1`, [id]);   // filhas caem por ON DELETE CASCADE
+    res.json({ success: true, message: 'MDF-e excluído.' });
+  } catch (e) { next(e); }
+}
+
+/** Monta o input do builder a partir do banco. Usado pela emissão e pela prévia. */
+async function montarInput(db: any, id: string): Promise<MdfeInput> {
+  const m = (await db.query(`SELECT * FROM mdfe WHERE id=$1`, [id])).rows[0];
+  if (!m) throw new Error('NOT_FOUND');
+  const ce = (await db.query(`
+    SELECT ce.razao_social, ce.nome_fantasia, ce.cnpj, ce.inscricao_estadual, ce.endereco, ce.numero,
+           ce.bairro, ce.cep, ce.uf, ce.telefone, ce.ambiente,
+           ci.nome AS cidade_nome, ci.codigo_ibge AS cidade_ibge
+      FROM config_emitente ce
+      LEFT JOIN public.cidades ci ON ci.id = ce.cidade_id
+     WHERE ce.singleton = true LIMIT 1`)).rows[0] || {};
+  // `tara`, `tipo_rodado` e `tipo_carroceria` são campos próprios do cadastro — na primeira
+  // versão eu li `capacidade` como tara, que é OUTRA coisa (capacidade de carga × peso vazio).
+  const v = (await db.query(`
+    SELECT placa, uf, tara, renavam, tipo, tipo_rodado, tipo_carroceria,
+           proprietario_nome, proprietario_cpf_cnpj, proprietario_ie,
+           proprietario_rntrc, proprietario_tipo, proprietario_uf
+      FROM veiculos WHERE id=$1`, [m.veiculo_id])).rows[0] || {};
+  const condutores = (await db.query(
+    `SELECT nome, cpf FROM mdfe_condutores WHERE mdfe_id=$1 ORDER BY criado_em`, [id])).rows;
+  const documentos = (await db.query(`
+    SELECT d.tipo, d.chave, d.valor, d.peso, d.municipio_descarga_nome,
+           ci.codigo_ibge AS municipio_descarga_ibge
+      FROM mdfe_documentos d
+      LEFT JOIN public.cidades ci ON ci.id = d.municipio_descarga_id
+     WHERE d.mdfe_id=$1 ORDER BY d.criado_em`, [id])).rows;
+  const mcarga = (await db.query(
+    `SELECT nome, codigo_ibge FROM public.cidades WHERE id=$1`, [m.municipio_carga_id])).rows[0] || {};
+
+  return {
+    cab: {
+      serie: Number(m.serie), numero: Number(m.numero),
+      tipo_emitente: Number(m.tipo_emitente) === 1 ? 1 : 2,
+      uf_inicio: m.uf_inicio, uf_fim: m.uf_fim,
+      municipio_carga_ibge: mcarga.codigo_ibge ? String(mcarga.codigo_ibge) : null,
+      municipio_carga_nome: m.municipio_carga_nome || mcarga.nome || null,
+      produto_predominante: m.produto_predominante,
+      valor_carga: Number(m.valor_carga || 0), peso_carga: Number(m.peso_carga || 0),
+      unidade_peso: Number(m.unidade_peso) === 2 ? 2 : 1,
+      rntrc: m.rntrc, data_emissao: m.data_emissao, data_inicio_viagem: m.data_inicio_viagem,
+      observacoes: m.observacoes,
+    },
+    emitente: {
+      razao_social: ce.razao_social || '', nome_fantasia: ce.nome_fantasia, cnpj: ce.cnpj || '',
+      inscricao_estadual: ce.inscricao_estadual, endereco: ce.endereco, numero: ce.numero,
+      bairro: ce.bairro, cidade_nome: ce.cidade_nome, cidade_ibge: ce.cidade_ibge ? String(ce.cidade_ibge) : null,
+      cep: ce.cep, uf: ce.uf, telefone: ce.telefone,
+    },
+    veiculo: {
+      placa: v.placa || '', uf: v.uf,
+      // A conversão tonelada→quilo mora no builder (`taraKg`), perto da regra do XML.
+      tara: v.tara != null ? Number(v.tara) : null,
+      renavam: v.renavam,
+      tipo_rodado: v.tipo_rodado != null ? Number(v.tipo_rodado) : null,
+      tipo_carroceria: v.tipo_carroceria != null ? Number(v.tipo_carroceria) : null,
+      proprietario_nome: v.proprietario_nome, proprietario_doc: v.proprietario_cpf_cnpj,
+      proprietario_ie: v.proprietario_ie, proprietario_rntrc: v.proprietario_rntrc,
+      proprietario_tipo: v.proprietario_tipo, proprietario_uf: v.proprietario_uf,
+    },
+    condutores, documentos,
+    ambiente: (ce.ambiente === 1 || ce.ambiente === '1' ? 'producao' : 'homologacao'),
+  };
+}
+
+/** GET /api/mdfe/:id/previa — payload que SERIA transmitido, sem transmitir, + pendências. */
+export async function previaMdfe(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const input = await montarInput(req.db!, req.params.id);
+    const erros = validarMdfe(input);
+    res.json({ success: true, data: { pendencias: erros, payload: buildMdfePayload(input) } });
+  } catch (e: any) {
+    if (e?.message === 'NOT_FOUND') { res.status(404).json({ success: false, message: 'MDF-e não encontrado.' }); return; }
+    next(e);
+  }
+}
+
+/** POST /api/mdfe/:id/emitir */
+export async function emitirMdfeCtrl(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!; const { id } = req.params;
+    const cur = (await db.query(`SELECT status, chave FROM mdfe WHERE id=$1`, [id])).rows[0];
+    if (!cur) { res.status(404).json({ success: false, message: 'MDF-e não encontrado.' }); return; }
+    // 🔴 A trava de "já tem chave" era cega ao STATUS e travou a retransmissão de um REJEITADO
+    // (07/08/2026). A ACBr devolve chave mesmo quando a SEFAZ recusa — mas documento rejeitado
+    // NÃO existe na SEFAZ, e reemitir é o caminho normal: o operador corrige o dado e transmite
+    // de novo. Só bloqueia quem de fato está lá: autorizado, encerrado ou cancelado.
+    if (cur.chave && ['AUTORIZADO', 'ENCERRADO', 'CANCELADO'].includes(cur.status)) {
+      res.status(409).json({ success: false, error: 'MDFE_JA_TRANSMITIDO', message: `Este MDF-e já está na SEFAZ com a chave ${cur.chave} (${cur.status}). Use Consultar para sincronizar — não retransmita.` });
+      return;
+    }
+    if (!['RASCUNHO', 'REJEITADO'].includes(cur.status)) {
+      res.status(409).json({ success: false, message: `MDF-e com status ${cur.status} não pode ser transmitido.` }); return;
+    }
+    // Retransmissão de rejeitado começa limpa: a chave anterior morreu com a rejeição, e o
+    // `cMDF` aleatório do payload gera outra. Deixar a antiga confundiria a conferência.
+    if (cur.status === 'REJEITADO') {
+      await db.query(`UPDATE mdfe SET chave=NULL, protocolo=NULL, codigo_status=NULL WHERE id=$1`, [id]);
+    }
+
+    const input = await montarInput(db, id);
+    const pend = validarMdfe(input);
+    if (pend.length) {
+      res.status(400).json({ success: false, error: 'PENDENCIAS', message: 'O MDF-e não está pronto para transmitir.', data: { pendencias: pend } });
+      return;
+    }
+    const payload = buildMdfePayload(input);
+    const amb = input.ambiente as Ambiente;
+
+    // Reserva atômica: PROCESSANDO antes de sair. Duplo-clique cai no UPDATE condicional.
+    const rsv = await db.query(
+      `UPDATE mdfe SET status='PROCESSANDO', payload_enviado=$1, ambiente=$2, atualizado_em=now()
+        WHERE id=$3 AND status IN ('RASCUNHO','REJEITADO') RETURNING id`,
+      [JSON.stringify(payload), amb, id]);
+    if (!rsv.rows.length) {
+      res.status(409).json({ success: false, error: 'EMISSAO_EM_ANDAMENTO', message: 'Este MDF-e já está sendo transmitido. Use Consultar para ver a situação.' });
+      return;
+    }
+
+    let acbrId = ''; let codigo = 0; let motivo = ''; let chave = ''; let protocolo = ''; let bruto: any = null;
+    try {
+      // Habilita o MDF-e para este CNPJ na ACBr antes de transmitir. É idempotente e barato;
+      // sem isso a 1ª emissão de cada empresa morre com `ConfigMdfeNotFound`. Mesmo padrão já
+      // usado na distribuição de NF-e (`configurarDistribuicao`), pelo mesmo motivo.
+      try { await acbrConfigurarMdfe(amb, String(input.emitente.cnpj || '').replace(/\D/g, '')); }
+      catch { /* já configurada, ou a conta recusa reconfigurar — segue e deixa a emissão falar */ }
+      const reg = await acbrEmitir(amb, payload);
+      acbrId = String(reg?.id || '');
+      if (acbrId) await db.query(`UPDATE mdfe SET resposta=$1 WHERE id=$2`, [JSON.stringify(reg), id]);
+      for (let i = 0; i < 6 && acbrId; i++) {
+        const cons = await acbrConsultar(amb, acbrId);
+        bruto = cons;
+        const au = cons?.autorizacao || {};
+        codigo = Number(au.codigo_status || 0);
+        motivo = au.motivo_status || '';
+        chave = au.chave_acesso || '';
+        protocolo = au.protocolo || au.numero_protocolo || '';
+        if (codigo) break;
+        await sleep(1500);
+      }
+    } catch (e: any) {
+      motivo = e instanceof AcbrError ? e.message : (e?.message || 'Erro ao transmitir à ACBr.');
+    }
+
+    if (!codigo && !acbrId) {
+      // Nada saiu → devolve ao rascunho para não travar a reemissão (anti-órfão).
+      await db.query(`UPDATE mdfe SET status='RASCUNHO', atualizado_em=now() WHERE id=$1`, [id]);
+      res.status(502).json({ success: false, error: 'FALHA_TRANSMISSAO', message: motivo || 'Falha ao transmitir à ACBr — nada foi enviado. Tente novamente.' });
+      return;
+    }
+    const autorizado = codigo === 100;
+    const status = autorizado ? 'AUTORIZADO' : (codigo ? 'REJEITADO' : 'PROCESSANDO');
+    await db.query(
+      `UPDATE mdfe SET status=$1, chave=$2, protocolo=$3, codigo_status=$4, motivo_rejeicao=$5,
+              resposta=COALESCE($6, resposta), data_emissao=COALESCE(data_emissao, now()), atualizado_em=now()
+        WHERE id=$7`,
+      [status, chave || null, protocolo || null, codigo || null, motivo || null,
+       bruto ? JSON.stringify(bruto) : null, id]);
+
+    res.json({ success: autorizado, data: { status, codigo_status: codigo, chave, protocolo, motivo }, message: autorizado ? 'MDF-e autorizado.' : (motivo || 'Aguardando retorno da SEFAZ.') });
+  } catch (e: any) {
+    if (e?.message === 'NOT_FOUND') { res.status(404).json({ success: false, message: 'MDF-e não encontrado.' }); return; }
+    next(e);
+  }
+}
+
+/** POST /api/mdfe/:id/consultar — sincroniza o status a partir do Portal. */
+export async function consultarMdfeCtrl(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!; const { id } = req.params;
+    const m = (await db.query(`SELECT ambiente, resposta FROM mdfe WHERE id=$1`, [id])).rows[0];
+    if (!m) { res.status(404).json({ success: false, message: 'MDF-e não encontrado.' }); return; }
+    const acbrId = String(m.resposta?.id || '');
+    if (!acbrId) { res.status(409).json({ success: false, message: 'Este MDF-e não foi transmitido — não há o que consultar.' }); return; }
+    const amb = (m.ambiente === 'producao' ? 'producao' : 'homologacao') as Ambiente;
+    const cons = await acbrConsultar(amb, acbrId);
+    const au = cons?.autorizacao || {};
+    const codigo = Number(au.codigo_status || 0);
+    // A LIÇÃO DE 05/08/2026 (NF-e): `autorizacao.codigo_status` CONGELA no valor da autorização.
+    // Ler só ele fez notas canceladas voltarem a AUTORIZADA. O status raiz manda; o código é
+    // desempate quando o raiz não vem.
+    const situacao = String(cons?.status || '').trim().toLowerCase();
+    let status: string | null = null;
+    if (situacao === 'cancelado') status = 'CANCELADO';
+    else if (situacao === 'encerrado') status = 'ENCERRADO';
+    else if (situacao === 'rejeitado') status = 'REJEITADO';
+    else if (codigo === 100) status = 'AUTORIZADO';
+    else if (codigo) status = 'REJEITADO';
+    if (status) {
+      await db.query(
+        `UPDATE mdfe SET status=$1, codigo_status=$2, motivo_rejeicao=$3, chave=COALESCE($4, chave),
+                resposta=$5, atualizado_em=now() WHERE id=$6`,
+        [status, codigo || null, au.motivo_status || null, au.chave_acesso || null, JSON.stringify(cons), id]);
+    }
+    res.json({ success: true, data: { status, codigo_status: codigo, motivo: au.motivo_status || '' } });
+  } catch (e) { next(e); }
+}
+
+/** POST /api/mdfe/:id/cancelar */
+export async function cancelarMdfeCtrl(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!; const { id } = req.params;
+    const just = String((req.body as any)?.justificativa || '').trim();
+    if (just.length < 15) { res.status(400).json({ success: false, message: 'A justificativa do cancelamento precisa de no mínimo 15 caracteres (exigência da SEFAZ).' }); return; }
+    const m = (await db.query(`SELECT status, ambiente, resposta FROM mdfe WHERE id=$1`, [id])).rows[0];
+    if (!m) { res.status(404).json({ success: false, message: 'MDF-e não encontrado.' }); return; }
+    if (m.status !== 'AUTORIZADO') { res.status(409).json({ success: false, message: `Só MDF-e AUTORIZADO pode ser cancelado (este está ${m.status}).` }); return; }
+    const acbrId = String(m.resposta?.id || '');
+    const amb = (m.ambiente === 'producao' ? 'producao' : 'homologacao') as Ambiente;
+    const r = await acbrCancelar(amb, acbrId, just);
+    await db.transaction(async (c) => {
+      await c.query(`UPDATE mdfe SET status='CANCELADO', atualizado_em=now() WHERE id=$1`, [id]);
+      await c.query(
+        `INSERT INTO mdfe_eventos (mdfe_id, evento, justificativa, protocolo, codigo_status, resposta)
+         VALUES ($1,'CANCELAMENTO',$2,$3,$4,$5)`,
+        [id, just, r?.protocolo || null, Number(r?.codigo_status || 0) || null, JSON.stringify(r)]);
+    });
+    res.json({ success: true, message: 'MDF-e cancelado.' });
+  } catch (e: any) {
+    if (e instanceof AcbrError) { res.status(502).json({ success: false, message: e.message }); return; }
+    next(e);
+  }
+}
+
+/** POST /api/mdfe/:id/encerrar
+ *  ⚠️ Encerramento não é cosmético: MDF-e autorizado e NÃO encerrado fica pendente na SEFAZ e
+ *  impede o próximo manifesto do emitente. É o tropeço clássico do modelo 58. */
+export async function encerrarMdfeCtrl(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!; const { id } = req.params;
+    const b = req.body as Record<string, any>;
+    const m = (await db.query(`SELECT status, ambiente, resposta, uf_fim FROM mdfe WHERE id=$1`, [id])).rows[0];
+    if (!m) { res.status(404).json({ success: false, message: 'MDF-e não encontrado.' }); return; }
+    if (m.status !== 'AUTORIZADO') { res.status(409).json({ success: false, message: `Só MDF-e AUTORIZADO pode ser encerrado (este está ${m.status}).` }); return; }
+    const municipioId = norm(b.municipio_id);
+    const cid = municipioId
+      ? (await db.query(`SELECT codigo_ibge, uf FROM public.cidades WHERE id=$1`, [municipioId])).rows[0]
+      : null;
+    if (!cid?.codigo_ibge) { res.status(400).json({ success: false, message: 'Informe o município onde a viagem foi encerrada (o evento exige o código IBGE).' }); return; }
+    const acbrId = String(m.resposta?.id || '');
+    const amb = (m.ambiente === 'producao' ? 'producao' : 'homologacao') as Ambiente;
+    // Nomes exatos do DTO `TMdfePedidoEncerramento`. Chutei `municipio` e a ACBr devolveu
+    // `InvalidJsonProperty` (07/08/2026) — é `codigo_municipio`, e a data do encerramento é
+    // obrigatória. Conferido no MeuDFe, que encerra MDF-e em produção.
+    const r = await acbrEncerrar(amb, acbrId, {
+      codigo_municipio: String(cid.codigo_ibge),
+      uf: cid.uf || m.uf_fim,
+      data_encerramento: new Date().toISOString().slice(0, 10),
+    });
+    await db.transaction(async (c) => {
+      await c.query(
+        `UPDATE mdfe SET status='ENCERRADO', encerrado_em=now(), encerrado_municipio_id=$1, atualizado_em=now() WHERE id=$2`,
+        [municipioId, id]);
+      await c.query(
+        `INSERT INTO mdfe_eventos (mdfe_id, evento, protocolo, codigo_status, resposta)
+         VALUES ($1,'ENCERRAMENTO',$2,$3,$4)`,
+        [id, r?.protocolo || null, Number(r?.codigo_status || 0) || null, JSON.stringify(r)]);
+    });
+    res.json({ success: true, message: 'MDF-e encerrado.' });
+  } catch (e: any) {
+    if (e instanceof AcbrError) { res.status(502).json({ success: false, message: e.message }); return; }
+    next(e);
+  }
+}
+
+/** GET /api/mdfe/:id/pdf — DAMDFE. */
+export async function pdfMdfe(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!; const { id } = req.params;
+    const m = (await db.query(`SELECT ambiente, resposta, numero FROM mdfe WHERE id=$1`, [id])).rows[0];
+    if (!m?.resposta?.id) { res.status(409).json({ success: false, message: 'MDF-e ainda não transmitido — não há DAMDFE.' }); return; }
+    const amb = (m.ambiente === 'producao' ? 'producao' : 'homologacao') as Ambiente;
+    const pdf = await acbrPdf(amb, String(m.resposta.id));
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="damdfe-${m.numero}.pdf"`);
+    res.send(pdf);
+  } catch (e: any) {
+    if (e instanceof AcbrError) { res.status(502).json({ success: false, message: e.message }); return; }
+    next(e);
+  }
+}

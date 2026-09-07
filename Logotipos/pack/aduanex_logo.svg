@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="800" height="200" viewBox="0 0 800 200" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="gradBlueGreen" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#0B3C78;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#1DB954;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+
+  <!-- Icon -->
+  <polygon points="50,150 125,25 200,150" fill="url(#gradBlueGreen)" />
+  <path d="M90 130 Q125 80 160 50" stroke="white" stroke-width="10" fill="none" />
+
+  <!-- Text -->
+  <text x="230" y="110" font-family="Arial, Helvetica, sans-serif" font-size="72" font-weight="bold" fill="#0B3C78">
+    ADUAN<tspan fill="#1DB954">EX</tspan>
+  </text>
+
+  <text x="235" y="150" font-family="Arial, Helvetica, sans-serif" font-size="22" fill="#555555">
+    Sistema de Gestão Aduaneira
+  </text>
+</svg>

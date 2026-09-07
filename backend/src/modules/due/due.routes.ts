@@ -1,0 +1,33 @@
+import { Router } from 'express';
+import { authMiddleware } from '../../middleware/auth';
+import { tenantMiddleware } from '../../middleware/tenant';
+import { requireRole } from '../../middleware/requireRole';
+import {
+  listDue, processosElegiveis, getDue, createDue, updateDue, getDueConfig, updateDueConfig,
+  getDueXmlPreview, registrarDue, consultarDue, retificarDue, deleteDue, resolverDuvidaDue,
+} from './due.controller';
+
+// DU-E (Siscomex Portal Único) — contrato §4.1 do docs/DUE_BLUEPRINT.md.
+// SEM rota de cancelar: a API externa DUEX não tem endpoint de cancelamento
+// (item 2.1#2 do blueprint) — o cancelamento aparece pelos eventos da consulta.
+import { distribuirPeso } from './due-peso';
+
+const router = Router();
+router.use(authMiddleware, tenantMiddleware);
+
+router.get('/', listDue);
+router.get('/processos-elegiveis', processosElegiveis);
+router.get('/config', getDueConfig); // ANTES de /:id — senão "config" seria capturado como :id
+router.put('/config', requireRole('master'), updateDueConfig); // só master — trava registro_habilitado
+router.get('/:id/xml', getDueXmlPreview);
+router.get('/:id', getDue);
+router.post('/', createDue);
+router.put('/:id/retificar', retificarDue);
+router.put('/:id', updateDue);
+router.post('/:id/distribuir-peso', distribuirPeso); // preenche peso dos itens pelo peso do processo
+router.post('/:id/registrar', registrarDue);
+router.post('/:id/consultar', consultarDue);
+router.post('/:id/resolver-duvida', resolverDuvidaDue); // escape do EM_DUVIDA (confirmação humana)
+router.delete('/:id', deleteDue);
+
+export default router;
