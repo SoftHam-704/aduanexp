@@ -47,6 +47,7 @@ export async function listMic(req: Request, res: Response, next: NextFunction): 
  *  Nota (A-10, ainda aberto): a leitura do fallback é solta (sem lock) e ordena por criado_em.
  *  Dois operadores pedindo o próximo número ao mesmo tempo recebem o mesmo; o UNIQUE de
  *  mic.numero barra o segundo. Reservar dentro da transação do INSERT é melhoria pendente. */
+import { seqDigitosAant } from '../../shared/utils/aant';
 const MIC_SEQ_DIGITOS = 5;   // padrão do CRT/MIC da Colorado: BR6300 + 03909
 
 export async function proximoNumero(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -55,7 +56,7 @@ export async function proximoNumero(req: Request, res: Response, next: NextFunct
     const aant = (await db.query(`SELECT cod_aant FROM config_emitente WHERE singleton = true LIMIT 1`)).rows[0]?.cod_aant || '';
     const nf = (await db.query(`SELECT proximo_numero FROM numeracao_fiscal WHERE tipo_documento_codigo = 'MIC'`)).rows[0];
     if (nf) {
-      res.json({ success: true, data: { proximo: aant + String(nf.proximo_numero).padStart(MIC_SEQ_DIGITOS, '0') } });
+      res.json({ success: true, data: { proximo: aant + String(nf.proximo_numero).padStart(seqDigitosAant(aant), '0') } });
       return;
     }
     // Fallback: comportamento antigo (sem a linha em numeracao_fiscal).
@@ -63,7 +64,7 @@ export async function proximoNumero(req: Request, res: Response, next: NextFunct
     const mm = String(ult).match(/^(.*?)(\d+)$/);
     const proximo = mm
       ? mm[1] + String(BigInt(mm[2]) + 1n).padStart(mm[2].length, '0')
-      : (aant ? aant + '1'.padStart(MIC_SEQ_DIGITOS, '0') : '');
+      : (aant ? aant + '1'.padStart(seqDigitosAant(aant), '0') : '');
     res.json({ success: true, data: { proximo } });
   } catch (e) { next(e); }
 }
@@ -300,7 +301,8 @@ export async function createMic(req: Request, res: Response, next: NextFunction)
       const ins = await c.query(`INSERT INTO mic (${cols.join(', ')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id`, vals);
       const micId = ins.rows[0].id;
       await salvarFilhos(c, micId, body);
-      await avancarNumeracao(c, 'MIC', body.numero, MIC_SEQ_DIGITOS);
+      const aantCfg = (await c.query(`SELECT cod_aant FROM config_emitente WHERE singleton = true LIMIT 1`)).rows[0]?.cod_aant;
+      await avancarNumeracao(c, 'MIC', body.numero, seqDigitosAant(aantCfg));
       return micId;
     });
     const m = await carregarMic(db, id);

@@ -44,6 +44,7 @@ export async function listCrt(req: Request, res: Response, next: NextFunction): 
  *  gêmeo do que já foi corrigido no MIC (MIC_SEQ_DIGITOS): o AANT puro seria casado pelo regex
  *  /^(.*?)(\d+)$/ como prefixo+número e "consumido" como contador no CRT seguinte. Agora replica
  *  a mesma correção: sem registro anterior, nasce com a sequência ZERADA (AANT + 00001). */
+import { seqDigitosAant } from '../../shared/utils/aant';
 const CRT_SEQ_DIGITOS = 5;   // mesmo padrão do MIC: BR6300 + 03909
 
 export async function proximoNumero(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -52,7 +53,7 @@ export async function proximoNumero(req: Request, res: Response, next: NextFunct
     const aant = (await db.query(`SELECT cod_aant FROM config_emitente WHERE singleton = true LIMIT 1`)).rows[0]?.cod_aant || '';
     const nf = (await db.query(`SELECT proximo_numero FROM numeracao_fiscal WHERE tipo_documento_codigo = 'CRT'`)).rows[0];
     if (nf) {
-      res.json({ success: true, data: { proximo: aant + String(nf.proximo_numero).padStart(CRT_SEQ_DIGITOS, '0') } });
+      res.json({ success: true, data: { proximo: aant + String(nf.proximo_numero).padStart(seqDigitosAant(aant), '0') } });
       return;
     }
     // Fallback: comportamento antigo, agora com a correção do AANT puro replicada do MIC.
@@ -60,7 +61,7 @@ export async function proximoNumero(req: Request, res: Response, next: NextFunct
     const mm = String(last).match(/^(.*?)(\d+)$/);
     const proximo = mm
       ? mm[1] + String(BigInt(mm[2]) + 1n).padStart(mm[2].length, '0')
-      : (aant ? aant + '1'.padStart(CRT_SEQ_DIGITOS, '0') : '');
+      : (aant ? aant + '1'.padStart(seqDigitosAant(aant), '0') : '');
     res.json({ success: true, data: { proximo } });
   } catch (e) { next(e); }
 }
@@ -327,7 +328,8 @@ export async function createCrt(req: Request, res: Response, next: NextFunction)
       const ins = await c.query(`INSERT INTO crt (${cols.join(', ')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id`, cols.map((k) => norm(body[k])));
       const crtId = ins.rows[0].id;
       if (Array.isArray(body.mic_ids)) await vincular(c, crtId, body.numero, body.mic_ids);
-      await avancarNumeracao(c, 'CRT', body.numero, CRT_SEQ_DIGITOS);
+      const aantCfg = (await c.query(`SELECT cod_aant FROM config_emitente WHERE singleton = true LIMIT 1`)).rows[0]?.cod_aant;
+      await avancarNumeracao(c, 'CRT', body.numero, seqDigitosAant(aantCfg));
       return crtId;
     });
     res.json({ success: true, data: await carregarCrt(db, id) });
