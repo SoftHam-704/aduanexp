@@ -11,6 +11,7 @@ import {
 // SEM rota de cancelar: a API externa DUEX não tem endpoint de cancelamento
 // (item 2.1#2 do blueprint) — o cancelamento aparece pelos eventos da consulta.
 import { distribuirPeso } from './due-peso';
+import { pacoteDue } from './due-pacote';
 
 const router = Router();
 router.use(authMiddleware, tenantMiddleware);
@@ -20,6 +21,7 @@ router.get('/processos-elegiveis', processosElegiveis);
 router.get('/config', getDueConfig); // ANTES de /:id — senão "config" seria capturado como :id
 router.put('/config', requireRole('master'), updateDueConfig); // só master — trava registro_habilitado
 router.get('/:id/xml', getDueXmlPreview);
+router.get('/:id/pacote', pacoteDue); // CSV de conferência p/ quem registra — não transmite
 router.get('/:id', getDue);
 router.post('/', createDue);
 router.put('/:id/retificar', retificarDue);

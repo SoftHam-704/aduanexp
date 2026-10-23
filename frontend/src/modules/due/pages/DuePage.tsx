@@ -23,6 +23,7 @@ const I = {
   doc: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>',
   trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/>',
   back: '<path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/>',
   send: '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/>',
   refresh: '<path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"/><path d="M20.49 15a9 9 0 0 1-14.85 3.36L1 14"/>',
@@ -56,6 +57,18 @@ export function DuePage() {
 
   function load() { setLoading(true); api.get('/due').then((r) => setRows(r.data.data || [])).catch(() => setRows([])).finally(() => setLoading(false)); }
   useEffect(() => { load(); }, []);
+
+  // Pacote de dados (planilha CSV na ordem das telas do Portal) p/ quem registra a DU-E.
+  // Não transmite nada ao Siscomex.
+  async function baixarPacote(id: string, processo: string) {
+    try {
+      const r = await api.get(`/due/${id}/pacote`, { responseType: 'blob' });
+      const url = URL.createObjectURL(r.data as Blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `DUE_processo_${processo}.csv`; a.click();
+      URL.revokeObjectURL(url);
+    } catch (e: any) { alert(e?.response?.data?.message || 'Erro ao gerar o pacote.'); }
+  }
 
   async function excluir(id: string, numero: string | null, processo: string) {
     if (!confirm(`Excluir a DU-E do processo ${processo}${numero ? ` (nº ${numero})` : ' (rascunho)'}?`)) return;
@@ -91,9 +104,10 @@ export function DuePage() {
               { key: 'status', label: 'Status', width: 190, sortValue: (d: any) => d.status, render: (d: any) => <Badge status={d.status} /> },
               { key: 'data_registro', label: 'Data registro', width: 130, sortValue: (d: any) => d.criado_em_iso, render: (d: any) => d.data_registro || '—' },
             ]}
-            actionsWidth={60}
+            actionsWidth={90}
             actions={(d: any) => (
               <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                <button onClick={(e) => { e.stopPropagation(); baixarPacote(d.id, d.processo); }} title="Baixar pacote de dados (planilha para quem registra a DU-E)" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.mustard, padding: 4 }}><Ico d={I.download} size={14} /></button>
                 <button onClick={(e) => { e.stopPropagation(); excluir(d.id, d.numero, d.processo); }} title="Excluir" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.red, padding: 4 }}><Ico d={I.trash} size={14} /></button>
               </div>
             )}
