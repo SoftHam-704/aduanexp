@@ -215,10 +215,15 @@ export async function createDue(req: Request, res: Response, next: NextFunction)
 
     const dueId = await db.transaction(async (c) => {
       const proc = (await c.query(`
-        SELECT p.id, p.ativo, p.moeda_id, p.incoterm_id, COALESCE(p.pais_destino_id, cl.pais_id) AS pais_id
+        SELECT p.id, p.ativo, p.moeda_id, p.incoterm_id, p.tipo_exportacao, COALESCE(p.pais_destino_id, cl.pais_id) AS pais_id
         FROM processos p LEFT JOIN clientes cl ON cl.id = p.cliente_id
         WHERE p.id = $1`, [processoId])).rows[0];
       if (!proc) throw httpErr(404, 'Processo não encontrado.');
+      // Exportação DIRETA (CFOP 7102, 23/10/2026): a nota de entrada é uma COMPRA comum (5101/5102 da
+      // indústria, ou NF-e de entrada própria) — NÃO é remessa com fim específico, então não pode
+      // ser declarada ao Siscomex como "REMESSA"/ReferencedInvoice. Sem as REMESSA a DU-E segue o
+      // caso que o builder e a trava `comRef` já aceitam (zero referenciadas em todos os itens).
+      const direta = proc.tipo_exportacao === 'DIRETA';
       if (!proc.ativo) throw httpErr(422, 'Processo inativo — não é possível criar DU-E (mesma regra da lista de elegíveis).');
       const nfe = (await c.query(`
         SELECT id, chave_acesso FROM nfes_saida
@@ -240,7 +245,7 @@ export async function createDue(req: Request, res: Response, next: NextFunction)
         JOIN notas_entrada ne ON ne.id = nei.nota_entrada_id
         WHERE ce.origem = 'EXPORT' AND (ne.chave IS NULL OR length(ne.chave) <> 44)
         ORDER BY ip.sequencia`, [processoId])).rows;
-      if (semChave.length) throw httpErr(422, `Consumo de nota de entrada SEM chave de 44 dígitos nos itens ${semChave.map((r: any) => r.sequencia).join(', ')} — a exportação indireta exige a chave da NF-e do produtor (remessa 5501/6501). Corrija a nota de entrada.`);
+      if (!direta && semChave.length) throw httpErr(422, `Consumo de nota de entrada SEM chave de 44 dígitos nos itens ${semChave.map((r: any) => r.sequencia).join(', ')} — a exportação indireta exige a chave da NF-e do produtor (remessa 5501/6501). Corrija a nota de entrada.`);
 
       const cfg = (await c.query(`SELECT ambiente FROM config_due WHERE singleton = true LIMIT 1`)).rows[0];
       const emit = (await c.query(`SELECT cnpj FROM config_emitente WHERE singleton = true LIMIT 1`)).rows[0];
@@ -285,7 +290,7 @@ export async function createDue(req: Request, res: Response, next: NextFunction)
         WHERE ce.origem = 'EXPORT' AND ne.chave IS NOT NULL
         ORDER BY ip.sequencia, ne.chave, nei.numero_item`, [processoId])).rows;
       const remessaVista = new Set<string>();
-      for (const cs of consumos) {
+      for (const cs of (direta ? [] : consumos)) {
         if (!remessaVista.has(cs.chave)) {
           remessaVista.add(cs.chave);
           await c.query(`
