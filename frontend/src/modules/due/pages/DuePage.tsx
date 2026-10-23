@@ -49,11 +49,48 @@ function NumMask({ value, onChange, dec = 2, disabled }: { value: any; onChange:
 }
 
 
+// Traz de volta o número da DU-E que o despachante (ou o exportador) registrou FORA do sistema.
+// Só vai para o Hub e o MIC se for de PRODUÇÃO — o checkbox é explícito e desligado por padrão,
+// mesma proteção do registro direto (número de treinamento não vale e faria o painel mentir).
+function InformarRegistroModal({ alvo, onClose, onSaved }: { alvo: { id: string; processo: string }; onClose: () => void; onSaved: () => void }) {
+  const [numero, setNumero] = useState('');
+  const [data, setData] = useState('');
+  const [producao, setProducao] = useState(false);
+  const [err, setErr] = useState(''); const [sv, setSv] = useState(false);
+  async function salvar() {
+    setSv(true); setErr('');
+    try { await api.post(`/due/${alvo.id}/informar-registro`, { numero, data_registro: data || undefined, producao }); onSaved(); }
+    catch (e: any) { setErr(e?.response?.data?.message || 'Erro ao salvar.'); } finally { setSv(false); }
+  }
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <div style={{ background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 12, width: 480, padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div>
+          <div style={{ fontSize: 14, fontWeight: 700, color: '#fff' }}>Informar DU-E registrada — processo {alvo.processo}</div>
+          <div style={{ fontSize: 11.5, color: 'rgba(255,255,255,.55)', marginTop: 4 }}>Use quando o despachante (ou você) registrou a DU-E direto no Portal Único. O número volta para o sistema.</div>
+        </div>
+        {err && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 12.5 }}>⚠ {err}</div>}
+        <label style={lbl}>Número da DU-E<input value={numero} onChange={(e) => setNumero(e.target.value.toUpperCase())} placeholder="26BR0014042272" maxLength={20} style={{ ...inp, fontFamily: mono }} autoFocus /></label>
+        <label style={lbl}>Data do registro (opcional)<input type="date" value={data} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setData(e.target.value)} style={inp} /></label>
+        <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 12.5, color: G.text, cursor: 'pointer' }}>
+          <input type="checkbox" checked={producao} onChange={(e) => setProducao(e.target.checked)} style={{ marginTop: 3 }} />
+          <span>Registrada no Portal de <b>PRODUÇÃO</b> (não é treinamento/validação). Só assim o número vai para o Hub, o checklist e o campo 36 do MIC.</span>
+        </label>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+          <button onClick={onClose} style={btnSec}>Cancelar</button>
+          <button onClick={salvar} disabled={sv || !numero.trim()} style={{ ...btnPri, background: G.mustard, color: '#1E2D3D', opacity: sv || !numero.trim() ? .5 : 1 }}>{sv ? 'Salvando…' : 'Salvar'}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function DuePage() {
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null); // null = lista
   const [showNovo, setShowNovo] = useState(false);
+  const [informando, setInformando] = useState<{ id: string; processo: string } | null>(null);
 
   function load() { setLoading(true); api.get('/due').then((r) => setRows(r.data.data || [])).catch(() => setRows([])).finally(() => setLoading(false)); }
   useEffect(() => { load(); }, []);
@@ -104,9 +141,12 @@ export function DuePage() {
               { key: 'status', label: 'Status', width: 190, sortValue: (d: any) => d.status, render: (d: any) => <Badge status={d.status} /> },
               { key: 'data_registro', label: 'Data registro', width: 130, sortValue: (d: any) => d.criado_em_iso, render: (d: any) => d.data_registro || '—' },
             ]}
-            actionsWidth={90}
+            actionsWidth={120}
             actions={(d: any) => (
               <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                {!d.numero && ['RASCUNHO', 'REJEITADA', 'ERRO'].includes(d.status) && (
+                  <button onClick={(e) => { e.stopPropagation(); setInformando({ id: d.id, processo: d.processo }); }} title="Informar DU-E registrada (pelo despachante ou direto no Portal)" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.green, padding: 4 }}><Ico d={I.check} size={14} /></button>
+                )}
                 <button onClick={(e) => { e.stopPropagation(); baixarPacote(d.id, d.processo); }} title="Baixar pacote de dados (planilha para quem registra a DU-E)" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.mustard, padding: 4 }}><Ico d={I.download} size={14} /></button>
                 <button onClick={(e) => { e.stopPropagation(); excluir(d.id, d.numero, d.processo); }} title="Excluir" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.red, padding: 4 }}><Ico d={I.trash} size={14} /></button>
               </div>
@@ -116,6 +156,7 @@ export function DuePage() {
       </div>
       {/* onCreated → abre o rascunho (criação unitária). onLote → volta para a LISTA: depois de
           criar vários, o próximo passo é percorrer, não editar um deles. */}
+      {informando && <InformarRegistroModal alvo={informando} onClose={() => setInformando(null)} onSaved={() => { setInformando(null); load(); }} />}
       {showNovo && <NovaDueModal onClose={() => setShowNovo(false)}
         onCreated={(id) => { setShowNovo(false); load(); setSelectedId(id); }}
         onLote={() => { setShowNovo(false); load(); }} />}

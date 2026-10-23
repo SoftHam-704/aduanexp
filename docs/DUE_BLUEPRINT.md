@@ -5,6 +5,21 @@
 > do AduanExp (2026-07-19) e confirmado nos docs oficiais do Portal Único Siscomex (fontes citadas).
 > O que não foi confirmado está marcado **⚠ ABERTO** — não chutar.
 >
+> ## ⚠️ ERRATA — levantamento de 23/10/2026 (fontes primárias: manual v25 de 09/07/2026, plat-auth v75)
+> Leia isto ANTES do restante; três premissas abaixo foram corrigidas:
+> 1. **Perfil `IMPEXP` só aceita e-CPF** (erro `PLAT-ER2008` com e-CNPJ). As linhas que dizem que o
+>    e-CNPJ do tenant/da NF-e serve para a DU-E (tabela §9 "Auth", A6, pergunta 3 do §final) estão
+>    **desatualizadas**. Não testado ao vivo — confirmar com despachante antes de qualquer registro direto.
+> 2. **Quem registra é pessoa**: "somente o despachante ou o próprio exportador" (manual v25); o
+>    despachante é representante (Cadastro de Intervenientes), não declarante. Existe também
+>    `POST /portal/api/autenticar/chave-acesso` (Client-Id/Secret/Role-Type, sem certificado).
+> 3. **Não há upload de XML de DU-E pela tela do Portal** (só por serviço ou digitando); a NF-e entra
+>    pela chave de 44 dígitos. O manual de referência atual é a **v25** (este documento cita a v16).
+> 4. **Ambiente de validação**: a afirmação de que só aceita NF-e de produção **não tem fonte primária**.
+> Consequência no produto: o AduanExp entrega o **pacote de dados** (`GET /api/due/:id/pacote`) e recebe o
+> número de volta (`POST /api/due/:id/informar-registro`); o registro direto fica congelado.
+> Detalhes e fontes: memória `due_levantamento_2026-10-23`.
+>
 > Artefatos de apoio já no repo:
 > - `db/due_fase3_tenant.sql` — DDL pronto p/ rodar num tenant DEV.
 > - `docs/due/duex.swagger.json` — spec OpenAPI 2.0 oficial da API DUEX (baixado de
