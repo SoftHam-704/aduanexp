@@ -238,7 +238,7 @@ function FaturaPrintModal({ id, onClose }: { id: string; onClose: () => void }) 
             {(d.incoterm || String(d.condicao_pagamento || '').trim()) && (
               <div style={{ marginTop: 12, display: 'flex', gap: 28, fontSize: fz(10), borderTop: '1px solid #999', paddingTop: 6 }}>
                 {d.incoterm && <div><b>INCOTERM:</b> {d.incoterm}</div>}
-                {String(d.condicao_pagamento || '').trim() && <div><b>CONDICIÓN DE PAGO:</b> {String(d.condicao_pagamento).trim()}</div>}
+                {String(d.condicao_pagamento || '').trim() && <div><b>PLAZO DE PAGO:</b> {String(d.condicao_pagamento).trim()}</div>}
               </div>
             )}
             <div style={{ textAlign: 'center', marginTop: 40 }}>{(ed.cidade || '').toUpperCase()}, {d.data_extenso}</div>
@@ -420,9 +420,9 @@ function FaturaForm({ editing, clientes, onClose, onSaved }: { editing: any; cli
             <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Valor total</span><NumMask value={f.valor_total} dec={2} onChange={(v) => set('valor_total', v)} /></div>
             <div style={{ gridColumn: '1/-1' }}><span style={lbl}>Marcas</span><input value={f.marcas ?? ''} onChange={(e) => set('marcas', e.target.value)} style={inp} /></div>
             <div style={{ gridColumn: '1/-1' }}><span style={lbl}>Espécies</span><input value={f.especies ?? ''} onChange={(e) => set('especies', e.target.value)} style={inp} /></div>
-            <div style={{ gridColumn: '1/-1' }}><span style={lbl}>Condição de pagamento (sai no fim da fatura)</span>
-              <input list="cond-pgto" value={f.condicao_pagamento ?? ''} onChange={(e) => set('condicao_pagamento', e.target.value)} maxLength={60} placeholder="AL CONTADO  ou  A PLAZO - 30 DIAS" style={inp} />
-              <datalist id="cond-pgto"><option value="AL CONTADO" /><option value="A PLAZO" /></datalist></div>
+            <div style={{ gridColumn: '1/-1' }}><span style={lbl}>Prazo de pagamento (sai no fim da fatura)</span>
+              <input list="cond-pgto" value={f.condicao_pagamento ?? ''} onChange={(e) => set('condicao_pagamento', e.target.value)} maxLength={60} placeholder="AL CONTADO  ou  30 DÍAS  ou  30/60/90 DÍAS" style={inp} />
+              <datalist id="cond-pgto"><option value="AL CONTADO" /><option value="30 DÍAS" /><option value="60 DÍAS" /><option value="90 DÍAS" /></datalist></div>
             <div style={{ gridColumn: '1/-1' }}><span style={lbl}>Observações</span><textarea value={f.observacoes ?? ''} onChange={(e) => set('observacoes', e.target.value)} rows={2} style={{ ...inp, resize: 'vertical' }} /></div>
           </div>
         </div>

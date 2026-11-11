@@ -24,7 +24,7 @@ export const pool = new Pool({
   user: env.DB_USER,
   password: env.DB_PASSWORD,
   max: 5, // enxuto: cluster compartilhado (webadmin, 100 conns) — ver database.ts pool hygiene
-  idleTimeoutMillis: 20000,
+  idleTimeoutMillis: 120000, // 11/11/2026: era 20s — cada clique após uma pausa reabria conexão e, com o cluster perto dos 100, esperava vaga até o timeout de 6s
   connectionTimeoutMillis: 6000,
 });
 
@@ -38,7 +38,7 @@ export const masterPool = new Pool({
   user: MASTER_DB_USER,
   password: MASTER_DB_PASSWORD,
   max: 3, // enxuto: control-plane leve (porteiro)
-  idleTimeoutMillis: 20000,
+  idleTimeoutMillis: 120000, // 11/11/2026: era 20s — cada clique após uma pausa reabria conexão e, com o cluster perto dos 100, esperava vaga até o timeout de 6s
   connectionTimeoutMillis: 6000,
 });
 
@@ -67,7 +67,7 @@ export function getTenantPool(dbConfig: { host: string; port?: number; database:
     user: dbConfig.user,
     password: dbConfig.password || '',
     max: 4, // enxuto: N tenants × pool no cluster compartilhado (100 conns)
-    idleTimeoutMillis: 20000,
+    idleTimeoutMillis: 120000, // 11/11/2026: era 20s — cada clique após uma pausa reabria conexão e, com o cluster perto dos 100, esperava vaga até o timeout de 6s
     connectionTimeoutMillis: 6000,
   });
   tenantPools.set(key, np);
