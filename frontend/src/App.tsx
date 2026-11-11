@@ -5,6 +5,7 @@ import { useIris, useAtalhoIris } from '@/shared/components/iris/useIris';
 import { AppHeader } from '@/shared/components/layout/AppHeader';
 import { StatusBar } from '@/shared/components/layout/StatusBar';
 import { AuthGuard } from '@/shared/components/AuthGuard';
+import { AvisoNovaVersao } from '@/shared/components/AvisoNovaVersao';
 import { useSobreStore } from '@/shared/stores/useSobreStore';
 import { LoginPage } from '@/modules/auth/pages/LoginPage';
 import { ConfiguracoesPage } from '@/modules/config/pages/ConfiguracoesPage';
@@ -107,6 +108,7 @@ function AppShell() {
         </Routes>
       </main>
       <StatusBar />
+      <AvisoNovaVersao />
       {sobreOpen && <Suspense fallback={null}><SobrePage /></Suspense>}
       <IrisModal aberto={irisAberta} aoFechar={fecharIris} />
     </div>
