@@ -30,20 +30,27 @@ if (!schema) { console.error('uso: node scripts/limpar-tenant-testes.cjs <schema
 
 // Ordem importa: filha antes da mãe. Cada linha é uma tabela de MOVIMENTO.
 const MOVIMENTO = [
-  // fiscal / documentos de saída
-  'nfes_saida_eventos', 'nfes_saida',
+  // 03/11/2026: lista revisada contra o grafo de FKs REAL do tenant (a anterior usava nomes de uma
+  // versão antiga do schema e, com DU-E/MIC/MDF-e no banco, parava em violação de FK).
+  // Tudo que PENDURA em nfes_saida sai antes dela.
+  'emails_enviados', 'envios_contador_nfes', 'envios_contador',
+  'nfe_eventos', 'nfes_saida_eventos',
+  'mdfe_eventos', 'mdfe_documentos', 'mdfe_condutores', 'mdfe',
   'due_notas_ref', 'due_itens', 'due_eventos', 'due',
-  'crt_mics', 'crt_processos', 'crt', 'mic_nfes', 'mic_motoristas', 'mic_veiculos', 'mic',
-  'faturas_agregadas_processos', 'faturas_agregadas',
-  'chaveamento_itens', 'chaveamentos',
-  // devolução / venda local
-  'vendas_locais_itens', 'vendas_locais',
-  // processo
-  'consumo_entrada', 'processo_volumes', 'itens_processo', 'processos', 'memorandos',
-  // entrada / estoque
+  'mic_motoristas', 'mic_veiculos', 'mic_nfes_saida', 'mic_nfes', 'mic',   // mic aponta para crt
+  'crt_mics', 'crt_processos', 'crt',
+  'chaveamento_processos', 'chaveamento_itens', 'chaveamentos',
+  'nfes_saida',                                    // nfes_saida aponta para processos e vendas_locais
+  // devolução / venda local (consumo_entrada aponta para vendas_locais_itens)
+  'consumo_entrada', 'vendas_locais_itens', 'vendas_locais',
+  // processo (processos aponta para faturas_agregadas e memorandos)
+  'processo_documentos', 'processo_volumes', 'itens_processo', 'processos',
+  'faturas_agregadas_processos', 'faturas_agregadas', 'memorandos',
+  // entrada / estoque (notas_entrada aponta para fin_contas_pagar, então sai ANTES do financeiro)
   'notas_entrada_itens', 'notas_entrada',
   // financeiro gerado pelo movimento
-  'fin_parcelas_pagar', 'fin_contas_pagar', 'fin_lancamentos_caixa',
+  'fin_baixas_pagar', 'fin_baixas_receber', 'fin_parcelas_pagar', 'fin_parcelas_receber',
+  'fin_contas_pagar', 'fin_contas_receber', 'fin_lancamentos_caixa', 'livro_caixa_lancamentos', 'despesas',
 ];
 
 // Contadores que voltam ao ponto de partida do cliente. Os de DOCUMENTO FISCAL (NF-e, MIC, CRT)
@@ -65,13 +72,24 @@ const NUMERACAO_PRESERVAR = ['NFE_EXPORT', 'MIC', 'CRT', 'CTE', 'MDFE', 'NFE_SAI
   // ── TRAVA: nada de apagar documento que já existe na SEFAZ ────────────────────────────────
   const travas = [];
   if (existe.has('nfes_saida')) {
+    // 03/11/2026 (virada da Rio Aquidaban): só NF-e de PRODUÇÃO trava. Nota de HOMOLOGAÇÃO não tem
+    // valor fiscal — é o próprio teste que esta limpeza existe para remover. Antes, qualquer nota
+    // transmitida (inclusive de homologação) impedia a limpeza, e o tenant não conseguia virar.
     const n = (await c.query(
-      `SELECT count(*)::int n FROM nfes_saida WHERE acbr_id IS NOT NULL OR chave_acesso IS NOT NULL`)).rows[0].n;
-    if (n) travas.push(`${n} NF-e transmitida(s) à SEFAZ`);
+      `SELECT count(*)::int n FROM nfes_saida
+        WHERE (acbr_id IS NOT NULL OR chave_acesso IS NOT NULL)
+          AND COALESCE(acbr_environment, 'producao') <> 'homologacao'`)).rows[0].n;
+    if (n) travas.push(`${n} NF-e transmitida(s) à SEFAZ em PRODUÇÃO`);
+    const h = (await c.query(
+      `SELECT count(*)::int n FROM nfes_saida
+        WHERE (acbr_id IS NOT NULL OR chave_acesso IS NOT NULL) AND acbr_environment = 'homologacao'`)).rows[0].n;
+    if (h) console.log(`ℹ ${h} NF-e de HOMOLOGAÇÃO (sem valor fiscal) serão removidas do banco local.`);
   }
   if (existe.has('due')) {
-    const n = (await c.query(`SELECT count(*)::int n FROM due WHERE numero IS NOT NULL`)).rows[0].n;
-    if (n) travas.push(`${n} DU-E registrada(s) no Portal Único`);
+    // DU-E de validação/treinamento também não vale perante a Receita; só trava a de produção.
+    const n = (await c.query(
+      `SELECT count(*)::int n FROM due WHERE numero IS NOT NULL AND ambiente = 'producao'`)).rows[0].n;
+    if (n) travas.push(`${n} DU-E registrada(s) no Portal Único (produção)`);
   }
   if (travas.length) {
     console.error(`\n✗ ABORTADO — este tenant tem documento fiscal REAL:\n   ${travas.join('\n   ')}`);

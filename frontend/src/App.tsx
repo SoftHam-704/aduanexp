@@ -24,6 +24,7 @@ import { LivroCaixaPage } from '@/modules/financeiro/pages/LivroCaixaPage';
 import { ComprasPage } from '@/modules/compras/pages/ComprasPage';
 import { ProcessosHubPage } from '@/modules/processos/pages/ProcessosHubPage';
 import { FiscalNfePage } from '@/modules/fiscal/pages/FiscalNfePage';
+import { EnvioContadorPage } from '@/modules/fiscal/pages/EnvioContadorPage';
 import { EmailsPage } from '@/modules/email/pages/EmailsPage';
 import { MicPage } from '@/modules/mic/pages/MicPage';
 import { MdfePage } from '@/modules/mdfe/pages/MdfePage';
@@ -32,6 +33,7 @@ import { CrtPage } from '@/modules/crt/pages/CrtPage';
 import { DuePage } from '@/modules/due/pages/DuePage';
 import { FaturaPage } from '@/modules/fatura/pages/FaturaPage';
 import { ChaveamentoPage } from '@/modules/chaveamento/pages/ChaveamentoPage';
+import { AuditoriaTribPage } from '@/modules/chaveamento/pages/AuditoriaTribPage';
 import { DevolucaoPage } from '@/modules/devolucao/pages/DevolucaoPage';
 import { RelatoriosPage } from '@/modules/relatorios/pages/RelatoriosPage';
 import { HubPage } from '@/modules/hub/pages/HubPage';
@@ -87,6 +89,7 @@ function AppShell() {
           <Route path="/exportacao/processos" element={<ProcessosHubPage />} />
           <Route path="/fiscal/mdfe" element={<MdfePage />} />
           <Route path="/fiscal/nfe" element={<FiscalNfePage />} />
+          <Route path="/fiscal/envio-contador" element={<EnvioContadorPage />} />
           <Route path="/utilitarios/emails" element={<EmailsPage />} />
           <Route path="/exportacao/mic" element={<MicPage />} />
           <Route path="/exportacao/crt" element={<CrtPage />} />
@@ -94,6 +97,7 @@ function AppShell() {
           <Route path="/exportacao/proforma" element={<ProformaPage />} />
           <Route path="/exportacao/fatura-agregada" element={<FaturaPage />} />
           <Route path="/exportacao/chaveamento" element={<ChaveamentoPage />} />
+          <Route path="/exportacao/auditoria-trib" element={<AuditoriaTribPage />} />
           <Route path="/exportacao/devolucao" element={<DevolucaoPage />} />
           <Route path="/relatorios" element={<RelatoriosPage />} />
           <Route path="/relatorios/:rel" element={<RelatoriosPage />} />

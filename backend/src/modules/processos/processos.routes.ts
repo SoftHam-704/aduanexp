@@ -5,15 +5,18 @@ import {
   dashboard, bi,
   listMemorandos, createMemorando, updateMemorando, deleteMemorando,
   listFornecedoresSaldo,
-  listProcessos, getProcesso, createProcesso, updateProcesso, deleteProcesso,
+  listProcessos, listPendentesEmissao, getProcesso, createProcesso, updateProcesso, updateNumeroNota, deleteProcesso,
   marcarDocumento, desmarcarDocumento, downloadDocumento,
-  listEstoqueDisponivel, vincularItens, importarXmlNoProcesso, desvincularItem, getItemOrigem, updateConsumo, updateQuantidadeTrib, updateItemProcesso, getVolumesXml, gerarObservacoes, getCarta, getEspelho, emitirNfe, getNfeXmlProcesso, getMemorandoExport, getNcmNota, memorandoDefaults, getDanfeProcesso, getDanfeDados,
+  listEstoqueDisponivel, vincularItens, importarXmlNoProcesso, desvincularItem, getItemOrigem, updateConsumo, updateQuantidadeTrib, updateQuantidadeTribProcesso, updateItemProcesso, getVolumesXml, gerarObservacoes, getCarta, getEspelho, emitirNfe, getNfeXmlProcesso, getMemorandoExport, getNcmNota, memorandoDefaults, getDanfeProcesso, getDanfeDados,
+  auditoriaTribAjustada,
 } from './processos.controller';
 
 const router = Router();
 router.use(authMiddleware, tenantMiddleware);
 
 router.put('/itens-entrada/:neiId/quantidade-trib', updateQuantidadeTrib);
+// Antes de /memorandos etc. por segurança de rota estática, mas não colide (prefixo distinto).
+router.get('/auditoria/trib-ajustada', auditoriaTribAjustada);
 router.get('/dashboard', dashboard);
 router.get('/bi', bi);
 router.get('/memorandos', listMemorandos);
@@ -28,10 +31,15 @@ router.get('/memorandos/:id/ncm-doc', getNcmNota);
 // (nome + CNPJ + situação de estoque). Somente leitura; precisa vir antes de '/:id'.
 router.get('/fornecedores-saldo', listFornecedoresSaldo);
 
+// Fila de emissão (06/10/2026) — processos prontos para emitir de QUALQUER memorando/fornecedor,
+// numa lista só. Precisa vir antes de '/:id'.
+router.get('/pendentes-emissao', listPendentesEmissao);
+
 router.get('/', listProcessos);
 router.post('/', createProcesso);
 router.get('/:id', getProcesso);
 router.put('/:id', updateProcesso);
+router.patch('/:id/numero-nota', updateNumeroNota);
 router.delete('/:id', deleteProcesso);
 
 // documentos externos (checklist híbrido — marcar/desmarcar/anexo)
@@ -54,6 +62,7 @@ router.get('/:id/danfe-dados', getDanfeDados);
 router.get('/:id/itens/:itemId/origem', getItemOrigem);
 router.put('/:id/itens/:itemId/origem/:consumoId', updateConsumo);
 router.put('/:id/itens/:itemId', updateItemProcesso);
+router.put('/:id/itens/:itemId/quantidade-trib', updateQuantidadeTribProcesso);
 router.delete('/:id/itens/:itemId', desvincularItem);
 
 export default router;

@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
-import { getNfeXml, getNfePdf, getEventoPdf, extrairEventoId, consultarNfe, cartaCorrecaoNfe, cancelarNfe, AcbrError, type Ambiente } from '../../services/acbr.service';
+import { getNfeXml, getNfePdf, getEventoPdf, extrairEventoId, consultarNfe, cartaCorrecaoNfe, cancelarNfe, baixarLogotipo, AcbrError, type Ambiente } from '../../services/acbr.service';
+import { extrairDanfe } from '../processos/danfe-dados';
 
 // ════════════════════════════════════════════════════════════════════
 // FISCAL · NF-e de EXPORTAÇÃO — central das notas emitidas (nfes_saida)
@@ -60,7 +61,8 @@ export async function nfeXml(req: Request, res: Response, next: NextFunction): P
   } catch (e) { next(e); }
 }
 
-/** DANFE em PDF. */
+/** DANFE em PDF — nativo da ACBr. Mantido como fallback/download rápido, mas NÃO mostra a
+ *  dualidade comercial×tributável (ver nfeDanfeDados abaixo, que é o que o menu Fiscal usa). */
 export async function nfePdf(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const n = await loadNfe(req);
@@ -68,6 +70,43 @@ export async function nfePdf(req: Request, res: Response, next: NextFunction): P
     const pdf = await getNfePdf(n.amb, n.acbr_id);
     res.type('application/pdf').send(pdf);
   } catch (e) { next(e); }
+}
+
+/** GET /api/fiscal/nfe/:id/danfe-dados — dados do DANFE PRÓPRIO, por NF-e (não por processo).
+ *
+ *  06/10/2026 — João e Amarildo reclamaram: o DANFE impresso pelo menu Fiscal (botão "Imprimir
+ *  DANFE" em FiscalNfePage) não mostra as duas unidades (comercial e tributável) nas colunas
+ *  UNID/QTDE/VALOR UNITÁRIO — porque aquele botão chama `nfePdf` acima, que é o PDF NATIVO da
+ *  ACBr. O DANFE PRÓPRIO com a dualidade (DanfeModal/DanfeFolha, motor DOM→PDF da casa) já
+ *  existe e funciona — mas só era alcançável a partir do PROCESSO (`getDanfeDados` em
+ *  processos.controller.ts), que exige `processo_id`. O menu Fiscal lista NF-es diretamente,
+ *  com `nfe_id` — nunca tinha o processo_id à mão. Esta rota é o mesmo dado, filtrado por
+ *  NF-e em vez de processo, para o front plugar o MESMO DanfeModal aqui.
+ */
+export async function nfeDanfeDados(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!; const { id } = req.params;
+    const n = (await db.query(
+      `SELECT acbr_id, acbr_environment FROM nfes_saida WHERE id = $1 AND status = 'AUTORIZADA' AND acbr_id IS NOT NULL`,
+      [id])).rows[0];
+    if (!n) { res.status(404).json({ success: false, message: 'Esta NF-e não está autorizada (sem XML na ACBr).' }); return; }
+    const xml = await getNfeXml((n.acbr_environment || 'homologacao') as Ambiente, n.acbr_id);
+    const dados = extrairDanfe(xml);
+    // Mesma lógica de logo de processos.controller.ts/getDanfeDados: vem do cadastro do
+    // emitente, com fallback de buscar de volta na ACBr na 1ª vez (e gravar) se ainda faltar.
+    const cfgEmit = (await db.query(`SELECT logotipo, cnpj FROM config_emitente WHERE singleton = true LIMIT 1`)).rows[0] || {};
+    let logo: string | null = cfgEmit.logotipo || null;
+    if (!logo && cfgEmit.cnpj) {
+      try {
+        logo = await baixarLogotipo((n.acbr_environment || 'homologacao') as Ambiente, String(cfgEmit.cnpj).replace(/\D/g, ''));
+        if (logo) await db.query(`UPDATE config_emitente SET logotipo = $1 WHERE singleton = true`, [logo]);
+      } catch { /* sem logo na ACBr: o cabeçalho sai sem marca, e só */ }
+    }
+    res.json({ success: true, data: { ...dados, logo, ambiente: n.acbr_environment || 'homologacao' } });
+  } catch (e: any) {
+    if (e instanceof AcbrError) { res.status(400).json({ success: false, message: e.message }); return; }
+    next(e);
+  }
 }
 
 /** Reconsulta o status na SEFAZ e atualiza nfes_saida (p/ notas PROCESSANDO). */

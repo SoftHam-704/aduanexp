@@ -377,16 +377,21 @@ export function DanfeFolha({ d, refFolha }: { d: any; refFolha?: React.Ref<HTMLD
   );
 }
 
-export function DanfeModal({ processoId, onClose }: { processoId: string; onClose: () => void }) {
+// 06/10/2026 — generalizado para aceitar `nfeId` além de `processoId`: o menu Fiscal lista
+// NF-es diretamente (sem navegar pelo processo) e precisava do MESMO DANFE próprio (com a
+// dualidade comercial×tributável), não do PDF nativo da ACBr. Exatamente um dos dois é
+// informado; a rota muda, o resto do componente (e a folha) é idêntico.
+export function DanfeModal({ processoId, nfeId, onClose }: { processoId?: string; nfeId?: string; onClose: () => void }) {
   const [d, setD] = useState<any>(null);
   const [erro, setErro] = useState('');
   const folha = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    api.get(`/processos/${processoId}/danfe-dados`)
+    const rota = processoId ? `/processos/${processoId}/danfe-dados` : `/fiscal/nfe/${nfeId}/danfe-dados`;
+    api.get(rota)
       .then((r) => setD(r.data.data))
       .catch((ex) => setErro(ex?.response?.data?.message || 'Não foi possível carregar a NF-e autorizada.'));
-  }, [processoId]);
+  }, [processoId, nfeId]);
 
   function imprimir() {
     const html = folha.current?.outerHTML || '';

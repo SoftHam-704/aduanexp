@@ -67,7 +67,22 @@ function ContaModal({ planos, centros, conta, onClose, onSaved }: { planos: Opt[
       if (editando) await api.put(`/financeiro/contas-pagar/${conta.id}`, corpo);
       else await api.post('/financeiro/contas-pagar', corpo);
       onSaved();
-    } catch (err: any) { setError(err?.response?.data?.message ?? 'Erro ao salvar'); }
+    } catch (err: any) {
+      // 22/10/2026: conta já lançada (ex.: importada do XML em Compras). Mostra qual é e só cria
+      // outra se o operador confirmar — antes a mesma dívida entrava duas vezes sem aviso.
+      if (err?.response?.status === 409 && err.response.data?.error === 'CONTA_DUPLICADA') {
+        if (confirm(`${err.response.data.message}\n\nÉ outra conta mesmo e quer lançar assim?`)) {
+          try {
+            await api.post('/financeiro/contas-pagar', { ...form, valor_total: Number(form.valor_total),
+              id_plano_contas: form.id_plano_contas || null, id_centro_custo: form.id_centro_custo || null,
+              numero_parcelas: parseInt(form.numero_parcelas) || 1, intervalo_dias: parseInt(form.intervalo_dias) || 30,
+              forcar_duplicada: true });
+            onSaved(); return;
+          } catch (e2: any) { setError(e2?.response?.data?.message ?? 'Erro ao salvar'); return; }
+        }
+        setError(err.response.data.message);
+      } else setError(err?.response?.data?.message ?? 'Erro ao salvar');
+    }
     finally { setSaving(false); }
   }
   return (
@@ -292,11 +307,46 @@ export function ContasPagarPage() {
     api.get('/financeiro/centro-custo').then((r) => setCentros(r.data.data || [])).catch(() => {});
   }, []);
 
+  // 22/10/2026: a coluna de ações tinha 96px e, depois que entrou o botão "Baixar", a lixeira
+  // ficou cortada — o financeiro achou que não existia exclusão. Largura corrigida no grid.
+  // Excluir apaga TAMBÉM as baixas e os lançamentos do livro caixa da conta (deleteContaPagar);
+  // numa auditoria de duplicadas, apagar a conta PAGA em vez da aberta faria o pagamento sumir
+  // do caixa — por isso a confirmação é explícita quando já há valor pago.
   async function excluir(id: number) {
-    if (!confirm('Excluir esta conta?')) return;
+    const c = rows.find((r: any) => r.id === id);
+    const pago = Number(c?.valor_pago || 0);
+    const msg = pago > 0
+      ? `ATENÇÃO: esta conta já tem ${fmtBRL(pago)} PAGO.\n\nExcluir apaga também o pagamento e o lançamento no Livro Caixa, e não dá para desfazer.\nSe esta for a conta duplicada, confira se a outra do par é a que tem o pagamento.\n\nExcluir mesmo assim?`
+      : 'Excluir esta conta?';
+    if (!confirm(msg)) return;
     try { await api.delete(`/financeiro/contas-pagar/${id}`); load(); }
     catch (e: any) { alert(e?.response?.data?.message || 'Erro ao excluir.'); }
   }
+
+  // ── Exclusão em lote (22/10/2026) — auditoria das contas lançadas em duplicidade ─────────────
+  // Conta com pagamento não é selecionável: excluir apagaria a baixa e o caixa junto, então essas
+  // só saem individualmente (o servidor também recusa, defesa em profundidade).
+  const [sel, setSel] = useState<Set<number>>(new Set());
+  const [excluindo, setExcluindo] = useState(false);
+  const selecionavel = (c: any) => !(Number(c.valor_pago || 0) > 0);
+  function alternar(id: number) { setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; }); }
+  function selecionarListadas() { setSel(new Set(rows.filter(selecionavel).map((c: any) => c.id))); }
+  async function excluirLote() {
+    const ids = [...sel];
+    if (!ids.length) return;
+    if (!confirm(`Excluir ${ids.length} conta(s) selecionada(s)?\n\nContas com pagamento não são excluídas aqui. Se a conta veio da importação do XML, a nota é religada à conta equivalente antes.\n\nNão dá para desfazer.`)) return;
+    setExcluindo(true);
+    try {
+      const r = await api.post('/financeiro/contas-pagar/excluir-lote', { ids });
+      const { excluidas, recusadas } = r.data.data;
+      setSel(new Set());
+      load();
+      if (recusadas.length) alert(`${excluidas.length} excluída(s).\n\n${recusadas.length} NÃO excluída(s):\n` + recusadas.slice(0, 15).map((x: any) => `• ${x.descricao} — ${x.motivo}`).join('\n') + (recusadas.length > 15 ? `\n… e mais ${recusadas.length - 15}` : ''));
+    } catch (e: any) { alert(e?.response?.data?.message || 'Erro ao excluir em lote.'); }
+    finally { setExcluindo(false); }
+  }
+  // a seleção não sobrevive a uma nova listagem (filtro/busca): evita excluir conta que saiu da tela
+  useEffect(() => { setSel(new Set()); }, [fStatus, di, df, buscaAplicada]);
 
   const totalAberto = rows.reduce((s, r) => s + Number(r.saldo || 0), 0);
   const hoje = new Date().toISOString().slice(0, 10);
@@ -355,9 +405,25 @@ export function ContasPagarPage() {
         </div>
 
         <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 10, overflow: 'hidden' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', borderBottom: `1px solid ${G.border}`, flexWrap: 'wrap' }}>
+            <button onClick={selecionarListadas} disabled={!rows.length} style={{ ...btnSec, padding: '5px 11px', fontSize: 12 }}>Selecionar todas as listadas</button>
+            {sel.size > 0 && <button onClick={() => setSel(new Set())} style={{ ...btnSec, padding: '5px 11px', fontSize: 12 }}>Limpar seleção</button>}
+            <span style={{ fontSize: 12, color: G.muted }}>{sel.size ? `${sel.size} selecionada(s)` : 'Marque as contas na primeira coluna para excluir em lote (contas já pagas não podem ser marcadas).'}</span>
+            {sel.size > 0 && (
+              <button onClick={excluirLote} disabled={excluindo}
+                style={{ ...btnSec, marginLeft: 'auto', padding: '5px 14px', fontSize: 12.5, fontWeight: 700, color: G.red, borderColor: 'rgba(242,96,107,.5)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Ico d={I.trash} size={14} color={G.red} /> {excluindo ? 'Excluindo…' : `Excluir ${sel.size} selecionada(s)`}
+              </button>
+            )}
+          </div>
           <DataGrid
-            rows={rows} loading={loading} rowKey={(c: any) => c.id} actionsWidth={96} emptyText="Nenhuma conta a pagar."
+            rows={rows} loading={loading} rowKey={(c: any) => c.id} actionsWidth={150} emptyText="Nenhuma conta a pagar."
             columns={[
+              { key: 'sel', label: '', width: 38, render: (c: any) => (
+                <input type="checkbox" checked={sel.has(c.id)} disabled={!selecionavel(c)}
+                  title={selecionavel(c) ? 'Marcar para exclusão em lote' : 'Conta com pagamento — exclua individualmente'}
+                  onChange={() => alternar(c.id)} />
+              ) },
               { key: 'data_vencimento', label: 'Vencimento', render: (c: any) => dBR(c.data_vencimento) },
               { key: 'descricao', label: 'Descrição', render: (c: any) => <span style={{ color: G.text, fontWeight: 600 }}>{c.descricao}</span> },
               { key: 'fornecedor_nome', label: 'Fornecedor', render: (c: any) => c.fornecedor_nome || '—' },

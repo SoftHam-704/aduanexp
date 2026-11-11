@@ -50,6 +50,10 @@ export function MicPage() {
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<any>(null); // null = lista; {} = novo; {id..} = editar
   const [printDoc, setPrintDoc] = useState<{ id?: string; modo?: string } | null>(null);
+  // 09/09/2026: seleção de linha — o operador clica no MIC pra se orientar na lista, e a
+  // marcação precisa SOBREVIVER ao clique em Imprimir/Editar (senão ele perde a posição ao
+  // voltar do modal). Guardado fora do DataGrid, só troca quando outra linha é clicada.
+  const [selId, setSelId] = useState<string | null>(null);
   const [refs, setRefs] = useState<{ transportadoras: any[]; clientes: any[]; veiculos: any[]; motoristas: any[]; moedas: any[] }>({ transportadoras: [], clientes: [], veiculos: [], motoristas: [], moedas: [] });
 
   function load() { setLoading(true); api.get('/mic').then((r) => setRows(r.data.data || [])).catch(() => setRows([])).finally(() => setLoading(false)); }
@@ -100,9 +104,12 @@ export function MicPage() {
         <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <DataGrid
             rows={rows} loading={loading} rowKey={(m: any) => m.id} fill
+            onRowClick={(m: any) => setSelId(m.id)} selectedKey={selId}
             emptyText="Nenhum MIC. Clique em “Novo MIC” para montar o caminhão."
             columns={[
-              { key: 'numero', label: 'Nº MIC', width: 110, mono: true, render: (m: any) => <span style={{ fontWeight: 700, color: G.text }}>{m.numero}</span> },
+              // 09/09/2026: número truncava com "..." em MICs de mais dígitos — noTruncate faz a
+              // célula nunca cortar o conteúdo, independente da largura da coluna.
+              { key: 'numero', label: 'Nº MIC', width: 140, mono: true, noTruncate: true, render: (m: any) => <span style={{ fontWeight: 700, color: G.text }}>{m.numero}</span> },
               { key: 'data', label: 'Data', width: 110, sortValue: (m: any) => m.data_iso },
               { key: 'cliente_nome', label: 'Cliente (importador)', render: (m: any) => m.cliente_nome || '—' },
               { key: 'transportadora_nome', label: 'Transportadora', render: (m: any) => m.transportadora_nome || '—' },
@@ -111,12 +118,17 @@ export function MicPage() {
               { key: 'crt_numero', label: 'CRT', width: 100, mono: true, render: (m: any) => m.crt_numero || '—' },
             ]}
             actionsWidth={185}
+            // 09/09/2026: clicar direto num botão de ação (sem antes clicar na linha) NÃO
+            // disparava onRowClick — stopPropagation impedia — então imprimir/editar sem marcar
+            // a linha antes deixava a lista sem nenhuma seleção visível. Cada ação agora TAMBÉM
+            // marca a própria linha como selecionada (setSelId(m.id)), então o operador sempre
+            // volta vendo destacado onde estava, tenha ele clicado na linha ou direto no ícone.
             actions={(m: any) => (
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                <button onClick={() => setPrintDoc({ id: m.id })} title="Imprimir MIC/DTA" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.accent, padding: 4 }}><Ico d={I.printer} size={15} /></button>
-                <button onClick={() => setPrintDoc({ id: m.id, modo: 'enlastre' })} title="Imprimir Enlastre — cópia da ida para a aduana paraguaia (nº PY)" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.mustard, padding: 4 }}><Ico d={I.enlastre} size={15} /></button>
-                <button onClick={() => setPrintDoc({ id: m.id, modo: 'enlastre-branco' })} title="Enlastre em branco — retorno do veículo vazio (sem nº)" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted, padding: 4 }}><Ico d={I.doc} size={15} /></button>
-                <button onClick={() => editar(m.id)} title="Editar" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted, padding: 4 }}><Ico d={I.edit} size={15} /></button>
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }} onClick={(e) => e.stopPropagation()}>
+                <button onClick={() => { setSelId(m.id); setPrintDoc({ id: m.id }); }} title="Imprimir MIC/DTA" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.accent, padding: 4 }}><Ico d={I.printer} size={15} /></button>
+                <button onClick={() => { setSelId(m.id); setPrintDoc({ id: m.id, modo: 'enlastre' }); }} title="Imprimir Enlastre — cópia da ida para a aduana paraguaia (nº PY)" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.mustard, padding: 4 }}><Ico d={I.enlastre} size={15} /></button>
+                <button onClick={() => { setSelId(m.id); setPrintDoc({ id: m.id, modo: 'enlastre-branco' }); }} title="Enlastre em branco — retorno do veículo vazio (sem nº)" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted, padding: 4 }}><Ico d={I.doc} size={15} /></button>
+                <button onClick={() => { setSelId(m.id); editar(m.id); }} title="Editar" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted, padding: 4 }}><Ico d={I.edit} size={15} /></button>
                 <button onClick={() => excluir(m.id, m.numero)} title="Excluir" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.red, padding: 4 }}><Ico d={I.trash} size={14} /></button>
               </div>
             )}
@@ -432,6 +444,27 @@ function MicPrintModal({ doc, onClose }: { doc: { id?: string; modo?: string }; 
   // legibilidade vale mais que densidade. Proporção entre label e valor mantida.
   const labS: React.CSSProperties = { fontSize: fz(8), color: '#333', lineHeight: 1.12, display: 'block', marginBottom: 1.5 };
   const valS: React.CSSProperties = { fontSize: fz(11.5), fontWeight: 700, color: '#000', whiteSpace: 'pre-wrap', lineHeight: 1.2 };
+  // Fonte do campo 38 (Marcas e números dos volumes) — encolhe em degraus conforme o texto
+  // cresce, para nunca estourar a altura da linha e empurrar o rodapé para uma 2ª página.
+  //
+  // 🔴 14/09/2026 — 1ª tentativa (calibrada p/ SHEET_W=770px, a largura NA TELA) não bastou: o
+  // MIC BR630004061 (Colorado) continuou saindo com o rodapé faltando/em 2ª página. Causa: o CSS
+  // de impressão tem `.mic-sheet{width:100%!important}`, que ESPREME a folha inteira (desenhada
+  // para 770px) na área imprimível real do A4 — 210mm menos 20mm+7mm de margem ≈ 692px, ~10%
+  // mais estreita. Um texto calibrado para caber em 770px quebra em MAIS linhas nos 692px reais
+  // — a estimativa por comprimento de caractere estava certa para a largura errada.
+  // Correção: limiares recalibrados para a largura de IMPRESSÃO (692px, não 770px) — ~10% mais
+  // conservador — MAIS uma rede de segurança garantida (maxHeight+overflow:hidden no uso do
+  // Cell): se mesmo assim o texto for longo demais, corta as últimas palavras em vez de estourar
+  // a página inteira e perder o rodapé/assinatura. Cortar 2 palavras é recuperável a olho; perder
+  // a página de assinatura, não.
+  const fontMarcas = (texto?: string): number => {
+    const len = (texto || '').length;
+    if (len <= 60) return 10;
+    if (len <= 85) return 9;
+    if (len <= 115) return 8;
+    return 7;
+  };
 
   // Célula de campo: número em negrito + label bilíngue + valor.
   const Cell = ({ n, l, children, cs, rs, h, vs, tds }: any) => (
@@ -622,7 +655,20 @@ function MicPrintModal({ doc, onClose }: { doc: { id?: string; modo?: string }; 
                   </tr>
                   {/* Banda I */}
                   <tr>
-                    <Cell n="38" l="Marcas e números dos volumes, descrição das mercadorias / Marcas y numeros de los bultos, descripción de las mercancias" cs={12} h={56} vs={{ fontSize: fz(10) }}>{d.marcas_descricao}</Cell>
+                    {/* 14/09/2026 — MIC BR630004061 (Colorado): `marcas_descricao` pode ser um
+                        texto longo (ex.: lista de várias NF-es, "999 VOLUMES/... CONFORME
+                        DESCRITO NAS NFS: 17451 a 17457"). O `overflow:hidden` do `td` base só
+                        funciona com altura FIXA, mas dentro da tabela o `height` da linha é
+                        tratado como MÍNIMO pelo navegador (ver comentário grande em `imprimir()`)
+                        — a célula cresce livremente com o texto e empurra o rodapé (campo 39,
+                        assinatura) para uma 2ª página, que sai só com aquele resto.
+                        Fonte dinâmica (`fontMarcas`) reduz o tamanho para caber SEM cortar na
+                        maioria dos casos. Rede de segurança abaixo (maxHeight+overflow:hidden no
+                        <div> de valor, não no td — este cresce livremente como sempre, aquele
+                        não): garante que, mesmo se a estimativa por comprimento de caractere
+                        errar, o pior caso é cortar as últimas palavras — nunca perder a página
+                        inteira do rodapé/assinatura de novo. */}
+                    <Cell n="38" l="Marcas e números dos volumes, descrição das mercadorias / Marcas y numeros de los bultos, descripción de las mercancias" cs={12} h={56} vs={{ fontSize: fz(fontMarcas(d.marcas_descricao)), maxHeight: 40, overflow: 'hidden', display: 'block' }}>{d.marcas_descricao}</Cell>
                   </tr>
                   {/* Banda J — rodapé */}
                   <tr>

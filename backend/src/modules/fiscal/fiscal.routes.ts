@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { authMiddleware } from '../../middleware/auth';
 import { tenantMiddleware } from '../../middleware/tenant';
-import { listNfes, nfeXml, nfePdf, reconsultar, cartaCorrecao, cancelar, listarEventos, eventoPdf } from './fiscal.controller';
+import { listNfes, nfeXml, nfePdf, nfeDanfeDados, reconsultar, cartaCorrecao, cancelar, listarEventos, eventoPdf } from './fiscal.controller';
 
 const router = Router();
 router.use(authMiddleware, tenantMiddleware);
@@ -9,6 +9,7 @@ router.use(authMiddleware, tenantMiddleware);
 router.get('/nfe', listNfes);
 router.get('/nfe/:id/xml', nfeXml);
 router.get('/nfe/:id/pdf', nfePdf);
+router.get('/nfe/:id/danfe-dados', nfeDanfeDados);
 router.post('/nfe/:id/reconsultar', reconsultar);
 router.post('/nfe/:id/carta-correcao', cartaCorrecao);
 router.get('/nfe/:id/eventos', listarEventos);

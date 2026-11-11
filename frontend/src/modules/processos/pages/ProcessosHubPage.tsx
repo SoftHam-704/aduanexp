@@ -28,6 +28,7 @@ const I = {
   route: '<circle cx="6" cy="19" r="3"/><circle cx="18" cy="5" r="3"/><path d="M6 16V8a4 4 0 0 1 4-4h4M18 8v8a4 4 0 0 1-4 4h-4"/>',
   file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/>',
   truck: '<path d="M10 17h4V5H2v12h3"/><path d="M20 17h2v-3.3a1 1 0 0 0-.3-.7l-3.7-3.7a1 1 0 0 0-.7-.3H14v8h3"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>',
+  alert: '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
 };
 const fmtBRL = (v: any) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
 const dBR = (s?: string | null) => (s ? String(s).slice(0, 10).split('-').reverse().join('/') : '—');
@@ -36,7 +37,6 @@ const fmtPeso = (kg: number) => kg >= 1000 ? `${(kg / 1000).toLocaleString('pt-B
 // levaram o operador a escolher o CNPJ errado no memorando — o rótulo do <option> passa a
 // mostrar nome + CNPJ. Só formata quando vier em dígitos puros (14); já formatado, passa direto.
 const fmtCnpj = (v?: string | null) => { const d = String(v || '').replace(/\D/g, ''); if (d.length !== 14) return v || ''; return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`; };
-const fornecedorLabel = (o: Opt) => (o.cnpj ? `${o.nome} — ${fmtCnpj(o.cnpj)}` : (o.nome || ''));
 
 const inp: React.CSSProperties = { display: 'block', width: '100%', marginTop: 4, padding: '8px 10px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 13, background: G.input, color: G.text, outline: 'none', boxSizing: 'border-box' };
 const lbl: React.CSSProperties = { fontSize: 11, color: G.subtle, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em' };
@@ -150,10 +150,16 @@ function MemorandoModal({ editing, fornecedores, funcionarios, proximoNumero, on
           <SelectBusca
             opcoes={fornecedores.map((o: any) => {
               const s = saldoForn[o.id];
+              const estoque = s ? `${s.itens} ${s.itens === 1 ? 'item' : 'itens'} em estoque` : 'sem estoque';
+              // 19/10/2026 — o CNPJ ia concatenado no rótulo (fornecedorLabel), mas nomes
+              // longos (ex.: "SAINT-GOBAIN DO BRASIL PRODUTOS INDUSTRIAIS...") truncam a linha
+              // ANTES do CNPJ aparecer — e há vários fornecedores com nome quase idêntico e
+              // CNPJ diferente (filiais), justamente o caso que o CNPJ deveria desambiguar.
+              // Agora o CNPJ vai na 2ª linha (detalhe), que não trunca, sempre visível.
               return {
                 valor: o.id,
-                rotulo: fornecedorLabel(o),
-                detalhe: s ? `${s.itens} ${s.itens === 1 ? 'item' : 'itens'} em estoque` : 'sem estoque',
+                rotulo: o.nome || '',
+                detalhe: o.cnpj ? `${fmtCnpj(o.cnpj)} · ${estoque}` : estoque,
               };
             })}
             valor={f.fornecedor_id}
@@ -171,7 +177,7 @@ function MemorandoModal({ editing, fornecedores, funcionarios, proximoNumero, on
 }
 
 function NovoProcessoModal({ memo, clientes, corredores, incoterms, onClose, onSaved }: { memo: any; clientes: Opt[]; corredores: any[]; incoterms: Opt[]; onClose: () => void; onSaved: () => void }) {
-  const [f, setF] = useState<any>({ cliente_id: '', corredor_codigo: '', modal: '', regime: 'DEFINITIVA', incoterm_id: '', data: new Date().toISOString().slice(0, 10), aduana_despacho: '', aduana_saida: '' });
+  const [f, setF] = useState<any>({ cliente_id: '', corredor_codigo: '', modal: '', regime: 'DEFINITIVA', tipo_exportacao: '', incoterm_id: '', data: new Date().toISOString().slice(0, 10), aduana_despacho: '', aduana_saida: '' });
   const [err, setErr] = useState(''); const [sv, setSv] = useState(false);
   // Correção UAT 2026-08-01/#3: mesma auto-preenchida do ProcessoEditModal, aplicada já na
   // criação (campos não aparecem neste form enxuto, mas vão preenchidos pro backend — só quando
@@ -228,6 +234,7 @@ function NovoProcessoModal({ memo, clientes, corredores, incoterms, onClose, onS
           <label style={lbl}>Corredor logístico<select value={f.corredor_codigo} onChange={(e) => onCorredor(e.target.value)} style={inp}><option value="">—</option>{corredores.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
           <label style={lbl}>Modal<select value={f.modal} onChange={(e) => setF({ ...f, modal: e.target.value })} style={inp}><option value="">—</option><option value="RODOVIARIO">Rodoviário</option><option value="FLUVIAL">Fluvial</option><option value="MULTIMODAL">Multimodal</option></select></label>
         </div>
+        <label style={lbl}>Tipo de exportação<select value={f.tipo_exportacao || ''} onChange={(e) => setF({ ...f, tipo_exportacao: e.target.value })} style={inp}><option value="">Padrão da empresa</option><option value="INDIRETA">Indireta — CFOP 7501 (fim específico, NF-e do fabricante)</option><option value="DIRETA">Direta — CFOP 7102 (mercadoria adquirida de terceiros)</option></select></label>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
           <label style={lbl}>Regime<select value={f.regime} onChange={(e) => setF({ ...f, regime: e.target.value })} style={inp}><option value="DEFINITIVA">Definitiva</option><option value="FICTA">Ficta</option><option value="DRAWBACK">Drawback</option><option value="TRANSITO">Trânsito</option></select></label>
           <label style={lbl}>Incoterm<select value={f.incoterm_id} onChange={(e) => setF({ ...f, incoterm_id: e.target.value })} style={inp}><option value="">—</option>{incoterms.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
@@ -286,7 +293,7 @@ function VincularEstoqueModal({ processoId, onClose, onSaved }: { processoId: st
   }, [todos, processoId]);
   const toggle = (r: any) => setSel((s) => { const n = { ...s }; const k = r.nota_entrada_item_id; if (n[k] != null) delete n[k]; else n[k] = Number(r.qtd_em_estoque); return n; });
   const setQtd = (r: any, v: string) => setSel((s) => ({ ...s, [r.nota_entrada_item_id]: Math.max(0, Math.min(Number(v) || 0, Number(r.qtd_em_estoque))) }));
-  const selKeys = Object.keys(sel);
+  const selKeys = Object.keys(sel); const todosMarcados = rows.length > 0 && rows.every((r) => sel[r.nota_entrada_item_id] != null); const marcarTodos = () => setSel((s) => { const n = { ...s }; if (todosMarcados) rows.forEach((r) => delete n[r.nota_entrada_item_id]); else rows.forEach((r) => { if (n[r.nota_entrada_item_id] == null) n[r.nota_entrada_item_id] = Number(r.qtd_em_estoque); }); return n; });
   const totalSel = rows.filter((r) => sel[r.nota_entrada_item_id] != null).reduce((a, r) => a + (sel[r.nota_entrada_item_id] || 0) * Number(r.valor_venda_unitario || 0), 0);
   async function submit() {
     const itens = Object.entries(sel).filter(([, q]) => Number(q) > 0).map(([nota_entrada_item_id, quantidade]) => ({ nota_entrada_item_id, quantidade }));
@@ -301,11 +308,11 @@ function VincularEstoqueModal({ processoId, onClose, onSaved }: { processoId: st
         {err && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13 }}>{err}</div>}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
           <span style={{ fontSize: 11.5, color: G.subtle }}>Selecione as notas de entrada (compras) e a quantidade a exportar. O valor já é o de <b style={{ color: G.muted }}>venda</b> (custo + margem).</span>
-          <button onClick={() => setTodos((v) => !v)} style={{ ...btnSec, padding: '5px 10px', fontSize: 11.5, flexShrink: 0 }}>{todos ? 'Só deste fornecedor' : 'Todo o estoque'}</button>
+          <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}><button onClick={marcarTodos} disabled={!rows.length} style={{ ...btnSec, padding: '5px 10px', fontSize: 11.5, opacity: rows.length ? 1 : .5 }}>{todosMarcados ? 'Limpar seleção' : `Selecionar todos (${rows.length})`}</button><button onClick={() => setTodos((v) => !v)} style={{ ...btnSec, padding: '5px 10px', fontSize: 11.5 }}>{todos ? 'Só deste fornecedor' : 'Todo o estoque'}</button></div>
         </div>
         <div style={{ border: `1px solid ${G.border}`, borderRadius: 10, overflow: 'hidden' }}>
           <div style={{ display: 'grid', gridTemplateColumns: '26px 1fr 92px 110px 96px', gap: 8, padding: '8px 12px', borderBottom: `1px solid ${G.border}`, fontSize: 9.5, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.06em', color: G.subtle }}>
-            <span /><span>Produto · nota · fornecedor</span><span style={{ textAlign: 'right' }}>Saldo</span><span style={{ textAlign: 'right' }}>R$ venda/un</span><span style={{ textAlign: 'right' }}>Qtd export</span>
+            <span onClick={marcarTodos} title={todosMarcados ? 'Limpar seleção' : 'Selecionar todos'} style={{ cursor: 'pointer', width: 18, height: 18, borderRadius: 5, display: 'grid', placeItems: 'center', border: `1.5px solid ${todosMarcados ? G.accent : G.border}`, background: todosMarcados ? G.green : 'transparent' }}>{todosMarcados ? <Ico d={I.check} size={12} color="#04231b" /> : null}</span><span>Produto · nota · fornecedor</span><span style={{ textAlign: 'right' }}>Saldo</span><span style={{ textAlign: 'right' }}>R$ venda/un</span><span style={{ textAlign: 'right' }}>Qtd export</span>
           </div>
           <div style={{ maxHeight: '46vh', overflowY: 'auto' }}>
             {loading && <div style={{ padding: 24, textAlign: 'center', color: G.subtle, fontSize: 12.5 }}>Carregando estoque…</div>}
@@ -359,7 +366,7 @@ function ProcessoEditModal({ proc, onClose, onSaved }: { proc: any; onClose: () 
   }, []);
   const [f, setF] = useState<any>({
     data: proc.data ? String(proc.data).slice(0, 10) : '', cliente_id: proc.cliente_id || '', corredor_codigo: proc.corredor_codigo || '',
-    modal: proc.modal || '', regime: proc.regime || 'DEFINITIVA', incoterm_id: proc.incoterm_id || '', pais_destino_id: proc.pais_destino_id || '',
+    modal: proc.modal || '', regime: proc.regime || 'DEFINITIVA', tipo_exportacao: proc.tipo_exportacao || 'INDIRETA', incoterm_id: proc.incoterm_id || '', pais_destino_id: proc.pais_destino_id || '',
     numero_nota: proc.numero_nota || '', aduana_despacho: proc.aduana_despacho || '', aduana_saida: proc.aduana_saida || '',
     transportadora_id: proc.transportadora_id || '', veiculo_id: proc.veiculo_id || '',
     // modFrete do layout NF-e 4.00 — '0' (Remetente) é o padrão pedido pelo dono em 05/08/2026.
@@ -387,7 +394,16 @@ function ProcessoEditModal({ proc, onClose, onSaved }: { proc: any; onClose: () 
       set('observacoes', data.data.observacoes || '');
     } catch { /* ignore */ } finally { setGenLoad(false); }
   }
-  async function trazerVolumes() {
+  // 08/09/2026: "Trazer do XML" sobrescrevia `vol` inteiro sem aviso — o operador digitava a
+  // Marca à mão (ex.: "Nova Era"), clicava em Trazer do XML de novo (ou reabria o modal antes de
+  // salvar) e via o valor voltar para "DIVERSAS" (o default de getVolumesXml quando o XML de
+  // compra não traz marca). Parecia o campo estar travado em "DIVERSAS"; na verdade o valor
+  // digitado sempre foi salvo normalmente — o que sumia era a sobrescrita automática. Agora só
+  // sobrescreve sem perguntar quando o formulário ainda está vazio (auto-preenchimento inicial);
+  // havendo dado já digitado, confirma antes de substituir.
+  async function trazerVolumes(auto = false) {
+    const jaTemDado = !!(vol.quantidade || vol.especie || vol.marca || vol.numeracao || vol.peso_liquido || vol.peso_bruto || vol.valor || vol.frete);
+    if (!auto && jaTemDado && !confirm('Isso vai SUBSTITUIR os dados já preenchidos nesta aba (ex.: Marca, Numeração) pelo que estiver no XML de compra. Continuar?')) return;
     setVolLoad(true);
     try {
       const r = await api.get(`/processos/${proc.id}/volumes-xml`); const v = r.data.data;
@@ -400,7 +416,7 @@ function ProcessoEditModal({ proc, onClose, onSaved }: { proc: any; onClose: () 
   // manualmente quando o operador quiser (ex.: depois de vincular mais itens).
   useEffect(() => {
     const vazio = !v0.quantidade && !v0.especie && !v0.marca && !v0.numeracao && !v0.peso_liquido && !v0.peso_bruto && !v0.valor && !v0.frete;
-    if (vazio) trazerVolumes();
+    if (vazio) trazerVolumes(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -474,16 +490,24 @@ function ProcessoEditModal({ proc, onClose, onSaved }: { proc: any; onClose: () 
               {/* 03/09/2026: a explicação virou HINT no campo. Como legenda fixa ela empurrava a
                   linha inteira para baixo e desalinhava os campos vizinhos — texto de ajuda não
                   pode custar layout. Fica no `title`, onde quem precisa acha e quem já sabe não vê. */}
+              {/* 08/09/2026 — o placeholder mostrava `proc.numero` como se fosse O número da NF-e,
+                  mas ele só é isso na 1ª emissão sem nenhum outro processo emitindo no meio-tempo.
+                  Numa fila de processos criados e emitidos fora de ordem (o caso real: 13 processos
+                  em sequência, emitidos depois em ordem diferente), esse número já não bate mais —
+                  o processo com cabeçalho "18019" saiu como NF-e 18018, sem nada de errado no
+                  cálculo, só a dica prometendo um número que o momento da emissão desmentiu.
+                  Marcado "sugestão" para não afirmar o que só se confirma no clique de emitir. */}
               <label style={lbl}>Nº Nota Export.
                 <input value={f.numero_nota} onChange={(e) => set('numero_nota', e.target.value)}
-                  placeholder={String(proc.numero ?? '')} style={{ ...inp, fontFamily: mono }}
-                  title={`Vazio = usa o nº do processo (${proc.numero}). Reemitindo após cancelamento? Digite aqui o próximo nº livre — o cancelado fica queimado.`} />
+                  placeholder={`sugestão: ${proc.numero ?? ''}`} style={{ ...inp, fontFamily: mono }}
+                  title={`Vazio = tenta o nº do processo (${proc.numero}) na hora de emitir — mas se outro processo emitir antes, o número real pode ser outro; a nota nunca sai com número repetido. Reemitindo após cancelamento? Digite aqui o próximo nº livre — o cancelado fica queimado.`} />
               </label>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 12 }}>
               <label style={lbl}>Corredor logístico<select value={f.corredor_codigo} onChange={(e) => onCorredor(e.target.value)} style={inp}><option value="">—</option>{corredores.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
               <label style={lbl}>Modal<select value={f.modal} onChange={(e) => set('modal', e.target.value)} style={inp}><option value="">—</option><option value="RODOVIARIO">Rodoviário</option><option value="FLUVIAL">Fluvial</option><option value="MULTIMODAL">Multimodal</option></select></label>
             </div>
+            <label style={lbl}>Tipo de exportação<select value={f.tipo_exportacao || 'INDIRETA'} onChange={(e) => set('tipo_exportacao', e.target.value)} disabled={!!proc.bloqueado_fiscal} title={proc.bloqueado_fiscal ? 'Há NF-e ativa: o CFOP já foi transmitido. Cancele a NF-e para trocar.' : undefined} style={inp}><option value="INDIRETA">Indireta — CFOP 7501 (fim específico, NF-e do fabricante)</option><option value="DIRETA">Direta — CFOP 7102 (mercadoria adquirida de terceiros)</option></select></label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
               <label style={lbl}>Incoterm<select value={f.incoterm_id} onChange={(e) => set('incoterm_id', e.target.value)} style={inp}><option value="">—</option>{incoterms.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
               <label style={lbl}>Regime<select value={f.regime} onChange={(e) => set('regime', e.target.value)} style={inp}><option value="DEFINITIVA">Definitiva</option><option value="FICTA">Ficta</option><option value="DRAWBACK">Drawback</option><option value="TRANSITO">Trânsito</option></select></label>
@@ -566,7 +590,7 @@ function ProcessoEditModal({ proc, onClose, onSaved }: { proc: any; onClose: () 
         {tab === 'vol' && (
           <>
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}>
-            <button type="button" onClick={trazerVolumes} disabled={volLoad} title="Somar os volumes/pesos das NF-es de entrada vinculadas" style={{ ...btnSec, padding: '6px 12px', borderColor: G.accentEdge, color: G.accentBright }}><Ico d={I.refresh} size={13} /> {volLoad ? 'Trazendo…' : 'Trazer do XML'}</button>
+            <button type="button" onClick={() => trazerVolumes(false)} disabled={volLoad} title="Somar os volumes/pesos das NF-es de entrada vinculadas" style={{ ...btnSec, padding: '6px 12px', borderColor: G.accentEdge, color: G.accentBright }}><Ico d={I.refresh} size={13} /> {volLoad ? 'Trazendo…' : 'Trazer do XML'}</button>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 13 }}>
             <label style={lbl}>Quantidade total<input type="number" value={vol.quantidade} onChange={(e) => setVol({ ...vol, quantidade: e.target.value })} style={inp} /></label>
@@ -619,51 +643,86 @@ function ProcessoEditModal({ proc, onClose, onSaved }: { proc: any; onClose: () 
   );
 }
 
-function DetalheItemModal({ processoId, item, bloqueadoFiscal, onClose, onSaved }: { processoId: string; item: any; bloqueadoFiscal?: boolean; onClose: () => void; onSaved: () => void }) {
+function DetalheItemModal({ processoId, item, bloqueadoFiscal, direta, onClose, onSaved }: { processoId: string; item: any; bloqueadoFiscal?: boolean; direta?: boolean; onClose: () => void; onSaved: () => void }) {
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [lote, setLote] = useState(item.numero_lote || '');
+  // Exportação DIRETA (7102, 23/10/2026): o item é digitado (ex.: máquina usada), então descrição
+  // e pesos são editáveis. "Compor" monta o xProd: PRODUTO MARCA x MODELO y SERIE z ANO w.
+  // Na indireta nada disso aparece — a descrição continua a da nota do fabricante.
+  const pesoTxt = (v: any) => (v != null && v !== '' ? String(Number(v)) : '');
+  const [desc, setDesc] = useState(item.descricao || '');
+  const [pesoL, setPesoL] = useState(pesoTxt(item.peso_liquido));
+  const [pesoB, setPesoB] = useState(pesoTxt(item.peso_bruto));
+  const [comp, setComp] = useState({ produto: item.descricao || '', marca: '', modelo: '', serie: '', ano: '' });
+  const compor = () => setDesc(
+    [comp.produto, comp.marca && `MARCA ${comp.marca}`, comp.modelo && `MODELO ${comp.modelo}`, comp.serie && `SERIE ${comp.serie}`, comp.ano && `ANO ${comp.ano}`]
+      .filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 120));
+  const descChanged = !!direta && desc.trim() !== String(item.descricao || '').trim();
+  const pesoLChanged = !!direta && pesoL !== pesoTxt(item.peso_liquido);
+  const pesoBChanged = !!direta && pesoB !== pesoTxt(item.peso_bruto);
+  const descPesoChanged = descChanged || pesoLChanged || pesoBChanged;
   const [sv, setSv] = useState(false); const [err, setErr] = useState('');
-  // Tributável por ITEM DA NOTA DE ENTRADA (chave = nota_entrada_item_id), não por consumo:
-  // duas linhas de consumo podem apontar para o mesmo item da nota.
-  const [trib, setTrib] = useState<Record<string, string>>({});
+  // Tributável por ITEM DO PROCESSO (08/09/2026) — não mais por item da nota de entrada.
+  // `item.id` (itens_processo) é o mesmo para todas as linhas de `rows` (todas vêm do mesmo
+  // GET /itens/:itemId/origem), então basta UM valor de estado. Antes editava a NOTA e propagava
+  // por rateio proporcional para todos os processos que a consomem — bug real: um item consumido
+  // por 2 processos (rateio de carga) recebeu o MESMO fator de correção nos dois, mas só um
+  // deveria tê-lo. Agora cada processo corrige o seu, direto, sem afetar os outros.
+  const [trib, setTrib] = useState('');
+  // Motivo real do ajuste (08/09/2026) — antes ia sempre o mesmo texto fixo ("divergência no
+  // XML do fornecedor"), mesmo quando o motivo verdadeiro era outro (conversão física do
+  // produto, ex.: M2 nominal × M2 útil). Motivo errado no rastro de auditoria é pior que rastro
+  // vazio — parece explicar e não explica nada.
+  const [motivoTrib, setMotivoTrib] = useState('');
+  const [avisoNfe, setAvisoNfe] = useState<any>(null);
   useEffect(() => {
     setLoading(true);
     api.get(`/processos/${processoId}/itens/${item.id}/origem`).then((r) => {
       const d = r.data.data || []; setRows(d);
       setEdits(Object.fromEntries(d.map((x: any) => [x.id, String(Number(x.quantidade))])));
-      setTrib(Object.fromEntries(d.map((x: any) => [x.nota_entrada_item_id, x.quantidade_trib != null ? String(Number(x.quantidade_trib)) : ''])));
+      setTrib(d[0]?.quantidade_trib != null ? String(Number(d[0].quantidade_trib)) : '');
     }).catch(() => setRows([])).finally(() => setLoading(false));
   }, [processoId, item.id]);
   const maxOf = (r: any) => Number(r.saldo || 0) + Number(r.quantidade || 0); // saldo restante + o que este consumo já ocupa
   const changed = rows.filter((r) => Number(edits[r.id]) !== Number(r.quantidade));
   const loteChanged = (lote || '') !== (item.numero_lote || '');
-  // Itens da nota de entrada cuja tributável foi alterada. Dedup por `nota_entrada_item_id`
-  // porque a mesma nota pode aparecer em mais de uma linha de consumo.
-  const tribChanged = rows.filter((r, i, arr) =>
-    arr.findIndex((x) => x.nota_entrada_item_id === r.nota_entrada_item_id) === i
-    && trib[r.nota_entrada_item_id] !== ''
-    && trib[r.nota_entrada_item_id] != null
-    && Number(trib[r.nota_entrada_item_id]) !== Number(r.quantidade_trib));
+  const tribAtual = rows[0]?.quantidade_trib;
+  const tribChanged = trib !== '' && trib != null && tribAtual != null && Number(trib) !== Number(tribAtual);
   const totalQtd = rows.reduce((a, r) => a + (Number(edits[r.id]) || 0), 0);
   async function salvar() {
-    setSv(true); setErr('');
+    setSv(true); setErr(''); setAvisoNfe(null);
     try {
-      for (const r of changed) {
-        const q = Number(edits[r.id]);
-        if (!(q > 0)) throw new Error('Quantidade deve ser maior que zero.');
-        if (q > maxOf(r) + 1e-9) throw new Error(`Nota ${r.nota_numero}: máximo ${maxOf(r).toLocaleString('pt-BR')}.`);
-        await api.put(`/processos/${processoId}/itens/${item.id}/origem/${r.id}`, { quantidade: q });
+      // `changed`/`loteChanged` mexem no saldo físico já exportado — continuam bloqueados
+      // quando o processo tem NF-e ativa (checado no backend também).
+      if (!bloqueadoFiscal) {
+        for (const r of changed) {
+          const q = Number(edits[r.id]);
+          if (!(q > 0)) throw new Error('Quantidade deve ser maior que zero.');
+          if (q > maxOf(r) + 1e-9) throw new Error(`Nota ${r.nota_numero}: máximo ${maxOf(r).toLocaleString('pt-BR')}.`);
+          await api.put(`/processos/${processoId}/itens/${item.id}/origem/${r.id}`, { quantidade: q });
+        }
+        if (loteChanged) await api.put(`/processos/${processoId}/itens/${item.id}`, { numero_lote: lote });
+        if (descPesoChanged) {
+          await api.put(`/processos/${processoId}/itens/${item.id}`, {
+            ...(descChanged ? { descricao: desc } : {}),
+            ...(pesoLChanged ? { peso_liquido: pesoL === '' ? null : Number(pesoL) } : {}),
+            ...(pesoBChanged ? { peso_bruto: pesoB === '' ? null : Number(pesoB) } : {}),
+          });
+        }
       }
-      if (loteChanged) await api.put(`/processos/${processoId}/itens/${item.id}`, { numero_lote: lote });
-      // A tributável é do ITEM DA NOTA DE ENTRADA, não do consumo — endpoint próprio, com trava
-      // de NF-e ativa e rastro do valor original do XML.
-      for (const r of tribChanged) {
-        await api.put(`/processos/itens-entrada/${r.nota_entrada_item_id}/quantidade-trib`, {
-          quantidade_trib: Number(trib[r.nota_entrada_item_id]),
-          motivo: 'Correção manual — divergência no XML do fornecedor.',
+      // A tributável agora é do ITEM DO PROCESSO — endpoint próprio, com rastro (quem, quando,
+      // valor anterior). Editável mesmo com `bloqueadoFiscal` (NF-e já autorizada): o erro só é
+      // percebido tarde (lançamento da DU-E no Fazcomex), e o payload já transmitido é snapshot
+      // imutável — este UPDATE não o altera, só a leitura interna. `nfe_ativa` no retorno avisa
+      // do descompasso quando existir.
+      if (tribChanged) {
+        const resp = await api.put(`/processos/${processoId}/itens/${item.id}/quantidade-trib`, {
+          quantidade_trib: Number(trib),
+          motivo: motivoTrib || 'Correção manual do operador.',
         });
+        if (resp.data?.nfe_ativa) { setAvisoNfe(resp.data.nfe_ativa); setSv(false); return; }
       }
       onSaved();
     } catch (e: any) { setErr(e?.response?.data?.message || e?.message || 'Erro'); setSv(false); }
@@ -672,9 +731,36 @@ function DetalheItemModal({ processoId, item, bloqueadoFiscal, onClose, onSaved 
   return (
     <Modal title={`Detalhes do item · ${item.descricao || ''}`} onClose={onClose} width={700}>
       {err && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 10 }}>{err}</div>}
-      {bloqueadoFiscal && <div style={{ background: 'rgba(255,210,0,.12)', color: G.mustard, padding: '8px 12px', borderRadius: 8, fontSize: 12.5, marginBottom: 10 }}>Processo com NF-e de exportação autorizada não pode ter itens ou consumo alterados. Cancele a NF-e antes.</div>}
+      {bloqueadoFiscal && <div style={{ background: 'rgba(255,210,0,.12)', color: G.mustard, padding: '8px 12px', borderRadius: 8, fontSize: 12.5, marginBottom: 10 }}>Processo com NF-e de exportação autorizada não pode ter <b>quantidade exportada</b> ou <b>lote</b> alterados (mexeria no saldo físico já exportado). Cancele a NF-e antes. A <b>quantidade tributável</b> abaixo pode ser corrigida normalmente.</div>}
+      {avisoNfe && (
+        <div style={{ background: 'rgba(255,210,0,.12)', color: G.mustard, padding: '10px 12px', borderRadius: 8, fontSize: 12, marginBottom: 10, lineHeight: 1.5 }}>
+          ⚠ Corrigido no registro interno. Mas a NF-e {avisoNfe.numero} deste processo já foi transmitida à SEFAZ ({avisoNfe.status}) — o XML autorizado <b>não muda</b>. Vale a partir de agora (relatórios, próximo chaveamento). Se precisar refletir na SEFAZ, avalie cancelar/reemitir esta NF-e.
+          <div style={{ marginTop: 8 }}><button onClick={() => { setAvisoNfe(null); onSaved(); }} style={{ ...btnSec, padding: '5px 10px', fontSize: 11.5 }}>Entendi, fechar</button></div>
+        </div>
+      )}
       <div style={{ fontSize: 11.5, color: G.subtle, marginBottom: 10 }}>De quais <b style={{ color: G.muted }}>NF-es de entrada</b> (fabricante) este item foi consumido. A <b style={{ color: G.muted }}>quantidade é editável</b> — nem sempre se exporta 100% da nota; o saldo volta ao estoque.</div>
       <label style={{ ...lbl, display: 'block', marginBottom: 12 }}>Número do lote<input value={lote} disabled={bloqueadoFiscal} onChange={(e) => setLote(e.target.value)} placeholder="opcional" style={{ ...inp, maxWidth: 240, opacity: bloqueadoFiscal ? .6 : 1 }} /></label>
+      {direta && (
+        <div style={{ border: `1px solid ${G.border}`, borderRadius: 10, padding: 12, marginBottom: 12, display: 'flex', flexDirection: 'column', gap: 8, opacity: bloqueadoFiscal ? .6 : 1 }}>
+          <div style={{ fontSize: 11, color: G.subtle }}>Exportação <b style={{ color: G.muted }}>direta (7102)</b>: descrição e pesos do item são digitados. A descrição da nota de compra fica guardada na nota de entrada.</div>
+          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 80px', gap: 8 }}>
+            <label style={lbl}>Produto<input value={comp.produto} disabled={bloqueadoFiscal} onChange={(e) => setComp({ ...comp, produto: e.target.value })} style={inp} /></label>
+            <label style={lbl}>Marca<input value={comp.marca} disabled={bloqueadoFiscal} onChange={(e) => setComp({ ...comp, marca: e.target.value })} style={inp} /></label>
+            <label style={lbl}>Modelo<input value={comp.modelo} disabled={bloqueadoFiscal} onChange={(e) => setComp({ ...comp, modelo: e.target.value })} style={inp} /></label>
+            <label style={lbl}>Série<input value={comp.serie} disabled={bloqueadoFiscal} onChange={(e) => setComp({ ...comp, serie: e.target.value })} style={{ ...inp, fontFamily: mono }} /></label>
+            <label style={lbl}>Ano<input value={comp.ano} disabled={bloqueadoFiscal} onChange={(e) => setComp({ ...comp, ano: e.target.value })} style={{ ...inp, fontFamily: mono }} /></label>
+          </div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+            <label style={{ ...lbl, flex: 1 }}>Descrição na NF-e <span style={{ fontFamily: mono, color: desc.length > 120 ? G.red : G.subtle }}>({desc.length}/120)</span>
+              <input value={desc} maxLength={120} disabled={bloqueadoFiscal} onChange={(e) => setDesc(e.target.value)} style={inp} /></label>
+            <button type="button" onClick={compor} disabled={bloqueadoFiscal} style={{ ...btnSec, padding: '8px 12px' }}>Compor</button>
+          </div>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <label style={{ ...lbl, width: 160 }}>Peso líquido (kg)<input type="number" step="any" min={0} value={pesoL} disabled={bloqueadoFiscal} onChange={(e) => setPesoL(e.target.value)} style={{ ...inp, fontFamily: mono, textAlign: 'right' }} /></label>
+            <label style={{ ...lbl, width: 160 }}>Peso bruto (kg)<input type="number" step="any" min={0} value={pesoB} disabled={bloqueadoFiscal} onChange={(e) => setPesoB(e.target.value)} style={{ ...inp, fontFamily: mono, textAlign: 'right' }} /></label>
+          </div>
+        </div>
+      )}
       <div style={{ border: `1px solid ${G.border}`, borderRadius: 10, overflow: 'hidden' }}>
         <div style={{ display: 'grid', gridTemplateColumns: GC, gap: 8, padding: '8px 12px', borderBottom: `1px solid ${G.border}`, fontSize: 9.5, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.06em', color: G.subtle }}>
           <span>Nota</span><span>NF-e referenciada (chave)</span><span style={{ textAlign: 'right' }}>Qtd exportada</span><span style={{ textAlign: 'right' }}>Seq</span>
@@ -693,38 +779,6 @@ function DetalheItemModal({ processoId, item, bloqueadoFiscal, onClose, onSaved 
                 <input type="number" step="any" min={0} max={maxOf(r)} value={edits[r.id] ?? ''} disabled={bloqueadoFiscal} onChange={(e) => setEdits((s) => ({ ...s, [r.id]: e.target.value }))} style={{ ...inp, marginTop: 0, padding: '5px 7px', textAlign: 'right', fontFamily: mono, opacity: bloqueadoFiscal ? .6 : 1 }} />
               </span>
               <span style={{ textAlign: 'right', fontFamily: mono, fontSize: 12, color: G.subtle }}>{r.seq ?? '—'}</span>
-
-              {/* ── Quantidade TRIBUTÁVEL da nota de entrada ──────────────────────────────
-                  Aberta para edição em 07/08/2026 a pedido do gerente: o fornecedor emitiu a
-                  nota 69825 com 16.128 KG comercial e 16.934,4 KG tributável — mesma unidade,
-                  valores diferentes. É esta quantidade que vai para a NF-e de exportação e para
-                  o chaveamento, então o erro do fornecedor viraria erro nosso.
-                  O XML original da nota NÃO é alterado; o sistema guarda o valor de origem. */}
-              <div style={{ gridColumn: '1 / -1', marginTop: 6, paddingTop: 8, borderTop: `1px dashed ${G.hairline}`, display: 'flex', alignItems: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
-                <div>
-                  <span style={{ ...lbl, fontSize: 9 }}>Qtd tributável da nota ({r.unidade_trib || r.unidade || '—'})</span>
-                  <input
-                    type="number" step="any" min={0}
-                    value={trib[r.nota_entrada_item_id] ?? ''}
-                    onChange={(e) => setTrib((s) => ({ ...s, [r.nota_entrada_item_id]: e.target.value }))}
-                    style={{ ...inp, marginTop: 0, padding: '5px 7px', width: 150, textAlign: 'right', fontFamily: mono }} />
-                </div>
-                <div style={{ fontSize: 10.5, color: G.subtle, paddingBottom: 6, lineHeight: 1.45 }}>
-                  Comercial: <b style={{ color: G.muted, fontFamily: mono }}>{Number(r.qtd_comprada || 0).toLocaleString('pt-BR')} {r.unidade || ''}</b>
-                  {/* Quando as duas unidades são iguais, as quantidades TÊM de ser iguais — é
-                      exatamente o erro que o fornecedor cometeu. Avisar aqui evita repetir. */}
-                  {r.unidade && r.unidade_trib && r.unidade === r.unidade_trib
-                    && Math.abs(Number(trib[r.nota_entrada_item_id] || 0) - Number(r.qtd_comprada || 0)) > 1e-6 && (
-                    <span style={{ color: G.mustard }}> · ⚠ mesma unidade ({r.unidade}) com quantidades diferentes — normalmente devem ser iguais</span>
-                  )}
-                  {r.quantidade_trib_xml != null && (
-                    <span style={{ display: 'block', color: G.mustard }}>
-                      corrigida · o XML do fornecedor dizia {Number(r.quantidade_trib_xml).toLocaleString('pt-BR')}
-                      {r.trib_ajustada_por ? ` (por ${r.trib_ajustada_por})` : ''}
-                    </span>
-                  )}
-                </div>
-              </div>
             </div>
           ))}
         </div>
@@ -732,9 +786,61 @@ function DetalheItemModal({ processoId, item, bloqueadoFiscal, onClose, onSaved 
           <span /><span style={{ color: G.subtle, textAlign: 'right' }}>Total exportado</span><span style={{ textAlign: 'right', fontFamily: mono, fontWeight: 700, color: G.accentBright }}>{totalQtd.toLocaleString('pt-BR')}</span><span />
         </div>}
       </div>
+
+      {/* ── Quantidade TRIBUTÁVEL do ITEM DO PROCESSO ─────────────────────────────────────
+          08/09/2026: passou a ser por PROCESSO (itens_processo.quantidade_trib), não mais por
+          nota de entrada — um mesmo item pode ser consumido por vários processos (rateio de
+          carga entre caminhões), e cada um pode ter seu próprio valor tributável correto; não
+          faz sentido propagar o mesmo fator de correção para todos. É esta quantidade que vai
+          para a NF-e de exportação e para o chaveamento. O XML da nota de entrada NÃO é
+          alterado; o sistema guarda o valor de origem (quantidade_trib_original). */}
+      {rows.length > 0 && (
+        <div style={{ marginTop: 14, paddingTop: 12, borderTop: `1px dashed ${G.hairline}`, display: 'flex', alignItems: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
+          <div>
+            <span style={{ ...lbl, fontSize: 9 }}>Qtd tributável deste processo ({rows[0].unidade_trib || rows[0].unidade || '—'})</span>
+            <input
+              type="number" step="any" min={0}
+              value={trib}
+              onChange={(e) => setTrib(e.target.value)}
+              style={{ ...inp, marginTop: 0, padding: '5px 7px', width: 150, textAlign: 'right', fontFamily: mono }} />
+          </div>
+          <div style={{ fontSize: 10.5, color: G.subtle, paddingBottom: 6, lineHeight: 1.45 }}>
+            Comercial deste processo: <b style={{ color: G.muted, fontFamily: mono }}>{totalQtd.toLocaleString('pt-BR')} {rows[0].unidade || ''}</b>
+            {/* Informativo neutro: mostra a diferença sem insinuar que está errada — a Cosmos
+                ajusta isto por rotina, por conversão física real que o XML não declara. */}
+            {rows[0].unidade && rows[0].unidade_trib && rows[0].unidade === rows[0].unidade_trib
+              && Math.abs(Number(trib || 0) - totalQtd) > 1e-6 && (
+              <span style={{ color: G.subtle }}> · fator {(Number(trib || 0) / (totalQtd || 1)).toFixed(4)} sobre o comercial</span>
+            )}
+            {rows[0].quantidade_trib_original != null && (
+              <span style={{ display: 'block', color: G.mustard }}>
+                corrigida neste processo · antes {Number(rows[0].quantidade_trib_original).toLocaleString('pt-BR')}
+              </span>
+            )}
+          </div>
+          {/* Motivo do ajuste — DIGITADO. Só aparece quando o valor realmente mudou: pedir
+              motivo de algo que não mudou é ruído. Vai para `trib_ajuste_motivo`, que é como
+              alguém revisando meses depois entende "M2 nominal × M2 útil" em vez de ler sempre
+              a mesma frase genérica que não dizia nada sobre o caso real. */}
+          {tribChanged && (
+            <div style={{ flex: '1 1 220px', minWidth: 180 }}>
+              <span style={{ ...lbl, fontSize: 9 }}>Motivo do ajuste</span>
+              <input
+                value={motivoTrib}
+                onChange={(e) => setMotivoTrib(e.target.value)}
+                placeholder="ex.: M2 nominal da caixa × M2 útil"
+                style={{ ...inp, marginTop: 0, padding: '5px 7px', fontSize: 11.5 }} />
+            </div>
+          )}
+        </div>
+      )}
+
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 14 }}>
         <button onClick={onClose} style={btnSec}>Cancelar</button>
-        <button onClick={salvar} disabled={bloqueadoFiscal || sv || (changed.length === 0 && !loteChanged && tribChanged.length === 0)} title={bloqueadoFiscal ? 'Processo com NF-e de exportação autorizada não pode ter itens ou consumo alterados. Cancele a NF-e antes.' : undefined} style={{ ...btnPri, opacity: bloqueadoFiscal ? .5 : (changed.length || loteChanged || tribChanged.length) ? 1 : .5 }}>{sv ? 'Salvando…' : 'Salvar'}</button>
+        {(() => {
+          const haAlgoParaSalvar = tribChanged || (!bloqueadoFiscal && (changed.length > 0 || loteChanged || descPesoChanged));
+          return <button onClick={salvar} disabled={sv || !haAlgoParaSalvar} style={{ ...btnPri, opacity: sv || !haAlgoParaSalvar ? .5 : 1 }}>{sv ? 'Salvando…' : 'Salvar'}</button>;
+        })()}
       </div>
     </Modal>
   );
@@ -934,11 +1040,49 @@ function MemorandoExportModal({ memorandoId, onClose }: { memorandoId: string; o
   );
 }
 
+// Filtro antes de gerar o relatório NCM por Nota — 10/09/2026, pedido do dono: no legado Delphi
+// o relatório saía só da nota SELECIONADA no grid; a rotina daqui é geral (memorando inteiro),
+// então em vez de duas versões da mesma lógica, pergunta primeiro qual escopo o operador quer.
+function NcmFiltroModal({ memorando, procs, onClose, onEscolher }: { memorando: any; procs: any[]; onClose: () => void; onEscolher: (processoId: string | null) => void }) {
+  const [sel, setSel] = useState<string>('');
+  return (
+    <Modal title="Relatório de Notas por NCM" onClose={onClose} width={440}>
+      <div style={{ fontSize: 12.5, color: G.subtle, marginBottom: 14 }}>
+        Memo <b style={{ color: G.text }}>{memorando.referencia}</b> — escolha uma nota específica ou o memorando todo.
+      </div>
+      <label style={{ ...lbl, display: 'block', marginBottom: 16 }}>Nota fiscal
+        <select value={sel} onChange={(e) => setSel(e.target.value)} style={inp}>
+          <option value="">— Memorando todo ({procs.length} processo{procs.length === 1 ? '' : 's'}) —</option>
+          {/* 10/09/2026: lista pelo NÚMERO REAL DA NF-e (nfe_numero), não pelo número do
+              processo — os dois só coincidem na 1ª emissão em série 1; numa reemissão (ou
+              quando a série 2 entrar) eles divergem, e listar por processo confundiria a
+              escolha da nota certa. Sem NF-e emitida ainda, mostra "processo X — sem NF-e". */}
+          {procs.map((p: any) => (
+            <option key={p.id} value={p.id}>
+              {p.nfe_numero ? `NF-e ${p.nfe_numero}` : `Processo ${p.numero} — sem NF-e`} — {p.cliente_nome || 'sem cliente'}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+        <button onClick={onClose} style={btnSec}>Cancelar</button>
+        <button onClick={() => onEscolher(sel || null)} style={btnPri}><Ico d={I.file} size={14} color="#04231b" /> Gerar relatório</button>
+      </div>
+    </Modal>
+  );
+}
+
 // Relatório de Notas Emitidas por NCM — itens do processo agrupados por NCM, com subtotais.
-function NcmNotaModal({ memorandoId, onClose }: { memorandoId: string; onClose: () => void }) {
+// `processoId` opcional: filtra para as NF(s) de UM processo só (paridade com o legado Delphi,
+// que emitia isto só da nota selecionada no grid); ausente, traz o memorando inteiro.
+function NcmNotaModal({ memorandoId, processoId, onClose }: { memorandoId: string; processoId?: string | null; onClose: () => void }) {
   const [d, setD] = useState<any>(null);
   const sheet = useRef<HTMLDivElement>(null);
-  useEffect(() => { api.get(`/processos/memorandos/${memorandoId}/ncm-doc`).then((r) => setD(r.data.data)).catch(() => setD(null)); }, [memorandoId]);
+  useEffect(() => {
+    setD(null);
+    api.get(`/processos/memorandos/${memorandoId}/ncm-doc`, { params: processoId ? { processo_id: processoId } : {} })
+      .then((r) => setD(r.data.data)).catch(() => setD(null));
+  }, [memorandoId, processoId]);
   const m2 = (v: any) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const q4 = (v: any) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
   function imprimir() {
@@ -1072,7 +1216,19 @@ function EspelhoModal({ processoId, onClose, finalizar }: { processoId: string; 
               <tr>
                 <td style={cell}><div style={{ fontSize: 8, color: '#555' }}>Chave NFe</div><span style={{ fontFamily: 'monospace' }}>{d.chave || '— (gerada na emissão) —'}</span></td>
                 <td style={{ ...cell, width: 90 }}><div style={{ fontSize: 8, color: '#555' }}>Nota Fiscal</div><b>{d.tipo}</b></td>
-                <td style={{ ...cell, width: 90, textAlign: 'right' }}><div style={{ fontSize: 8, color: '#555' }}>Número</div><b style={{ fontSize: 14 }}>{d.numero}</b></td>
+                {/* 08/09/2026: quando `numero_projetado` vem true, este número ainda pode mudar —
+                    é calculado pela série no instante da leitura, e outra emissão no meio-tempo
+                    (inclusive de outro processo da fila) desloca o resultado. Foi exatamente essa
+                    projeção não avisada que fez o Amarildo ler "18019" aqui e a nota sair 18018. */}
+                <td style={{ ...cell, width: 90, textAlign: 'right' }}>
+                  <div style={{ fontSize: 8, color: '#555' }}>Número{d.numero_projetado ? ' (projetado)' : ''}</div>
+                  <b style={{ fontSize: 14 }}>{d.numero}</b>
+                  {d.numero_projetado && (
+                    <div style={{ fontSize: 7.5, color: G.mustard, fontWeight: 400 }}>
+                      pode mudar até emitir
+                    </div>
+                  )}
+                </td>
                 <td style={{ ...cell, width: 92 }}><div style={{ fontSize: 8, color: '#555' }}>Data Emissão</div>{d.data}</td>
               </tr>
             </tbody></table>
@@ -1124,39 +1280,10 @@ function EspelhoModal({ processoId, onClose, finalizar }: { processoId: string; 
                 </tr>
               </tbody>
             </table>
-            {/* Vínculo de exportação (detExport) — UAT 2026-08-01/#2: é o elemento que torna a
-                7501 válida (SEFAZ rejeita cStat 701 sem ele) e o preview nunca mostrava; o
-                operador confirmava "está correto" sem ver. Item sem vínculo vem destacado. */}
-            <div style={{ ...lab, marginTop: 8 }}>VÍNCULO DE EXPORTAÇÃO (DETEXPORT)</div>
-            <table style={{ borderCollapse: 'collapse', width: '100%' }}>
-              <thead><tr>
-                <th style={{ ...th, width: 26 }}>Sq</th><th style={th}>Descrição</th>
-                <th style={th}>Chave NF-e do fabricante</th><th style={{ ...th, width: 90, textAlign: 'right' }}>Qtd exportada</th>
-              </tr></thead>
-              <tbody>
-                {(d.detExport || []).map((it: any, i: number) => {
-                  const vinculos = it.vinculos || [];
-                  if (!vinculos.length) {
-                    return (
-                      <tr key={i}>
-                        <td style={{ ...cell, textAlign: 'center' }}>{it.sq}</td>
-                        <td style={cell}>{it.descricao}</td>
-                        <td style={{ ...cell, color: '#a4160f', fontWeight: 700, background: '#fdecea' }} colSpan={2}>SEM VÍNCULO — rejeição 701 na certa</td>
-                      </tr>
-                    );
-                  }
-                  return vinculos.map((v: any, j: number) => (
-                    <tr key={`${i}-${j}`}>
-                      {j === 0 && <td style={{ ...cell, textAlign: 'center' }} rowSpan={vinculos.length}>{it.sq}</td>}
-                      {j === 0 && <td style={cell} rowSpan={vinculos.length}>{it.descricao}</td>}
-                      <td style={{ ...cell, fontFamily: 'monospace', fontSize: 9 }}>{v.chave}</td>
-                      <td style={{ ...cell, textAlign: 'right' }}>{f4(v.qexport)}</td>
-                    </tr>
-                  ));
-                })}
-                {(!d.detExport || !d.detExport.length) && <tr><td style={cell} colSpan={4}>—</td></tr>}
-              </tbody>
-            </table>
+            {/* 09/09/2026: bloco "VÍNCULO DE EXPORTAÇÃO (DETEXPORT)" removido do preview a pedido
+                do Amarildo — poluía a tela sem ser algo que o operador precise conferir visualmente.
+                O envio real do detExport à SEFAZ (que evita a rejeição 701 em exportação indireta)
+                continua acontecendo no backend, normalmente — isto era só a EXIBIÇÃO. */}
             {/* Cálculo dos impostos */}
             <div style={{ ...lab, marginTop: 8 }}>CÁLCULO DOS IMPOSTOS</div>
             <table style={{ borderCollapse: 'collapse', width: '100%' }}><tbody>
@@ -1207,20 +1334,45 @@ function EspelhoModal({ processoId, onClose, finalizar }: { processoId: string; 
                 <td style={cell}>Placas: <b>{d.placas || '—'}</b></td>
                 <td style={cell}>Código ANTT (RNTRC): <b>{d.rntrc || '—'}</b></td>
               </tr>
+              {/* 09/09/2026: Qtd/Espécie/Marca e Peso B/L destacados a pedido do Amarildo —
+                  fonte maior + negrito, é o que ele confere primeiro no preview antes de emitir. */}
               <tr>
-                <td style={cell}>Qtd: {d.volumes?.quantidade ?? '—'} · Espécie: {d.volumes?.especie || '—'} · Marca: {d.volumes?.marca || '—'}</td>
-                <td style={cell}>Peso B: {m2(d.volumes?.peso_bruto)} · Peso L: {m2(d.volumes?.peso_liquido)}</td>
+                <td style={{ ...cell, fontSize: 13, fontWeight: 700 }}>Qtd: {d.volumes?.quantidade ?? '—'} · Espécie: {d.volumes?.especie || '—'} · Marca: {d.volumes?.marca || '—'}</td>
+                <td style={{ ...cell, fontSize: 13, fontWeight: 700 }}>Peso B: {f4(d.volumes?.peso_bruto)} · Peso L: {f4(d.volumes?.peso_liquido)}</td>
+              </tr>
+              <tr>
+                {/* 08/09/2026: campo NUMERAÇÃO da NF-e — a fatura comercial manda sempre que
+                    preenchida (nfe-export-payload.ts); a numeração manual da aba Volumes só entra
+                    quando não há fatura. Faltava aqui: um processo podia ter fatura vinculada e
+                    emitir com outro número (da aba Volumes) sem ninguém perceber antes de autorizar. */}
+                <td style={cell} colSpan={2}>
+                  {/* 09/09/2026: rótulo corrigido — o campo é a FATURA COMERCIAL (pedido do
+                      Amarildo). "Numeração" é só o nome técnico do campo nVol no XML; o que o
+                      operador reconhece e confere é a fatura. */}
+                  Fatura Comercial: <b>{d.nvol_efetivo || '—'}</b>
+                  {d.nvol_origem === 'volumes' && d.numero_fatura === '' && (
+                    <span style={{ color: '#888' }}> · vem da aba Volumes (sem fatura vinculada)</span>
+                  )}
+                  {d.numero_fatura && d.volumes?.numeracao && d.numero_fatura !== d.volumes.numeracao && (
+                    <span style={{ color: '#B00', fontWeight: 700 }}> ⚠ aba Volumes tem "{d.volumes.numeracao}" — IGNORADO, prevalece a fatura</span>
+                  )}
+                </td>
               </tr>
             </tbody></table>
             {/* Dados adicionais */}
             <div style={{ ...lab, marginTop: 8 }}>DADOS ADICIONAIS</div>
             <table style={{ borderCollapse: 'collapse', width: '100%' }}><tbody>
               <tr>
+                {/* 22/09/2026: "DUE Nº" mostrava a CHAVE (`chave_due`) em vez do NÚMERO
+                    (`numero_due`) — campos separados, digitados em inputs distintos na aba
+                    DUE/CRT. Processo com só o número preenchido saía "—" mesmo tendo dado
+                    cadastrado. Agora mostra os dois, cada um no seu rótulo. */}
                 <td style={cell}>DUE Nº: <b>{d.due || '—'}</b></td>
+                <td style={cell}>DUE Chave: {d.chave_due || '—'}</td>
                 <td style={cell}>RE: {d.registro || '—'}</td>
                 <td style={cell}>CRT Nº: {d.crt || '—'}</td>
-                <td style={cell}>Mem: {d.memorando}</td>
               </tr>
+              <tr><td style={cell} colSpan={4}>Mem: {d.memorando}</td></tr>
               <tr><td style={cell} colSpan={4}>Conforme NFe nº: {(d.conforme || []).map((c: any) => `${c.numero} (${c.data})`).join(' · ') || '—'}</td></tr>
               {/* O texto da aba "Dados adicionais" do processo (02/09/2026). Ele SEMPRE foi para
                   o XML em infAdic/infCpl, mas o espelho não o mostrava: o operador conferia a
@@ -1285,7 +1437,7 @@ function EspelhoModal({ processoId, onClose, finalizar }: { processoId: string; 
   );
 }
 
-function ImportarXmlModal({ processoId, onClose, onSaved }: { processoId: string; onClose: () => void; onSaved: () => void }) {
+function ImportarXmlModal({ processoId, direta, onClose, onSaved }: { processoId: string; direta?: boolean; onClose: () => void; onSaved: () => void }) {
   const [xmlText, setXmlText] = useState('');
   const [prev, setPrev] = useState<any>(null);
   const [items, setItems] = useState<any[]>([]);
@@ -1317,6 +1469,14 @@ function ImportarXmlModal({ processoId, onClose, onSaved }: { processoId: string
           return { ...it, saldo, sel: saldo > 0, qtd: Math.min(Number(it.quantidade) || 0, saldo) };
         });
         setItems(its); setPctExp(100);
+        // 05/10/2026 — Cosmos (Amarildo), processo 18085: este modal NUNCA lia `margem_padrao`
+        // (campo existia na resposta, a tela de Compras já usa, este não usava). O (%) nascia
+        // sempre em 0, e vincular o SALDO RESTANTE de uma nota já importada (cenário comum: a
+        // nota é grande, um processo pega parte, outro vem buscar o resto depois) era barrado
+        // por "informe a margem" — mesmo a nota já tendo margem própria gravada no banco,
+        // porque ninguém lia o campo. Backend já prioriza margem da nota (se já importada) sobre
+        // o padrão da empresa — aqui só aplica o que ele sugeriu.
+        if (Number(pv.margem_padrao) > 0) setPct(Number(pv.margem_padrao));
         if (!its.length) setErr('Nenhum item encontrado neste XML — confira se é uma NF-e modelo 55 (não NFC-e/CT-e/evento).');
         // O caso que derrubou o João: nota já importada e TODOS os itens já vinculados a outro
         // processo. Sem esta mensagem a tela mostra 27 linhas cinzas e nenhuma explicação.
@@ -1339,12 +1499,24 @@ function ImportarXmlModal({ processoId, onClose, onSaved }: { processoId: string
     })));
   };
   const totalSel = items.filter((i) => i.sel).reduce((a, i) => a + (Number(i.qtd) || 0) * Number(i.valor_unitario || 0), 0);
+  // Exportação DIRETA (7102): o operador digita o PREÇO DE VENDA por item (ex.: trator a
+  // R$ 61.500). Com preço em todos os itens marcados a margem deixa de ser exigida. Na indireta
+  // nada disto aparece e a regra da margem obrigatória (UAT 05/08/2026) segue igual.
+  const preco = (i: any) => Number(String(i.preco ?? '').replace(',', '.')) || 0;
+  const selecionados = items.filter((i) => i.sel && Number(i.qtd) > 0);
+  const todosComPreco = !!direta && selecionados.length > 0 && selecionados.every((i) => preco(i) > 0);
+  const totalVenda = direta
+    ? selecionados.reduce((a, i) => a + (Number(i.qtd) || 0) * (preco(i) > 0 ? preco(i) : Number(i.valor_unitario || 0) * (1 + pct / 100)), 0)
+    : totalSel * (1 + pct / 100);
   async function confirmar() {
-    const sel = items.filter((i) => i.sel && Number(i.qtd) > 0).map((i) => ({ numero_item: i.numero_item, quantidade: Number(i.qtd) }));
+    const sel = items.filter((i) => i.sel && Number(i.qtd) > 0).map((i) => ({
+      numero_item: i.numero_item, quantidade: Number(i.qtd),
+      ...(direta && preco(i) > 0 ? { valor_unitario_venda: preco(i) } : {}),
+    }));
     if (!sel.length) { setErr('Selecione ao menos um item com quantidade.'); return; }
     // Margem obrigatória (UAT 05/08/2026): 10 notas entraram com o campo zerado sem ninguém
     // perceber — sem margem o valor de venda sai igual ao de compra. O backend também barra.
-    if (!(Number(pct) > 0)) { setErr('Informe o (%) de margem — sem ele o valor de venda sai igual ao de compra.'); return; }
+    if (!(Number(pct) > 0) && !todosComPreco) { setErr(direta ? 'Informe o preço de venda de cada item (ou o (%) de margem).' : 'Informe o (%) de margem — sem ele o valor de venda sai igual ao de compra.'); return; }
     setSv(true); setErr('');
     try {
       const r = await api.post(`/processos/${processoId}/itens/importar-xml`, { xml: xmlText, percentual_acrescimo: pct, itens: sel });
@@ -1356,17 +1528,17 @@ function ImportarXmlModal({ processoId, onClose, onSaved }: { processoId: string
     }
     catch (e: any) { setErr(e?.response?.data?.message || 'Erro'); } finally { setSv(false); }
   }
-  const GC = '26px 40px 96px 1fr 70px 70px 110px';
+  const GC = direta ? '26px 40px 96px 1fr 70px 70px 110px 130px' : '26px 40px 96px 1fr 70px 70px 110px';
   return (
-    <Modal title="Importar XML (puxar nota de entrada)" onClose={onClose} width={880}>
+    <Modal title="Importar XML (puxar nota de entrada)" onClose={onClose} width={direta ? 1010 : 880}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {err && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13 }}>{err}</div>}
         <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' }}>
           <label style={{ ...lbl, flex: '1 1 260px' }}>Arquivo XML (NF-e do fabricante)<input type="file" accept=".xml,application/xml,text/xml" onChange={onFile} style={{ ...inp, padding: 7 }} /></label>
           <label style={{ ...lbl, flex: '0 0 110px' }}>(%) Exportado<input type="number" step="any" value={pctExp} onChange={(e) => aplicarPctExp(Number(e.target.value))} style={{ ...inp, fontFamily: mono }} disabled={!items.length} /></label>
-          <label style={{ ...lbl, flex: '0 0 100px' }}>(%) Margem <span style={{ color: G.red }}>*</span>
+          <label style={{ ...lbl, flex: '0 0 100px' }}>(%) Margem {!todosComPreco && <span style={{ color: G.red }}>*</span>}
             <input type="number" step="any" value={pct} onChange={(e) => setPct(Number(e.target.value))}
-              style={{ ...inp, fontFamily: mono, borderColor: Number(pct) > 0 ? undefined : G.red }} /></label>
+              style={{ ...inp, fontFamily: mono, borderColor: (Number(pct) > 0 || todosComPreco) ? undefined : G.red }} /></label>
         </div>
         {loading && <div style={{ padding: 16, textAlign: 'center', color: G.subtle, fontSize: 12.5 }}>Lendo XML…</div>}
         {prev && (
@@ -1374,6 +1546,7 @@ function ImportarXmlModal({ processoId, onClose, onSaved }: { processoId: string
             <div style={{ fontSize: 11.5, color: G.subtle }}>
               <b style={{ color: G.muted }}>{prev.emit?.nome}</b> · CNPJ {prev.emit?.cnpj} · NF {prev.numero} · {fmtBRL(prev.valor_produtos)}
               {prev.ja_importada && <span style={{ color: G.mustard, marginLeft: 8 }}>· nota já no estoque (será só vinculada)</span>}
+              {prev.entrada_propria && <span style={{ color: G.cyan, marginLeft: 8 }}>· NF-e de entrada própria — fornecedor = vendedor (destinatário da nota)</span>}
             </div>
             {/* UAT 2026-08-01: T2 (fornecedor não confere) e T3 (item fora do CFOP de fim específico)
                 são só AVISO — nunca desabilitam a seleção nem o Confirmar (ver diagnosticarNFe). */}
@@ -1382,14 +1555,16 @@ function ImportarXmlModal({ processoId, onClose, onSaved }: { processoId: string
                 ⚠️ Emitente desta NF-e (CNPJ {prev.diagnostico.emit_cnpj}) é diferente do fornecedor do memorando (CNPJ {prev.diagnostico.memorando_fornecedor_cnpj}). Misturar fornecedores num processo é permitido — confira se é intencional.
               </div>
             )}
-            {prev.diagnostico?.itens_fora_fim_especifico?.length > 0 && (
+            {/* Em exportação DIRETA (7102) a nota de entrada é compra comum (5102, entrada própria…) —
+                "fora de fim específico" é o ESPERADO, então o aviso só vale na indireta. */}
+            {!direta && prev.diagnostico?.itens_fora_fim_especifico?.length > 0 && (
               <div style={{ background: 'rgba(255,210,0,.12)', color: G.mustard, padding: '8px 12px', borderRadius: 8, fontSize: 12.5 }}>
                 ⚠️ {prev.diagnostico.itens_fora_fim_especifico.length} item(ns) com CFOP fora de remessa com fim específico (5501/5502/6501/6502) — pode não ser mercadoria destinada à exportação (erro do comprador/fornecedor): {prev.diagnostico.itens_fora_fim_especifico.map((it: any) => `#${it.numero_item} (CFOP ${it.cfop})`).join(', ')}.
               </div>
             )}
             <div style={{ border: `1px solid ${G.border}`, borderRadius: 10, overflow: 'hidden' }}>
               <div style={{ display: 'grid', gridTemplateColumns: GC, gap: 8, padding: '8px 12px', borderBottom: `1px solid ${G.border}`, fontSize: 9, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.05em', color: G.subtle }}>
-                <span>✓</span><span>Seq</span><span>Código</span><span>Descrição</span><span style={{ textAlign: 'right' }}>Compra</span><span style={{ textAlign: 'right' }}>Saldo</span><span style={{ textAlign: 'right' }}>Qtd export</span>
+                <span>✓</span><span>Seq</span><span>Código</span><span>Descrição</span><span style={{ textAlign: 'right' }}>Compra</span><span style={{ textAlign: 'right' }}>Saldo</span><span style={{ textAlign: 'right' }}>Qtd export</span>{direta && <span style={{ textAlign: 'right' }}>Preço venda (un.)</span>}
               </div>
               <div style={{ maxHeight: '40vh', overflowY: 'auto' }}>
                 {items.map((it, idx) => {
@@ -1410,13 +1585,20 @@ function ImportarXmlModal({ processoId, onClose, onSaved }: { processoId: string
                     <span style={{ textAlign: 'right' }}>
                       <input type="number" step="any" value={it.qtd} max={Number(it.saldo) || 0} disabled={!it.sel || semSaldo} onChange={(e) => setItems((arr) => arr.map((x, i) => i === idx ? { ...x, qtd: Math.max(0, Math.min(Number(e.target.value) || 0, Number(x.saldo) || 0)) } : x))} style={{ ...inp, marginTop: 0, padding: '4px 6px', textAlign: 'right', fontFamily: mono }} />
                     </span>
+                    {direta && (
+                      <span style={{ textAlign: 'right' }}>
+                        <input type="number" step="any" min={0} value={it.preco ?? ''} placeholder="0,00" disabled={!it.sel || semSaldo}
+                          onChange={(e) => setItems((arr) => arr.map((x, i) => i === idx ? { ...x, preco: e.target.value } : x))}
+                          style={{ ...inp, marginTop: 0, padding: '4px 6px', textAlign: 'right', fontFamily: mono }} />
+                      </span>
+                    )}
                   </div>
                   );
                 })}
               </div>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: 12, color: G.subtle }}>{items.filter((i) => i.sel).length} item(ns) · total venda <b style={{ color: G.green }}>{fmtBRL(totalSel * (1 + pct / 100))}</b></span>
+              <span style={{ fontSize: 12, color: G.subtle }}>{items.filter((i) => i.sel).length} item(ns) · total venda <b style={{ color: G.green }}>{fmtBRL(totalVenda)}</b></span>
               <div style={{ display: 'flex', gap: 10 }}>
                 <button type="button" onClick={onClose} style={btnSec}>Cancelar</button>
                 <button type="button" onClick={confirmar} disabled={sv} style={btnPri}>{sv ? 'Importando…' : 'Confirmar'}</button>
@@ -1453,6 +1635,10 @@ export function ProcessosHubPage() {
   const [selMemo, setSelMemo] = useState<any>(null);
   const [memoDoc, setMemoDoc] = useState<any>(null);
   const [ncmDoc, setNcmDoc] = useState<any>(null);
+  // 10/09/2026: no legado Delphi este relatório saía só da nota SELECIONADA no grid. A rotina
+  // aqui é geral (memorando inteiro) — em vez de duplicá-la, pergunta antes: uma nota específica
+  // ou o memorando todo. `ncmFiltro` guarda o memorando escolhido, aberto neste modal de filtro.
+  const [ncmFiltro, setNcmFiltro] = useState<any>(null);
   const [procs, setProcs] = useState<any[]>([]);
   const [loadingP, setLoadingP] = useState(false);
   const [selProc, setSelProc] = useState<string | null>(null);
@@ -1462,10 +1648,19 @@ export function ProcessosHubPage() {
   const [hoverMemo, setHoverMemo] = useState<string | null>(null);
   const [soAndamento, setSoAndamento] = useState(true);
   const [proximoNumero, setProximoNumero] = useState(0);
+  // Fila de emissão (06/10/2026) — pedido do Amarildo: 14 notas de fornecedores diferentes
+  // num dia, sem trocar de memorando a cada uma.
+  const [fila, setFila] = useState(false);
   const [fornecedores, setFornecedores] = useState<Opt[]>([]); const [clientes, setClientes] = useState<Opt[]>([]); const [corredores, setCorredores] = useState<any[]>([]); const [incoterms, setIncoterms] = useState<Opt[]>([]); const [funcionarios, setFuncionarios] = useState<any[]>([]);
 
   function loadMemos() {
-    api.get('/processos/memorandos', { params: { ano, q, andamento: soAndamento ? 1 : 0 } }).then((r) => { setMemos(r.data.data.memorandos || []); setKpis(r.data.data.kpis || {}); setProximoNumero(r.data.data.proximo_numero || 0); }).catch(() => {});
+    api.get('/processos/memorandos', { params: { ano, q, andamento: soAndamento ? 1 : 0 } }).then((r) => {
+      const lista = r.data.data.memorandos || [];
+      setMemos(lista); setKpis(r.data.data.kpis || {}); setProximoNumero(r.data.data.proximo_numero || 0);
+      // 22/09/2026: busca por Nº de processo/NF-e (número puro) — se achou exatamente 1
+      // memorando, seleciona direto (o operador não precisa clicar de novo pra ver o processo).
+      if (/^\d+$/.test(q.trim()) && lista.length === 1) setSelMemo(lista[0]);
+    }).catch(() => {});
   }
   useEffect(() => { const t = setTimeout(loadMemos, 200); return () => clearTimeout(t); /* eslint-disable-next-line */ }, [ano, q, soAndamento]);
   useEffect(() => {
@@ -1517,7 +1712,9 @@ export function ProcessosHubPage() {
           </div>
           <div style={{ position: 'relative', flex: '1 1 220px', maxWidth: 320 }}>
             <span style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: 'rgba(255,255,255,.45)', display: 'flex' }}><Ico d={I.search} size={15} /></span>
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filtrar por fornecedor / referência…" style={{ width: '100%', boxSizing: 'border-box', padding: '9px 11px 9px 34px', borderRadius: 9, border: '1px solid rgba(255,255,255,.15)', background: 'rgba(0,0,0,.25)', color: '#fff', fontSize: 12.5, outline: 'none' }} />
+            {/* 22/09/2026: busca agora também aceita Nº de processo ou Nº de NF-e (número puro) —
+                acha o memorando pai e ignora o filtro de ano/andamento nesse caso. */}
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Fornecedor / referência / Nº processo / Nº NF-e…" style={{ width: '100%', boxSizing: 'border-box', padding: '9px 11px 9px 34px', borderRadius: 9, border: '1px solid rgba(255,255,255,.15)', background: 'rgba(0,0,0,.25)', color: '#fff', fontSize: 12.5, outline: 'none' }} />
           </div>
           {/* KPIs */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 'auto' }}>
@@ -1526,6 +1723,7 @@ export function ProcessosHubPage() {
             {kpiChip('Exportado', fmtBRL(kpis.valor), G.mustard)}
             {kpiChip('Peso', fmtPeso(Number(kpis.peso || 0)), G.subtle)}
           </div>
+          <button onClick={() => setFila(true)} title="Lançar o nº da nota e emitir vários processos em sequência, de qualquer fornecedor" style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.3)' }}><Ico d={I.ship} size={14} /> Fila de Emissão</button>
           <button onClick={() => { setEditMemo(null); setModal('memo'); }} style={{ ...btnPri, background: G.mustard, color: '#1E2D3D' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Novo Memorando</button>
         </div>
       </div>
@@ -1586,7 +1784,7 @@ export function ProcessosHubPage() {
                   </div>
                   <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
                     <button onClick={() => setMemoDoc(selMemo)} title="Imprimir o Memorando de Exportação (consolida os processos)" style={{ ...btnSec, padding: '8px 14px', borderColor: G.accentEdge, color: G.accentBright }}><Ico d={I.file} size={14} /> Memorando Export.</button>
-                    <button onClick={() => setNcmDoc(selMemo)} title="Relatório de itens por NCM (todos os processos do memorando)" style={{ ...btnSec, padding: '8px 14px', borderColor: G.accentEdge, color: G.accentBright }}><Ico d={I.file} size={14} /> NCM por Nota</button>
+                    <button onClick={() => setNcmFiltro(selMemo)} title="Relatório de itens por NCM — de uma nota ou do memorando todo" style={{ ...btnSec, padding: '8px 14px', borderColor: G.accentEdge, color: G.accentBright }}><Ico d={I.file} size={14} /> NCM por Nota</button>
                     <button onClick={() => setModal('proc')} style={{ ...btnPri }}><Ico d={I.plus} size={14} color="#04231b" /> Novo Processo</button>
                   </div>
                 </div>
@@ -1630,8 +1828,87 @@ export function ProcessosHubPage() {
       {modal === 'memo' && <MemorandoModal editing={editMemo} fornecedores={fornecedores} funcionarios={funcionarios} proximoNumero={proximoNumero} onClose={() => setModal('')} onSaved={(m) => { setModal(''); loadMemos(); setSelMemo((cur: any) => (editMemo && cur?.id === m.id) ? m : (editMemo ? cur : m)); }} />}
       {modal === 'proc' && selMemo && <NovoProcessoModal memo={selMemo} clientes={clientes} corredores={corredores} incoterms={incoterms} onClose={() => setModal('')} onSaved={() => { setModal(''); reloadAll(); }} />}
       {memoDoc && <MemorandoExportModal memorandoId={memoDoc.id} onClose={() => setMemoDoc(null)} />}
-      {ncmDoc && <NcmNotaModal memorandoId={ncmDoc.id} onClose={() => setNcmDoc(null)} />}
+      {ncmFiltro && (
+        <NcmFiltroModal
+          memorando={ncmFiltro} procs={procs}
+          onClose={() => setNcmFiltro(null)}
+          onEscolher={(processoId) => { setNcmDoc({ memorandoId: ncmFiltro.id, processoId }); setNcmFiltro(null); }}
+        />
+      )}
+      {ncmDoc && <NcmNotaModal memorandoId={ncmDoc.memorandoId} processoId={ncmDoc.processoId} onClose={() => setNcmDoc(null)} />}
+      {fila && <FilaEmissaoModal onClose={() => setFila(false)} />}
     </div>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════
+// FILA DE EMISSÃO (06/10/2026) — pedido do Amarildo: 14 notas de fornecedores diferentes num
+// dia só. A tela por memorando obriga trocar de fornecedor a cada nota para achar o processo e
+// digitar o nº. Aqui a lista junta os processos prontos para emitir de QUALQUER memorando —
+// digita o nº inline, abre o MESMO Espelho/emissão de sempre (não pula a conferência, que é
+// fato fiscal) e, ao emitir, a linha some da fila e ele segue para a próxima sem sair da tela.
+function FilaEmissaoModal({ onClose }: { onClose: () => void }) {
+  const [rows, setRows] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [salvandoId, setSalvandoId] = useState<string | null>(null);
+  const [espelhoId, setEspelhoId] = useState<string | null>(null);
+
+  function load() {
+    setLoading(true);
+    api.get('/processos/pendentes-emissao').then((r) => setRows(r.data.data || [])).catch(() => setRows([])).finally(() => setLoading(false));
+  }
+  useEffect(() => { load(); }, []);
+
+  function setNumero(id: string, v: string) { setRows((a) => a.map((r) => r.id === id ? { ...r, numero_nota: v } : r)); }
+
+  async function salvarNumero(r: any) {
+    setSalvandoId(r.id);
+    try { await api.patch(`/processos/${r.id}/numero-nota`, { numero_nota: r.numero_nota }); }
+    catch (e: any) { alert(e?.response?.data?.message || 'Erro ao salvar o número.'); }
+    finally { setSalvandoId(null); }
+  }
+
+  // Ao fechar o Espelho, recarrega a fila: se emitiu, o processo sai da lista (já tem NF-e
+  // autorizada/processando); se só conferiu e voltou, continua ali para o Amarildo seguir editando.
+  function fecharEspelho() { setEspelhoId(null); load(); }
+
+  return (
+    <Modal title="Fila de Emissão · todos os fornecedores" onClose={onClose} width={960}>
+      <div style={{ fontSize: 12, color: G.subtle, marginBottom: 12, lineHeight: 1.5 }}>
+        Processos prontos para emitir, de todos os memorandos. Informe o nº da nota (espelho) de cada um e abra o
+        Espelho para conferir e emitir — sem precisar trocar de fornecedor a cada nota.
+      </div>
+      {loading && <div style={{ padding: 24, textAlign: 'center', color: G.subtle, fontSize: 12.5 }}>Carregando…</div>}
+      {!loading && rows.length === 0 && (
+        <div style={{ padding: 24, textAlign: 'center', color: G.subtle, fontSize: 12.5 }}>Nenhum processo pendente de emissão agora.</div>
+      )}
+      {!loading && rows.length > 0 && (
+        <div style={{ maxHeight: '60vh', overflowY: 'auto', border: `1px solid ${G.border}`, borderRadius: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr 1.4fr 140px 110px', gap: 8, padding: '8px 12px', borderBottom: `1px solid ${G.border}`, fontSize: 9.5, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.05em', color: G.subtle, position: 'sticky', top: 0, background: G.panelSolid }}>
+            <span>Processo</span><span>Fornecedor</span><span>Cliente</span><span>Nº Nota</span><span></span>
+          </div>
+          {rows.map((r, idx) => (
+            <div key={r.id} style={{ display: 'grid', gridTemplateColumns: '90px 1fr 1.4fr 140px 110px', gap: 8, alignItems: 'center', padding: '7px 12px', borderBottom: `1px solid ${G.hairline}`, background: idx % 2 ? 'rgba(255,255,255,.015)' : 'transparent' }}>
+              <span style={{ fontFamily: mono, fontWeight: 700, fontSize: 12.5, color: G.text }}>{r.numero}</span>
+              <span style={{ fontSize: 12, color: G.muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={r.fornecedor_nome}>{r.fornecedor_nome}</span>
+              <span style={{ fontSize: 12, color: G.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={r.cliente_nome}>{r.cliente_nome}</span>
+              <input
+                value={r.numero_nota || ''} placeholder={`sugestão: ${r.numero}`}
+                onChange={(e) => setNumero(r.id, e.target.value)}
+                onBlur={() => salvarNumero(r)}
+                style={{ ...inp, margin: 0, padding: '5px 8px', fontFamily: mono, fontSize: 12 }}
+              />
+              <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                {salvandoId === r.id
+                  ? <span style={{ fontSize: 10.5, color: G.subtle }}>salvando…</span>
+                  : <button onClick={() => setEspelhoId(r.id)} style={{ ...btnSec, padding: '5px 10px', fontSize: 11.5 }}><Ico d={I.eye} size={13} /> Espelho</button>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {espelhoId && <EspelhoModal processoId={espelhoId} finalizar onClose={fecharEspelho} />}
+    </Modal>
   );
 }
 
@@ -1754,6 +2031,22 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
         </div>
 
         {/* Itens (a grade rola; o resto fica fixo) */}
+        {/* 06/10/2026 — Cosmos (Amarildo), processo 18084: o mesmo produto (RX44505A-A) tinha DUAS
+            linhas separadas na lista (240 + 720 un., de duas importações de XML diferentes). Ele
+            só viu a primeira linha e achou que o total do item era 240 — tentou liberar saldo
+            reduzindo só ela, sem perceber a segunda linha mais abaixo com mais 720. Não é bug:
+            são dois VÍNCULOS de estoque legítimos e independentes (podem vir de notas de compra
+            diferentes), mas a grade não avisava que o código se repetia. */}
+        {(() => {
+          const codigos = (proc.itens || []).map((i: any) => i.codigo_fabrica).filter(Boolean);
+          const repetidos = new Set(codigos.filter((c: string, idx: number) => codigos.indexOf(c) !== idx));
+          return repetidos.size > 0 && (
+            <div style={{ background: 'rgba(255,210,0,.12)', border: `1px solid ${G.mustard}55`, borderRadius: 8, padding: '7px 11px', marginBottom: 8, fontSize: 11.5, color: G.mustard, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Ico d={I.alert} size={13} color={G.mustard} />
+              {repetidos.size === 1 ? 'Este código aparece em mais de uma linha' : `${repetidos.size} códigos aparecem em mais de uma linha`}: {[...repetidos].join(', ')} — some as quantidades de todas as linhas antes de decidir o que desvincular.
+            </div>
+          );
+        })()}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 8, flex: 'none' }}>
           <span style={{ fontSize: 10, fontFamily: mono, color: G.subtle, textTransform: 'uppercase', letterSpacing: '.1em' }}>Itens do processo · {proc.itens?.length || 0}</span>
           <div style={{ display: 'flex', gap: 8 }}>
@@ -1830,11 +2123,11 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
     {marcarDoc && <MarcarDocModal processoId={proc.id} doc={marcarDoc} onClose={() => setMarcarDoc(null)} onSaved={() => { setMarcarDoc(null); onReload(); }} />}
     {vincular && <VincularEstoqueModal processoId={proc.id} onClose={() => setVincular(false)} onSaved={() => { setVincular(false); onReload(); }} />}
     {editar && <ProcessoEditModal proc={proc} onClose={() => setEditar(false)} onSaved={() => { setEditar(false); onReload(); }} />}
-    {detItem && <DetalheItemModal processoId={proc.id} item={detItem} bloqueadoFiscal={bloqueadoFiscal} onClose={() => setDetItem(null)} onSaved={() => { setDetItem(null); onReload(); }} />}
+    {detItem && <DetalheItemModal processoId={proc.id} item={detItem} bloqueadoFiscal={bloqueadoFiscal} direta={proc.tipo_exportacao === 'DIRETA'} onClose={() => setDetItem(null)} onSaved={() => { setDetItem(null); onReload(); }} />}
     {carta && <CartaModal processoId={proc.id} onClose={() => setCarta(false)} />}
     {espelho && <EspelhoModal processoId={proc.id} onClose={() => setEspelho(false)} />}
     {danfeProprio && <DanfeModal processoId={proc.id} onClose={() => setDanfeProprio(false)} />}
-    {importar && <ImportarXmlModal processoId={proc.id} onClose={() => setImportar(false)} onSaved={() => { setImportar(false); onReload(); }} />}
+    {importar && <ImportarXmlModal processoId={proc.id} direta={proc.tipo_exportacao === 'DIRETA'} onClose={() => setImportar(false)} onSaved={() => { setImportar(false); onReload(); }} />}
     </>
   );
 }

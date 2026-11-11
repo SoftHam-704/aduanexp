@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { lancarBaixaNoCaixa } from '../livro-caixa/livro-caixa.controller';
+import { acharContaPagarDuplicada } from '../../shared/utils/conta-pagar-duplicada';
 
 /**
  * GET /api/financeiro/dashboard/summary?ano=&meses=
@@ -264,6 +265,21 @@ export async function createContaPagar(req: Request, res: Response, next: NextFu
     const valorTotalNum = Number(valor_total) || 0;
     const nParcelas = temExpl ? parcelasExplicitas.length : (Number(numero_parcelas) || 1);
 
+    // Trava de duplicidade (22/10/2026): a conta importada do XML em Compras e a lançada à mão
+    // aqui eram a mesma dívida contada duas vezes. Só vale p/ conta de parcela única — com
+    // parcelamento o valor total não é comparável ao de uma conta já existente.
+    // `forcar_duplicada` = o operador viu o aviso e confirmou que é outra conta mesmo.
+    if (nParcelas === 1 && !req.body.forcar_duplicada) {
+      const dup = await acharContaPagarDuplicada(db, { numero_documento, valor_total: valorTotalNum, data_vencimento });
+      if (dup) {
+        res.status(409).json({
+          success: false, error: 'CONTA_DUPLICADA', existente: dup,
+          message: `Já existe uma conta com o documento ${dup.numero_documento}, mesmo valor e mesmo vencimento: "${dup.descricao}" (${dup.status}${dup.veio_de_xml ? ', criada ao importar o XML em Compras' : ''}). Lançar de novo contaria a mesma dívida duas vezes.`,
+        });
+        return;
+      }
+    }
+
     const conta = await db.transaction(async (client) => {
       const r = await client.query(`
         INSERT INTO fin_contas_pagar (descricao,id_fornecedor,numero_documento,valor_total,data_emissao,data_vencimento,observacoes,id_plano_contas,id_centro_custo,criado_por)
@@ -388,6 +404,67 @@ export async function deleteContaPagar(req: Request, res: Response, next: NextFu
     });
     if (!deleted) { res.status(404).json({ success: false, message: 'Conta não encontrada' }); return; }
     res.json({ success: true, message: 'Conta excluída.' });
+  } catch (e: any) {
+    // 22/10/2026: a conta criada ao importar o XML em Compras é referenciada pela nota de entrada
+    // (FK sem cascata). Antes isto subia como 500 com o texto cru do Postgres.
+    if (e?.code === '23503') {
+      res.status(409).json({ success: false, message: 'Esta conta foi criada ao importar o XML em Compras e a nota de entrada depende dela. Para limpar uma duplicada, use a seleção em lote: ela religa a nota à conta equivalente antes de excluir.' });
+      return;
+    }
+    next(e);
+  }
+}
+
+/**
+ * POST /api/financeiro/contas-pagar/excluir-lote { ids: number[] } — exclusão em lote (22/10/2026),
+ * feita para a auditoria das contas lançadas em duplicidade (Colorado, ~200 pares).
+ *
+ * Regras de segurança — cada conta é avaliada sozinha e a que não passa é RECUSADA com o motivo,
+ * sem derrubar o resto do lote:
+ *   · conta com pagamento (valor pago, baixa ou lançamento no Livro Caixa) NUNCA é excluída aqui:
+ *     excluir apaga a baixa e o caixa junto. Só individualmente, com confirmação explícita.
+ *   · conta ligada a uma nota de entrada (veio do XML) só sai se existir a conta GÊMEA (mesmo doc,
+ *     valor e vencimento): a nota é religada a ela antes. Sem gêmea, a nota ficaria sem conta.
+ *   · se a gêmea também está no lote, recusa — apagaria as duas.
+ */
+export async function deleteContasPagarLote(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!;
+    const ids: number[] = [...new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number).filter((n: number) => Number.isInteger(n) && n > 0))] as number[];
+    if (!ids.length) { res.status(400).json({ success: false, message: 'Selecione ao menos uma conta.' }); return; }
+    if (ids.length > 500) { res.status(400).json({ success: false, message: 'Máximo de 500 contas por vez.' }); return; }
+    const noLote = new Set(ids);
+    const excluidas: number[] = [];
+    const recusadas: { id: number; descricao: string; motivo: string }[] = [];
+
+    await db.transaction(async (client) => {
+      for (const id of ids) {
+        const c = (await client.query(
+          `SELECT cp.id, cp.descricao, cp.numero_documento, cp.valor_total, cp.data_vencimento::date::text AS data_vencimento,
+                  (COALESCE(cp.valor_pago,0) > 0
+                   OR EXISTS (SELECT 1 FROM fin_parcelas_pagar pp WHERE pp.id_conta_pagar = cp.id AND COALESCE(pp.valor_pago,0) > 0)
+                   OR EXISTS (SELECT 1 FROM fin_baixas_pagar b JOIN fin_parcelas_pagar pp ON pp.id = b.id_parcela WHERE pp.id_conta_pagar = cp.id)
+                   OR EXISTS (SELECT 1 FROM livro_caixa_lancamentos l WHERE l.origem='CP' AND l.id_parcela_origem IN (SELECT id FROM fin_parcelas_pagar WHERE id_conta_pagar = cp.id))
+                  ) AS tem_pagamento
+             FROM fin_contas_pagar cp WHERE cp.id = $1`, [id])).rows[0];
+        if (!c) continue;
+        const recusar = (motivo: string) => recusadas.push({ id, descricao: c.descricao, motivo });
+        if (c.tem_pagamento) { recusar('já tem pagamento — exclua individualmente, ciente de que o pagamento e o lançamento no caixa também são apagados'); continue; }
+
+        const notas = (await client.query(`SELECT id FROM notas_entrada WHERE conta_pagar_id = $1`, [id])).rows;
+        if (notas.length) {
+          const gemea = await acharContaPagarDuplicada(client, { numero_documento: c.numero_documento, valor_total: Number(c.valor_total), data_vencimento: c.data_vencimento, ignorarId: id });
+          if (!gemea) { recusar('veio do XML de Compras e não há conta equivalente para a nota assumir'); continue; }
+          if (noLote.has(gemea.id)) { recusar(`a conta equivalente (nº ${gemea.id}) também está selecionada — selecione só uma de cada par`); continue; }
+          await client.query(`UPDATE notas_entrada SET conta_pagar_id = $1 WHERE conta_pagar_id = $2`, [gemea.id, id]);
+        }
+        await client.query('DELETE FROM fin_parcelas_pagar WHERE id_conta_pagar = $1', [id]);
+        await client.query('DELETE FROM fin_contas_pagar WHERE id = $1', [id]);
+        excluidas.push(id);
+      }
+    });
+    res.json({ success: true, data: { excluidas, recusadas },
+      message: `${excluidas.length} conta(s) excluída(s)${recusadas.length ? `, ${recusadas.length} recusada(s)` : ''}.` });
   } catch (e) { next(e); }
 }
 

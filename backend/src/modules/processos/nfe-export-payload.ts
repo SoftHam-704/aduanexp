@@ -83,6 +83,8 @@ export interface TransportadorData {
 export interface VeiculoData { placa?: string | null; uf?: string | null; rntrc?: string | null }
 
 export function buildNfeExportPayload(opts: {
+  /** true = importador sem documento sai com idEstrangeiro VAZIO (config `exige_doc_importador=false`). */
+  permitirIdEstrangeiroVazio?: boolean;
   ambiente: 'homologacao' | 'producao';
   emit: EmitData;
   dest: DestData;
@@ -118,7 +120,12 @@ export function buildNfeExportPayload(opts: {
 }): Record<string, unknown> {
   const { ambiente, emit, dest, numero, itens } = opts;
   const cfop = opts.cfop || '7501';
-  const indireta = /^750[12]$/.test(cfop); // só export INDIRETA leva detExport/exportInd
+  const indireta = /^750[12]$/.test(cfop); // export INDIRETA (fim específico)
+  // 7102 (venda de mercadoria adquirida de terceiros) TAMBÉM referencia a nota de compra: a NF-e
+  // 10.319 da Rio Aquidaban (trator), AUTORIZADA em produção em 21/10/2026, leva
+  // <NFref><refNFe>…entrada 10317…</refNFe></NFref> e <detExport><exportInd><chNFe>…</chNFe>
+  // <qExport>1</qExport></exportInd></detExport>. Seguimos o que já foi aceito em produção.
+  const referenciaCompra = indireta || cfop === '7102';
   const tpAmb = ambiente === 'producao' ? 1 : 2;
   const empUF = emit.uf || 'MS';
   const empMun = String(emit.municipio_ibge ?? '9999999');
@@ -131,7 +138,7 @@ export function buildNfeExportPayload(opts: {
 
   // Chaves distintas das NF-es de remessa consumidas — alimentam o ide/NFref (rej. 701).
   // Só na exportação INDIRETA (7501): na direta não há nota de fabricante a referenciar.
-  const refNFes: string[] = indireta
+  const refNFes: string[] = referenciaCompra
     ? [...new Set(itens.flatMap((it) => (it.detExport || []).map((e) => e.chNFe)).filter((c) => c && c.length === 44))]
     : [];
 
@@ -197,7 +204,7 @@ export function buildNfeExportPayload(opts: {
     const vUnCom = num(it.valor_unitario_com) || (qCom > 0 ? vProd / qCom : 0);
     const vUnTrib = num(it.valor_unitario_trib) || (qTrib > 0 ? vProd / qTrib : 0);
     // detExport (export indireta CFOP 7501): exportInd = { nRE, chNFe, qExport }. SEFAZ rej.701 sem ele.
-    const exps = indireta ? (it.detExport || []).filter((e) => e.chNFe && e.chNFe.length === 44) : [];
+    const exps = referenciaCompra ? (it.detExport || []).filter((e) => e.chNFe && e.chNFe.length === 44) : [];
 
     // ── AS DUAS UNIDADES NO DANFE (pedido do operador, 06/08/2026) ──────────────
     // O XML já leva as duas grandezas (uCom/qCom/vUnCom e uTrib/qTrib/vUnTrib), mas o DANFE
@@ -255,6 +262,15 @@ export function buildNfeExportPayload(opts: {
   let idEstr = String(dest.documento || '').replace(/[^A-Za-z0-9]/g, '');
   if (idEstr.length < 5) idEstr = 'EXTERIOR';
   idEstr = idEstr.slice(0, 20);
+  // Empresa que opera com importador SEM documento (Rio Aquidaban): vai VAZIO, como o legado dela —
+  // a SEFAZ aceita (schema permite {0} ou 5–20 caracteres; teste em homologação: cStat 100). NUNCA
+  // um código interno: o cadastro guarda "LEGADO-123" só para ser único no banco, e sem esta
+  // trava ele seguiria como "LEGADO123" na nota fiscal. A AUSÊNCIA da tag é rejeitada pelo esquema,
+  // por isso a string vazia, não `undefined`.
+  if (opts.permitirIdEstrangeiroVazio
+      && (/^legado/i.test(String(dest.documento || '').trim()) || String(dest.documento || '').replace(/[^A-Za-z0-9]/g, '').length < 5)) {
+    idEstr = '';
+  }
   const enderDest: Record<string, unknown> = {
     xLgr: (dest.endereco || 'EXTERIOR').slice(0, 60),
     nro: (dest.numero || 'S/N').slice(0, 60),
@@ -344,16 +360,27 @@ export function buildNfeExportPayload(opts: {
     transp.vol = [{
       // qVol é INTEIRO no layout (contagem de volumes) — trunca decimal residual.
       ...(num(vol.quantidade) ? { qVol: Math.round(num(vol.quantidade)) } : {}),
-      ...(vol.especie ? { esp: String(vol.especie) } : {}),
-      ...(vol.marca ? { marca: String(vol.marca) } : {}),
-      // ── nVol = FATURA COMERCIAL (03/09/2026, decisão do dono) ────────────────────────────
-      // O campo NUMERAÇÃO do grupo de volumes passa a levar o nº da fatura comercial. É onde a
-      // aduana procura essa referência no DANFE, e o campo estava praticamente ocioso: só 4 dos
-      // 111 processos da Colorado tinham numeração preenchida.
-      // A numeração manual do volume, quando informada, tem precedência — o operador que digitou
-      // sabe por quê; a fatura entra quando o campo está livre.
-      ...(vol.numeracao ? { nVol: String(vol.numeracao).slice(0, 60) }
-        : (opts.numeroFatura ? { nVol: String(opts.numeroFatura).slice(0, 60) } : {})),
+      // trim() nos dois (21/10/2026, caso real Colorado/João): a ACBr valida marca/esp contra
+      // um regex que exige início E FIM com caractere não-espaço (^[!-ÿ]…[!-ÿ]$). "REAL METAIS "
+      // com um espaço esquecido no fim bateu nesse regex e travou a emissão com
+      // "ValidationFailed: O campo 'InfNFe.Transp.Vol[0].Marca' não corresponde ao formato
+      // esperado" — mensagem técnica que não diz "tem um espaço sobrando". Espaço no fim de um
+      // campo de texto é erro de digitação trivial, não deveria travar a transmissão.
+      ...(String(vol.especie || '').trim() ? { esp: String(vol.especie).trim() } : {}),
+      ...(String(vol.marca || '').trim() ? { marca: String(vol.marca).trim() } : {}),
+      // ── nVol = FATURA COMERCIAL (03/09/2026, decisão do dono; prioridade invertida em
+      // 08/09/2026, pedido do Amarildo/Cosmos) ──────────────────────────────────────────────
+      // O campo NUMERAÇÃO do grupo de volumes leva o nº da fatura comercial. É onde a aduana
+      // procura essa referência no DANFE.
+      // 🔴 A fatura tinha precedência sobre a numeração manual do volume só quando o campo
+      // manual estava VAZIO — mas `processo_volumes.numeracao` é preenchido em quase todo
+      // processo (às vezes com um número de lote/carga, não a fatura) e nunca é limpo quando o
+      // processo muda de fatura agregada. Resultado real: fatura "040/2026" vinculada ao
+      // processo, mas a NF-e saiu com "112" (numeração antiga da aba Volumes) — a fatura nunca
+      // aparecia na nota. Agora a FATURA MANDA sempre que preenchida; a numeração manual do
+      // volume só entra como fallback quando o processo não tem fatura vinculada.
+      ...(opts.numeroFatura ? { nVol: String(opts.numeroFatura).slice(0, 60) }
+        : (vol.numeracao ? { nVol: String(vol.numeracao).slice(0, 60) } : {})),
       // pesoL/pesoB: layout aceita no máximo 15 algarismos e 3 CASAS DECIMAIS. Nossas colunas
       // são numeric(15,4) e o peso vindo do qTrib chega com 4 casas (ex.: 25376.0000) — a ACBr
       // recusa antes da SEFAZ ("tem 9 algarismos e 4 casas decimais"). round3 corrigido 2026-08-01.

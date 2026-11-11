@@ -362,7 +362,10 @@ export function ConfiguracoesPage() {
               estabelecimento", que nunca se aplica a uma comercial exportadora (não fabrica
               nada). Virou seleção fechada com os dois CFOPs possíveis deste perfil. O backend
               ainda valida contra a mesma lista e cai para 7501 se vier qualquer outra coisa. */}
-          <Field label="CFOP exportação" span={3}>
+          {/* 23/10/2026: o CFOP de CADA nota agora segue o "Tipo de exportação" do processo
+              (Indireta = 7501, Direta = 7102). Este campo só define o tipo SUGERIDO ao criar
+              um processo novo quando a tela não escolhe. */}
+          <Field label="CFOP padrão (novo processo)" span={3}>
             <select value={nfe['cfop_export_padrao'] ?? ''} onChange={(e) => setNf('cfop_export_padrao', e.target.value)} style={{ ...inputCss, fontFamily: mono }}>
               <option value="7501">7501 — exportação indireta (fim específico)</option>
               <option value="7102">7102 — mercadoria adquirida de terceiros</option>

@@ -1,0 +1,160 @@
+import { Request, Response, NextFunction } from 'express';
+import type { ZipArchive as ZipArchiveType } from 'archiver';
+import { PassThrough } from 'stream';
+import { enviar, erroAmigavel, type EmailConfig } from './email.service';
+import { getNfeXml, type Ambiente } from '../../services/acbr.service';
+
+/**
+ * Envio de XML das NF-es de EXPORTAÇÃO ao contador, por período — port da rotina do sistema
+ * legado Delphi (uXmlContab.pas, "Envio de XML para o Contador"): o operador escolhia um
+ * intervalo de datas, o sistema juntava os XMLs autorizados nele e mandava por e-mail.
+ *
+ * Diferenças deliberadas em relação ao legado (10/09/2026, decisão do dono):
+ *  - Só NF-e de EXPORTAÇÃO por enquanto (mercado interno/devolução ficam de fora — baixo volume
+ *    de uso real hoje; ver `vendas_locais`). O legado mandava os 3 tipos juntos.
+ *  - Um .zip ÚNICO com todos os XMLs (o legado também suportava isso, junto do modo "anexo por
+ *    nota" que aqui não existe — zip é mais limpo pro contador importar de uma vez).
+ *  - RASTRO: cada envio grava uma linha em `envios_contador` + uma por nota em
+ *    `envios_contador_nfes` — o legado não guardava nada, então não dava pra saber depois o que
+ *    já tinha sido mandado (risco real de duplicar ou esquecer nota). Aqui a lista de "pendentes"
+ *    é sempre uma query, nunca controle manual do operador.
+ */
+
+/** GET /api/email/contador/pendentes?data_de=&data_ate= — NF-es de exportação autorizadas no
+ *  período que AINDA não entraram em nenhum envio ao contador (qualquer envio, não só bem-sucedido
+ *  — reenviar algo que já foi tentado é decisão do operador, avisada mas não escondida). */
+export async function listarPendentes(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!;
+    const dataDe = String(req.query.data_de || '').trim();
+    const dataAte = String(req.query.data_ate || '').trim();
+    if (!dataDe || !dataAte) { res.status(400).json({ success: false, message: 'Informe o período (data de/até).' }); return; }
+    // criado_em, não atualizado_em: o caminho real de emissão (processos.controller.ts) nunca
+    // grava atualizado_em nessa transição — ficaria sempre NULL e o filtro voltaria tudo vazio.
+    const r = await db.query(`
+      SELECT ns.id, ns.numero, ns.chave_acesso, ns.criado_em::date AS data,
+             p.numero AS processo_numero, c.razao_social AS cliente_nome,
+             EXISTS (SELECT 1 FROM envios_contador_nfes ecn WHERE ecn.nfe_saida_id = ns.id) AS ja_enviada
+        FROM nfes_saida ns
+        JOIN processos p ON p.id = ns.processo_id
+        LEFT JOIN clientes c ON c.id = p.cliente_id
+       WHERE ns.tipo = 'EXPORTACAO' AND ns.status = 'AUTORIZADA'
+         AND ns.criado_em::date BETWEEN $1 AND $2
+       ORDER BY ns.criado_em`, [dataDe, dataAte]);
+    res.json({ success: true, data: r.rows });
+  } catch (e) { next(e); }
+}
+
+/** GET /api/email/contador/ultimo-destinatario — sugestão de e-mail (último envio bem-sucedido),
+ *  pra não obrigar o operador a digitar toda vez. */
+export async function ultimoDestinatario(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const r = await req.db!.query(`
+      SELECT destinatario, cc FROM envios_contador
+       WHERE status = 'ENVIADO' ORDER BY criado_em DESC LIMIT 1`);
+    res.json({ success: true, data: r.rows[0] || null });
+  } catch (e) { next(e); }
+}
+
+/** GET /api/email/contador/historico — outbox dos envios ao contador (mais recentes primeiro). */
+export async function listarHistorico(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const r = await req.db!.query(`
+      SELECT id, data_de, data_ate, qtd_notas, nome_arquivo, destinatario, cc, status, erro,
+             to_char(criado_em,'DD/MM/YYYY HH24:MI') AS enviado_em, criado_em
+        FROM envios_contador ORDER BY criado_em DESC LIMIT 100`);
+    res.json({ success: true, data: r.rows });
+  } catch (e) { next(e); }
+}
+
+/** POST /api/email/contador — monta o .zip com os XMLs do período e envia ao contador.
+ *  body: { data_de, data_ate, nfe_ids: string[], to, cc?, mensagem? }
+ *  `nfe_ids` vem do que o operador CONFIRMOU na tela (a lista de pendentes é sugestão — ele pode
+ *  desmarcar alguma antes de enviar). */
+export async function enviarContador(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!;
+    const { data_de, data_ate, nfe_ids, to, cc, mensagem } = req.body as Record<string, any>;
+    const to_ = String(to || '').trim();
+    if (!/.+@.+\..+/.test(to_)) { res.status(400).json({ success: false, message: 'Informe um e-mail de destinatário válido.' }); return; }
+    if (!Array.isArray(nfe_ids) || !nfe_ids.length) { res.status(400).json({ success: false, message: 'Selecione ao menos uma NF-e.' }); return; }
+    if (!data_de || !data_ate) { res.status(400).json({ success: false, message: 'Informe o período (data de/até).' }); return; }
+
+    const cfg = (await db.query(`SELECT * FROM config_email WHERE singleton = true LIMIT 1`)).rows[0] as EmailConfig | undefined;
+    if (!cfg?.smtp_host || !cfg?.smtp_remetente) { res.status(400).json({ success: false, message: 'Configure o e-mail (SMTP) em Configurações antes de enviar.' }); return; }
+
+    const notas = (await db.query(`
+      SELECT ns.id, ns.numero, ns.chave_acesso, ns.acbr_id, ns.acbr_environment
+        FROM nfes_saida ns
+       WHERE ns.id = ANY($1::uuid[]) AND ns.tipo = 'EXPORTACAO' AND ns.status = 'AUTORIZADA'
+       ORDER BY ns.numero`, [nfe_ids])).rows;
+    if (!notas.length) { res.status(404).json({ success: false, message: 'Nenhuma das NF-es selecionadas está autorizada.' }); return; }
+
+    // Monta o .zip em memória (buffer) — volume esperado (dezenas de XMLs/mês) não justifica
+    // streaming direto pro SMTP; nodemailer aceita Buffer como anexo, é o caminho mais simples.
+    //
+    // import() DINÂMICO "de verdade", não `await import('archiver')` direto: a partir da v8, o
+    // pacote publica só ESM ("type": "module"). O problema não é o require ESTÁTICO (que o TS já
+    // evita aqui) — é que sob "module":"commonjs" o PRÓPRIO TypeScript reescreve `await
+    // import(...)` em `Promise.resolve().then(() => require(...))`, ou seja, ainda vira um
+    // `require()` de um pacote ESM-only e quebra com ERR_REQUIRE_ESM em runtime (10/09→06/10/2026,
+    // só aparece contra o Node real do servidor, não no `tsc`). A correção é escapar da
+    // transformação do TS: `new Function('m', 'return import(m)')` gera um import() que o
+    // compilador não enxerga para reescrever, chegando intacto ao Node — aí sim interopera com
+    // ESM a partir de CJS.
+    const dynamicImport: (m: string) => Promise<any> = new Function('m', 'return import(m)') as any;
+    const { ZipArchive } = await dynamicImport('archiver') as unknown as { ZipArchive: typeof ZipArchiveType };
+    const zipBuffer = await new Promise<Buffer>((resolve, reject) => {
+      const archive = new ZipArchive({ zlib: { level: 9 } });
+      const chunks: Buffer[] = [];
+      const pass = new PassThrough();
+      pass.on('data', (c) => chunks.push(c));
+      pass.on('end', () => resolve(Buffer.concat(chunks)));
+      archive.on('error', reject);
+      archive.pipe(pass);
+      (async () => {
+        for (const n of notas) {
+          if (!n.acbr_id) continue; // nota sem registro ACBr (não deveria acontecer se AUTORIZADA, mas não trava o zip por uma)
+          try {
+            const xml = await getNfeXml((n.acbr_environment || 'homologacao') as Ambiente, n.acbr_id);
+            archive.append(Buffer.from(xml, 'utf-8'), { name: `NFe-${n.numero}-${n.chave_acesso || n.id}.xml` });
+          } catch { /* uma nota sem XML disponível não derruba o envio das demais */ }
+        }
+        await archive.finalize();
+      })().catch(reject);
+    });
+
+    const nomeArquivo = `XML-Contador-${data_de}_a_${data_ate}.zip`;
+    const assunto = `XML das NF-es de Exportação — período de ${data_de} a ${data_ate}`;
+    const corpo = String(mensagem || '').trim()
+      || `Segue em anexo o .zip com o XML das ${notas.length} NF-e(s) de exportação autorizadas no período de ${data_de} a ${data_ate}.`;
+
+    const usuarioId = (req as any).user?.id || null;
+    try {
+      const info: any = await enviar(cfg, {
+        to: to_, cc: cc || undefined, subject: assunto, text: corpo,
+        attachments: [{ filename: nomeArquivo, content: zipBuffer, contentType: 'application/zip' }],
+      });
+      const envio = await db.transaction(async (c) => {
+        const ins = await c.query(`
+          INSERT INTO envios_contador (data_de, data_ate, qtd_notas, nome_arquivo, destinatario, cc, assunto, corpo, message_id, status, enviado_por)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'ENVIADO',$10) RETURNING id`,
+          [data_de, data_ate, notas.length, nomeArquivo, to_, cc || null, assunto, corpo, info?.messageId || null, usuarioId]);
+        const envioId = ins.rows[0].id;
+        for (const n of notas) {
+          await c.query(`INSERT INTO envios_contador_nfes (envio_id, nfe_saida_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [envioId, n.id]);
+        }
+        return envioId;
+      });
+      res.json({ success: true, message: `${notas.length} NF-e(s) enviada(s) ao contador (${to_}).`, data: { envio_id: envio } });
+    } catch (sendErr: any) {
+      await db.query(`
+        INSERT INTO envios_contador (data_de, data_ate, qtd_notas, nome_arquivo, destinatario, cc, assunto, corpo, status, erro, enviado_por)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'ERRO',$9,$10)`,
+        [data_de, data_ate, notas.length, nomeArquivo, to_, cc || null, assunto, corpo, erroAmigavel(sendErr), usuarioId]).catch(() => {});
+      throw sendErr;
+    }
+  } catch (e: any) {
+    res.status(500).json({ success: false, message: erroAmigavel(e) });
+  }
+}

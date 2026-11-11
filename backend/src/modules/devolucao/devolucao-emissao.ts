@@ -107,8 +107,18 @@ async function montarDevolucao(db: any, id: string, consumirNumero: boolean): Pr
   const nf = parseNotaFiscalCompleta(v.xml_origem);
   const numero = consumirNumero ? await proximoNumero(db) : await numeroProjetado(db);
 
+  // 14/09/2026 — par CST/cClassTrib do IBS/CBS para devolução "fim específico de exportação"
+  // (ver comentário grande em devolucao-payload.ts). Configurável em config_nfe; default
+  // 410/410999 é aplicado pela migration, mas cai aqui também se a linha ainda não existir.
+  const cfgNfe = (await db.query(
+    `SELECT ibscbs_cst_devolucao, ibscbs_cclasstrib_devolucao FROM config_nfe LIMIT 1`)).rows[0] || {};
+  const ibscbsDevolucao = {
+    cst: cfgNfe.ibscbs_cst_devolucao || '410',
+    cClassTrib: cfgNfe.ibscbs_cclasstrib_devolucao || '410999',
+  };
+
   const payload = buildDevolucaoPayload({
-    nf, numero, ambiente: amb,
+    nf, numero, ambiente: amb, ibscbsDevolucao,
     sel: itensSel.map((r: any) => ({
       numero_item: Number(r.numero_item_origem), quantidade: Number(r.quantidade), cfop_manual: r.cfop,
     })),

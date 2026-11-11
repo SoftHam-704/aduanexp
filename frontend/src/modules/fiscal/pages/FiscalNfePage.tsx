@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
+import { DanfeModal } from '@/modules/processos/components/DanfeModal';
 
 const G = {
   hero: '#06243C', card: 'var(--ae-panel)', border: 'var(--ae-border)',
@@ -217,6 +218,10 @@ export function FiscalNfePage() {
   const [cce, setCce] = useState(false);
   const [canc, setCanc] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
+  // 06/10/2026 — João e Amarildo reclamaram que o DANFE impresso por aqui não mostra as duas
+  // unidades (comercial e tributável). Era o PDF NATIVO da ACBr; o DANFE PRÓPRIO (com a
+  // dualidade, motor DOM→PDF da casa) já existia mas só era acessível a partir do processo.
+  const [danfeOpen, setDanfeOpen] = useState(false);
 
   function load() {
     setLoading(true);
@@ -234,6 +239,9 @@ export function FiscalNfePage() {
     catch { alert('DANFE indisponível (nota não autorizada na ACBr).'); }
   }
   async function visualizar(n: any) {
+    // 06/10/2026 — mesma troca do botão "Imprimir DANFE": exportação autorizada abre o DANFE
+    // PRÓPRIO (dualidade uCom/uTrib); devolução continua no PDF nativo da ACBr.
+    if (n.status === 'AUTORIZADA' && n.tipo === 'EXPORTACAO') { setSel(n); setDanfeOpen(true); return; }
     if (n.status === 'AUTORIZADA') return abrirPdf(n);
     if (n.acbr_id) { try { const r = await api.get(`/fiscal/nfe/${n.id}/xml`, { responseType: 'blob' }); const url = URL.createObjectURL(r.data); window.open(url, '_blank'); setTimeout(() => URL.revokeObjectURL(url), 60_000); return; } catch { /* */ } }
     alert(`NF-e ${n.numero} · ${STATUS[n.status]?.label || n.status}\n\n${n.motivo_rejeicao || 'Sem documento disponível.'}`);
@@ -326,7 +334,13 @@ export function FiscalNfePage() {
             <ActionBtn icon={I.check} label="Validar XML" onClick={() => validarXml(sel)} disabled={!can(!!sel?.acbr_id)} busy={busy === 'val'} />
             <ActionBtn icon={I.edit} label="Eventos (CC-e)" onClick={() => setCce(true)} disabled={!can(sel?.status === 'AUTORIZADA')} />
             <ActionBtn icon={I.mail} label="E-mail" onClick={() => setEmailOpen(true)} disabled={!can(!!sel?.acbr_id)} />
-            <ActionBtn icon={I.printer} label="Imprimir DANFE" onClick={() => abrirPdf(sel)} disabled={!can(sel?.status === 'AUTORIZADA')} />
+            {/* 06/10/2026 — troca o PDF nativo da ACBr (sem dualidade uCom/uTrib) pelo DANFE
+                PRÓPRIO da casa (mesmo usado no Processo), que já resolve isso. Só vale para
+                exportação — devolução (tipo LOCAL) não tem a dualidade comercial×tributável no
+                mesmo sentido, então continua no PDF nativo. */}
+            <ActionBtn icon={I.printer} label="Imprimir DANFE"
+              onClick={() => sel?.tipo === 'EXPORTACAO' ? setDanfeOpen(true) : abrirPdf(sel)}
+              disabled={!can(sel?.status === 'AUTORIZADA')} />
             <ActionBtn icon={I.x} label="Cancelar NF-e" danger onClick={() => setCanc(true)} disabled={!can(sel?.status === 'AUTORIZADA')} />
           </div>
         </div>
@@ -335,6 +349,7 @@ export function FiscalNfePage() {
       {cce && sel && <CCeModal nfe={sel} onClose={() => setCce(false)} onDone={() => { setCce(false); alert('Carta de Correção enviada à SEFAZ.'); load(); }} />}
       {canc && sel && <CancelarModal nfe={sel} onClose={() => setCanc(false)} onDone={() => { setCanc(false); alert('NF-e cancelada na SEFAZ.'); load(); }} />}
       {emailOpen && sel && <EmailModal nfe={sel} onClose={() => setEmailOpen(false)} />}
+      {danfeOpen && sel && <DanfeModal nfeId={sel.id} onClose={() => setDanfeOpen(false)} />}
     </div>
   );
 }

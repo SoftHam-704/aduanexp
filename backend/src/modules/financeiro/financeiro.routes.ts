@@ -5,7 +5,7 @@ import {
   dashboardSummary,
   listPlanoContas, createPlanoContas, updatePlanoContas, deletePlanoContas,
   listCentroCusto, createCentroCusto, updateCentroCusto, deleteCentroCusto,
-  listContasPagar, getContaPagar, createContaPagar, deleteContaPagar, updateContaPagar,
+  listContasPagar, getContaPagar, createContaPagar, deleteContaPagar, deleteContasPagarLote, updateContaPagar,
   baixaContaPagar, estornoBaixaPagar, extratoContaPagar, relatorioContasPagar, listFornecedoresComConta, parcelasAbertas, baixaLoteContasPagar,
 } from './financeiro.controller';
 
@@ -31,6 +31,7 @@ router.post('/contas-pagar/:id/baixa', baixaContaPagar);
 router.get('/fornecedores', listFornecedoresComConta);
 router.get('/contas-pagar/abertas', parcelasAbertas);
 router.post('/contas-pagar/baixa-lote', baixaLoteContasPagar);
+router.post('/contas-pagar/excluir-lote', deleteContasPagarLote);
 router.get('/contas-pagar/relatorio', relatorioContasPagar);
 router.get('/contas-pagar/:id/extrato', extratoContaPagar);
 router.get('/contas-pagar/:id', getContaPagar);

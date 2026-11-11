@@ -44,6 +44,9 @@ export function CrtPage() {
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<any>(null);
   const [printId, setPrintId] = useState<string | null>(null);
+  // 09/09/2026: seleção de linha — mesma lógica do MIC (ver MicPage.tsx): sobrevive ao clique em
+  // Imprimir/Editar, só troca quando outra linha é clicada.
+  const [selId, setSelId] = useState<string | null>(null);
   const [refs, setRefs] = useState<{ transportadoras: any[]; clientes: any[]; moedas: any[] }>({ transportadoras: [], clientes: [], moedas: [] });
 
   function load() { setLoading(true); api.get('/crt').then((r) => setRows(r.data.data || [])).catch(() => setRows([])).finally(() => setLoading(false)); }
@@ -90,19 +93,25 @@ export function CrtPage() {
         <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <DataGrid
             rows={rows} loading={loading} rowKey={(c: any) => c.id} fill actionsWidth={120}
+            onRowClick={(c: any) => setSelId(c.id)} selectedKey={selId}
             emptyText="Nenhum CRT. Clique em “Novo CRT” para agrupar MICs."
             columns={[
-              { key: 'numero', label: 'Nº CRT', width: 120, mono: true, render: (c: any) => <span style={{ fontWeight: 700, color: G.text }}>{c.numero}</span> },
+              // 09/09/2026: número truncava com "..." em CRTs de mais dígitos — noTruncate faz a
+              // célula nunca cortar o conteúdo, independente da largura da coluna.
+              { key: 'numero', label: 'Nº CRT', width: 140, mono: true, noTruncate: true, render: (c: any) => <span style={{ fontWeight: 700, color: G.text }}>{c.numero}</span> },
               { key: 'data', label: 'Data', width: 110, sortValue: (c: any) => c.data_iso },
               { key: 'cliente_nome', label: 'Cliente (importador)', render: (c: any) => c.cliente_nome || '—' },
               { key: 'transportadora_nome', label: 'Transportadora', render: (c: any) => c.transportadora_nome || '—' },
               { key: 'mics', label: 'MICs', width: 70, align: 'right' },
               { key: 'valor', label: 'Valor', width: 130, align: 'right', sortValue: (c: any) => Number(c.valor), render: (c: any) => fmtBRL(c.valor) },
             ]}
+            // 09/09/2026: cada ação também marca a própria linha como selecionada — ver
+            // comentário equivalente em MicPage.tsx (imprimir/editar sem clicar na linha antes
+            // deixava a lista sem seleção visível ao voltar).
             actions={(c: any) => (
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                <button onClick={() => setPrintId(c.id)} title="Imprimir Carta de Porte" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.accent, padding: 4 }}><Ico d={I.printer} size={15} /></button>
-                <button onClick={() => editar(c.id)} title="Editar" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted, padding: 4 }}><Ico d={I.edit} size={15} /></button>
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }} onClick={(e) => e.stopPropagation()}>
+                <button onClick={() => { setSelId(c.id); setPrintId(c.id); }} title="Imprimir Carta de Porte" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.accent, padding: 4 }}><Ico d={I.printer} size={15} /></button>
+                <button onClick={() => { setSelId(c.id); editar(c.id); }} title="Editar" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted, padding: 4 }}><Ico d={I.edit} size={15} /></button>
                 <button onClick={() => excluir(c.id, c.numero)} title="Excluir" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.red, padding: 4 }}><Ico d={I.trash} size={14} /></button>
               </div>
             )}

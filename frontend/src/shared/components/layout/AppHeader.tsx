@@ -53,10 +53,12 @@ const GROUPS: Group[] = [
     { label: 'Factura Proforma', to: '/exportacao/proforma' },
     { label: 'Fatura Agregada', to: '/exportacao/fatura-agregada' },
     { label: 'Chaveamento', to: '/exportacao/chaveamento' },
+    { label: 'Auditoria Trib.', to: '/exportacao/auditoria-trib' },
     { label: 'DU-E', to: '/exportacao/due' },
   ] },
   { key: 'fiscal', label: 'Fiscal', items: [
     { label: 'NF-e Exportação', to: '/fiscal/nfe' },
+    { label: 'Envio ao Contador', to: '/fiscal/envio-contador' },
     // Módulo DFe (07/08/2026): MDF-e fica em FISCAL, junto da NF-e, porque é documento SEFAZ com
     // numeração e eventos próprios — diferente de MIC/CRT, que são waybill do Mercosul.
     { label: 'MDF-e', to: '/fiscal/mdfe' },

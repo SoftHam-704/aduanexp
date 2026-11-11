@@ -31,6 +31,7 @@ const I = {
   pdf: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/>',
   lupa: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
   doc: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
+  xls: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m8 13 3 5M11 13l-3 5"/><path d="M14.5 13v5h2"/>',
 };
 
 const brl = (v: any) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -150,6 +151,48 @@ const btnSec: React.CSSProperties = { display: 'flex', alignItems: 'center', gap
 const hoje = () => new Date().toISOString().slice(0, 10);
 const trintaDias = () => new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
 
+// ── Exportar para Excel (CSV) — 01/10/2026, pedido do dono ──────────────────────────────────
+// João (Colorado) paga R$800 por frete mas lança R$600 no MIC — decisão operacional dele, o
+// sistema não mexe nisso. O que falta é dar a ele um jeito de AJUSTAR o valor fora da tela: abre
+// no Excel, corrige a coluna de frete na planilha, sem precisar que o AduanExp saiba por quê.
+// CSV (não .xlsx binário) porque não precisa de lib nova: Excel BR abre `;`-separado nativamente,
+// BOM UTF-8 preserva acento, e o número com vírgula decimal (sem separador de milhar) é
+// reconhecido como NÚMERO editável — não cai em texto. Genérico: serve pros 5 relatórios, não só
+// Transportes, reaproveitando as mesmas colunas (`rel.cols`) e dados (`dados.linhas`) da tela —
+// o que se vê no preview é exatamente o que sai na planilha.
+// Colunas que o backend popula com NUMERIC — o driver `pg` devolve NUMERIC como STRING, não
+// number ("800.00", não 800), então `typeof v === 'number'` nunca pega o frete/valor/peso. O
+// formatador da coluna (brl/qtd) é o sinal confiável de "isto é numérico" — não o `typeof` nem o
+// alinhamento (`al:'right'` também é usado por Nº de NF-e/processo, que são identificadores).
+function valorParaCsv(v: any, col: Col): string {
+  if (v == null || v === '') return '';
+  if (col.f === brl || col.f === qtd || col.f === int) {
+    const n = Number(v);
+    return Number.isFinite(n) ? String(n).replace('.', ',') : String(v);
+  }
+  return String(v);
+}
+function csvCell(v: string): string {
+  // Excel BR: aspas quando o texto tem `;`, quebra de linha ou aspas — senão fica como está
+  // (sem aspas em número, pra continuar editável).
+  if (/[;"\n]/.test(v)) return `"${v.replace(/"/g, '""')}"`;
+  return v;
+}
+function exportarCsv(rel: typeof RELATORIOS[number], dados: any) {
+  const linhas: string[] = [];
+  linhas.push(rel.cols.map((c) => csvCell(c.t)).join(';'));
+  for (const l of dados.linhas) {
+    linhas.push(rel.cols.map((c) => csvCell(valorParaCsv(l[c.k], c))).join(';'));
+  }
+  const csv = '﻿' + linhas.join('\r\n'); // BOM: Excel reconhece UTF-8 com acento
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `${rel.id}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 export function RelatoriosPage() {
   // Cada item do menu Relatórios abre a tela JÁ no relatório escolhido (`/relatorios/:rel`).
   // Obrigar a escolher de novo depois de clicar no menu é pedir a mesma decisão duas vezes.
@@ -266,6 +309,11 @@ export function RelatoriosPage() {
               {dados ? `${dados.linhas.length} linha(s) · confira antes de imprimir` : 'Escolha o relatório e gere o preview'}
             </span>
             <div style={{ display: 'flex', gap: 9 }}>
+              <button onClick={() => dados && exportarCsv(sel, dados)} disabled={!dados}
+                title="Baixa um .csv que abre no Excel — ajuste valores (ex.: frete) na planilha sem mexer no sistema"
+                style={{ ...btnSec, opacity: dados ? 1 : .45 }}>
+                <Ico d={I.xls} size={14} /> Exportar Excel
+              </button>
               <button onClick={() => folha.current && exportarPdf(folha.current, `${sel.id}.pdf`)} disabled={!dados}
                 style={{ ...btnSec, opacity: dados ? 1 : .45 }}>
                 <Ico d={I.pdf} size={14} /> Exportar PDF

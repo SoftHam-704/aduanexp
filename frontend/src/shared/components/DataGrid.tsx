@@ -14,6 +14,10 @@ export interface GridCol<T = any> {
   sortable?: boolean;        // default true
   sortValue?: (row: T) => any;
   render?: (row: T) => ReactNode;
+  // 09/09/2026: colunas de NÚMERO/CÓDIGO (nº do MIC/CRT, chave de acesso) não podem truncar com
+  // "..." — o conteúdo inteiro é o dado, não uma descrição que se resume. O padrão (nowrap +
+  // ellipsis) continua certo para texto longo (descrição, endereço); esta é a fuga explícita.
+  noTruncate?: boolean;
 }
 
 const mono = "'IBM Plex Mono',monospace";
@@ -112,7 +116,7 @@ export function DataGrid<T = any>({ columns, rows, rowKey, actions, actionsWidth
             <tr key={rowKey(row)} onClick={onRowClick ? () => onRowClick(row) : undefined}
               style={{ borderTop: '1px solid var(--ae-hairline, rgba(174,191,206,.08))', cursor: onRowClick ? 'pointer' : undefined, background: sel ? 'var(--ae-accent-soft, rgba(25,182,130,.14))' : undefined, boxShadow: sel ? 'inset 3px 0 0 var(--ae-accent, #19B682)' : undefined }}>
               {columns.map((col) => (
-                <td key={col.key} style={{ padding: '10px 14px', textAlign: col.align || 'left', color: muted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', borderRight: `1px solid var(--ae-grid, rgba(174,191,206,.06))`, fontFamily: col.mono ? mono : undefined }}>
+                <td key={col.key} style={{ padding: '10px 14px', textAlign: col.align || 'left', color: muted, whiteSpace: 'nowrap', overflow: col.noTruncate ? 'visible' : 'hidden', textOverflow: col.noTruncate ? 'clip' : 'ellipsis', borderRight: `1px solid var(--ae-grid, rgba(174,191,206,.06))`, fontFamily: col.mono ? mono : undefined }}>
                   {col.render ? col.render(row) : ((row as any)[col.key] ?? '—')}
                 </td>
               ))}

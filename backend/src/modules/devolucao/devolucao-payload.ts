@@ -49,6 +49,13 @@ export const CFOP_DEVOLUCAO: Record<string, string> = {
   '401': '411', '402': '411', '403': '411', '404': '411', // venda c/ ST → devolução c/ ST
   '910': '911', '911': '910',                             // bonificação/brinde
   '116': '201', '117': '201',                             // venda p/ industrialização
+  // 14/09/2026 (Colorado, caso real): a Fibracampo vendeu com CFOP 5501 — "Remessa de produção
+  // do estabelecimento, com fim específico de exportação" — para a Colorado (trading). Devolução
+  // dessa operação usa CFOP 503 (miolo), par oficial de 501/504/505 na família "fim específico de
+  // exportação" da tabela CFOP (Convênio S/Nº 1970, Anexo II SINIEF / ajustes SINIEF 07/01 e
+  // 19/07 que trataram exportação indireta). Não confundir com 123 (compra p/ industrialização
+  // em outra empresa) — miolo diferente, família diferente.
+  '501': '503', '504': '503', '505': '503',
 };
 
 /** CFOP de devolução a partir do CFOP da origem + se a devolução é interestadual. */
@@ -218,6 +225,12 @@ export function buildDevolucaoPayload(opts: {
   serie?: number;
   transporte?: TransporteDevolucao;
   observacoes?: string;
+  // 14/09/2026 — par CST/cClassTrib do IBS/CBS a usar quando o CFOP da devolução for da família
+  // "fim específico de exportação" (miolo 503) — ver comentário grande em `espelhaIbsCbs`.
+  // Vem de `config_nfe.ibscbs_cst_devolucao`/`ibscbs_cclasstrib_devolucao` (configurável, mesmo
+  // padrão da exportação — a tabela oficial da SEFAZ tem gaps e muda). Default '410'/'410999'
+  // aplicado pelo controller quando a config ainda não foi ajustada.
+  ibscbsDevolucao?: { cst: string; cClassTrib: string };
 }) {
   const { nf, sel, emit, numero, ambiente } = opts;
   const tpAmb = ambiente === 'producao' ? 1 : 2;
@@ -340,8 +353,26 @@ export function buildDevolucaoPayload(opts: {
       PIS: o.pis_grupo ? { [o.pis_grupo]: montaPisCofins(o.pis!, o.pis_grupo, f, 'PIS') } : { PISNT: { CST: '07' } },
       COFINS: o.cofins_grupo ? { [o.cofins_grupo]: montaPisCofins(o.cofins!, o.cofins_grupo, f, 'COFINS') } : { COFINSNT: { CST: '07' } },
     };
-    // Reforma tributária: espelha o par CST/cClassTrib da origem quando existir.
-    if (o.ibscbs) {
+    // ── Reforma tributária: IBS/CBS ────────────────────────────────────────────────────────
+    // 🔴 14/09/2026 — Colorado, rejeição real: cStat 1026 "Alíquota do IBS da UF inválida".
+    // A 1ª versão espelhava CEGAMENTE o CST/cClassTrib da nota de ORIGEM. Quando a origem tinha
+    // CFOP 5501 ("remessa com fim específico de exportação"), o item vinha com CST 410 /
+    // cClassTrib 410004 — imunidade de EXPORTAÇÃO, correto ali. Mas a devolução (CFOP 5503) NÃO
+    // é uma operação de exportação — herdar o código de imunidade de exportação faz a SEFAZ
+    // recusar a alíquota (zerada) como inválida para essa operação.
+    // Fix: quando o CFOP DESTA DEVOLUÇÃO é da família "fim específico de exportação" (miolo
+    // 501/503/504/505 — mesma família de CFOP_DEVOLUCAO acima), usa o par override de
+    // `config_nfe.ibscbs_cst_devolucao`/`ibscbs_cclasstrib_devolucao` (default 410/410999 —
+    // "operações não onerosas sem previsão de tributação", pesquisa fiscal LC 214/2025 art. 17 +
+    // comunidade contábil; SEM fonte SEFAZ 100% explícita pra este CFOP — por isso configurável,
+    // não hardcoded, mesmo motivo que levou o par de exportação a ficar configurável em 03/08).
+    // Fora dessa família, continua espelhando a origem normalmente (comportamento anterior).
+    const ehFimEspecificoExport = /503$/.test(cfop);
+    if (ehFimEspecificoExport && opts.ibscbsDevolucao) {
+      // ⚠️ gIBSCBS é VEDADO quando CST=410 (mesma regra já descoberta na exportação, ver
+      // nfe-export-payload.ts): sem alíquota, o subgrupo não é preenchido — só CST+cClassTrib.
+      imposto.IBSCBS = { CST: opts.ibscbsDevolucao.cst, cClassTrib: opts.ibscbsDevolucao.cClassTrib };
+    } else if (o.ibscbs) {
       const gr = espelhaIbsCbs(o.ibscbs, f);
       imposto.IBSCBS = gr;
       const gg = gr.gIBSCBS;

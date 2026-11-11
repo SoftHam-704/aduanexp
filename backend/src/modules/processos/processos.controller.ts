@@ -28,10 +28,34 @@ export async function listMemorandos(req: Request, res: Response, next: NextFunc
     // andamento=1 (default): só memorandos com processo em andamento (sem DU-E) ou ainda sem processo.
     // andamento=0: mostra todos (inclui os já devidamente exportados).
     const soAndamento = String(req.query.andamento ?? '1') !== '0';
+    // 22/09/2026: busca também por Nº DE PROCESSO ou Nº DA NF-e — antes só achava por
+    // fornecedor/referência do memorando. Quando `q` é numérico, casa contra `processos.numero`,
+    // `processos.numero_nota` (número fixado na emissão) e `nfes_saida.numero` (pode divergir do
+    // processo em reemissão) — e nesse caso IGNORA o filtro de ano, porque o operador lembra do
+    // número do processo/nota, não em qual ano ele foi criado.
+    const qNumerico = /^\d+$/.test(q);
     const params: any[] = [ano];
     let filtro = '';
-    if (q) { params.push(`%${q}%`); filtro = ` AND (f.nome ILIKE $2 OR m.referencia ILIKE $2)`; }
-    if (soAndamento) {
+    let anoFiltro = ' AND m.ano = $1';
+    if (q) {
+      if (qNumerico) {
+        params.push(Number(q));
+        filtro = ` AND EXISTS (
+          SELECT 1 FROM processos p2
+           WHERE p2.memorando_id = m.id AND p2.ativo AND (
+             p2.numero = $2 OR p2.numero_nota = $2 OR
+             EXISTS (SELECT 1 FROM nfes_saida ns2 WHERE ns2.processo_id = p2.id AND ns2.numero = $2)
+           ))`;
+        anoFiltro = ''; // número de processo/NF-e é específico o bastante — não restringe por ano
+      } else {
+        params.push(`%${q}%`);
+        filtro = ` AND (f.nome ILIKE $2 OR m.referencia ILIKE $2)`;
+      }
+    }
+    // Busca por número específico já é precisa o bastante — não esconde memorando "finalizado"
+    // atrás do filtro de andamento (o operador procurando um nº de processo/NF-e quer achá-lo,
+    // mesmo que o memorando já tenha DU-E).
+    if (soAndamento && !qNumerico) {
       filtro += `
         AND (
           NOT EXISTS (SELECT 1 FROM processos p WHERE p.memorando_id = m.id AND p.ativo)
@@ -47,7 +71,7 @@ export async function listMemorandos(req: Request, res: Response, next: NextFunc
       FROM memorandos m
       JOIN fornecedores f ON f.id = m.fornecedor_id
       LEFT JOIN usuarios u ON u.id = m.funcionario_id
-      WHERE m.ativo = true AND m.ano = $1${filtro}
+      WHERE m.ativo = true${anoFiltro}${filtro}
       ORDER BY m.numero DESC`, params);
     const k = await db.query(`
       SELECT COUNT(DISTINCT m.id)::int AS memorandos, COUNT(p.id)::int AS processos,
@@ -534,7 +558,37 @@ export async function listProcessos(req: Request, res: Response, next: NextFunct
       JOIN clientes c ON c.id = p.cliente_id
       LEFT JOIN public.corredores cor ON cor.codigo = p.corredor_codigo
       WHERE p.memorando_id = $1 AND p.ativo = true
-      ORDER BY p.data, p.numero`, [memorandoId]);
+      -- 22/09/2026: pedido do dono — processo mais recente primeiro, não por último.
+      ORDER BY p.data DESC, p.numero DESC`, [memorandoId]);
+    res.json({ success: true, data: r.rows });
+  } catch (e) { next(e); }
+}
+
+// 06/10/2026 — pedido do Amarildo: 14 notas de fornecedores diferentes para lançar num dia,
+// e `listProcessos` exige memorando_id (um fornecedor por vez) — ele tinha que trocar de
+// memorando a cada nota só para achar o processo e digitar o nº. Esta lista junta os processos
+// PRONTOS PARA EMITIR de QUALQUER memorando/fornecedor, para alimentar uma fila de emissão sem
+// trocar de tela. "Pronto" = ativo, com itens vinculados, e sem NF-e autorizada/processando
+// (mesmo predicado de bloqueado_fiscal usado em listProcessos/processoTemNfeAtiva).
+export async function listPendentesEmissao(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!;
+    const r = await db.query(`
+      SELECT p.id, p.numero, p.numero_nota, p.data, p.total_nota,
+             m.referencia AS memorando_ref, f.nome AS fornecedor_nome,
+             c.razao_social AS cliente_nome, cor.nome AS corredor_nome,
+             (SELECT count(*) FROM itens_processo i WHERE i.processo_id = p.id)::int AS itens
+      FROM processos p
+      JOIN memorandos m ON m.id = p.memorando_id
+      JOIN fornecedores f ON f.id = m.fornecedor_id
+      JOIN clientes c ON c.id = p.cliente_id
+      LEFT JOIN public.corredores cor ON cor.codigo = p.corredor_codigo
+      WHERE p.ativo = true
+        AND EXISTS (SELECT 1 FROM itens_processo i WHERE i.processo_id = p.id)
+        AND NOT EXISTS (
+          SELECT 1 FROM nfes_saida ns WHERE ns.processo_id = p.id AND ns.tipo = 'EXPORTACAO' AND ns.status IN ('AUTORIZADA', 'PROCESSANDO')
+        )
+      ORDER BY m.referencia, p.data, p.numero`);
     res.json({ success: true, data: r.rows });
   } catch (e) { next(e); }
 }
@@ -563,7 +617,12 @@ export async function getProcesso(req: Request, res: Response, next: NextFunctio
       WHERE p.id = $1`, [id]);
     if (!p.rows.length) { res.status(404).json({ success: false, message: 'Processo não encontrado.' }); return; }
     const proc = p.rows[0];
-    const itens = await db.query(`SELECT * FROM itens_processo WHERE processo_id = $1 ORDER BY COALESCE(sequencia_xml, sequencia), sequencia`, [id]);
+    // 22/09/2026: ORDER BY era COALESCE(sequencia_xml, sequencia) — mas sequencia_xml é o nItem
+    // DENTRO de cada XML anexado, reinicia em 1 a cada novo XML vinculado ao mesmo processo. Com
+    // 2+ XMLs, itens do 2º XML (sequencia_xml=1) apareciam ANTES de itens do 1º (sequencia_xml=5),
+    // embaralhando a ordem real de vínculo. `sequencia` é o contador GLOBAL incremental do
+    // processo (vincularCore, MAX+1) — é o critério certo de ordem de exibição.
+    const itens = await db.query(`SELECT * FROM itens_processo WHERE processo_id = $1 ORDER BY sequencia`, [id]);
     const vol = await db.query(`SELECT * FROM processo_volumes WHERE processo_id = $1`, [id]);
     // checklist derivado do corredor
     const checklist = proc.corredor_codigo ? (await db.query(`
@@ -648,8 +707,16 @@ export async function updateProcesso(req: Request, res: Response, next: NextFunc
       // number (o body chega via JSON — pode vir string) antes de comparar com a coluna
       // integer; `|| null` espelha a mesma expressão usada mais abaixo no UPDATE.
       const numeroNotaNovo: number | null = (b.numero_nota || b.numero_nota === 0) ? Number(b.numero_nota) : null;
-      const cur = await c.query(`SELECT numero_nota FROM processos WHERE id=$1`, [id]);
+      const cur = await c.query(`SELECT numero_nota, tipo_exportacao FROM processos WHERE id=$1`, [id]);
       if (!cur.rows.length) throw new Error('NOT_FOUND');
+      // Tipo de exportação (INDIRETA 7501 | DIRETA 7102): só muda antes de existir NF-e ativa —
+      // depois dela o CFOP já foi transmitido e trocar o tipo desalinharia DU-E e espelho.
+      // Campo ausente = mantém o atual (tela antiga não zera a escolha).
+      const tipoNovo = b.tipo_exportacao === undefined || b.tipo_exportacao === null || b.tipo_exportacao === '' ? null : String(b.tipo_exportacao).toUpperCase();
+      if (tipoNovo !== null && tipoNovo !== 'INDIRETA' && tipoNovo !== 'DIRETA') throw new Error('TIPO_EXPORTACAO_INVALIDO');
+      if (tipoNovo !== null && tipoNovo !== (cur.rows[0].tipo_exportacao || 'INDIRETA') && await processoTemNfeAtiva(c, id)) {
+        throw new Error('TIPO_COM_NFE_ATIVA');
+      }
       const numeroNotaAtualRaw = cur.rows[0].numero_nota;
       const numeroNotaAtual: number | null = (numeroNotaAtualRaw === null || numeroNotaAtualRaw === undefined) ? null : Number(numeroNotaAtualRaw);
       if (numeroNotaNovo !== numeroNotaAtual && await processoTemNfeAtiva(c, id)) {
@@ -687,7 +754,8 @@ export async function updateProcesso(req: Request, res: Response, next: NextFunc
            -- Nº da DU-E (03/09/2026): identificador SEPARADO da chave. O legado Delphi sempre
            -- teve os dois; aqui só havia a chave, e a falta do campo certo empurrou anotação
            -- livre para dentro dela. COALESCE para tela antiga não apagar o valor.
-           numero_due = COALESCE($25, numero_due), atualizado_em = now()
+           numero_due = COALESCE($25, numero_due),
+           tipo_exportacao = COALESCE($26, tipo_exportacao), atualizado_em = now()
          WHERE id = $1 RETURNING id`,
         [id, b.data || null, b.cliente_id || null, b.corredor_codigo || null, b.modal || null, b.regime || null,
          b.incoterm_id || null, b.pais_destino_id || null, b.transportadora_id || null, b.veiculo_id || null,
@@ -695,7 +763,8 @@ export async function updateProcesso(req: Request, res: Response, next: NextFunc
          b.declaracao_despacho || null, b.chave_due || null, b.mic || null, b.crt || null, b.numero_fatura || null,
          b.percentual_desconto ?? 0, b.valor_desconto ?? 0, b.outras_despesas ?? 0, b.observacoes || null,
          b.modalidade_frete || null,
-         b.numero_due === undefined ? null : (String(b.numero_due).trim().toUpperCase() || null)]);
+         b.numero_due === undefined ? null : (String(b.numero_due).trim().toUpperCase() || null),
+         tipoNovo]);
       if (!upd.rows.length) throw new Error('NOT_FOUND');
       if (volumes) {
         await c.query(
@@ -704,7 +773,9 @@ export async function updateProcesso(req: Request, res: Response, next: NextFunc
            ON CONFLICT (processo_id) DO UPDATE SET
              quantidade=EXCLUDED.quantidade, especie=EXCLUDED.especie, marca=EXCLUDED.marca, numeracao=EXCLUDED.numeracao,
              peso_liquido=EXCLUDED.peso_liquido, peso_bruto=EXCLUDED.peso_bruto, valor=EXCLUDED.valor, frete=EXCLUDED.frete, atualizado_em=now()`,
-          [id, volumes.quantidade || null, volumes.especie || null, volumes.marca || null, volumes.numeracao || null,
+          // trim() em especie/marca (21/10/2026): evita gravar "REAL METAIS " com espaço
+          // sobrando no fim — a ACBr rejeita esse formato na emissão (ver nfe-export-payload.ts).
+          [id, volumes.quantidade || null, String(volumes.especie || '').trim() || null, String(volumes.marca || '').trim() || null, volumes.numeracao || null,
            volumes.peso_liquido || null, volumes.peso_bruto || null, volumes.valor || null, volumes.frete || null]);
       }
       await recomputeProcessoTotais(c, id);
@@ -712,11 +783,42 @@ export async function updateProcesso(req: Request, res: Response, next: NextFunc
     res.json({ success: true, message: 'Processo atualizado.' });
   } catch (e: any) {
     if (e?.message === 'PROCESSO_COM_NFE_ATIVA') { res.status(409).json({ success: false, error: 'PROCESSO_COM_NFE_ATIVA', message: 'Processo com NF-e de exportação autorizada não pode ter o número da nota alterado. Cancele a NF-e antes.' }); return; }
+    if (e?.message === 'TIPO_EXPORTACAO_INVALIDO') { res.status(400).json({ success: false, error: 'TIPO_EXPORTACAO_INVALIDO', message: 'Tipo de exportação inválido. Use INDIRETA (CFOP 7501) ou DIRETA (CFOP 7102).' }); return; }
+    if (e?.message === 'TIPO_COM_NFE_ATIVA') { res.status(409).json({ success: false, error: 'TIPO_COM_NFE_ATIVA', message: 'Processo com NF-e de exportação autorizada não pode trocar o tipo de exportação (o CFOP já foi transmitido). Cancele a NF-e antes.' }); return; }
     if (e?.message === 'CHAVE_DUE_INVALIDA') { res.status(400).json({ success: false, error: 'CHAVE_DUE_INVALIDA', message: 'DU-E inválida. O número tem o formato 26BR001424417-7 (ano + BR + 9 dígitos + verificador). Para anotações, use o campo Observações — o que estiver aqui é impresso no MIC e no CRT como número oficial.' }); return; }
     if (e?.message === 'NUMERO_DUE_INVALIDO') { res.status(400).json({ success: false, error: 'NUMERO_DUE_INVALIDO', message: 'Nº da DU-E inválido. O formato do Siscomex é 26BR000610445-0 (ano + BR + 9 dígitos + verificador). Deixe vazio se a DU-E ainda não foi registrada.' }); return; }
     if (e?.message === 'NOT_FOUND') { res.status(404).json({ success: false, message: 'Processo não encontrado.' }); return; }
     // A-04 residual: unq_processos_numero_nota — numero_nota sobrepõe numero e é o nº que vai à
     // SEFAZ; sem esta tradução o operador levaria 500 cru do Postgres e perderia o formulário.
+    if (e?.code === '23505') { res.status(409).json({ success: false, error: 'NUMERO_NOTA_DUPLICADO', message: 'Já existe processo com este Nº da Nota de Exportação. Use outro número.' }); return; }
+    next(e);
+  }
+}
+
+// 06/10/2026 — fila de emissão: atualiza SÓ o nº da nota, sem passar pelo UPDATE completo de
+// updateProcesso (que zera corredor/modal/transportadora/DUE/MIC/CRT/fatura/observações de
+// quem não os manda no payload — correto para o form da aba Cabeçalho, que sempre envia tudo,
+// mas destrutivo se chamado com um objeto parcial {numero_nota} vindo da fila). Mesmas travas:
+// bloqueia troca se há NF-e ativa, traduz violação de UNIQUE em mensagem legível.
+export async function updateNumeroNota(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!; const { id } = req.params;
+    const b = req.body as Record<string, any>;
+    const numeroNotaNovo: number | null = (b.numero_nota || b.numero_nota === 0) ? Number(b.numero_nota) : null;
+    await db.transaction(async (c) => {
+      const cur = await c.query(`SELECT numero_nota FROM processos WHERE id=$1`, [id]);
+      if (!cur.rows.length) throw new Error('NOT_FOUND');
+      const numeroNotaAtualRaw = cur.rows[0].numero_nota;
+      const numeroNotaAtual: number | null = (numeroNotaAtualRaw === null || numeroNotaAtualRaw === undefined) ? null : Number(numeroNotaAtualRaw);
+      if (numeroNotaNovo !== numeroNotaAtual && await processoTemNfeAtiva(c, id)) {
+        throw new Error('PROCESSO_COM_NFE_ATIVA');
+      }
+      await c.query(`UPDATE processos SET numero_nota = $2, atualizado_em = now() WHERE id = $1`, [id, numeroNotaNovo]);
+    });
+    res.json({ success: true, message: 'Número da nota atualizado.' });
+  } catch (e: any) {
+    if (e?.message === 'PROCESSO_COM_NFE_ATIVA') { res.status(409).json({ success: false, error: 'PROCESSO_COM_NFE_ATIVA', message: 'Processo com NF-e de exportação autorizada não pode ter o número da nota alterado. Cancele a NF-e antes.' }); return; }
+    if (e?.message === 'NOT_FOUND') { res.status(404).json({ success: false, message: 'Processo não encontrado.' }); return; }
     if (e?.code === '23505') { res.status(409).json({ success: false, error: 'NUMERO_NOTA_DUPLICADO', message: 'Já existe processo com este Nº da Nota de Exportação. Use outro número.' }); return; }
     next(e);
   }
@@ -729,6 +831,11 @@ export async function createProcesso(req: Request, res: Response, next: NextFunc
       incoterm_id, moeda_id, pais_destino_id, transportadora_id, aduana_despacho, aduana_saida, observacoes } = req.body as Record<string, any>;
     if (!memorando_id) { res.status(400).json({ success: false, message: 'Processo precisa de um memorando (pai).' }); return; }
     if (!cliente_id) { res.status(400).json({ success: false, message: 'Informe o cliente (importador).' }); return; }
+    // Tipo de exportação: o que a tela mandar; se vier vazio, o padrão da empresa
+    // (Configurações › NF-e › CFOP: 7102 → DIRETA; qualquer outro → INDIRETA).
+    const tipoCriacao: 'INDIRETA' | 'DIRETA' = (tipo_exportacao === 'DIRETA' || tipo_exportacao === 'INDIRETA')
+      ? tipo_exportacao
+      : ((await db.query(`SELECT cfop_export_padrao FROM config_nfe LIMIT 1`)).rows[0]?.cfop_export_padrao === '7102' ? 'DIRETA' : 'INDIRETA');
     const r = await db.transaction(async (c) => {
       // D-03/A-04 (war game 2026-08-01): MAX+1 sem lock permite dois usuários concorrentes lerem
       // o mesmo número. Advisory lock TRANSACIONAL serializa os concorrentes dentro do mesmo
@@ -767,7 +874,7 @@ export async function createProcesso(req: Request, res: Response, next: NextFunc
       const ins = await c.query(
         `INSERT INTO processos (memorando_id, numero, data, cliente_id, corredor_codigo, modal, regime, tipo_exportacao, incoterm_id, moeda_id, pais_destino_id, transportadora_id, aduana_despacho, aduana_saida, observacoes)
          VALUES ($1,$2,$3,$4,$5,$6,$7,COALESCE($8,'INDIRETA'),$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
-        [memorando_id, numero, data || new Date().toISOString().slice(0, 10), cliente_id, corredor_codigo || null, modal || null, regime || null, tipo_exportacao || null, incoterm_id || null, moeda_id || null, pais_destino_id || null, transportadora_id || null, aduana_despacho || null, aduana_saida || null, observacoes || null]);
+        [memorando_id, numero, data || new Date().toISOString().slice(0, 10), cliente_id, corredor_codigo || null, modal || null, regime || null, tipoCriacao, incoterm_id || null, moeda_id || null, pais_destino_id || null, transportadora_id || null, aduana_despacho || null, aduana_saida || null, observacoes || null]);
       return ins.rows[0];
     });
     res.json({ success: true, data: r });
@@ -888,7 +995,10 @@ async function processoTemNfeAtiva(c: any, processoId: string): Promise<boolean>
 
 // Núcleo do vínculo (reusado por vincularItens e importarXmlNoProcesso): valida saldo,
 // ordena pela sequência do XML, cria itens_processo (valor de VENDA) + consumo_entrada.
-async function vincularCore(c: any, processoId: string, itens: { nota_entrada_item_id: string; quantidade: number }[]): Promise<number> {
+// `valor_unitario_venda` (opcional, 23/10/2026): preço de venda DIGITADO por unidade comercial.
+// Existe para a exportação DIRETA (7102), onde o preço é negociado (ex.: trator usado a
+// R$ 61.500) e não "custo × margem". Quando ausente, vale o de sempre (valor de venda da nota).
+async function vincularCore(c: any, processoId: string, itens: { nota_entrada_item_id: string; quantidade: number; valor_unitario_venda?: number | null }[]): Promise<number> {
   const seqR = await c.query(`SELECT COALESCE(MAX(sequencia),0) AS s FROM itens_processo WHERE processo_id=$1`, [processoId]);
   let seq = Number(seqR.rows[0].s);
   const ids = itens.map((i) => i.nota_entrada_item_id);
@@ -896,6 +1006,11 @@ async function vincularCore(c: any, processoId: string, itens: { nota_entrada_it
   const nitemById: Record<string, number> = Object.fromEntries(ord.rows.map((r: any) => [r.id, Number(r.numero_item) || 0]));
   const ordenados = [...itens].sort((a, b) => (nitemById[a.nota_entrada_item_id] || 0) - (nitemById[b.nota_entrada_item_id] || 0));
   let n = 0;
+  // Venda DIRETA (7102): o item é MERCADORIA ADQUIRIDA de terceiros. Se a nota de entrada é uma
+  // remessa com fim específico de exportação (5501/5502/6501/6502 — a "prova" do fornecedor),
+  // emitir 7102 em cima dela rompe essa prova (23/10/2026). Barra ANTES de qualquer escrita.
+  // O caminho inverso (7501 sobre nota comum) segue só avisando, como sempre.
+  const tipoProc = (await c.query(`SELECT tipo_exportacao FROM processos WHERE id = $1`, [processoId])).rows[0]?.tipo_exportacao;
   for (const it of ordenados) {
     const q = Number(it.quantidade);
     if (!(q > 0)) continue;
@@ -903,16 +1018,20 @@ async function vincularCore(c: any, processoId: string, itens: { nota_entrada_it
     // Sem isto, dois vínculos paralelos leem o mesmo saldo (MVCC) e ambos passam → saldo negativo.
     await c.query(`SELECT 1 FROM notas_entrada_itens WHERE id=$1 FOR UPDATE`, [it.nota_entrada_item_id]);
     const sal = await c.query(`
-      SELECT v.qtd_em_estoque, nei.descricao, nei.ncm, nei.unidade, nei.codigo_fornecedor, nei.produto_id, nei.numero_item AS nitem,
+      SELECT v.qtd_em_estoque, nei.descricao, nei.ncm, nei.unidade, nei.codigo_fornecedor, nei.produto_id, nei.numero_item AS nitem, nei.cfop AS cfop_entrada,
              nei.quantidade AS quantidade_comprada, nei.unidade_trib, nei.quantidade_trib AS quantidade_trib_comprada,
              COALESCE(nei.valor_venda_unitario, nei.valor_unitario, 0) AS vvu
       FROM v_saldo_entrada v JOIN notas_entrada_itens nei ON nei.id = v.nota_entrada_item_id
       WHERE v.nota_entrada_item_id = $1`, [it.nota_entrada_item_id]);
     if (!sal.rows.length) throw new Error('Item de estoque inexistente.');
     const row = sal.rows[0];
+    if (tipoProc === 'DIRETA' && ['5501', '5502', '6501', '6502'].includes(String(row.cfop_entrada || '').trim())) {
+      throw new Error(`Venda DIRETA (7102) não pode usar o item "${row.descricao || ''}": a nota de entrada é remessa com fim específico de exportação (CFOP ${row.cfop_entrada}). Use um processo de exportação INDIRETA (7501) para esse item.`);
+    }
     if (q > Number(row.qtd_em_estoque) + 1e-9) throw new Error(`Quantidade (${q}) acima do saldo (${row.qtd_em_estoque}) do item "${row.descricao || ''}".`);
     seq++;
-    const vvu = Number(row.vvu);
+    const precoDigitado = Number(it.valor_unitario_venda);
+    const vvu = (it.valor_unitario_venda != null && precoDigitado > 0) ? precoDigitado : Number(row.vvu);
     const valorTotal = Number((q * vvu).toFixed(2));
     // UAT 2026-08-01: propaga a DUALIDADE uCom/uTrib da nota de entrada em vez de copiar a
     // comercial (bug que fazia a NF-e de exportação sair "520 PEC / 520 PEC" quando deveria ser
@@ -988,11 +1107,27 @@ export async function listFornecedoresSaldo(req: Request, res: Response, next: N
   } catch (e) { next(e); }
 }
 
+// Preço de venda digitado (23/10/2026): só em processo DIRETA (7102) — na indireta o preço continua
+// vindo do valor de venda da nota (custo × margem), como a Colorado e a Cosmos sempre usaram.
+// Devolve a mensagem de erro (400) ou null se estiver tudo certo.
+async function erroPrecoDigitado(db: any, processoId: string, itens: any[]): Promise<string | null> {
+  const comPreco = itens.filter((i) => i && i.valor_unitario_venda !== undefined && i.valor_unitario_venda !== null && i.valor_unitario_venda !== '');
+  if (!comPreco.length) return null;
+  if (comPreco.some((i) => !(Number(i.valor_unitario_venda) > 0) || !Number.isFinite(Number(i.valor_unitario_venda)))) {
+    return 'Preço de venda inválido — informe um valor maior que zero.';
+  }
+  const t = (await db.query(`SELECT tipo_exportacao FROM processos WHERE id = $1`, [processoId])).rows[0]?.tipo_exportacao;
+  if (t !== 'DIRETA') return 'Preço de venda digitado só vale em processo de exportação DIRETA (7102). Na indireta o preço vem da nota (custo × margem).';
+  return null;
+}
+
 export async function vincularItens(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const db = req.db!; const { id } = req.params;
-    const itens = (req.body?.itens || []) as { nota_entrada_item_id: string; quantidade: number }[];
+    const itens = (req.body?.itens || []) as { nota_entrada_item_id: string; quantidade: number; valor_unitario_venda?: number | null }[];
     if (!Array.isArray(itens) || !itens.length) { res.status(400).json({ success: false, message: 'Selecione ao menos um item do estoque.' }); return; }
+    const erroPreco = await erroPrecoDigitado(db, id, itens);
+    if (erroPreco) { res.status(400).json({ success: false, message: erroPreco }); return; }
     const criados = await db.transaction(async (c) => {
       // D-02/A-01: nada de escrita antes desta checagem.
       if (await processoTemNfeAtiva(c, id)) throw new Error('PROCESSO_COM_NFE_ATIVA');
@@ -1003,7 +1138,7 @@ export async function vincularItens(req: Request, res: Response, next: NextFunct
     res.json({ success: true, message: `${criados} item(ns) vinculado(s) ao processo.` });
   } catch (e: any) {
     if (e?.message === 'PROCESSO_COM_NFE_ATIVA') { res.status(409).json({ success: false, error: 'PROCESSO_COM_NFE_ATIVA', message: 'Processo com NF-e de exportação autorizada não pode ter itens ou consumo alterados. Cancele a NF-e antes.' }); return; }
-    if (e?.message && /saldo|inexistente/.test(e.message)) { res.status(400).json({ success: false, message: e.message }); return; }
+    if (e?.message && /saldo|inexistente|fim espec/i.test(e.message)) { res.status(400).json({ success: false, message: e.message }); return; }
     next(e);
   }
 }
@@ -1020,7 +1155,13 @@ export async function importarXmlNoProcesso(req: Request, res: Response, next: N
     // Margem obrigatória (decisão do dono, UAT 05/08/2026). O operador importou 10 notas com
     // o campo zerado sem perceber — sem margem, o valor de venda sai igual ao de compra e a
     // NF-e de exportação vai com preço errado. Validado no SERVIDOR, não só na tela.
-    if (!(Number(percentual_acrescimo) > 0)) {
+    // Exceção (23/10/2026): se TODOS os itens marcados trazem o preço de venda digitado (7102), a
+    // margem não é necessária — o preço não vem de custo × margem. Qualquer item sem preço
+    // digitado mantém a regra de sempre.
+    const erroPreco = await erroPrecoDigitado(db, id, itens);
+    if (erroPreco) { res.status(400).json({ success: false, message: erroPreco }); return; }
+    const todosComPreco = (itens as any[]).filter((i) => Number(i.quantidade) > 0).every((i) => Number(i.valor_unitario_venda) > 0);
+    if (!(Number(percentual_acrescimo) > 0) && !todosComPreco) {
       res.status(400).json({ success: false, error: 'MARGEM_OBRIGATORIA',
         message: 'Informe o (%) de margem antes de importar — sem ele o valor de venda sai igual ao de compra.' });
       return;
@@ -1044,7 +1185,8 @@ export async function importarXmlNoProcesso(req: Request, res: Response, next: N
     const byNum: Record<number, string> = Object.fromEntries(neis.rows.map((r: any) => [Number(r.numero_item), r.id]));
     const sel = (itens as any[])
       .filter((it) => Number(it.quantidade) > 0 && byNum[Number(it.numero_item)])
-      .map((it) => ({ nota_entrada_item_id: byNum[Number(it.numero_item)], quantidade: Number(it.quantidade) }));
+      .map((it) => ({ nota_entrada_item_id: byNum[Number(it.numero_item)], quantidade: Number(it.quantidade),
+        valor_unitario_venda: Number(it.valor_unitario_venda) > 0 ? Number(it.valor_unitario_venda) : null }));
     if (!sel.length) { res.status(400).json({ success: false, message: 'Nenhum item válido selecionado.' }); return; }
     // 3) vincula (valida saldo dentro do core) + recalcula
     const criados = await db.transaction(async (c) => {
@@ -1059,7 +1201,7 @@ export async function importarXmlNoProcesso(req: Request, res: Response, next: N
       : 'Nota importada ao estoque';
     res.json({ success: true, message: `${base} · ${criados} item(ns) vinculado(s).`, aviso: imp.aviso || null });
   } catch (e: any) {
-    if (e?.message && /saldo|inexistente/.test(e.message)) { res.status(400).json({ success: false, message: e.message }); return; }
+    if (e?.message && /saldo|inexistente|fim espec/i.test(e.message)) { res.status(400).json({ success: false, message: e.message }); return; }
     next(e);
   }
 }
@@ -1073,14 +1215,19 @@ export async function getItemOrigem(req: Request, res: Response, next: NextFunct
       SELECT ce.id, ce.quantidade, nei.numero_item AS seq, nei.descricao, nei.quantidade AS qtd_comprada,
              ne.numero AS nota_numero, ne.chave, ne.data_emissao, f.nome AS fornecedor_nome,
              vs.qtd_em_estoque AS saldo,
-             -- Tributável do item de ENTRADA: é o que alimenta a NF-e de exportação e o
-             -- chaveamento, e é onde o erro do fornecedor aparece (07/08/2026).
+             -- Tributável do item de ENTRADA (referência/origem — ver comentário abaixo).
              nei.id AS nota_entrada_item_id, nei.unidade, nei.unidade_trib,
-             nei.quantidade_trib, nei.quantidade_trib_xml,
-             nei.trib_ajustada_em, nei.trib_ajustada_por
+             nei.quantidade_trib AS nota_quantidade_trib, nei.quantidade_trib_xml,
+             nei.trib_ajustada_em AS nota_trib_ajustada_em, nei.trib_ajustada_por AS nota_trib_ajustada_por,
+             -- 08/09/2026: quantidade_trib do ITENS_PROCESSO é o valor que REALMENTE alimenta a
+             -- NF-e de exportação e o chaveamento — pode ter sido corrigido individualmente
+             -- neste processo (updateQuantidadeTribProcesso), divergindo do rateio da nota.
+             ip.quantidade_trib, ip.quantidade_trib_original,
+             ip.trib_ajustada_em, ip.trib_ajustada_por, ip.trib_ajuste_motivo
       FROM consumo_entrada ce
       JOIN notas_entrada_itens nei ON nei.id = ce.nota_entrada_item_id
       JOIN notas_entrada ne ON ne.id = nei.nota_entrada_id
+      JOIN itens_processo ip ON ip.id = ce.item_processo_id
       LEFT JOIN v_saldo_entrada vs ON vs.nota_entrada_item_id = ce.nota_entrada_item_id
       LEFT JOIN fornecedores f ON f.id = ne.fornecedor_id
       WHERE ce.item_processo_id = $1 AND ce.origem = 'EXPORT'
@@ -1119,26 +1266,42 @@ export async function updateQuantidadeTrib(req: Request, res: Response, next: Ne
       return;
     }
     const item = (await db.query(
-      `SELECT id, quantidade, unidade, quantidade_trib, unidade_trib, quantidade_trib_xml, descricao
+      `SELECT id, quantidade, unidade, quantidade_trib, unidade_trib, quantidade_trib_xml, descricao,
+              nota_entrada_id, numero_item
          FROM notas_entrada_itens WHERE id = $1`, [neiId])).rows[0];
     if (!item) { res.status(404).json({ success: false, message: 'Item da nota de entrada não encontrado.' }); return; }
 
-    const travado = (await db.query(`
-      SELECT p.numero, n.status
+    // ── SEM TRAVA DE XML (removida em 08/09/2026, o mesmo dia em que entrou) ───────────────
+    // A versão anterior recusava a correção quando o XML trazia qCom = qTrib, exigindo
+    // confirmação explícita. Premissa errada: presumia que "XML sem divergência" só podia
+    // significar erro do fornecedor. Mas a Cosmos ajusta manualmente por rotina — o produto
+    // tem uma conversão real (ex.: M2 nominal de caixa × M2 útil) que o XML do fornecedor não
+    // declara, porque ele nem diferencia os dois campos. Quem decide isso é quem conhece o
+    // produto, não uma regex comparando dois números do XML. A auditoria fica em
+    // `GET /processos/auditoria/trib-ajustada` (lista os ajustes para revisão humana), que é
+    // onde esse tipo de decisão deve ser vigiado — não numa trava que bloqueia quem sabe o
+    // que faz e deixa passar quem não sabe (a Isabel sabia exatamente o fator: 0,8 e 6/7,
+    // exatos nos dois casos — não foi engano).
+
+    // ── SEM TRAVA DE "NF-e JÁ AUTORIZADA" (removida em 08/09/2026) ──────────────────────────
+    // Existia uma trava aqui que bloqueava a correção quando o item já tinha sido exportado
+    // numa NF-e AUTORIZADA/PROCESSANDO — pensada para não deixar o chaveamento divergir da nota
+    // transmitida "sem avisar". Mas isso trancava justamente o caso real que motivou esta rota:
+    // um erro só é PERCEBIDO tarde (no lançamento da DU-E no Fazcomex), quando a NF-e já está
+    // autorizada há dias — exigir cancelamento da NF-e para corrigir um campo de auditoria
+    // interna é fora de proporção. O `payload` da NF-e é snapshot imutável e não é tocado por
+    // este UPDATE de qualquer forma (regra 4 do projeto) — corrigir aqui não reescreve o que foi
+    // transmitido à SEFAZ, só a base interna (relatórios, próximas telas, próximo chaveamento).
+    // Quando há NF-e ativa consumindo o item, a resposta carrega `nfes_ativas` com o que cada
+    // uma transmitiu, para o frontend avisar explicitamente do descompasso.
+    const nfesAtivas = (await db.query(`
+      SELECT p.numero AS processo, n.numero AS nfe, n.status
         FROM consumo_entrada ce
         JOIN itens_processo ip ON ip.id = ce.item_processo_id
         JOIN processos p ON p.id = ip.processo_id
         JOIN nfes_saida n ON n.processo_id = p.id
        WHERE ce.nota_entrada_item_id = $1
-         AND n.tipo = 'EXPORTACAO' AND n.status IN ('AUTORIZADA', 'PROCESSANDO')
-       LIMIT 1`, [neiId])).rows[0];
-    if (travado) {
-      res.status(409).json({
-        success: false, error: 'ITEM_EM_NFE_ATIVA',
-        message: `Este item já foi exportado no processo ${travado.numero}, cuja NF-e está ${travado.status}. Corrigir a quantidade tributável agora faria o chaveamento divergir da nota transmitida. Cancele a NF-e antes de ajustar.`,
-      });
-      return;
-    }
+         AND n.tipo = 'EXPORTACAO' AND n.status IN ('AUTORIZADA', 'PROCESSANDO')`, [neiId])).rows;
 
     // Valor igual ao atual = não carimba o rastro. Sem isso, salvar a tela sem mexer no campo
     // marcaria o item como "corrigido manualmente" e criaria registro de um ajuste que não
@@ -1180,6 +1343,14 @@ export async function updateQuantidadeTrib(req: Request, res: Response, next: Ne
       // O rateio aqui repete o de `vincularCore`, na mesma ordem: tributável proporcional à
       // quantidade consumida, preço unitário tributável = valor total ÷ tributável, e peso
       // líquido = tributável quando a unidade tributável é KG.
+      //
+      // 🔴 08/09/2026 — NÃO sobrescreve processo já corrigido individualmente. Bug real da
+      // Cosmos: um item consumido por 2 processos, corrigido com fator 0,8 na nota, foi
+      // propagado IGUALMENTE para os dois — mas só um dos processos tinha o problema do
+      // fornecedor. O rateio proporcional assume "mesmo fator em todo processo", que é
+      // coincidência, não regra. `ip.quantidade_trib_original IS NULL` = este processo nunca
+      // foi corrigido diretamente (ver `updateQuantidadeTribProcesso`) — só esses recebem o
+      // valor propagado da nota; quem já tem correção própria por processo fica intocado.
       const itens = await c.query(`
         UPDATE itens_processo ip
            SET quantidade_trib = calc.qtd_trib,
@@ -1197,7 +1368,7 @@ export async function updateQuantidadeTrib(req: Request, res: Response, next: Ne
              WHERE ce.nota_entrada_item_id = $2 AND ce.origem = 'EXPORT'
              GROUP BY ce.item_processo_id, nei.quantidade, nei.unidade_trib, nei.unidade
           ) calc
-         WHERE ip.id = calc.item_processo_id
+         WHERE ip.id = calc.item_processo_id AND ip.quantidade_trib_original IS NULL
         RETURNING ip.processo_id, ip.quantidade_trib`, [nova, neiId]);
 
       // Peso do processo é derivado do peso líquido dos itens — recalcular após mexer nele.
@@ -1207,12 +1378,190 @@ export async function updateQuantidadeTrib(req: Request, res: Response, next: Ne
       return { item: r.rows[0], itensAtualizados: itens.rows.length };
     });
 
+    const avisoNfe = nfesAtivas.length
+      ? ` ⚠ ${nfesAtivas.length} NF-e(s) já transmitida(s) à SEFAZ com este item (${nfesAtivas.map((n: any) => `NF-e ${n.nfe}/proc. ${n.processo} — ${n.status}`).join('; ')}) NÃO são alteradas — o XML já autorizado continua com o valor antigo. Esta correção vale para o registro interno e a partir da próxima exportação.`
+      : '';
     res.json({
-      success: true, data: out.item,
-      message: out.itensAtualizados
+      success: true, data: out.item, nfes_ativas: nfesAtivas,
+      message: (out.itensAtualizados
         ? `Quantidade tributável corrigida e propagada para ${out.itensAtualizados} item(ns) de processo. O XML original da nota foi preservado.`
-        : 'Quantidade tributável corrigida. O XML original da nota foi preservado.',
+        : 'Quantidade tributável corrigida. O XML original da nota foi preservado.') + avisoNfe,
     });
+  } catch (e) { next(e); }
+}
+
+/**
+ * PUT /processos/:id/itens/:itemId/quantidade-trib — corrige a quantidade TRIBUTÁVEL de UM item
+ * de PROCESSO específico, sem afetar outros processos que consomem a mesma nota de entrada.
+ *
+ * ── POR QUE ISTO EXISTE (08/09/2026) ─────────────────────────────────────────────────────────
+ * `updateQuantidadeTrib` corrige a NOTA e propaga por RATEIO PROPORCIONAL para todos os
+ * processos que a consomem. Bug real (Cosmos, item NE 4018 MI / nota 49442, relatado pelo
+ * Amarildo): esse item foi consumido pelos processos 18020 e 18021; a correção de fator 0,8
+ * feita na nota foi propagada IGUALMENTE para os dois, mas só um deles deveria ter esse fator —
+ * o outro devia manter comercial = tributável. O rateio proporcional assume "mesmo fator em todo
+ * processo que consome a nota", que é coincidência, não regra: cada processo pode legitimamente
+ * ter sua própria quantidade tributável correta.
+ *
+ * Esta rota grava DIRETO em `itens_processo.quantidade_trib`, com o mesmo padrão de rastro que a
+ * nota já tem (`quantidade_trib_original` guardado só na 1ª correção via COALESCE,
+ * `trib_ajustada_em/_por/_motivo`). A partir daqui, a propagação da nota IGNORA este processo
+ * (`WHERE ip.quantidade_trib_original IS NULL` em updateQuantidadeTrib) — o valor por processo
+ * vira definitivo até alguém corrigi-lo de novo, aqui mesmo.
+ *
+ * Editável mesmo com NF-e AUTORIZADA/PROCESSANDO pelo mesmo motivo de updateQuantidadeTrib: o
+ * erro só é percebido tarde (lançamento da DU-E no Fazcomex), e o payload da NF-e já transmitido
+ * é snapshot imutável — este UPDATE não o altera, só a leitura interna. Resposta carrega
+ * `nfe_ativa` quando há descompasso, para o frontend avisar.
+ */
+export async function updateQuantidadeTribProcesso(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!; const { id, itemId } = req.params;
+    const { quantidade_trib, motivo } = req.body as Record<string, any>;
+    const nova = Number(quantidade_trib);
+    if (!Number.isFinite(nova) || nova <= 0) {
+      res.status(400).json({ success: false, message: 'Informe uma quantidade tributável maior que zero.' });
+      return;
+    }
+    const item = (await db.query(
+      `SELECT id, quantidade, unidade, quantidade_trib, unidade_tributaria, valor_total
+         FROM itens_processo WHERE id = $1 AND processo_id = $2`, [itemId, id])).rows[0];
+    if (!item) { res.status(404).json({ success: false, message: 'Item do processo não encontrado.' }); return; }
+
+    const nfeAtiva = (await db.query(`
+      SELECT n.numero, n.status FROM nfes_saida n
+       WHERE n.processo_id = $1 AND n.tipo = 'EXPORTACAO' AND n.status IN ('AUTORIZADA', 'PROCESSANDO')
+       LIMIT 1`, [id])).rows[0];
+
+    const usuario = (req as any).user?.nome || (req as any).user?.username || 'sistema';
+    const out = await db.transaction(async (c) => {
+      const r = await c.query(`
+        UPDATE itens_processo
+           SET quantidade_trib = $1::numeric,
+               quantidade_trib_original = COALESCE(quantidade_trib_original, quantidade_trib),
+               preco_unitario_trib = CASE WHEN $1::numeric > 0 THEN ROUND(valor_total / $1::numeric, 6) ELSE valor_unitario END,
+               peso_liquido = CASE WHEN unidade_tributaria ILIKE 'kg' THEN $1::numeric ELSE peso_liquido END,
+               trib_ajustada_em = now(), trib_ajustada_por = $2, trib_ajuste_motivo = $3
+         WHERE id = $4
+         RETURNING quantidade, quantidade_trib, quantidade_trib_original, unidade_tributaria`,
+        [nova, usuario, String(motivo || '').trim() || null, itemId]);
+      await recomputeProcessoTotais(c, id);
+      return r.rows[0];
+    });
+
+    const avisoNfe = nfeAtiva
+      ? ` ⚠ A NF-e ${nfeAtiva.numero} deste processo já foi transmitida à SEFAZ (${nfeAtiva.status}) — o XML autorizado NÃO muda. Esta correção vale para o registro interno e a partir da próxima exportação.`
+      : '';
+    res.json({
+      success: true, data: out, nfe_ativa: nfeAtiva || null,
+      message: 'Quantidade tributável do item corrigida.' + avisoNfe,
+    });
+  } catch (e) { next(e); }
+}
+
+/**
+ * GET /processos/auditoria/trib-ajustada — todo item de nota de entrada cuja quantidade
+ * TRIBUTÁVEL foi corrigida manualmente, com o que a NF-e de exportação realmente transmitiu.
+ *
+ * ── POR QUE ISTO EXISTE (08/09/2026) ─────────────────────────────────────────────────────────
+ * A Cosmos ajusta a tributável por rotina — o produto tem conversão física real (M2 nominal de
+ * caixa × M2 útil, por exemplo) que o XML do fornecedor não declara. Não dá para travar isso na
+ * hora (quem decide é quem conhece o produto), mas também não dá para deixar sem vigilância: o
+ * caso real que motivou este relatório só foi PERCEBIDO no lançamento da DU-E no Fazcomex — ou
+ * seja, depois de a NF-e já estar autorizada, quando corrigir significa cancelar.
+ *
+ * Este relatório existe para ser conferido ANTES do Fazcomex, não depois. Mostra, por item
+ * ajustado: o valor do XML original, o valor gravado hoje, o FATOR entre os dois (para conferir
+ * se bate com o que o produto realmente tem), quem ajustou, quando, o motivo declarado — e o
+ * que foi de fato TRANSMITIDO em cada NF-e que consumiu esse item (o payload é snapshot
+ * imutável — CLAUDE.md §4 — então isto nunca diverge do que a SEFAZ recebeu).
+ */
+export async function auditoriaTribAjustada(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!;
+    // 08/09/2026: duas origens de ajuste, unidas numa única lista —
+    //  (a) ajuste na NOTA (nei.quantidade_trib_xml IS NOT NULL): valor "de origem", propagado
+    //      por rateio proporcional para os processos que nunca foram corrigidos individualmente;
+    //  (b) ajuste por PROCESSO (ip.quantidade_trib_original IS NOT NULL): override direto, feito
+    //      quando o rateio da nota não serve (cada processo pode ter seu próprio fator real).
+    // Uma linha por PROCESSO que consumiu o item (não mais por item de nota) — é o nível onde a
+    // correção agora pode divergir, e é o que efetivamente vira qTrib na NF-e.
+    const itens = (await db.query(`
+      SELECT ip.id AS item_processo_id, ce.nota_entrada_item_id,
+             p.numero AS processo_numero,
+             ne.numero AS nota_numero, ne.chave AS nota_chave,
+             nei.codigo_fornecedor, nei.descricao, nei.unidade, nei.unidade_trib,
+             ip.quantidade AS qtd_comercial_processo, ip.quantidade_trib AS qtd_trib_atual,
+             COALESCE(ip.quantidade_trib_original, nei.quantidade_trib_xml) AS qtd_trib_original,
+             COALESCE(ip.trib_ajustada_em, nei.trib_ajustada_em) AS ajustada_em,
+             COALESCE(ip.trib_ajustada_por, nei.trib_ajustada_por) AS ajustada_por,
+             COALESCE(ip.trib_ajuste_motivo, nei.trib_ajuste_motivo) AS motivo,
+             (ip.quantidade_trib_original IS NOT NULL) AS ajustado_no_processo
+        FROM itens_processo ip
+        JOIN consumo_entrada ce ON ce.item_processo_id = ip.id AND ce.origem = 'EXPORT'
+        JOIN processos p ON p.id = ip.processo_id
+        JOIN notas_entrada_itens nei ON nei.id = ce.nota_entrada_item_id
+        JOIN notas_entrada ne ON ne.id = nei.nota_entrada_id
+       WHERE ip.quantidade_trib_original IS NOT NULL OR nei.quantidade_trib_xml IS NOT NULL
+       ORDER BY COALESCE(ip.trib_ajustada_em, nei.trib_ajustada_em) DESC NULLS LAST`)).rows;
+    if (!itens.length) { res.json({ success: true, data: [] }); return; }
+
+    const ipIds = itens.map((i: any) => i.item_processo_id);
+    // O que cada item de PROCESSO rendeu na NF-e de exportação já emitida — lido do PAYLOAD
+    // (imutável), não do estado atual de itens_processo, que pode ter sido recalculado depois.
+    //
+    // ⚠️ O join é pela SEQUÊNCIA do item no processo (= nItem do XML), NUNCA por `cProd`
+    // (08/09/2026, achado ao testar esta própria query): a mesma nota de compra pode ter DOIS
+    // itens com o código idêntico (foi o caso real — NE 4018 MI apareceu duas vezes na nota
+    // 49442, como itens distintos). Comparar por cProd casava cada NF-e com os DOIS itens
+    // gêmeos ao mesmo tempo, inventando vínculos que não existiam. Agora o join é direto por
+    // item_processo_id (1 processo = 1 NF-e = 1 item), então nem essa ambiguidade se aplica mais.
+    const emitidas = (await db.query(`
+      SELECT ip.id AS item_processo_id, ns.numero AS nfe_numero, ns.status AS nfe_status,
+             ns.chave_acesso, p.numero AS processo_numero,
+             d->'prod'->>'qTrib' AS qtrib_transmitido, d->'prod'->>'uTrib' AS utrib_transmitido
+        FROM itens_processo ip
+        JOIN processos p ON p.id = ip.processo_id
+        JOIN nfes_saida ns ON ns.processo_id = p.id AND ns.tipo = 'EXPORTACAO'
+             AND ns.status IN ('AUTORIZADA', 'PROCESSANDO'),
+             jsonb_array_elements(ns.payload->'infNFe'->'det') AS d
+       WHERE ip.id = ANY($1::uuid[])
+         AND (d->>'nItem')::int = COALESCE(ip.sequencia_xml, ip.sequencia)`, [ipIds])).rows;
+
+    const porItem = new Map<string, any[]>();
+    for (const e of emitidas) {
+      const arr = porItem.get(e.item_processo_id) || [];
+      arr.push(e); porItem.set(e.item_processo_id, arr);
+    }
+
+    const linhas = itens.map((it: any) => {
+      const nfes = porItem.get(it.item_processo_id) || [];
+      const fator = Number(it.qtd_trib_original) > 0
+        ? Number((Number(it.qtd_trib_atual) / Number(it.qtd_trib_original)).toFixed(6)) : null;
+      // Alerta forte: alguma NF-e já emitida transmitiu um qTrib que NÃO bate com o gravado
+      // hoje — sinal de que o valor foi ajustado DEPOIS da emissão (o campo derivado
+      // itens_processo diverge do payload congelado). É exatamente o cenário de cancelamento.
+      const divergeDoTransmitido = nfes.some((n: any) =>
+        Math.abs(Number(n.qtrib_transmitido) - Number(it.qtd_trib_atual)) > 1e-3);
+      return {
+        item_processo_id: it.item_processo_id, nota_entrada_item_id: it.nota_entrada_item_id,
+        processo_numero: it.processo_numero, nota_numero: it.nota_numero, nota_chave: it.nota_chave,
+        codigo_fornecedor: it.codigo_fornecedor, descricao: it.descricao,
+        unidade: it.unidade, unidade_trib: it.unidade_trib,
+        qtd_comercial: Number(it.qtd_comercial_processo),
+        qtd_trib_xml: it.qtd_trib_original != null ? Number(it.qtd_trib_original) : null,
+        qtd_trib_atual: Number(it.qtd_trib_atual),
+        fator,
+        ajustada_em: it.ajustada_em, ajustada_por: it.ajustada_por, motivo: it.motivo,
+        ajustado_no_processo: it.ajustado_no_processo,
+        nfes: nfes.map((n: any) => ({
+          processo: n.processo_numero, nfe_numero: n.nfe_numero, status: n.nfe_status,
+          chave_acesso: n.chave_acesso, qtrib_transmitido: Number(n.qtrib_transmitido),
+        })),
+        alerta_diverge_do_transmitido: divergeDoTransmitido,
+      };
+    });
+    res.json({ success: true, data: linhas });
   } catch (e) { next(e); }
 }
 
@@ -1231,7 +1580,7 @@ export async function updateQuantidadeTrib(req: Request, res: Response, next: Ne
 export async function gerarObservacoes(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const db = req.db!; const { id } = req.params;
-    const proc = await db.query(`SELECT crt FROM processos WHERE id=$1`, [id]);
+    const proc = await db.query(`SELECT crt, tipo_exportacao FROM processos WHERE id=$1`, [id]);
     if (!proc.rows.length) { res.status(404).json({ success: false, message: 'Processo não encontrado.' }); return; }
     // `?crt=` (formulário, ainda não salvo) tem precedência sobre o banco.
     const crtQuery = String(req.query.crt ?? '').trim();
@@ -1252,6 +1601,19 @@ export async function gerarObservacoes(req: Request, res: Response, next: NextFu
                f.nome, f.cnpj, f.endereco, f.numero, f.bairro, f.cep, f.uf
       ORDER BY ne.numero`, [id]);
     const lines: string[] = [];
+    // Exportação DIRETA (CFOP 7102, 23/10/2026): não há remessa com fim específico nem
+    // `NFref`/`detExport`. A nota de aquisição entra só como REFERÊNCIA EM TEXTO — é como o
+    // legado da Rio Aquidaban imprime (NF-e 10.319: "REF NF ENTRADA No 10317 CHAVE DE ACESSO …
+    // EMITIDA DIA 21 10 2026 …"). Dados de leilão/nota de venda o operador completa à mão neste
+    // mesmo campo. O ramo INDIRETA, logo abaixo, não foi tocado.
+    if (proc.rows[0].tipo_exportacao === 'DIRETA') {
+      for (const n of notas.rows) {
+        lines.push(`REF NF ENTRADA No ${n.numero || ''}  CHAVE DE ACESSO ${n.chave || ''}  EMITIDA DIA ${(n.data_fmt || '').replace(/\//g, ' ')}`);
+      }
+      if (crt) lines.push(`CRT: ${crt}`);
+      res.json({ success: true, data: { observacoes: lines.join('\n').trim() } });
+      return;
+    }
     for (const n of notas.rows) {
       const nome = n.emitente_nome || n.forn_nome || '';
       const cnpj = n.emitente_cnpj || n.forn_cnpj || '';
@@ -1277,14 +1639,18 @@ export async function emitirNfe(req: Request, res: Response, next: NextFunction)
   try {
     const db = req.db!; const { id } = req.params;
     const ce = (await db.query(
-      `SELECT cnpj, ambiente, certificado_enviado_em, limite_peso_liquido_kg, producao_liberada
+      // `exige_doc_importador` lido via to_jsonb: tenant SEM a coluna (Colorado/Cosmos) devolve null,
+      // tratado como "exige" — o comportamento de sempre. Só a Rio Aquidaban a tem em false.
+      `SELECT cnpj, ambiente, certificado_enviado_em, limite_peso_liquido_kg, producao_liberada,
+              (to_jsonb(config_emitente.*)->>'exige_doc_importador') AS exige_doc_importador
          FROM config_emitente LIMIT 1`)).rows[0] || {};
+    const exigeDocImportador = ce.exige_doc_importador !== 'false';
     // config_nfe pode não existir no tenant (colorado/cosmos não têm linha) → || {} e queda segura.
     const cfgNfe = (await db.query(
-      `SELECT cfop_export_padrao, ibscbs_cst, ibscbs_cclasstrib FROM config_nfe LIMIT 1`)).rows[0] || {};
+      `SELECT ibscbs_cst, ibscbs_cclasstrib FROM config_nfe LIMIT 1`)).rows[0] || {};
     const p = (await db.query(`
       SELECT p.cliente_id, p.corredor_codigo, p.total_nota, p.valor_desconto, p.outras_despesas, p.numero, p.numero_nota,
-             p.aduana_despacho, p.aduana_saida,
+             p.tipo_exportacao, p.aduana_despacho, p.aduana_saida,
              COALESCE(p.pais_destino_id, c.pais_id) AS pais_id,
              (SELECT pa.codigo_bacen FROM public.paises pa
                WHERE pa.id = COALESCE(p.pais_destino_id, c.pais_id)) AS pais_cod,
@@ -1344,29 +1710,29 @@ export async function emitirNfe(req: Request, res: Response, next: NextFunction)
     // CRT) mas que a SEFAZ não reclama — idEstrangeiro só exige 5–20 alfanuméricos, então
     // 'LEGADO739' passa liso. Quem confere o RUC de verdade é a aduana paraguaia.
     const docCliente = String(p.cliente_documento || '').trim();
-    if (!docCliente || /^legado/i.test(docCliente)) faltando.push('Importador sem documento/RUC válido — complete o cadastro do cliente.');
+    if (!docCliente || /^legado/i.test(docCliente)) {
+      // Rio Aquidaban (03/11/2026): o legado emitiu 8.687 NF-e de exportação com o importador SEM
+      // documento (campo zerado) e a SEFAZ aceita idEstrangeiro vazio (provado em homologação,
+      // cStat 100). Para empresas com `exige_doc_importador = false` vira AVISO e a nota sai com o
+      // campo vazio — nunca com um código interno. Para as demais, segue bloqueando como sempre.
+      if (exigeDocImportador) faltando.push('Importador sem documento/RUC válido — complete o cadastro do cliente.');
+      else avisos.push('Importador sem documento/RUC: a nota sai com a identificação do estrangeiro VAZIA (configuração desta empresa). Complete o cadastro quando tiver o RUC.');
+    }
     if (!String(p.cliente_endereco || '').trim() || !String(p.cliente_cidade || '').trim()) faltando.push('Importador sem endereço/cidade — complete o cadastro do cliente.');
     if (!String(p.aduana_despacho || '').trim() || !String(p.aduana_saida || '').trim()) faltando.push('Aduana de despacho/saída não informada — obrigatória para MIC e CRT.');
     if (Number(p.total_nota) <= 0) faltando.push('Total da nota está zerado.');
     if (!ce.certificado_enviado_em) faltando.push('Certificado A1 não enviado ao ACBr (Configurações).');
-    // ── CFOP da exportação (corrigido em 2026-08-01, achado do UAT) ───────────────
-    // ANTES: `direta ? '7101' : '7501'` — fixo no código, ignorando config_nfe.cfop_export_padrao,
-    // que no softhamdev guardava '7101'. Dois erros somados:
-    //   (a) 7101 = "venda de PRODUÇÃO DO ESTABELECIMENTO" — nunca se aplica a uma comercial
-    //       exportadora, que não fabrica nada. O equivalente "direto" de quem compra e revende
-    //       é o 7102 ("mercadoria adquirida ou recebida de terceiros").
-    //   (b) o campo da tela prometia controlar o CFOP e não controlava — configuração que não
-    //       faz nada é pior que ausente, porque alguém confia nela.
-    // AGORA: a config é honrada, mas só se o valor estiver na LISTA BRANCA do perfil deste
-    // sistema (comercial exportadora). Qualquer outro valor — 7101, nulo, lixo — cai para 7501.
-    // A queda segura é deliberada: é o que mantém a emissão que foi AUTORIZADA hoje funcionando
-    // mesmo com o 7101 ainda gravado. Nada muda até alguém configurar um valor válido.
-    const CFOP_EXPORT_VALIDOS = ['7501', '7102'];
-    const cfopCfg = String(cfgNfe?.cfop_export_padrao || '').trim();
-    const cfopPadrao = CFOP_EXPORT_VALIDOS.includes(cfopCfg) ? cfopCfg : '7501';
-    // Smoke test: ?direta=1 → exportação DIRETA (sem nota do fabricante), CFOP 7102.
-    const direta = String(req.query.direta || '') === '1';
-    const cfop = direta ? '7102' : cfopPadrao;
+    // ── CFOP da exportação — decidido POR PROCESSO (23/10/2026) ───────────────────────
+    // Antes valia um único `config_nfe.cfop_export_padrao` por tenant (ou um `?direta=1` que a
+    // tela nunca enviava). Um tenant que faz as duas operações — caso da Rio Aquidaban: 7501
+    // de rotina e 7102 de máquina usada comprada em leilão — não tinha como escolher, e o erro
+    // era perigoso nos dois sentidos: 7501 emitida citando uma compra comum como se fosse
+    // remessa com fim específico, ou 7102 emitida sem prova de fim específico.
+    // Agora o tipo do processo manda: INDIRETA → 7501 (detExport + NF-e do fabricante);
+    // DIRETA → 7102 (mercadoria adquirida de terceiros, sem detExport). NULL = INDIRETA
+    // (comportamento de sempre). O histórico do 7101 e da lista branca está no git (2026-08-01).
+    const direta = p.tipo_exportacao === 'DIRETA';
+    const cfop = direta ? '7102' : '7501';
     // Export indireta (CFOP 7501): SEFAZ exige a NF-e do fabricante referenciada no detExport (rej. 701).
     if (!direta && !p.tem_chave_fab) faltando.push('Itens sem a chave da NF-e do fabricante — vincule do estoque (exportação indireta).');
     // ── UAT 2026-08-01 — bloqueio de RE/DU-E REMOVIDO ────────────────────────────
@@ -1436,7 +1802,7 @@ export async function emitirNfe(req: Request, res: Response, next: NextFunction)
              -- uCom ≠ uTrib (por peça × por quilo). Cada um vai no seu campo da NF-e.
              ip.valor_unitario AS unitario_com,
              COALESCE(ip.preco_unitario_trib, ip.valor_unitario) AS unitario, ip.valor_total
-      FROM itens_processo ip WHERE ip.processo_id = $1 ORDER BY COALESCE(ip.sequencia_xml, ip.sequencia), ip.sequencia`, [id])).rows;
+      FROM itens_processo ip WHERE ip.processo_id = $1 ORDER BY ip.sequencia`, [id])).rows;
     const consumos = (await db.query(`
       SELECT ce.item_processo_id, ne.chave AS chnfe, ce.quantidade AS qexport
       FROM consumo_entrada ce
@@ -1487,6 +1853,7 @@ export async function emitirNfe(req: Request, res: Response, next: NextFunction)
     for (let tentativa = 1; tentativa <= MAX_TENTATIVAS; tentativa++) {
 
     const payload = buildNfeExportPayload({
+      permitirIdEstrangeiroVazio: !exigeDocImportador,
       // Reforma tributária: par CST/cClassTrib vindo de Configurações → NF-e (modelo 55).
       // Configurável desde 03/08/2026, quando a homologação da SEFAZ passou a recusar o
       // 410004 (código oficial de exportação) como se não existisse — ver nfe-export-payload.
@@ -1503,7 +1870,9 @@ export async function emitirNfe(req: Request, res: Response, next: NextFunction)
         // se o cliente não tiver país; o pré-check de emissão agora exige que tenha.
         cpais: prow.pais_cod || '5860', xpais: prow.pais_nome || 'PARAGUAI' },
       numero: Number(numeroNfe),
-      natureza: 'EXPORTACAO',
+      // 7102: natOp do legado ("VENDA DE MERCADORIA ADQUIRIDA DE TERCEIROS", conferido na NF-e
+      // 10.319 da Rio Aquidaban). Indireta mantém 'EXPORTACAO'.
+      natureza: direta ? 'VENDA DE MERCADORIA ADQUIRIDA DE TERCEIROS' : 'EXPORTACAO',
       observacoes: prow.observacoes,
       // Fatura comercial → campo NUMERAÇÃO dos volumes no DANFE (03/09/2026).
       numeroFatura: prow.numero_fatura || null,
@@ -1679,6 +2048,36 @@ export async function emitirNfe(req: Request, res: Response, next: NextFunction)
 const DUPLICIDADE = new Set([204, 539]);
 
 /**
+ * Número que a NF-e VAI usar se emitida agora — mesma fórmula de `proximoNumeroExport`, mas
+ * SEM transação, SEM lock e SEM gravar nada. Só leitura, para mostrar ao operador.
+ *
+ * ── POR QUE ISTO PRECISOU EXISTIR (08/09/2026) ──────────────────────────────────────────────
+ * O placeholder do campo "Nº Nota Export." e o preview da nota mostravam `processos.numero` —
+ * o número atribuído na CRIAÇÃO do processo — como se fosse o número real da NF-e. Os dois só
+ * coincidem na primeira emissão, na hora, sem nenhum outro processo no meio. No dia em que o
+ * Amarildo criou 13 processos em fila (12:38→13:42) e só depois emitiu fora de ordem
+ * (14:17→14:35), cada emissão calculou o número real NAQUELE INSTANTE — que já não batia mais
+ * com o que a tela tinha mostrado horas antes. O processo com cabeçalho "18019" saiu como
+ * NF-e 18018; nada colidiu na SEFAZ, mas a tela mentiu sobre o que ia acontecer.
+ *
+ * Não é bug de cálculo (o `GREATEST` sempre resolveu certo, sem duplicata) — é a tela prometer
+ * um número que só o momento da emissão pode confirmar. Esta função projeta a MESMA fórmula
+ * antes do clique, para o operador nunca ver um número que a série vai desmentir.
+ */
+async function numeroExportProjetado(db: any): Promise<number> {
+  const nx = await db.query(`
+    SELECT GREATEST(
+             COALESCE((SELECT proximo_numero FROM numeracao_fiscal
+                        WHERE tipo_documento_codigo = 'NFE_EXPORT'), 0),
+             COALESCE((SELECT MAX(numero) FROM nfes_saida
+                        WHERE tipo = 'EXPORTACAO'
+                          AND status IN ('AUTORIZADA', 'PROCESSANDO')), 0) + 1,
+             COALESCE((SELECT MAX(numero) FROM processos), 0) + 1
+           )::int AS n`);
+  return Number(nx.rows[0].n);
+}
+
+/**
  * Próximo número LIVRE da série de exportação, gravado no processo.
  *
  * O GREATEST protege por três lados — contador configurado, maior nº já emitido e maior nº de
@@ -1846,8 +2245,8 @@ export async function getEspelho(req: Request, res: Response, next: NextFunction
     const db = req.db!; const { id } = req.params;
     const p = await db.query(`
       SELECT p.numero, p.numero_nota, to_char(p.data,'DD/MM/YYYY') AS data, p.corredor_codigo,
-             p.chave_due, p.crt, p.registro_exportacao, p.total_produtos, p.valor_desconto, p.outras_despesas, p.total_nota,
-             p.aduana_despacho, p.aduana_saida, p.modalidade_frete, p.observacoes,
+             p.numero_due, p.chave_due, p.crt, p.registro_exportacao, p.total_produtos, p.valor_desconto, p.outras_despesas, p.total_nota,
+             p.aduana_despacho, p.aduana_saida, p.modalidade_frete, p.observacoes, p.numero_fatura,
              m.referencia AS memorando_ref,
              c.razao_social AS dest_nome, c.documento AS dest_doc, c.endereco AS dest_end, c.numero AS dest_num,
              c.bairro AS dest_bairro, c.cidade AS dest_cidade, c.uf AS dest_uf, c.cep AS dest_cep, pa.nome_pt AS dest_pais,
@@ -1866,12 +2265,15 @@ export async function getEspelho(req: Request, res: Response, next: NextFunction
       WHERE p.id = $1`, [id]);
     if (!p.rows.length) { res.status(404).json({ success: false, message: 'Processo não encontrado.' }); return; }
     const r = p.rows[0];
+    // 22/09/2026: ORDER BY corrigido para `sequencia` — ver comentário grande em getProcesso.
+    // O Espelho precisa refletir a MESMA ordem que emitirNfe vai transmitir (comentário abaixo),
+    // que agora também ordena por sequencia.
     const itens = await db.query(`
-      SELECT id, COALESCE(sequencia_xml, sequencia) AS sq, codigo_fabrica, descricao, ncm,
+      SELECT id, sequencia AS sq, codigo_fabrica, descricao, ncm,
              unidade, quantidade, unidade_tributaria, quantidade_trib,
              COALESCE(preco_unitario_trib, valor_unitario) AS unitario, valor_total
       FROM itens_processo WHERE processo_id = $1
-      ORDER BY COALESCE(sequencia_xml, sequencia), sequencia`, [id]);
+      ORDER BY sequencia`, [id]);
     // Correção UAT 2026-08-01 (#2): detExport é o elemento que torna a 7501 válida — SEFAZ
     // rejeita com 701 sem ele — mas o preview nunca mostrava. Mesma query de `consumos` usada
     // em emitirNfe (:744) para montar o detExport real do payload — reaproveitada aqui, não
@@ -1904,9 +2306,18 @@ export async function getEspelho(req: Request, res: Response, next: NextFunction
              ci.nome AS cidade
       FROM config_emitente ce LEFT JOIN public.cidades ci ON ci.codigo_ibge = ce.municipio_ibge LIMIT 1`)).rows[0] || {};
     const cstExport = Number(em.crt) === 3 ? '41' : '400'; // export imune: CST 41 (Normal) / CSOSN 400 (Simples)
+    // 08/09/2026: `r.numero` (número do processo) só é confiável como prévia do número da NF-e
+    // quando ninguém mais emitiu no meio-tempo. Projeta a fórmula real em vez de assumir isso —
+    // ver o comentário grande em `numeroExportProjetado`.
+    const numeroPrevisto = r.numero_nota || await numeroExportProjetado(db);
+    const tipoEsp = (await db.query(`SELECT tipo_exportacao FROM processos WHERE id = $1`, [id])).rows[0]?.tipo_exportacao;
     res.json({ success: true, data: {
-      cfop: '7501', cst: cstExport, modelo: '55', serie: '1', natureza: 'EXPORTACAO', tipo: 'SAÍDA', chave: '', // chave real só após emitir
-      numero: r.numero_nota || r.numero, data: r.data,
+      cfop: tipoEsp === 'DIRETA' ? '7102' : '7501', cst: cstExport, modelo: '55', serie: '1', natureza: tipoEsp === 'DIRETA' ? 'VENDA DE MERCADORIA ADQUIRIDA DE TERCEIROS' : 'EXPORTACAO', tipo: 'SAÍDA', chave: '', // chave real só após emitir
+      numero: numeroPrevisto,
+      // Sinaliza quando o número é PROJETADO (pode mudar até o clique de emitir) vs FIXADO
+      // (numero_nota já gravado — não muda mais). A tela usa isto para avisar o operador.
+      numero_projetado: !r.numero_nota,
+      data: r.data,
       emit: { nome: em.razao_social, fantasia: em.nome_fantasia, cnpj: em.cnpj, ie: em.ie,
         endereco: [[em.endereco, em.numero].filter(Boolean).join(', '), em.complemento, em.bairro].filter(Boolean).join(' '),
         cidade: em.cidade, uf: em.uf, cep: em.cep, fone: em.telefone, email: em.email },
@@ -1928,7 +2339,20 @@ export async function getEspelho(req: Request, res: Response, next: NextFunction
       // O CÓDIGO do país é o que o Siscomex lê (o texto engana: ver fix_paises_bacen_2026-08-05).
       dest_pais_cod: r.dest_pais_cod || '',
       volumes: vol,
-      due: r.chave_due || '', registro: r.registro_exportacao || '', crt: r.crt || '', memorando: r.memorando_ref,
+      numero_fatura: r.numero_fatura || '',
+      // 08/09/2026: o que REALMENTE vai para o campo NUMERAÇÃO da NF-e (ver nfe-export-payload.ts)
+      // — a fatura comercial manda sempre que preenchida; a numeração manual da aba Volumes só
+      // entra quando não há fatura vinculada ao processo. O espelho não mostrava nenhum dos dois,
+      // e um processo podia ter fatura "040/2026" vinculada mas emitir com "112" (numeração
+      // antiga da aba Volumes) sem ninguém perceber antes de autorizar.
+      nvol_efetivo: r.numero_fatura || vol?.numeracao || '',
+      nvol_origem: r.numero_fatura ? 'fatura' : (vol?.numeracao ? 'volumes' : null),
+      // 22/09/2026: "DUE Nº" mostrava `chave_due` (a CHAVE de acesso, ex. 26CEF164987944) — campo
+      // errado. O NÚMERO da DU-E (ex. 26BR000610445-0, o que sai no MIC/CRT) é `numero_due`,
+      // digitado num campo SEPARADO na aba DUE/CRT. Processo com só numero_due preenchido
+      // (comum) mostrava "—" no Espelho mesmo tendo o dado cadastrado. `due` agora é o número;
+      // `chave_due` sai à parte.
+      due: r.numero_due || '', chave_due: r.chave_due || '', registro: r.registro_exportacao || '', crt: r.crt || '', memorando: r.memorando_ref,
       // DADOS ADICIONAIS (02/09/2026, pedido do dono): o texto da aba "Dados adicionais" do
       // processo JA ia para o XML (infAdic/infCpl), mas o espelho nao o mostrava — o operador
       // conferia a nota sem ver o bloco "DA FIRMA" com os dados da industria, que e justamente
@@ -2014,9 +2438,16 @@ export async function getMemorandoExport(req: Request, res: Response, next: Next
 
 // Relatório "NCM por Nota" — nível MEMORANDO (PAI): itens de TODOS os processos do
 // memorando AGRUPADOS por NCM, com subtotais por NCM e total geral. Coluna NF = processo do item.
+//
+// 10/09/2026: no legado Delphi, este relatório saía só da NOTA selecionada no grid (uma NF por
+// vez). A rotina daqui é GERAL (memorando inteiro) de propósito — reaproveitá-la em vez de manter
+// duas versões. Para cobrir o caso do legado sem duplicar lógica, aceita `?processo_id=` opcional:
+// presente, filtra para as NF(s) daquele processo só; ausente, mantém o memorando inteiro (padrão
+// atual). O filtro é pedido explicitamente pelo operador antes de gerar (ver tela).
 export async function getNcmNota(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const db = req.db!; const { id } = req.params; // memorando id
+    const processoId = String(req.query.processo_id || '').trim() || null;
     const m = (await db.query(`SELECT referencia, to_char(data,'DD/MM/YYYY') AS data FROM memorandos WHERE id = $1`, [id])).rows[0];
     if (!m) { res.status(404).json({ success: false, message: 'Memorando não encontrado.' }); return; }
     const em = (await db.query(`
@@ -2025,8 +2456,8 @@ export async function getNcmNota(req: Request, res: Response, next: NextFunction
     const itens = (await db.query(`
       SELECT p.numero AS nf, to_char(p.data,'DD/MM/YYYY') AS data, ip.ncm, ip.descricao, ip.unidade, ip.quantidade, ip.valor_total
       FROM itens_processo ip JOIN processos p ON p.id = ip.processo_id
-      WHERE p.memorando_id = $1 AND p.ativo = true
-      ORDER BY ip.ncm NULLS LAST, p.numero, ip.descricao`, [id])).rows;
+      WHERE p.memorando_id = $1 AND p.ativo = true AND ($2::uuid IS NULL OR p.id = $2::uuid)
+      ORDER BY ip.ncm NULLS LAST, p.numero, ip.descricao`, [id, processoId])).rows;
     const map = new Map<string, any[]>();
     for (const it of itens) { const k = it.ncm || '—'; if (!map.has(k)) map.set(k, []); map.get(k)!.push(it); }
     const grupos = [...map.entries()].map(([ncm, its]) => ({
@@ -2149,10 +2580,35 @@ export async function updateConsumo(req: Request, res: Response, next: NextFunct
 export async function updateItemProcesso(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const db = req.db!; const { id, itemId } = req.params;
-    const { numero_lote } = req.body as Record<string, any>;
+    const { numero_lote, descricao, peso_liquido, peso_bruto } = req.body as Record<string, any>;
     // D-02/A-01: nada de escrita antes desta checagem.
     if (await processoTemNfeAtiva(db, id)) {
       res.status(409).json({ success: false, error: 'PROCESSO_COM_NFE_ATIVA', message: 'Processo com NF-e de exportação autorizada não pode ter itens ou consumo alterados. Cancele a NF-e antes.' });
+      return;
+    }
+    // Descrição e pesos do item (23/10/2026) — só em exportação DIRETA (7102), onde o item é digitado
+    // (ex.: "TRATOR ESTEIRA MARCA CATERPILLAR MODELO D6 SERIE 10K4846 ANO 1974"). Sem nenhum
+    // desses campos no corpo, o comportamento é o de sempre (só o lote). A descrição original
+    // da nota de compra continua em notas_entrada_itens; aqui muda só a cópia do processo.
+    const editaDescPeso = descricao !== undefined || peso_liquido !== undefined || peso_bruto !== undefined;
+    if (editaDescPeso) {
+      const t = (await db.query(`SELECT tipo_exportacao FROM processos WHERE id = $1`, [id])).rows[0]?.tipo_exportacao;
+      if (t !== 'DIRETA') { res.status(400).json({ success: false, message: 'Descrição e peso do item só podem ser editados em exportação DIRETA (7102).' }); return; }
+      const desc = descricao === undefined ? undefined : String(descricao).replace(/\s+/g, ' ').trim().toUpperCase();
+      if (desc !== undefined && (desc.length < 1 || desc.length > 120)) { res.status(400).json({ success: false, message: 'Descrição deve ter de 1 a 120 caracteres.' }); return; }
+      const numOuNull = (v: any) => (v === undefined || v === null || v === '') ? null : Number(v);
+      const pl = numOuNull(peso_liquido), pb = numOuNull(peso_bruto);
+      if ((pl !== null && !(pl >= 0)) || (pb !== null && !(pb >= 0))) { res.status(400).json({ success: false, message: 'Peso inválido.' }); return; }
+      const up = await db.query(
+        `UPDATE itens_processo SET
+           descricao = COALESCE($1, descricao),
+           peso_liquido = CASE WHEN $2::boolean THEN $3::numeric ELSE peso_liquido END,
+           peso_bruto   = CASE WHEN $4::boolean THEN $5::numeric ELSE peso_bruto END,
+           numero_lote  = CASE WHEN $6::boolean THEN $7 ELSE numero_lote END
+         WHERE id = $8 AND processo_id = $9 RETURNING id`,
+        [desc ?? null, peso_liquido !== undefined, pl, peso_bruto !== undefined, pb, numero_lote !== undefined, numero_lote || null, itemId, id]);
+      if (!up.rows.length) { res.status(404).json({ success: false, message: 'Item não encontrado.' }); return; }
+      res.json({ success: true, message: 'Item atualizado.' });
       return;
     }
     const r = await db.query(
