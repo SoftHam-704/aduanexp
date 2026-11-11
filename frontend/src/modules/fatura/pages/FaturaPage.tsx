@@ -190,12 +190,12 @@ function FaturaPrintModal({ id, onClose }: { id: string; onClose: () => void }) 
             <table style={{ marginTop: 12 }}>
               <thead><tr>
                 <th style={{ ...th, width: 70, textAlign: 'right' }}>Quant</th><th style={{ ...th, width: 36 }}>Und</th><th style={{ ...th, width: 50 }}>Lote</th><th style={{ ...th, width: 56 }}>Validade</th>
-                <th style={th}>Produto</th><th style={{ ...th, width: 76, textAlign: 'right' }}>Vl. Unit.</th><th style={{ ...th, width: 84, textAlign: 'right' }}>Total</th>
+                <th style={th}>Produto</th><th style={{ ...th, width: 74 }}>Marca</th><th style={{ ...th, width: 76, textAlign: 'right' }}>Vl. Unit.</th><th style={{ ...th, width: 84, textAlign: 'right' }}>Total</th>
               </tr></thead>
               <tbody>
                 {d.grupos.map((g: any, gi: number) => (
                   <Fragment key={gi}>
-                    <tr><td colSpan={7} style={{ ...cell, textAlign: 'center', fontWeight: 800, background: '#f4f6f8' }}>NCM: {g.ncm}</td></tr>
+                    <tr><td colSpan={8} style={{ ...cell, textAlign: 'center', fontWeight: 800, background: '#f4f6f8' }}>NCM: {g.ncm}</td></tr>
                     {g.itens.map((it: any, ii: number) => (
                       <tr key={ii}>
                         <td style={{ ...cell, textAlign: 'right' }}>{q3(it.quant)}</td>
@@ -203,11 +203,12 @@ function FaturaPrintModal({ id, onClose }: { id: string; onClose: () => void }) 
                         <td style={{ ...cell, textAlign: 'center' }}>{it.lote}</td>
                         <td style={cell}></td>
                         <td style={cell}>{it.descricao}</td>
+                        <td style={{ ...cell, fontSize: fz(8.5) }}>{it.marca}</td>
                         <td style={{ ...cell, textAlign: 'right' }}>{v5(it.vl_unit)}</td>
                         <td style={{ ...cell, textAlign: 'right' }}>{m2(it.total)}</td>
                       </tr>
                     ))}
-                    <tr><td style={{ ...cell, textAlign: 'right', fontWeight: 700 }}>{q3(g.sub_qtd)}</td><td style={cell} colSpan={5}></td><td style={{ ...cell, textAlign: 'right', fontWeight: 700 }}>{m2(g.sub_total)}</td></tr>
+                    <tr><td style={{ ...cell, textAlign: 'right', fontWeight: 700 }}>{q3(g.sub_qtd)}</td><td style={cell} colSpan={6}></td><td style={{ ...cell, textAlign: 'right', fontWeight: 700 }}>{m2(g.sub_total)}</td></tr>
                   </Fragment>
                 ))}
               </tbody>
@@ -232,6 +233,13 @@ function FaturaPrintModal({ id, onClose }: { id: string; onClose: () => void }) 
                 o campo é textarea. Só aparece quando há texto: nada de linha vazia no documento. */}
             {String(d.observacoes || '').trim() && (
               <div style={{ marginTop: 6, fontSize: fz(9.5), fontWeight: 700, whiteSpace: 'pre-wrap' }}>{String(d.observacoes).trim()}</div>
+            )}
+            {/* Incoterm + condição de pagamento (pedido da agência, 11/11/2026): só aparece o que tiver valor. */}
+            {(d.incoterm || String(d.condicao_pagamento || '').trim()) && (
+              <div style={{ marginTop: 12, display: 'flex', gap: 28, fontSize: fz(10), borderTop: '1px solid #999', paddingTop: 6 }}>
+                {d.incoterm && <div><b>INCOTERM:</b> {d.incoterm}</div>}
+                {String(d.condicao_pagamento || '').trim() && <div><b>CONDICIÓN DE PAGO:</b> {String(d.condicao_pagamento).trim()}</div>}
+              </div>
             )}
             <div style={{ textAlign: 'center', marginTop: 40 }}>{(ed.cidade || '').toUpperCase()}, {d.data_extenso}</div>
             <div style={{ textAlign: 'center', marginTop: 36, borderTop: '1px solid #111', width: 320, marginLeft: 'auto', marginRight: 'auto', paddingTop: 4, fontWeight: 700 }}>{ed.nome}</div>
@@ -412,6 +420,9 @@ function FaturaForm({ editing, clientes, onClose, onSaved }: { editing: any; cli
             <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Valor total</span><NumMask value={f.valor_total} dec={2} onChange={(v) => set('valor_total', v)} /></div>
             <div style={{ gridColumn: '1/-1' }}><span style={lbl}>Marcas</span><input value={f.marcas ?? ''} onChange={(e) => set('marcas', e.target.value)} style={inp} /></div>
             <div style={{ gridColumn: '1/-1' }}><span style={lbl}>Espécies</span><input value={f.especies ?? ''} onChange={(e) => set('especies', e.target.value)} style={inp} /></div>
+            <div style={{ gridColumn: '1/-1' }}><span style={lbl}>Condição de pagamento (sai no fim da fatura)</span>
+              <input list="cond-pgto" value={f.condicao_pagamento ?? ''} onChange={(e) => set('condicao_pagamento', e.target.value)} maxLength={60} placeholder="AL CONTADO  ou  A PLAZO - 30 DIAS" style={inp} />
+              <datalist id="cond-pgto"><option value="AL CONTADO" /><option value="A PLAZO" /></datalist></div>
             <div style={{ gridColumn: '1/-1' }}><span style={lbl}>Observações</span><textarea value={f.observacoes ?? ''} onChange={(e) => set('observacoes', e.target.value)} rows={2} style={{ ...inp, resize: 'vertical' }} /></div>
           </div>
         </div>

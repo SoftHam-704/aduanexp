@@ -27,6 +27,7 @@
 ## Banco
 - **Cluster SaveInCloud salesmaster (SP1):** PRIMÁRIO gravável = `node254556-...:12998`; réplica read-only =
   `node254557-...:13062` (NÃO escrever na réplica). DDL/escrita SEMPRE no primário.
+- **Tenants REAIS em produção (dado real, nada destrutivo sem confirmar):** `colorado`, `cosmos` e `aquidaban` (Rio Aquidaban, em produção desde 08/11/2026). `softhamdev` é o único descartável — migrations sempre testadas nele antes de propagar.
 - **Schema NOVO paralelo + ETL fidelidade-primeiro-cura-depois + cutover por tenant** (ver proposta). Rollback
   = reapontar `public.empresas.db_schema`.
 - DDL da Fase 1 pronto em **`db/fase1_nucleo.sql`** (rodar por tenant: `SET search_path TO "<tenant>", public; \i`).

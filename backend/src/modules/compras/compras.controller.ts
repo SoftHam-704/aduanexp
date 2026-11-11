@@ -1,8 +1,10 @@
 import { Request, Response, NextFunction } from 'express';
 import { custoAdicionalDoXml, recalcularCustoEVenda } from './custo-adicional';
-import { parseNFe, diagnosticarNFe } from './nfe-xml';
+import { parseNFe, diagnosticarNFe, ehEntradaPropria, contraparteNFe } from './nfe-xml';
+import { acharContaPagarDuplicada } from '../../shared/utils/conta-pagar-duplicada';
 import * as acbr from '../../services/acbr.service';
 import type { Ambiente } from '../../services/acbr.service';
+import { marcaEfetivaSql } from '../../shared/utils/marca-item';
 
 // exportados (também usados por processos.controller.ts na defesa em profundidade do T1)
 export const digits = (s: string) => String(s || '').replace(/\D/g, '');
@@ -33,6 +35,15 @@ interface ImportOpts { origem?: string; nsu?: number | null; percentual_acrescim
 /** Motor de importação reutilizável (upload, distribuição, chave). Retorna {duplicada}|{id,...}.
  *  Regra do dono: a compra SEMPRE alimenta o Contas a Pagar no ato; e o % de acréscimo (margem
  *  de exportação) é gravado na ENTRADA → valor de VENDA = custo × (1+%). */
+
+/** Marca GRAVADA no item na importação: só a do VOLUME da NF-e (vol/marca). O restante (marca padrão do fornecedor,
+    nome do emitente) é calculado na leitura — ver shared/utils/marca-item.ts — para que mudar o cadastro valha
+    também para as faturas já existentes. */
+function marcaDoVolume(nf: { vol?: { marca?: string } }): string | null {
+  const vol = String(nf.vol?.marca || '').trim();
+  return vol && !/^(S\/?M|SEM MARCA|N\/?A|S\/?N|-+|\.+)$/i.test(vol) ? vol.slice(0, 60) : null;
+}
+
 export async function importarNFe(db: any, xml: string, opts: ImportOpts = {}): Promise<any> {
   const nf = parseNFe(xml);
   // ── UAT 2026-08-01 / T1 — TRANCA ÚNICA DE ENTRADA ────────────────────────────
@@ -46,7 +57,12 @@ export async function importarNFe(db: any, xml: string, opts: ImportOpts = {}): 
   const emitCfg = await db.query(`SELECT cnpj FROM config_emitente WHERE singleton = true LIMIT 1`);
   const tenantCnpj = digits(emitCfg.rows[0]?.cnpj || '');
   const destCnpj = digits(nf.dest?.cnpj || '');
-  if (tenantCnpj && destCnpj && tenantCnpj !== destCnpj) {
+  // Exceção ÚNICA e estreita (23/10/2026): NF-e de ENTRADA PRÓPRIA — emitida pelo próprio tenant
+  // (tpNF=0) contra o vendedor, documento de aquisição do bem que sai em exportação direta 7102.
+  // Nesse caso o destinatário é o vendedor, e o "fornecedor" passa a ser ele. Ver nfe-xml.ts.
+  const propria = ehEntradaPropria(nf, tenantCnpj);
+  const parte = contraparteNFe(nf, tenantCnpj);
+  if (tenantCnpj && destCnpj && tenantCnpj !== destCnpj && !propria) {
     throw new Error(`Esta NF-e é destinada a ${maskCnpj(destCnpj)}, não à empresa deste tenant (${maskCnpj(tenantCnpj)}). XML incorreto.`);
   }
   const pct = Number(opts.percentual_acrescimo) || 0;
@@ -76,14 +92,20 @@ export async function importarNFe(db: any, xml: string, opts: ImportOpts = {}): 
   }
 
   return db.transaction(async (client: any) => {
-    const fornecedorId = await acharOuCriarFornecedor(client, nf.emit);
+    const fornecedorId = await acharOuCriarFornecedor(client, parte);
     let contaPagarId: number | null = null;
-    { // compra SEMPRE gera conta a pagar (custo do fabricante) no ato
-      const venc1 = nf.duplicatas[0]?.vencimento || nf.data_emissao;
+    const venc1 = nf.duplicatas[0]?.vencimento || nf.data_emissao;
+    // 22/10/2026: se o financeiro já lançou esta nota à mão (mesmo doc, valor e vencimento), a
+    // nota passa a apontar para ESSA conta em vez de criar outra — era a dívida contada em dobro.
+    // Conta que já pertence a outra nota (veio_de_xml) não é reaproveitada.
+    const jaLancada = await acharContaPagarDuplicada(client, {
+      numero_documento: nf.numero || nf.chave, valor_total: nf.valor_total || 0, data_vencimento: venc1 });
+    if (jaLancada && !jaLancada.veio_de_xml) contaPagarId = jaLancada.id;
+    if (contaPagarId == null) { // compra SEMPRE gera conta a pagar (custo do fabricante) no ato
       const cp = await client.query(
         `INSERT INTO fin_contas_pagar (descricao,id_fornecedor,numero_documento,valor_total,data_emissao,data_vencimento,id_plano_contas,id_centro_custo)
          VALUES ($1,NULL,$2,$3,$4,$5,$6,$7) RETURNING id`,
-        [`NF ${nf.numero} · ${nf.emit.nome}`.slice(0, 200), nf.numero || nf.chave, nf.valor_total || 0, nf.data_emissao, venc1, opts.id_plano_contas || null, opts.id_centro_custo || null]);
+        [`NF ${nf.numero} · ${parte.nome}`.slice(0, 200), nf.numero || nf.chave, nf.valor_total || 0, nf.data_emissao, venc1, opts.id_plano_contas || null, opts.id_centro_custo || null]);
       contaPagarId = cp.rows[0].id;
       const dups = nf.duplicatas.length ? nf.duplicatas : [{ numero: '1', vencimento: venc1, valor: nf.valor_total }];
       let k = 1;
@@ -93,11 +115,13 @@ export async function importarNFe(db: any, xml: string, opts: ImportOpts = {}): 
       `INSERT INTO notas_entrada
         (chave,numero,serie,fornecedor_id,data_emissao,valor_total,valor_produtos,bc_icms,valor_icms,valor_ipi,modalidade_frete,natureza,xml_conteudo,origem,nsu,emitente_cnpj,emitente_nome,emitente_ie,conta_pagar_id,percentual_acrescimo,custo_adicional,custo_adicional_xml)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING id`,
-      [nf.chave, nf.numero, nf.serie || null, fornecedorId, nf.data_emissao, nf.valor_total, nf.valor_produtos, nf.bc_icms, nf.valor_icms, nf.valor_ipi, nf.modalidade_frete, nf.natureza || null, xml, opts.origem || 'MANUAL', opts.nsu || null, maskCnpj(digits(nf.emit.cnpj)) || null, nf.emit.nome || null, nf.emit.ie || null, contaPagarId, pct,
+      [nf.chave, nf.numero, nf.serie || null, fornecedorId, nf.data_emissao, nf.valor_total, nf.valor_produtos, nf.bc_icms, nf.valor_icms, nf.valor_ipi, nf.modalidade_frete, nf.natureza || null, xml, opts.origem || 'MANUAL', opts.nsu || null, maskCnpj(digits(parte.cnpj)) || null, parte.nome || null, parte.ie || null, contaPagarId, pct,
        // O operador pode ter ajustado o custo na tela ANTES de importar (caminhão que quebrou,
        // taxa de despachante). Sem ajuste, vale o que o XML trouxe.
        custoAdic, custoXml]);
     const notaId = ne.rows[0].id;
+    // Marca por item (fatura agregada, 11/11/2026): grava só a do volume; o resto é calculado na leitura.
+    const marcaNota = marcaDoVolume(nf as any);
     for (const it of nf.itens) {
       let produtoId: string | null = null;
       if (it.codigo_fornecedor) {
@@ -108,9 +132,9 @@ export async function importarNFe(db: any, xml: string, opts: ImportOpts = {}): 
       // real do item. Aditivo: notas legadas sem uTrib gravam NULL (fallback fica a cargo de
       // vincularCore, que usa a unidade/quantidade comercial quando isto vier vazio).
       await client.query(
-        `INSERT INTO notas_entrada_itens (nota_entrada_id,produto_id,numero_item,codigo_fornecedor,descricao,ncm,cfop,unidade,quantidade,valor_unitario,valor_total,valor_icms,valor_ipi,unidade_trib,quantidade_trib)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
-        [notaId, produtoId, it.numero_item, it.codigo_fornecedor || null, it.descricao || null, it.ncm || null, it.cfop || null, it.unidade || null, it.quantidade, it.valor_unitario, it.valor_total, it.valor_icms, it.valor_ipi, it.unidade_trib || null, it.quantidade_trib || null]);
+        `INSERT INTO notas_entrada_itens (nota_entrada_id,produto_id,numero_item,codigo_fornecedor,descricao,ncm,cfop,unidade,quantidade,valor_unitario,valor_total,valor_icms,valor_ipi,unidade_trib,quantidade_trib,marca)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+        [notaId, produtoId, it.numero_item, it.codigo_fornecedor || null, it.descricao || null, it.ncm || null, it.cfop || null, it.unidade || null, it.quantidade, it.valor_unitario, it.valor_total, it.valor_icms, it.valor_ipi, it.unidade_trib || null, it.quantidade_trib || null, marcaNota]);
     }
     // valor de VENDA = (produto + rateio do custo adicional) × (1 + %/100).
     // 03/09/2026: antes a margem incidia sobre o valor do produto PURO e o frete/IPI da nota
@@ -130,7 +154,7 @@ export async function parsePreview(req: Request, res: Response, next: NextFuncti
     if (!xml || typeof xml !== 'string') { res.status(400).json({ success: false, message: 'Envie o conteúdo do XML.' }); return; }
     let nf: any;
     try { nf = parseNFe(xml); } catch (e: any) { res.status(400).json({ success: false, message: e?.message || 'XML inválido.' }); return; }
-    const ex = await req.db!.query(`SELECT id FROM notas_entrada WHERE chave = $1 LIMIT 1`, [nf.chave]);
+    const ex = await req.db!.query(`SELECT id, percentual_acrescimo FROM notas_entrada WHERE chave = $1 LIMIT 1`, [nf.chave]);
 
     const emitCfg = await req.db!.query(`SELECT cnpj FROM config_emitente WHERE singleton = true LIMIT 1`);
     const tenantCnpj = emitCfg.rows[0]?.cnpj || '';
@@ -182,7 +206,10 @@ export async function parsePreview(req: Request, res: Response, next: NextFuncti
     });
     res.json({ success: true, data: {
       chave: nf.chave, numero: nf.numero, serie: nf.serie, data_emissao: nf.data_emissao,
-      emit: nf.emit, valor_produtos: nf.valor_produtos, valor_total: nf.valor_total,
+      // Entrada própria: o "fornecedor" mostrado na tela é o VENDEDOR (destinatário da nota).
+      emit: diagnostico.entrada_propria ? { ...nf.emit, ...contraparteNFe(nf, tenantCnpj) } : nf.emit,
+      entrada_propria: !!diagnostico.entrada_propria,
+      valor_produtos: nf.valor_produtos, valor_total: nf.valor_total,
       itens, ja_importada: jaImportada,
       // ── SUGESTÕES PARA A TELA (03/09/2026) ────────────────────────────────────────────────
       // `custo_adicional_xml`: frete + seguro + outras + IPI + ST − desconto que a nota trouxe.
@@ -192,9 +219,18 @@ export async function parsePreview(req: Request, res: Response, next: NextFuncti
       // chamada a /config/emitente porque aquela rota devolve certificado e dados fiscais que
       // a tela de compras não precisa ver.
       custo_adicional_xml: custoAdicionalDoXml(nf as any),
-      margem_padrao: Number((await req.db!.query(
-        `SELECT COALESCE(margem_padrao_percentual,0) AS m FROM config_emitente WHERE singleton = true LIMIT 1`
-      )).rows[0]?.m || 0),
+      // 05/10/2026 — Cosmos (Amarildo), processo 18085: "Importar XML" DENTRO do processo nunca
+      // lia `margem_padrao` (o campo existia na resposta, mas o modal do processo não o usava —
+      // diferente da tela de Compras, que já pré-preenche). Campo de margem nascia sempre em 0,
+      // e vincular o SALDO RESTANTE de uma nota já importada (cenário comum: nota grande, um
+      // processo pega uma parte, outro processo vem buscar o resto depois) era bloqueado por
+      // "informe a margem" — mesmo a nota já tendo margem própria gravada, porque ninguém lia.
+      // Prioridade: margem JÁ GRAVADA na nota (`ja_importada`) > padrão da empresa (nota nova).
+      margem_padrao: jaImportada && Number(ex.rows[0].percentual_acrescimo) > 0
+        ? Number(ex.rows[0].percentual_acrescimo)
+        : Number((await req.db!.query(
+            `SELECT COALESCE(margem_padrao_percentual,0) AS m FROM config_emitente WHERE singleton = true LIMIT 1`
+          )).rows[0]?.m || 0),
       // Quantos itens ainda têm o que vincular — a tela usa para explicar o caso "nada sobrou"
       // em vez de mostrar uma lista inteira desmarcada sem dizer por quê.
       itens_com_saldo: itens.filter((it: any) => Number(it.saldo) > 0).length,
@@ -270,8 +306,19 @@ export async function consultaChave(req: Request, res: Response, next: NextFunct
 }
 
 /** GET /api/compras/notas */
+/**
+ * GET /api/compras/notas — lista de notas de entrada, com busca/filtro opcionais.
+ *
+ * 10/09/2026: a lista trazia TUDO sem filtro nenhum — em anos de operação real (Colorado/Cosmos)
+ * vira uma lista impossível de achar uma nota específica. Filtros por texto (número, chave,
+ * fornecedor ou produto de algum item) e por período de emissão; todos opcionais — sem query
+ * string, comporta-se exatamente como antes (lista completa).
+ */
 export async function listNotas(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
+    const q = String(req.query.q || '').trim();
+    const de = String(req.query.data_de || '').trim() || null;
+    const ate = String(req.query.data_ate || '').trim() || null;
     const r = await req.db!.query(`
       SELECT ne.id, ne.chave, ne.numero, ne.serie, ne.data_emissao, ne.data_entrada, ne.valor_total,
              ne.origem, ne.manifestacao, ne.conta_pagar_id, ne.emitente_nome,
@@ -280,7 +327,17 @@ export async function listNotas(req: Request, res: Response, next: NextFunction)
       FROM notas_entrada ne
       LEFT JOIN fornecedores f ON f.id = ne.fornecedor_id
       WHERE ne.ativo = true
-      ORDER BY ne.data_emissao DESC NULLS LAST, ne.criado_em DESC`);
+        AND ($1::date IS NULL OR ne.data_emissao >= $1::date)
+        AND ($2::date IS NULL OR ne.data_emissao <= $2::date)
+        AND ($3 = '' OR
+             ne.numero ILIKE '%'||$3||'%' OR
+             ne.chave ILIKE '%'||$3||'%' OR
+             COALESCE(f.nome, ne.emitente_nome, '') ILIKE '%'||$3||'%' OR
+             EXISTS (SELECT 1 FROM notas_entrada_itens i
+                      WHERE i.nota_entrada_id = ne.id
+                        AND (i.descricao ILIKE '%'||$3||'%' OR i.codigo_fornecedor ILIKE '%'||$3||'%')))
+      ORDER BY ne.data_emissao DESC NULLS LAST, ne.criado_em DESC`,
+      [de, ate, q]);
     res.json({ success: true, data: r.rows });
   } catch (e) { next(e); }
 }
@@ -293,11 +350,23 @@ export async function getNota(req: Request, res: Response, next: NextFunction): 
     if (!n.rows.length) { res.status(404).json({ success: false, message: 'Nota não encontrada.' }); return; }
     const row = n.rows[0]; delete row.xml_conteudo;
     const itens = await db.query(`
-      SELECT i.*, s.qtd_exportada, s.qtd_vendida_interna, s.qtd_em_estoque
+      SELECT i.*, s.qtd_exportada, s.qtd_vendida_interna, s.qtd_em_estoque,
+             ${marcaEfetivaSql('i', 'ne2', 'f2')} AS marca_efetiva
       FROM notas_entrada_itens i
+      JOIN notas_entrada ne2 ON ne2.id = i.nota_entrada_id LEFT JOIN fornecedores f2 ON f2.id = ne2.fornecedor_id
       LEFT JOIN v_saldo_entrada s ON s.nota_entrada_item_id = i.id
       WHERE i.nota_entrada_id = $1 ORDER BY i.numero_item`, [req.params.id]);
     res.json({ success: true, data: { ...row, itens: itens.rows } });
+  } catch (e) { next(e); }
+}
+
+/** PUT /api/compras/itens/:id/marca { marca } — corrige a marca de UM item da nota de entrada (sai na fatura agregada). */
+export async function setMarcaItem(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const marca = String(req.body?.marca ?? '').trim().slice(0, 60) || null;
+    const r = await req.db!.query(`UPDATE notas_entrada_itens SET marca = $1 WHERE id = $2 RETURNING id, marca`, [marca, req.params.id]);
+    if (!r.rows.length) { res.status(404).json({ success: false, message: 'Item não encontrado.' }); return; }
+    res.json({ success: true, data: r.rows[0] });
   } catch (e) { next(e); }
 }
 

@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { marcaEfetivaSql } from '../../shared/utils/marca-item';
 
 // Fatura Agregada (Fatura Comercial Agregada) — Fase 2.
 // 1 fatura : N processos (vendas). Pode misturar processos de várias indústrias.
@@ -7,7 +8,7 @@ import { Request, Response, NextFunction } from 'express';
 
 const HEADER_COLS = [
   'numero', 'data', 'destinatario_id', 'volumes_total', 'quantidade_total',
-  'peso_bruto', 'peso_liquido', 'valor_total', 'marcas', 'especies', 'observacoes',
+  'peso_bruto', 'peso_liquido', 'valor_total', 'marcas', 'especies', 'observacoes', 'condicao_pagamento',
 ];
 const norm = (v: any) => (v === '' ? null : v);
 
@@ -196,17 +197,21 @@ export async function getFaturaPrint(req: Request, res: Response, next: NextFunc
       -- Fatura comercial é documento de VENDA: quantidade, unidade e preço do par COMERCIAL,
       -- os três coerentes entre si. O peso continua nos totais (Peso bruto / Peso líq. total).
       SELECT ip.ncm, ip.descricao, ip.unidade AS und, ip.numero_lote AS lote,
-             ip.quantidade, ip.valor_unitario AS vl_unit, ip.valor_total
+             ip.quantidade, ip.valor_unitario AS vl_unit, ip.valor_total,
+            (SELECT string_agg(DISTINCT ${marcaEfetivaSql()}, '/') FROM consumo_entrada ce JOIN notas_entrada_itens nei ON nei.id = ce.nota_entrada_item_id JOIN notas_entrada ne ON ne.id = nei.nota_entrada_id LEFT JOIN fornecedores f ON f.id = ne.fornecedor_id WHERE ce.item_processo_id = ip.id) AS marca
       FROM itens_processo ip JOIN processos p ON p.id = ip.processo_id
       WHERE p.fatura_agregada_id = $1 ORDER BY ip.ncm NULLS LAST, ip.descricao`, [id])).rows;
     const map = new Map<string, any[]>();
     for (const it of itens) { const k = it.ncm || '—'; if (!map.has(k)) map.set(k, []); map.get(k)!.push(it); }
     const grupos = [...map.entries()].map(([ncm, its]) => ({
       ncm,
-      itens: its.map((x: any) => ({ quant: Number(x.quantidade), und: x.und || '', lote: x.lote || '', descricao: x.descricao, vl_unit: Number(x.vl_unit), total: Number(x.valor_total) })),
+      itens: its.map((x: any) => ({ quant: Number(x.quantidade), und: x.und || '', lote: x.lote || '', marca: x.marca || '', descricao: x.descricao, vl_unit: Number(x.vl_unit), total: Number(x.valor_total) })),
       sub_qtd: its.reduce((s: number, x: any) => s + Number(x.quantidade || 0), 0),
       sub_total: its.reduce((s: number, x: any) => s + Number(x.valor_total || 0), 0),
     }));
+    // Incoterm vem dos processos da fatura (distintos); condição de pagamento é digitada na fatura (11/11/2026,
+    // pedido da agência no Paraguai: "Agregar Incoterms y si es a plazo o contado").
+    const incoterm = (await db.query(`SELECT string_agg(DISTINCT inc.codigo, ' / ') AS c FROM processos p JOIN public.incoterms inc ON inc.id = p.incoterm_id WHERE p.fatura_agregada_id = $1`, [id])).rows[0]?.c || '';
     const meses = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
     const dias = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
     const dt = fa.data_iso ? new Date(fa.data_iso) : null;
@@ -226,6 +231,7 @@ export async function getFaturaPrint(req: Request, res: Response, next: NextFunc
       // (pedido do operador, 06/08/2026). A query faz `SELECT fa.*`, mas esta resposta monta um
       // objeto NOVO campo a campo: o que não estiver listado aqui não chega à tela.
       observacoes: fa.observacoes || '',
+      incoterm, condicao_pagamento: fa.condicao_pagamento || '',
     } });
   } catch (e) { next(e); }
 }
@@ -252,7 +258,8 @@ export async function getFaturaPackList(req: Request, res: Response, next: NextF
       -- os três coerentes entre si. O peso continua nos totais (Peso bruto / Peso líq. total).
       SELECT ip.ncm, ip.descricao, ip.unidade AS und, ip.numero_lote AS lote,
              ip.quantidade, ip.valor_unitario AS vl_unit, ip.valor_total,
-             pr.codigo_barras AS ean
+             pr.codigo_barras AS ean,
+             (SELECT string_agg(DISTINCT ${marcaEfetivaSql()}, '/') FROM consumo_entrada ce JOIN notas_entrada_itens nei ON nei.id = ce.nota_entrada_item_id JOIN notas_entrada ne ON ne.id = nei.nota_entrada_id LEFT JOIN fornecedores f ON f.id = ne.fornecedor_id WHERE ce.item_processo_id = ip.id) AS marca
       FROM itens_processo ip JOIN processos p ON p.id = ip.processo_id
       LEFT JOIN produtos pr ON pr.id = ip.produto_id
       WHERE p.fatura_agregada_id = $1 ORDER BY ip.ncm NULLS LAST, ip.descricao`, [id])).rows;
@@ -265,7 +272,7 @@ export async function getFaturaPackList(req: Request, res: Response, next: NextF
         cidade: fa.dest_cidade, uf: fa.dest_uf, pais: fa.dest_pais },
       itens: itens.map((x: any) => ({
         quant: Number(x.quantidade), und: x.und || '', ncm: x.ncm || '', ean: x.ean || '',
-        descricao: x.descricao, lote: x.lote || '', vl_unit: Number(x.vl_unit), total: Number(x.valor_total),
+        descricao: x.descricao, lote: x.lote || '', marca: x.marca || '', vl_unit: Number(x.vl_unit), total: Number(x.valor_total),
       })),
       cantidad: Number(fa.quantidade_total || 0), especies: fa.especies || '', marcas: fa.marcas || '',
       peso_bruto: Number(fa.peso_bruto || 0), peso_liquido: Number(fa.peso_liquido || 0),

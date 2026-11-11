@@ -19,6 +19,7 @@ const I = {
   trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>', dl: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/>',
   sync: '<path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/>',
   key: '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
 };
 const onlyDigits = (s: string) => String(s || '').replace(/\D/g, '');
 const fmtBRL = (v: any) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
@@ -100,6 +101,10 @@ function VerModal({ id, onClose }: { id: number; onClose: () => void }) {
                 { key: 'cfop', label: 'CFOP', render: (i: any) => i.cfop || '—' },
                 { key: 'quantidade', label: 'Qtd', align: 'right', sortValue: (i: any) => Number(i.quantidade), render: (i: any) => Number(i.quantidade).toLocaleString('pt-BR') },
                 { key: 'unidade', label: 'Un' },
+                { key: 'marca', label: 'Marca', width: 130, sortValue: (i: any) => i.marca || '', render: (i: any) => (
+                  <input defaultValue={i.marca || ''} maxLength={60} placeholder={i.marca_efetiva || '—'} title="Marca do produto — sai na Fatura Agregada. Em cinza: a marca vinda do cadastro do fornecedor (ou o nome dele). Digite para sobrepor só este item."
+                    onBlur={(e) => { const v = e.target.value.trim(); if (v !== (i.marca || '')) api.put(`/compras/itens/${i.id}/marca`, { marca: v }).then(() => { i.marca = v; }).catch(() => {}); }}
+                    style={{ ...inp, padding: '4px 6px', fontSize: 12, width: '100%' }} />) },
                 { key: 'valor_total', label: 'Custo', align: 'right', sortValue: (i: any) => Number(i.valor_total), render: (i: any) => fmtBRL(i.valor_total) },
                 { key: 'valor_venda_total', label: 'V. Venda', align: 'right', sortValue: (i: any) => Number(i.valor_venda_total), render: (i: any) => <span style={{ color: G.green, fontWeight: 700 }}>{fmtBRL(i.valor_venda_total)}</span> },
                 { key: 'qtd_em_estoque', label: 'Estoque', align: 'right', sortValue: (i: any) => Number(i.qtd_em_estoque), render: (i: any) => (i.qtd_em_estoque != null ? <span style={{ color: G.text, fontWeight: 600 }}>{Number(i.qtd_em_estoque).toLocaleString('pt-BR')}</span> : '—') },
@@ -127,9 +132,19 @@ export function ComprasPage() {
   const [plano, setPlano] = useState(''); const [centro, setCentro] = useState('');
   const [busy, setBusy] = useState(''); const [chave, setChave] = useState(''); const [chaveOpen, setChaveOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  // 10/09/2026: busca/filtro — a lista trazia TODAS as notas sem filtro; em anos de operação real
+  // fica impossível achar uma nota específica. Texto (número/chave/fornecedor/produto) + período.
+  const [q, setQ] = useState('');
+  const [dataDe, setDataDe] = useState('');
+  const [dataAte, setDataAte] = useState('');
 
-  function load() { setLoading(true); api.get('/compras/notas').then((r) => setRows(r.data.data || [])).catch(() => {}).finally(() => setLoading(false)); }
-  useEffect(() => { load(); api.get('/financeiro/plano-contas').then((r) => setPlanos((r.data.data || []).filter((p: Opt) => p.tipo === 'D'))).catch(() => {}); api.get('/financeiro/centro-custo').then((r) => setCentros(r.data.data || [])).catch(() => {});
+  function load() {
+    setLoading(true);
+    api.get('/compras/notas', { params: { q: q || undefined, data_de: dataDe || undefined, data_ate: dataAte || undefined } })
+      .then((r) => setRows(r.data.data || [])).catch(() => {}).finally(() => setLoading(false));
+  }
+  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); /* eslint-disable-next-line */ }, [q, dataDe, dataAte]);
+  useEffect(() => { api.get('/financeiro/plano-contas').then((r) => setPlanos((r.data.data || []).filter((p: Opt) => p.tipo === 'D'))).catch(() => {}); api.get('/financeiro/centro-custo').then((r) => setCentros(r.data.data || [])).catch(() => {});
     // Margem padrão da empresa. Falha silenciosa de propósito: se a rota não responder, o campo
     // fica em 0 e o operador digita — não vale travar a importação por causa de uma sugestão.
     api.get('/config/emitente').then((r) => {
@@ -203,12 +218,27 @@ export function ComprasPage() {
         </div>
       </div>
 
+      {/* busca/filtro */}
+      <div style={{ maxWidth: 1480, margin: '20px auto 0', padding: '0 32px', display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+        <div style={{ position: 'relative', flex: '1 1 280px', maxWidth: 420 }}>
+          <div style={lbl}>Buscar</div>
+          <span style={{ position: 'absolute', left: 10, top: 30, color: G.muted, display: 'flex' }}><Ico d={I.search} size={14} /></span>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nº, chave, fornecedor ou produto…" style={{ ...inp, width: '100%', boxSizing: 'border-box', paddingLeft: 32 }} />
+        </div>
+        <div><div style={lbl}>De</div><input type="date" value={dataDe} onChange={(e) => setDataDe(e.target.value)} style={inp} /></div>
+        <div><div style={lbl}>Até</div><input type="date" value={dataAte} onChange={(e) => setDataAte(e.target.value)} style={inp} /></div>
+        {(q || dataDe || dataAte) && (
+          <button onClick={() => { setQ(''); setDataDe(''); setDataAte(''); }} style={{ ...btnSec, padding: '8px 12px' }}><Ico d={I.x} size={13} /> Limpar</button>
+        )}
+        <span style={{ marginLeft: 'auto', fontSize: 11.5, color: G.muted }}>{loading ? 'Buscando…' : `${rows.length} nota(s)`}</span>
+      </div>
+
       {/* lista */}
-      <div style={{ maxWidth: 1480, margin: '0 auto', padding: '20px 32px 32px' }}>
+      <div style={{ maxWidth: 1480, margin: '0 auto', padding: '14px 32px 32px' }}>
         <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden' }}>
           <DataGrid
             rows={rows} loading={loading} rowKey={(n: any) => n.id} actionsWidth={96}
-            emptyText="Nenhuma nota de entrada. Importe o primeiro XML acima."
+            emptyText={q || dataDe || dataAte ? 'Nenhuma nota encontrada com esse filtro.' : 'Nenhuma nota de entrada. Importe o primeiro XML acima.'}
             columns={[
               { key: 'data_emissao', label: 'Emissão', render: (n: any) => dBR(n.data_emissao) },
               { key: 'numero', label: 'NF-e', render: (n: any) => `${n.numero}${n.serie ? '/' + n.serie : ''}` },

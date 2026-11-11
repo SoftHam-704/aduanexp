@@ -14,6 +14,7 @@ export class FornecedorModule extends CrudModule {
     { name: 'ativo', label: 'Situação', type: 'switch', span: 2, section: 'Identificação' },
     { name: 'nome', label: 'Razão Social / Nome', span: 12, section: 'Identificação', required: true },
     { name: 'nome_fantasia', label: 'Nome Fantasia', span: 12, section: 'Identificação' },
+    { name: 'marca_padrao', label: 'Marca padrão dos produtos', span: 12, section: 'Identificação', maxLength: 60, placeholder: 'ex.: QUARTZOLIT — sai na fatura agregada quando a nota não traz a marca' },
     // Endereço
     { name: 'cep', label: 'CEP', span: 3, section: 'Endereço', mono: true, mask: 'cep', placeholder: '00000-000' },
     { name: 'endereco', label: 'Endereço', span: 7, section: 'Endereço' },

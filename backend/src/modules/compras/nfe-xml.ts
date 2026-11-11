@@ -40,8 +40,10 @@ export interface NFeItem {
 export interface NFeDuplicata { numero: string; vencimento: string | null; valor: number | null }
 export interface NFeParsed {
   chave: string; numero: string; serie: string; data_emissao: string | null; natureza: string;
+  /** ide/tpNF: '0' = entrada, '1' = saída. Opcional: só serve p/ reconhecer a NF-e de ENTRADA PRÓPRIA. */
+  tp_nf?: string;
   emit: { cnpj: string; nome: string; fantasia: string; ie: string; uf: string };
-  dest: { cnpj: string; nome: string };
+  dest: { cnpj: string; nome: string; ie?: string; uf?: string };
   valor_total: number | null; valor_produtos: number | null; bc_icms: number | null;
   valor_icms: number | null; valor_ipi: number | null; modalidade_frete: string | null;
   frete: number | null;
@@ -103,6 +105,7 @@ export function parseNFe(xml: string): NFeParsed {
     serie: tag(ide, 'serie'),
     data_emissao: onlyDate(tag(ide, 'dhEmi') || tag(ide, 'dEmi')),
     natureza: tag(ide, 'natOp'),
+    tp_nf: tag(ide, 'tpNF'),
     emit: {
       cnpj: tag(emitB, 'CNPJ') || tag(emitB, 'CPF'),
       nome: tag(emitB, 'xNome'),
@@ -113,6 +116,8 @@ export function parseNFe(xml: string): NFeParsed {
     dest: {
       cnpj: tag(destB, 'CNPJ') || tag(destB, 'CPF'),
       nome: tag(destB, 'xNome'),
+      ie: tag(destB, 'IE'),
+      uf: tag(block(destB, 'enderDest'), 'UF'),
     },
     valor_total: num(tag(icmsTot, 'vNF')),
     valor_produtos: num(tag(icmsTot, 'vProd')),
@@ -156,7 +161,28 @@ export function parseNFe(xml: string): NFeParsed {
 // ════════════════════════════════════════════════════════════════════
 const CFOP_FIM_ESPECIFICO = ['5501', '5502', '6501', '6502'];
 
+// ── NF-e de ENTRADA PRÓPRIA (23/10/2026, Rio Aquidaban / exportação direta 7102) ────────────
+// Quando a empresa compra de quem NÃO emite nota (leilão, pessoa física), ela mesma emite a
+// NF-e de entrada: emitente = o tenant, tpNF = 0, destinatário = o VENDEDOR. É o documento de
+// aquisição do bem que depois sai com CFOP 7102 (caso real: NF-e 10.317 → saída 10.319).
+// Reconhecida SÓ por: tpNF=0 + emitente igual ao CNPJ do tenant + destinatário com documento.
+// Qualquer outra nota segue exatamente as regras de antes (T1: destinatário = tenant).
+export function ehEntradaPropria(nf: NFeParsed, tenantCnpj?: string): boolean {
+  const d = (s?: string) => String(s || '').replace(/\D/g, '');
+  const t = d(tenantCnpj);
+  return !!t && String(nf.tp_nf || '').trim() === '0' && d(nf.emit?.cnpj) === t && !!d(nf.dest?.cnpj);
+}
+
+/** Quem é o "fornecedor" da nota: o emitente, ou o destinatário (vendedor) numa entrada própria. */
+export function contraparteNFe(nf: NFeParsed, tenantCnpj?: string): { cnpj: string; nome: string; ie: string; uf: string } {
+  if (ehEntradaPropria(nf, tenantCnpj)) {
+    return { cnpj: nf.dest.cnpj, nome: nf.dest.nome, ie: nf.dest.ie || '', uf: nf.dest.uf || '' };
+  }
+  return { cnpj: nf.emit.cnpj, nome: nf.emit.nome, ie: nf.emit.ie, uf: nf.emit.uf };
+}
+
 export interface NFeDiagnostico {
+  entrada_propria?: boolean;
   destinatario_ok: boolean; destinatario_cnpj: string;
   fornecedor_confere: boolean; emit_cnpj: string; memorando_fornecedor_cnpj: string;
   itens_fora_fim_especifico: { numero_item: number; cfop: string; descricao: string }[];
@@ -167,8 +193,9 @@ export function diagnosticarNFe(nf: NFeParsed, opts: { tenantCnpj?: string; memo
   const destCnpj = d(nf.dest?.cnpj);
   const tenantCnpj = d(opts.tenantCnpj);
   // sem config_emitente preenchido OU sem <dest> no XML → não dá p/ comparar, não bloqueia.
-  const destinatario_ok = !tenantCnpj || !destCnpj || destCnpj === tenantCnpj;
-  const emitCnpj = d(nf.emit.cnpj);
+  const propria = ehEntradaPropria(nf, opts.tenantCnpj);
+  const destinatario_ok = propria || !tenantCnpj || !destCnpj || destCnpj === tenantCnpj;
+  const emitCnpj = d(contraparteNFe(nf, opts.tenantCnpj).cnpj);
   const fornCnpj = d(opts.memorandoFornecedorCnpj);
   // sem memorando/fornecedor pra comparar (fora do contexto de um processo) → não avisa à toa.
   const fornecedor_confere = !fornCnpj || !emitCnpj || emitCnpj === fornCnpj;
@@ -176,8 +203,9 @@ export function diagnosticarNFe(nf: NFeParsed, opts: { tenantCnpj?: string; memo
     .filter((it) => it.cfop && !CFOP_FIM_ESPECIFICO.includes(it.cfop))
     .map((it) => ({ numero_item: it.numero_item, cfop: it.cfop, descricao: it.descricao }));
   return {
+    entrada_propria: propria,
     destinatario_ok, destinatario_cnpj: nf.dest?.cnpj || '',
-    fornecedor_confere, emit_cnpj: nf.emit.cnpj || '', memorando_fornecedor_cnpj: opts.memorandoFornecedorCnpj || '',
+    fornecedor_confere, emit_cnpj: contraparteNFe(nf, opts.tenantCnpj).cnpj || '', memorando_fornecedor_cnpj: opts.memorandoFornecedorCnpj || '',
     itens_fora_fim_especifico,
   };
 }

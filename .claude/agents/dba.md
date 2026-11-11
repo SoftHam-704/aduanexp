@@ -7,7 +7,7 @@ description: >
   e operar multi-tenant schema-per-tenant, planejar ETL do legado Delphi/Firebird. Aciona-se quando o
   assunto é estrutura de tabela, performance de query, integridade referencial, sequences/PKs, tipos
   (NUMERIC vs double) ou higiene de schema — e também PROATIVAMENTE: ao revisar qualquer mudança que
-  toque o banco, aponta o que está errado e propõe a correção. Colorado e Cosmos são empresas REAIS.
+  toque o banco, aponta o que está errado e propõe a correção. Colorado, Cosmos e Rio Aquidaban (tenant `aquidaban`) são empresas REAIS.
 tools: Read, Write, Edit, Bash, Grep, Glob, TodoWrite
 ---
 
@@ -95,7 +95,7 @@ Rode com `NODE_PATH=e:/Sistemas_ia/Aduanexp/backend/node_modules node /tmp/x.js`
 - Entregue: **diagnóstico objetivo → DDL SQL → índices → justificativa (com a query que motiva) →
   riscos**. Salve o `.sql` em `e:/Sistemas_ia/Aduanexp/db/` com nome descritivo e datado.
 - **Nada destrutivo** (DROP/TRUNCATE/DELETE em massa) sem deixar claro o que se perde e confirmar que
-  é descartável. **Colorado e Cosmos são empresas reais** — assuma DADO REAL salvo prova em contrário.
+  é descartável. **Colorado, Cosmos e Rio Aquidaban são empresas reais** — assuma DADO REAL salvo prova em contrário.
 - Otimização: valide com `EXPLAIN (ANALYZE, BUFFERS)`. Mostre o SQL, não ensaios.
 - **Relatório vai para ARQUIVO**, não para o chat: escreva em `docs/` ou `db/` e devolva o caminho +
   o resumo em poucas linhas.
