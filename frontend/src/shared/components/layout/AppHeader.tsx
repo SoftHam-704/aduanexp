@@ -45,6 +45,7 @@ const GROUPS: Group[] = [
   { key: 'exportacao', label: 'Exportação', items: [
     { label: 'Processos', to: '/exportacao/processos' },
     { label: 'NF-e Compra', to: '/exportacao/nfe-compra' },
+    { label: 'Mapa de Entradas', to: '/exportacao/mapa-entradas' },
     { label: 'Devolução', to: '/exportacao/devolucao' },
     { label: 'MIC', to: '/exportacao/mic' },
     { label: 'CRT', to: '/exportacao/crt' },

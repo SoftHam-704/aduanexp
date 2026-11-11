@@ -35,6 +35,7 @@ import { DuePage } from '@/modules/due/pages/DuePage';
 import { FaturaPage } from '@/modules/fatura/pages/FaturaPage';
 import { ChaveamentoPage } from '@/modules/chaveamento/pages/ChaveamentoPage';
 import { AuditoriaTribPage } from '@/modules/chaveamento/pages/AuditoriaTribPage';
+import { MapaEntradasPage } from '@/modules/mapa-entradas/pages/MapaEntradasPage';
 import { DevolucaoPage } from '@/modules/devolucao/pages/DevolucaoPage';
 import { RelatoriosPage } from '@/modules/relatorios/pages/RelatoriosPage';
 import { HubPage } from '@/modules/hub/pages/HubPage';
@@ -99,6 +100,7 @@ function AppShell() {
           <Route path="/exportacao/fatura-agregada" element={<FaturaPage />} />
           <Route path="/exportacao/chaveamento" element={<ChaveamentoPage />} />
           <Route path="/exportacao/auditoria-trib" element={<AuditoriaTribPage />} />
+          <Route path="/exportacao/mapa-entradas" element={<MapaEntradasPage />} />
           <Route path="/exportacao/devolucao" element={<DevolucaoPage />} />
           <Route path="/relatorios" element={<RelatoriosPage />} />
           <Route path="/relatorios/:rel" element={<RelatoriosPage />} />

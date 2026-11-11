@@ -75,6 +75,8 @@ import faturaRoutes from './modules/fatura/fatura.routes';
 app.use('/api/faturas', faturaRoutes);
 import chaveamentoRoutes from './modules/chaveamento/chaveamento.routes';
 app.use('/api/chaveamento', chaveamentoRoutes);
+import mapaEntradasRoutes from './modules/mapa-entradas/mapa-entradas.routes';
+app.use('/api/mapa-entradas', mapaEntradasRoutes);
 import relatoriosRoutes from './modules/relatorios/relatorios.routes';
 app.use('/api/relatorios', relatoriosRoutes);
 import dueRoutes from './modules/due/due.routes';
