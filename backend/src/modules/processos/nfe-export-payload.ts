@@ -201,8 +201,18 @@ export function buildNfeExportPayload(opts: {
     const qCom = num(it.quantidade);
     const vProd = round2(num(it.valor_total) || num(it.valor_unitario_com) * qCom);
     const qTrib = num(it.quantidade_trib) || qCom;
-    const vUnCom = num(it.valor_unitario_com) || (qCom > 0 ? vProd / qCom : 0);
-    const vUnTrib = num(it.valor_unitario_trib) || (qTrib > 0 ? vProd / qTrib : 0);
+    // ── 13/11/2026, rejeição 630 (Rio Aquidaban, NF 10380) ─────────────────────────────────────
+    // O unitário vem do banco ARREDONDADO (ex.: 12.492,48 / 79.200 LT = 0,157733… gravado como 0,1577).
+    // A SEFAZ confere vProd = qTrib × vUnTrib (630) e vProd = qCom × vUnCom (629): 79.200 × 0,1577 =
+    // 12.489,84 ≠ 12.492,48 → rejeição. vProd é a fonte de verdade; se o unitário gravado não fecha
+    // com ele no centavo, recalcula com até 10 casas (o layout aceita TDec_1110v).
+    const unitarioQueFecha = (q: number, gravado: number) => {
+      if (!(q > 0)) return gravado || 0;
+      if (gravado && Math.abs(round2(gravado * q) - vProd) < 0.005) return gravado;
+      return Number((vProd / q).toFixed(10));
+    };
+    const vUnCom = unitarioQueFecha(qCom, num(it.valor_unitario_com));
+    const vUnTrib = unitarioQueFecha(qTrib, num(it.valor_unitario_trib));
     // detExport (export indireta CFOP 7501): exportInd = { nRE, chNFe, qExport }. SEFAZ rej.701 sem ele.
     const exps = referenciaCompra ? (it.detExport || []).filter((e) => e.chNFe && e.chNFe.length === 44) : [];
 
