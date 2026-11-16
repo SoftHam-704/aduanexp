@@ -2580,10 +2580,32 @@ export async function updateConsumo(req: Request, res: Response, next: NextFunct
 export async function updateItemProcesso(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const db = req.db!; const { id, itemId } = req.params;
-    const { numero_lote, descricao, peso_liquido, peso_bruto } = req.body as Record<string, any>;
+    const { numero_lote, descricao, peso_liquido, peso_bruto, valor_unitario } = req.body as Record<string, any>;
     // D-02/A-01: nada de escrita antes desta checagem.
     if (await processoTemNfeAtiva(db, id)) {
       res.status(409).json({ success: false, error: 'PROCESSO_COM_NFE_ATIVA', message: 'Processo com NF-e de exportação autorizada não pode ter itens ou consumo alterados. Cancele a NF-e antes.' });
+      return;
+    }
+    // Valor unitário editável (16/11/2026, pedido do operador). Vale para indireta e direta, e só antes
+    // da NF-e (a checagem acima). valor_total = qtd × unitário (2 casas); o unitário tributável é
+    // recalculado sobre o novo total; os totais do processo se recompõem. A nota de entrada não muda.
+    if (valor_unitario !== undefined) {
+      const vu = Number(valor_unitario);
+      if (!(vu > 0) || !Number.isFinite(vu)) { res.status(400).json({ success: false, message: 'Valor unitário deve ser maior que zero.' }); return; }
+      const out = await db.transaction(async (c: any) => {
+        const r = await c.query(
+          `UPDATE itens_processo SET
+             valor_unitario = $1::numeric,
+             valor_total = ROUND(quantidade * $1::numeric, 2),
+             preco_unitario_trib = CASE WHEN COALESCE(quantidade_trib, 0) > 0
+                                        THEN ROUND(ROUND(quantidade * $1::numeric, 2) / quantidade_trib, 6) ELSE $1::numeric END
+           WHERE id = $2 AND processo_id = $3 RETURNING valor_unitario, valor_total`, [vu, itemId, id]);
+        if (!r.rows.length) return null;
+        await recomputeProcessoTotais(c, id);
+        return r.rows[0];
+      });
+      if (!out) { res.status(404).json({ success: false, message: 'Item não encontrado.' }); return; }
+      res.json({ success: true, message: 'Valor unitário atualizado.', data: out });
       return;
     }
     // Descrição e pesos do item (23/10/2026) — só em exportação DIRETA (7102), onde o item é digitado

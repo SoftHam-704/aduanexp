@@ -648,6 +648,9 @@ function DetalheItemModal({ processoId, item, bloqueadoFiscal, direta, onClose, 
   const [loading, setLoading] = useState(true);
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [lote, setLote] = useState(item.numero_lote || '');
+  // Valor unitário editável (16/11/2026). Total do item = qtd × unitário; recalcula os totais do processo.
+  const unitTxt = (v: any) => (v != null && v !== '' ? String(Number(v)) : '');
+  const [unit, setUnit] = useState(unitTxt(item.valor_unitario));
   // Exportação DIRETA (7102, 23/10/2026): o item é digitado (ex.: máquina usada), então descrição
   // e pesos são editáveis. "Compor" monta o xProd: PRODUTO MARCA x MODELO y SERIE z ANO w.
   // Na indireta nada disso aparece — a descrição continua a da nota do fabricante.
@@ -688,6 +691,7 @@ function DetalheItemModal({ processoId, item, bloqueadoFiscal, direta, onClose, 
   const maxOf = (r: any) => Number(r.saldo || 0) + Number(r.quantidade || 0); // saldo restante + o que este consumo já ocupa
   const changed = rows.filter((r) => Number(edits[r.id]) !== Number(r.quantidade));
   const loteChanged = (lote || '') !== (item.numero_lote || '');
+  const unitChanged = unit !== '' && Number(unit) !== Number(item.valor_unitario);
   const tribAtual = rows[0]?.quantidade_trib;
   const tribChanged = trib !== '' && trib != null && tribAtual != null && Number(trib) !== Number(tribAtual);
   const totalQtd = rows.reduce((a, r) => a + (Number(edits[r.id]) || 0), 0);
@@ -704,6 +708,10 @@ function DetalheItemModal({ processoId, item, bloqueadoFiscal, direta, onClose, 
           await api.put(`/processos/${processoId}/itens/${item.id}/origem/${r.id}`, { quantidade: q });
         }
         if (loteChanged) await api.put(`/processos/${processoId}/itens/${item.id}`, { numero_lote: lote });
+        if (unitChanged) {
+          if (!(Number(unit) > 0)) throw new Error('Valor unitário deve ser maior que zero.');
+          await api.put(`/processos/${processoId}/itens/${item.id}`, { valor_unitario: Number(unit) });
+        }
         if (descPesoChanged) {
           await api.put(`/processos/${processoId}/itens/${item.id}`, {
             ...(descChanged ? { descricao: desc } : {}),
@@ -739,7 +747,12 @@ function DetalheItemModal({ processoId, item, bloqueadoFiscal, direta, onClose, 
         </div>
       )}
       <div style={{ fontSize: 11.5, color: G.subtle, marginBottom: 10 }}>De quais <b style={{ color: G.muted }}>NF-es de entrada</b> (fabricante) este item foi consumido. A <b style={{ color: G.muted }}>quantidade é editável</b> — nem sempre se exporta 100% da nota; o saldo volta ao estoque.</div>
-      <label style={{ ...lbl, display: 'block', marginBottom: 12 }}>Número do lote<input value={lote} disabled={bloqueadoFiscal} onChange={(e) => setLote(e.target.value)} placeholder="opcional" style={{ ...inp, maxWidth: 240, opacity: bloqueadoFiscal ? .6 : 1 }} /></label>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 12 }}>
+      <label style={{ ...lbl, display: 'block' }}>Número do lote<input value={lote} disabled={bloqueadoFiscal} onChange={(e) => setLote(e.target.value)} placeholder="opcional" style={{ ...inp, maxWidth: 240, opacity: bloqueadoFiscal ? .6 : 1 }} /></label>
+        <label style={{ ...lbl, display: 'block' }}>Valor unitário (R$ por {item.unidade || 'un'})
+          <input type="number" step="any" min={0} value={unit} disabled={bloqueadoFiscal} onChange={(e) => setUnit(e.target.value)} style={{ ...inp, width: 170, fontFamily: mono, textAlign: 'right', opacity: bloqueadoFiscal ? .6 : 1 }} /></label>
+        <span style={{ fontSize: 11.5, color: G.subtle, paddingBottom: 9 }}>Total do item: <b style={{ color: unitChanged ? G.mustard : G.muted, fontFamily: mono }}>{fmtBRL((Number(unit) || 0) * Number(item.quantidade || 0))}</b>{unitChanged && <span> (era {fmtBRL(item.valor_total)})</span>}</span>
+      </div>
       {direta && (
         <div style={{ border: `1px solid ${G.border}`, borderRadius: 10, padding: 12, marginBottom: 12, display: 'flex', flexDirection: 'column', gap: 8, opacity: bloqueadoFiscal ? .6 : 1 }}>
           <div style={{ fontSize: 11, color: G.subtle }}>Exportação <b style={{ color: G.muted }}>direta (7102)</b>: descrição e pesos do item são digitados. A descrição da nota de compra fica guardada na nota de entrada.</div>
