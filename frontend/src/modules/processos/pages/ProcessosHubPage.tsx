@@ -851,7 +851,7 @@ function DetalheItemModal({ processoId, item, bloqueadoFiscal, direta, onClose, 
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 14 }}>
         <button onClick={onClose} style={btnSec}>Cancelar</button>
         {(() => {
-          const haAlgoParaSalvar = tribChanged || (!bloqueadoFiscal && (changed.length > 0 || loteChanged || descPesoChanged));
+          const haAlgoParaSalvar = tribChanged || (!bloqueadoFiscal && (changed.length > 0 || loteChanged || unitChanged || descPesoChanged));
           return <button onClick={salvar} disabled={sv || !haAlgoParaSalvar} style={{ ...btnPri, opacity: sv || !haAlgoParaSalvar ? .5 : 1 }}>{sv ? 'Salvando…' : 'Salvar'}</button>;
         })()}
       </div>
