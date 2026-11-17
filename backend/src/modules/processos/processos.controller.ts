@@ -2580,7 +2580,7 @@ export async function updateConsumo(req: Request, res: Response, next: NextFunct
 export async function updateItemProcesso(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const db = req.db!; const { id, itemId } = req.params;
-    const { numero_lote, descricao, peso_liquido, peso_bruto, valor_unitario } = req.body as Record<string, any>;
+    const { numero_lote, descricao, peso_liquido, peso_bruto, valor_unitario, validade_lote } = req.body as Record<string, any>;
     // D-02/A-01: nada de escrita antes desta checagem.
     if (await processoTemNfeAtiva(db, id)) {
       res.status(409).json({ success: false, error: 'PROCESSO_COM_NFE_ATIVA', message: 'Processo com NF-e de exportação autorizada não pode ter itens ou consumo alterados. Cancele a NF-e antes.' });
@@ -2633,9 +2633,20 @@ export async function updateItemProcesso(req: Request, res: Response, next: Next
       res.json({ success: true, message: 'Item atualizado.' });
       return;
     }
+    // Lote e validade do lote (17/11/2026 — Fatura Comercial / Fatura com Pallets por processo, como no
+    // legado FatComercial.fr3/FatComPallet.fr3). Só altera o campo que veio no corpo: antes, um PUT sem
+    // `numero_lote` apagava o lote.
+    let val: string | null = null;
+    if (validade_lote !== undefined && validade_lote !== null && validade_lote !== '') {
+      val = String(validade_lote).slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(val) || Number.isNaN(Date.parse(val))) { res.status(400).json({ success: false, message: 'Validade do lote inválida.' }); return; }
+    }
     const r = await db.query(
-      `UPDATE itens_processo SET numero_lote = $1 WHERE id = $2 AND processo_id = $3 RETURNING id`,
-      [numero_lote || null, itemId, id]);
+      `UPDATE itens_processo SET
+         numero_lote   = CASE WHEN $1::boolean THEN $2 ELSE numero_lote END,
+         validade_lote = CASE WHEN $3::boolean THEN $4::date ELSE validade_lote END
+       WHERE id = $5 AND processo_id = $6 RETURNING id`,
+      [numero_lote !== undefined, numero_lote || null, validade_lote !== undefined, val, itemId, id]);
     if (!r.rows.length) { res.status(404).json({ success: false, message: 'Item não encontrado.' }); return; }
     res.json({ success: true, message: 'Item atualizado.' });
   } catch (e) { next(e); }

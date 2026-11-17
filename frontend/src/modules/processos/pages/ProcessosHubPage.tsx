@@ -648,6 +648,9 @@ function DetalheItemModal({ processoId, item, bloqueadoFiscal, direta, onClose, 
   const [loading, setLoading] = useState(true);
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [lote, setLote] = useState(item.numero_lote || '');
+  // Validade do lote (17/11/2026) — sai na Fatura Comercial e na Fatura com Pallets por processo.
+  const validadeIni = item.validade_lote ? String(item.validade_lote).slice(0, 10) : '';
+  const [validade, setValidade] = useState(validadeIni);
   // Valor unitário editável (16/11/2026). Total do item = qtd × unitário; recalcula os totais do processo.
   const unitTxt = (v: any) => (v != null && v !== '' ? String(Number(v)) : '');
   const [unit, setUnit] = useState(unitTxt(item.valor_unitario));
@@ -691,6 +694,7 @@ function DetalheItemModal({ processoId, item, bloqueadoFiscal, direta, onClose, 
   const maxOf = (r: any) => Number(r.saldo || 0) + Number(r.quantidade || 0); // saldo restante + o que este consumo já ocupa
   const changed = rows.filter((r) => Number(edits[r.id]) !== Number(r.quantidade));
   const loteChanged = (lote || '') !== (item.numero_lote || '');
+  const validadeChanged = validade !== validadeIni;
   const unitChanged = unit !== '' && Number(unit) !== Number(item.valor_unitario);
   const tribAtual = rows[0]?.quantidade_trib;
   const tribChanged = trib !== '' && trib != null && tribAtual != null && Number(trib) !== Number(tribAtual);
@@ -707,7 +711,10 @@ function DetalheItemModal({ processoId, item, bloqueadoFiscal, direta, onClose, 
           if (q > maxOf(r) + 1e-9) throw new Error(`Nota ${r.nota_numero}: máximo ${maxOf(r).toLocaleString('pt-BR')}.`);
           await api.put(`/processos/${processoId}/itens/${item.id}/origem/${r.id}`, { quantidade: q });
         }
-        if (loteChanged) await api.put(`/processos/${processoId}/itens/${item.id}`, { numero_lote: lote });
+        if (loteChanged || validadeChanged) await api.put(`/processos/${processoId}/itens/${item.id}`, {
+          ...(loteChanged ? { numero_lote: lote } : {}),
+          ...(validadeChanged ? { validade_lote: validade || null } : {}),
+        });
         if (unitChanged) {
           if (!(Number(unit) > 0)) throw new Error('Valor unitário deve ser maior que zero.');
           await api.put(`/processos/${processoId}/itens/${item.id}`, { valor_unitario: Number(unit) });
@@ -749,6 +756,8 @@ function DetalheItemModal({ processoId, item, bloqueadoFiscal, direta, onClose, 
       <div style={{ fontSize: 11.5, color: G.subtle, marginBottom: 10 }}>De quais <b style={{ color: G.muted }}>NF-es de entrada</b> (fabricante) este item foi consumido. A <b style={{ color: G.muted }}>quantidade é editável</b> — nem sempre se exporta 100% da nota; o saldo volta ao estoque.</div>
       <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 12 }}>
       <label style={{ ...lbl, display: 'block' }}>Número do lote<input value={lote} disabled={bloqueadoFiscal} onChange={(e) => setLote(e.target.value)} placeholder="opcional" style={{ ...inp, maxWidth: 240, opacity: bloqueadoFiscal ? .6 : 1 }} /></label>
+        <label style={{ ...lbl, display: 'block' }}>Validade do lote
+          <input type="date" value={validade} disabled={bloqueadoFiscal} onChange={(e) => setValidade(e.target.value)} style={{ ...inp, width: 160, colorScheme: 'dark', opacity: bloqueadoFiscal ? .6 : 1 }} /></label>
         <label style={{ ...lbl, display: 'block' }}>Valor unitário (R$ por {item.unidade || 'un'})
           <input type="number" step="any" min={0} value={unit} disabled={bloqueadoFiscal} onChange={(e) => setUnit(e.target.value)} style={{ ...inp, width: 170, fontFamily: mono, textAlign: 'right', opacity: bloqueadoFiscal ? .6 : 1 }} /></label>
         <span style={{ fontSize: 11.5, color: G.subtle, paddingBottom: 9 }}>Total do item: <b style={{ color: unitChanged ? G.mustard : G.muted, fontFamily: mono }}>{fmtBRL((Number(unit) || 0) * Number(item.quantidade || 0))}</b>{unitChanged && <span> (era {fmtBRL(item.valor_total)})</span>}</span>
@@ -851,7 +860,7 @@ function DetalheItemModal({ processoId, item, bloqueadoFiscal, direta, onClose, 
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 14 }}>
         <button onClick={onClose} style={btnSec}>Cancelar</button>
         {(() => {
-          const haAlgoParaSalvar = tribChanged || (!bloqueadoFiscal && (changed.length > 0 || loteChanged || unitChanged || descPesoChanged));
+          const haAlgoParaSalvar = tribChanged || (!bloqueadoFiscal && (changed.length > 0 || loteChanged || validadeChanged || unitChanged || descPesoChanged));
           return <button onClick={salvar} disabled={sv || !haAlgoParaSalvar} style={{ ...btnPri, opacity: sv || !haAlgoParaSalvar ? .5 : 1 }}>{sv ? 'Salvando…' : 'Salvar'}</button>;
         })()}
       </div>
