@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { SelectBusca } from '@/shared/components/SelectBusca';
 import { api } from '@/shared/lib/api';
 import { DanfeModal } from '../components/DanfeModal';
+import { DocsProcessoModal, type TipoDocProcesso } from '../components/DocsProcessoModal';
 import { DataGrid } from '@/shared/components/DataGrid';
 
 const mono = "'IBM Plex Mono',monospace";
@@ -1964,6 +1965,7 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
   const [detItem, setDetItem] = useState<any>(null);
   const [carta, setCarta] = useState(false);
   const [espelho, setEspelho] = useState(false);
+  const [docProc, setDocProc] = useState<TipoDocProcesso | null>(null); // impressões por processo (legado uManifestos)
   const [danfeProprio, setDanfeProprio] = useState(false);
   const [importar, setImportar] = useState(false);
   async function desvincularItem(itemId: string, desc: string) {
@@ -2112,6 +2114,9 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
           {([
             { label: 'Carta', icon: I.file, onClick: () => setCarta(true) },
             { label: 'Espelho NF-e', icon: I.eye, onClick: () => setEspelho(true) },
+            { label: 'Fatura Comercial', icon: I.file, onClick: () => setDocProc('fatura') },
+            { label: 'Packing List', icon: I.file, onClick: () => setDocProc('packlist') },
+            { label: 'Fatura Pallets', icon: I.file, onClick: () => setDocProc('pallets') },
             { label: 'Memos/Data', icon: I.file, onClick: () => alert('Memos/Data: em breve') },
           ] as const).map((d) => (
             <button key={d.label} onClick={d.onClick} style={{ ...btnSec, padding: '8px 14px', minWidth: 132, justifyContent: 'center', borderColor: G.accentEdge, color: G.accentBright }}><Ico d={d.icon} size={13} /> {d.label}</button>
@@ -2148,6 +2153,7 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
     {detItem && <DetalheItemModal processoId={proc.id} item={detItem} bloqueadoFiscal={bloqueadoFiscal} direta={proc.tipo_exportacao === 'DIRETA'} onClose={() => setDetItem(null)} onSaved={() => { setDetItem(null); onReload(); }} />}
     {carta && <CartaModal processoId={proc.id} onClose={() => setCarta(false)} />}
     {espelho && <EspelhoModal processoId={proc.id} onClose={() => setEspelho(false)} />}
+    {docProc && <DocsProcessoModal processoId={proc.id} tipo={docProc} onClose={() => setDocProc(null)} />}
     {danfeProprio && <DanfeModal processoId={proc.id} onClose={() => setDanfeProprio(false)} />}
     {importar && <ImportarXmlModal processoId={proc.id} direta={proc.tipo_exportacao === 'DIRETA'} onClose={() => setImportar(false)} onSaved={() => { setImportar(false); onReload(); }} />}
     </>

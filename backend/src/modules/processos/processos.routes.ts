@@ -7,7 +7,7 @@ import {
   listFornecedoresSaldo,
   listProcessos, listPendentesEmissao, getProcesso, createProcesso, updateProcesso, updateNumeroNota, deleteProcesso,
   marcarDocumento, desmarcarDocumento, downloadDocumento,
-  listEstoqueDisponivel, vincularItens, importarXmlNoProcesso, desvincularItem, getItemOrigem, updateConsumo, updateQuantidadeTrib, updateQuantidadeTribProcesso, updateItemProcesso, getVolumesXml, gerarObservacoes, getCarta, getEspelho, emitirNfe, getNfeXmlProcesso, getMemorandoExport, getNcmNota, memorandoDefaults, getDanfeProcesso, getDanfeDados,
+  listEstoqueDisponivel, vincularItens, importarXmlNoProcesso, desvincularItem, getItemOrigem, updateConsumo, updateQuantidadeTrib, updateQuantidadeTribProcesso, updateItemProcesso, getVolumesXml, getDocsImpressao, gerarObservacoes, getCarta, getEspelho, emitirNfe, getNfeXmlProcesso, getMemorandoExport, getNcmNota, memorandoDefaults, getDanfeProcesso, getDanfeDados,
   auditoriaTribAjustada,
 } from './processos.controller';
 
@@ -52,6 +52,7 @@ router.get('/:id/estoque-disponivel', listEstoqueDisponivel);
 router.post('/:id/itens/vincular', vincularItens);
 router.post('/:id/itens/importar-xml', importarXmlNoProcesso);
 router.get('/:id/volumes-xml', getVolumesXml);
+router.get('/:id/docs-impressao', getDocsImpressao);
 router.get('/:id/observacoes', gerarObservacoes);
 router.get('/:id/carta', getCarta);
 router.get('/:id/espelho', getEspelho);

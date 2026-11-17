@@ -6,6 +6,7 @@ import { buildNfeExportPayload } from './nfe-export-payload';
 import { ehNumeroDue, ehChaveDue } from '../../shared/utils/due';
 import { extrairDanfe } from './danfe-dados';
 import { num } from '../../shared/utils/numeric';
+import { porExtenso } from '../../shared/utils/extenso';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -2714,4 +2715,58 @@ export async function desvincularItem(req: Request, res: Response, next: NextFun
     if (e?.message === 'PROCESSO_COM_NFE_ATIVA') { res.status(409).json({ success: false, error: 'PROCESSO_COM_NFE_ATIVA', message: 'Processo com NF-e de exportação autorizada não pode ter itens ou consumo alterados. Cancele a NF-e antes.' }); return; }
     next(e);
   }
+}
+
+/**
+ * GET /api/processos/:id/docs-impressao — dados das impressões POR PROCESSO (17/11/2026), portadas do
+ * legado Delphi (uManifestos, exportação indireta): FatComercial.fr3, PackList.fr3 e FatComPallet.fr3
+ * (layouts em docs/legado_reports). Os três usam os mesmos dados; a tela escolhe o layout.
+ * Diferença deliberada do legado: quantidade, unidade e preço vêm do par COMERCIAL, coerentes entre si
+ * (o .fr3 misturava PED_QUANT com PED_PREUNITRIB — mesmo erro já corrigido na Fatura Agregada em 01/08/2026).
+ */
+export async function getDocsImpressao(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!; const { id } = req.params;
+    const p = (await db.query(`
+      SELECT p.numero, p.numero_fatura, p.data, to_char(p.data, 'DD/MM/YYYY') AS data_fmt,
+             cl.razao_social AS dest_nome, cl.documento AS dest_doc, cl.endereco AS dest_end, cl.numero AS dest_num,
+             cl.cidade AS dest_cidade, cl.uf AS dest_uf, pa.nome_pt AS dest_pais
+        FROM processos p
+        LEFT JOIN clientes cl ON cl.id = p.cliente_id
+        LEFT JOIN public.paises pa ON pa.id = cl.pais_id
+       WHERE p.id = $1`, [id])).rows[0];
+    if (!p) { res.status(404).json({ success: false, message: 'Processo não encontrado.' }); return; }
+    const em = (await db.query(`
+      SELECT ce.razao_social, ce.cnpj, ce.inscricao_estadual AS ie, ce.endereco, ce.numero, ce.bairro, ce.cep, ce.uf, ci.nome AS cidade
+        FROM config_emitente ce LEFT JOIN public.cidades ci ON ci.codigo_ibge = ce.municipio_ibge LIMIT 1`)).rows[0] || {};
+    const itens = (await db.query(`
+      SELECT ip.quantidade, ip.unidade, ip.ncm, ip.descricao, ip.numero_lote,
+             to_char(ip.validade_lote, 'DD/MM/YYYY') AS validade, ip.valor_unitario, ip.valor_total,
+             ip.peso_liquido, ip.peso_bruto, pr.codigo_barras AS ean
+        FROM itens_processo ip LEFT JOIN produtos pr ON pr.id = ip.produto_id
+       WHERE ip.processo_id = $1 ORDER BY ip.sequencia`, [id])).rows;
+    const volumes = (await db.query(`
+      SELECT quantidade, especie, marca, numeracao, peso_liquido, peso_bruto
+        FROM processo_volumes WHERE processo_id = $1 ORDER BY criado_em`, [id])).rows;
+    const n = (v: any) => Number(v || 0);
+    const total = Math.round(itens.reduce((s: number, x: any) => s + n(x.valor_total), 0) * 100) / 100;
+    const meses = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+    const dt = p.data ? new Date(p.data) : null;
+    res.json({ success: true, data: {
+      numero: p.numero_fatura || String(p.numero), processo: p.numero, data: p.data_fmt,
+      local_data: dt ? `${(em.cidade || '').toUpperCase()}, ${dt.getUTCDate()} de ${meses[dt.getUTCMonth()]} de ${dt.getUTCFullYear()}` : '',
+      remitente: { nome: em.razao_social, endereco: [em.endereco, em.numero].filter(Boolean).join(', '), bairro: em.bairro,
+        cep: em.cep, cidade: em.cidade, uf: em.uf, cnpj: em.cnpj, ie: em.ie },
+      destinatario: { nome: p.dest_nome, ruc: p.dest_doc || '', endereco: [p.dest_end, p.dest_num].filter(Boolean).join(', '),
+        cidade: p.dest_cidade, uf: p.dest_uf, pais: p.dest_pais },
+      itens: itens.map((x: any) => ({
+        quant: n(x.quantidade), und: x.unidade || '', ncm: x.ncm || '', ean: x.ean || '', descricao: x.descricao,
+        lote: x.numero_lote || '', validade: x.validade || '', vl_unit: n(x.valor_unitario), total: n(x.valor_total),
+        peso_liquido: x.peso_liquido == null ? null : n(x.peso_liquido), peso_bruto: x.peso_bruto == null ? null : n(x.peso_bruto),
+      })),
+      volumes: volumes.map((v: any) => ({ quantidade: n(v.quantidade), especie: v.especie || '', marca: v.marca || '',
+        numeracao: v.numeracao || '', peso_liquido: n(v.peso_liquido), peso_bruto: n(v.peso_bruto) })),
+      valor_total: total, valor_extenso: porExtenso(total),
+    } });
+  } catch (e) { next(e); }
 }
