@@ -2770,3 +2770,127 @@ export async function getDocsImpressao(req: Request, res: Response, next: NextFu
     } });
   } catch (e) { next(e); }
 }
+
+/**
+ * GET /api/processos/dashboard-bi?de&ate&cde&cate — números do PERÍODO para o painel BI (18/11/2026).
+ * Complementa GET /processos/dashboard (operacional: ação agora, prazo, esteira — não dependem de
+ * período). [de, ate] = período escolhido; [cde, cate] = período de COMPARAÇÃO calculado pela tela
+ * (mês até hoje × mesmo trecho do mês anterior; ano até hoje × mesmo trecho do ano anterior;
+ * N dias × N dias anteriores). Comparar mês parcial com mês cheio era o defeito do card antigo.
+ *
+ * Data de referência da exportação = data da NF-e AUTORIZADA (o fato fiscal), não a do processo.
+ */
+export async function dashboardBI(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!;
+    const dt = (v: any) => { const s = String(v || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null; };
+    const de = dt(req.query.de), ate = dt(req.query.ate), cde = dt(req.query.cde), cate = dt(req.query.cate);
+    if (!de || !ate || de > ate) { res.status(400).json({ success: false, message: 'Período inválido.' }); return; }
+
+    // NF-e de exportação autorizada por processo (a mais recente) — base de "exportado".
+    const NFE_OK = `
+      SELECT DISTINCT ON (n.processo_id) n.processo_id, n.numero, n.criado_em::date AS dia
+        FROM nfes_saida n WHERE n.tipo = 'EXPORTACAO' AND n.status = 'AUTORIZADA'
+       ORDER BY n.processo_id, n.criado_em DESC`;
+
+    async function janela(a: string, b: string) {
+      const exp = (await db.query(`
+        WITH ok AS (${NFE_OK})
+        SELECT COALESCE(SUM(p.total_nota), 0)::float8 AS valor, COUNT(*)::int AS notas,
+               COUNT(DISTINCT p.cliente_id)::int AS importadores
+          FROM ok JOIN processos p ON p.id = ok.processo_id
+         WHERE p.ativo AND ok.dia BETWEEN $1::date AND $2::date`, [a, b])).rows[0];
+      const comp = (await db.query(`
+        SELECT COALESCE(SUM(valor_total), 0)::float8 AS valor, COUNT(*)::int AS notas
+          FROM notas_entrada WHERE ativo AND data_emissao::date BETWEEN $1::date AND $2::date`, [a, b])).rows[0];
+      // Dias entre a emissão da nota de COMPRA e a NF-e de exportação, por consumo exportado no período.
+      const lt = (await db.query(`
+        WITH ok AS (${NFE_OK})
+        SELECT COUNT(*)::int AS n,
+               COALESCE(AVG(ok.dia - ne.data_emissao::date), 0)::float8 AS media,
+               COALESCE(percentile_cont(0.9) WITHIN GROUP (ORDER BY ok.dia - ne.data_emissao::date), 0)::float8 AS p90
+          FROM consumo_entrada ce
+          JOIN itens_processo ip ON ip.id = ce.item_processo_id
+          JOIN ok ON ok.processo_id = ip.processo_id
+          JOIN notas_entrada_itens nei ON nei.id = ce.nota_entrada_item_id
+          JOIN notas_entrada ne ON ne.id = nei.nota_entrada_id
+         WHERE ce.origem = 'EXPORT' AND ne.data_emissao IS NOT NULL
+           AND ok.dia BETWEEN $1::date AND $2::date`, [a, b])).rows[0];
+      // Retrabalho na SEFAZ: números de NF-e autorizados no período que tiveram ≥1 rejeição antes.
+      const rt = (await db.query(`
+        WITH aut AS (
+          SELECT numero, MIN(criado_em) AS em FROM nfes_saida
+           WHERE tipo = 'EXPORTACAO' AND status = 'AUTORIZADA' AND criado_em::date BETWEEN $1::date AND $2::date
+           GROUP BY numero)
+        SELECT COUNT(*)::int AS autorizadas,
+               COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM nfes_saida r WHERE r.numero = aut.numero AND r.tipo = 'EXPORTACAO'
+                                                 AND r.status = 'REJEITADA' AND r.criado_em < aut.em))::int AS com_rejeicao
+          FROM aut`, [a, b])).rows[0];
+      const interno = (await db.query(`
+        SELECT COALESCE(SUM(ce.quantidade * nei.valor_unitario), 0)::float8 AS valor
+          FROM consumo_entrada ce
+          JOIN notas_entrada_itens nei ON nei.id = ce.nota_entrada_item_id
+          JOIN vendas_locais_itens vli ON vli.id = ce.item_venda_local_id
+          JOIN vendas_locais vl ON vl.id = vli.venda_id
+         WHERE ce.origem = 'INTERNO' AND vl.data::date BETWEEN $1::date AND $2::date`, [a, b])).rows[0];
+      return {
+        exportado: { valor: exp.valor, notas: exp.notas, importadores: exp.importadores, ticket: exp.notas ? exp.valor / exp.notas : 0 },
+        comprado: comp, interno: interno.valor,
+        lead_time: { amostras: lt.n, media: lt.media, p90: lt.p90 },
+        retrabalho: { autorizadas: rt.autorizadas, com_rejeicao: rt.com_rejeicao },
+      };
+    }
+
+    const atual = await janela(de, ate);
+    const comparacao = cde && cate ? await janela(cde, cate) : null;
+
+    // Motivos de rejeição no período (o que mais trava o caminhão).
+    const motivos = (await db.query(`
+      SELECT COALESCE(acbr_status, '?') AS cstat, LEFT(COALESCE(motivo_rejeicao, ''), 140) AS motivo, COUNT(*)::int AS n
+        FROM nfes_saida WHERE tipo = 'EXPORTACAO' AND status = 'REJEITADA' AND criado_em::date BETWEEN $1::date AND $2::date
+       GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 4`, [de, ate])).rows;
+
+    // Concentração por importador no período (top 5 + demais).
+    const imp = (await db.query(`
+      WITH ok AS (${NFE_OK})
+      SELECT COALESCE(c.razao_social, '—') AS nome, SUM(p.total_nota)::float8 AS valor, COUNT(*)::int AS notas
+        FROM ok JOIN processos p ON p.id = ok.processo_id LEFT JOIN clientes c ON c.id = p.cliente_id
+       WHERE p.ativo AND ok.dia BETWEEN $1::date AND $2::date
+       GROUP BY 1 ORDER BY 2 DESC`, [de, ate])).rows;
+    const soma = (xs: any[], k: string) => xs.reduce((s: number, x: any) => s + Number(x[k] || 0), 0);
+    const importadores = [...imp.slice(0, 5),
+      ...(imp.length > 5 ? [{ nome: `Demais (${imp.length - 5})`, valor: soma(imp.slice(5), 'valor'), notas: soma(imp.slice(5), 'notas'), outros: true }] : [])];
+
+    // Fornecedores (indústrias) do período: comprado e quanto dessas compras já foi exportado.
+    const forn = (await db.query(`
+      WITH it AS (
+        SELECT ne.id AS nota, COALESCE(f.nome, ne.emitente_nome, '—') AS nome,
+               COALESCE(nei.valor_total, 0) AS custo,
+               CASE WHEN COALESCE(nei.quantidade, 0) = 0 THEN 0 ELSE COALESCE(nei.valor_total, 0) / nei.quantidade END * s.qtd_exportada AS exportado
+          FROM notas_entrada ne
+          LEFT JOIN fornecedores f ON f.id = ne.fornecedor_id
+          JOIN notas_entrada_itens nei ON nei.nota_entrada_id = ne.id
+          JOIN v_saldo_entrada s ON s.nota_entrada_item_id = nei.id
+         WHERE ne.ativo AND ne.data_emissao::date BETWEEN $1::date AND $2::date)
+      SELECT nome, SUM(custo)::float8 AS comprado, SUM(exportado)::float8 AS exportado, COUNT(DISTINCT nota)::int AS notas
+        FROM it GROUP BY 1 ORDER BY 2 DESC LIMIT 6`, [de, ate])).rows;
+
+    // Série mensal: 12 meses até o mês de `ate`, e os mesmos meses do ano anterior.
+    const serie = (await db.query(`
+      WITH ok AS (${NFE_OK}),
+      tot AS (SELECT date_trunc('month', ok.dia)::date AS m, SUM(p.total_nota) AS v
+                FROM ok JOIN processos p ON p.id = ok.processo_id WHERE p.ativo GROUP BY 1),
+      meses AS (SELECT generate_series(date_trunc('month', $1::date) - interval '11 months', date_trunc('month', $1::date), interval '1 month')::date AS m)
+      SELECT to_char(meses.m, 'YYYY-MM') AS mes,
+             COALESCE(a.v, 0)::float8 AS valor, COALESCE(b.v, 0)::float8 AS valor_ano_anterior
+        FROM meses
+        LEFT JOIN tot a ON a.m = meses.m
+        LEFT JOIN tot b ON b.m = (meses.m - interval '1 year')::date
+       ORDER BY meses.m`, [ate])).rows;
+
+    res.json({ success: true, data: {
+      periodo: { de, ate, cde, cate }, atual, comparacao, motivos_rejeicao: motivos,
+      importadores, fornecedores: forn, serie_mensal: serie, gerado_em: new Date().toISOString(),
+    } });
+  } catch (e) { next(e); }
+}

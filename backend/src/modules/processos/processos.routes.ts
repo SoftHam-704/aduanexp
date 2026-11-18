@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { authMiddleware } from '../../middleware/auth';
 import { tenantMiddleware } from '../../middleware/tenant';
 import {
-  dashboard, bi,
+  dashboard, dashboardBI, bi,
   listMemorandos, createMemorando, updateMemorando, deleteMemorando,
   listFornecedoresSaldo,
   listProcessos, listPendentesEmissao, getProcesso, createProcesso, updateProcesso, updateNumeroNota, deleteProcesso,
@@ -18,6 +18,7 @@ router.put('/itens-entrada/:neiId/quantidade-trib', updateQuantidadeTrib);
 // Antes de /memorandos etc. por segurança de rota estática, mas não colide (prefixo distinto).
 router.get('/auditoria/trib-ajustada', auditoriaTribAjustada);
 router.get('/dashboard', dashboard);
+router.get('/dashboard-bi', dashboardBI);
 router.get('/bi', bi);
 router.get('/memorandos', listMemorandos);
 router.post('/memorandos', createMemorando);

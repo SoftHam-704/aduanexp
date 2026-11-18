@@ -38,7 +38,7 @@ import { AuditoriaTribPage } from '@/modules/chaveamento/pages/AuditoriaTribPage
 import { MapaEntradasPage } from '@/modules/mapa-entradas/pages/MapaEntradasPage';
 import { DevolucaoPage } from '@/modules/devolucao/pages/DevolucaoPage';
 import { RelatoriosPage } from '@/modules/relatorios/pages/RelatoriosPage';
-import { HubPage } from '@/modules/hub/pages/HubPage';
+import { HubRoot } from '@/modules/hub/pages/HubBIPage';
 import { FornecedoresPage } from '@/modules/cadastros/fornecedores/FornecedoresPage';
 import { ClientesExportacaoPage } from '@/modules/cadastros/clientes/ClientesExportacaoPage';
 import { ClientesLocaisPage } from '@/modules/cadastros/clientes-locais/ClientesLocaisPage';
@@ -72,7 +72,7 @@ function AppShell() {
       <AppHeader />
       <main style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', paddingBottom: 38 }}>
         <Routes>
-          <Route path="/" element={<HubPage />} />
+          <Route path="/" element={<HubRoot />} />
           <Route path="/cadastros/fornecedores" element={<FornecedoresPage />} />
           <Route path="/cadastros/clientes" element={<ClientesExportacaoPage />} />
           <Route path="/cadastros/clientes-locais" element={<ClientesLocaisPage />} />

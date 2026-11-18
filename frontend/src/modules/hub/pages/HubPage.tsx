@@ -4,7 +4,7 @@ import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
 
 // ── tokens do Hub (port fiel do DS/AduanExp Hub.dc.html) ──
-const HUB_CSS = `
+export const HUB_CSS = `
 .aehub{
   --ae-bg-base:#031C33; --ae-bg:#042B4A; --ae-surface:#0A3A52; --ae-surface-2:#11464B;
   --ae-border:#17475D; --ae-steel:#305D78; --ae-steel-2:#46617A;
@@ -61,7 +61,7 @@ const mesLabel = (ym: string) => { const p = String(ym || '').split('-'); return
 const kAxis = (v: number) => (Math.abs(v) >= 1e6 ? (v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + 'M' : Math.round(v / 1e3) + 'k');
 
 // ── Mapa de rede animado (port fiel do DS) — fundo do hero ──
-function useNetworkMap(ref: React.RefObject<HTMLCanvasElement | null>) {
+export function useNetworkMap(ref: React.RefObject<HTMLCanvasElement | null>) {
   useEffect(() => {
     const c = ref.current; if (!c) return;
     let raf = 0;
