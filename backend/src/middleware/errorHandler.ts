@@ -90,6 +90,16 @@ export function errorHandler(err: AppError, req: Request, res: Response, _next: 
     return;
   }
 
+  // 22001 — texto maior que a coluna (19/11/2026: cadastro de veículo falhou 3x em produção com a
+  // mensagem crua do Postgres). Diz o limite e o que fazer; o detalhe técnico fica no log.
+  if (err.code === '22001') {
+    const lim = /\((\d+)\)/.exec(err.message || '')?.[1];
+    console.error(`[22001] ${req.method} ${req.path}: ${err.message}`);
+    res.status(400).json({ success: false, error: 'TEXTO_LONGO',
+      message: `Um dos campos passou do tamanho máximo${lim ? ` (${lim} caracteres)` : ''}. Abrevie o texto e salve de novo.` });
+    return;
+  }
+
   const status = err.status || 500;
   const code = err.code || 'INTERNAL_ERROR';
   if (process.env.NODE_ENV !== 'production') {
