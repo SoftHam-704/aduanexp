@@ -16,6 +16,35 @@ const mono = "'IBM Plex Mono',monospace";
 // mexer no FZ, nunca campo a campo.
 const FZ = 1;
 const fz = (px: number) => px + FZ;
+// 19/11/2026 — `veiculos.marca` passou de 40 para 80 caracteres, e o campo 12 do MIC empilha
+// marca + renavam do cavalo, do reboque e do semi numa célula de ~1/4 da folha. Sem teto, a
+// célula crescia até ~12 linhas e empurrava o formulário para uma 2ª página. Contar caracteres
+// (como `fontMarcas` faz no campo 38) erra aqui: a quebra é por PALAVRA, e o erro ia para os
+// dois lados — cortava texto ou encolhia à toa. Então MEDE de verdade: um <div> invisível com
+// a mesma fonte e a largura da célula NA IMPRESSÃO, e devolve o maior tamanho que cabe.
+let medidorTexto: HTMLDivElement | null = null;
+function maiorFonteQueCabe(texto: string, larguraPx: number, alturaMaxPx: number, maiorPx: number, menorPx: number): number {
+  if (!texto || typeof document === 'undefined') return maiorPx;
+  if (!medidorTexto) {
+    medidorTexto = document.createElement('div');
+    Object.assign(medidorTexto.style, { position: 'absolute', visibility: 'hidden', left: '-9999px', top: '0', fontFamily: 'Arial,Helvetica,sans-serif', fontWeight: '700', whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: '1.2' });
+    document.body.appendChild(medidorTexto);
+  }
+  medidorTexto.style.width = `${larguraPx}px`;
+  medidorTexto.textContent = texto;
+  for (let f = maiorPx; f > menorPx; f -= 0.5) {
+    medidorTexto.style.fontSize = `${f}px`;
+    if (medidorTexto.scrollHeight <= alturaMaxPx) return f;
+  }
+  return menorPx;
+}
+// Campo 12/19 — largura útil na impressão: 692px de folha ÷ 4 colunas − 10px de padding.
+// Teto de 84px = ~6 linhas na fonte cheia: é o que a Aquidaban já imprime hoje (3 veículos com
+// marca de ~30 letras) sem estourar a folha. Abaixo disso a fonte NÃO muda (os fiscais já
+// reclamaram de letra pequena); acima, encolhe até 7,5px; e o `maxHeight` é a rede de segurança.
+const MARCA_NUM_W = 163;
+const MARCA_NUM_MAXH = 84;
+const fontMarcaNum = (texto?: string) => maiorFonteQueCabe(texto || '', MARCA_NUM_W, MARCA_NUM_MAXH, fz(10.5), fz(6.5));
 const GRID_BG = `url("data:image/svg+xml,%3Csvg width='40' height='40' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0v40M40 0v40M0 0h40M0 40h40' stroke='%23ffffff' stroke-width='0.4' stroke-opacity='0.06'/%3E%3C/svg%3E")`;
 const Ico = ({ d, size = 16, color = 'currentColor' }: { d: string; size?: number; color?: string }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: d }} />
@@ -498,7 +527,7 @@ function MicPrintModal({ doc, onClose }: { doc: { id?: string; modo?: string }; 
           <Cell n={ns[2]} l="Placa do caminhão / Placa del camión" vs={{ fontFamily: mono, fontSize: fz(12.5) }}>{dd.placa}</Cell>
         </tr>
         <tr>
-          <Cell n={ns[3]} l="Marca e número / Marca y numero" vs={{ fontSize: fz(10.5) }}>{dd.marca_numero}</Cell>
+          <Cell n={ns[3]} l="Marca e número / Marca y numero" vs={{ fontSize: fontMarcaNum(dd.marca_numero), maxHeight: MARCA_NUM_MAXH, overflow: 'hidden', display: 'block' }}>{dd.marca_numero}</Cell>
           <Cell n={ns[4]} l="Capacidade de tração (t)">{dd.capacidade}</Cell>
         </tr>
         <tr>
