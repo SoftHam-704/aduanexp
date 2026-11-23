@@ -246,6 +246,10 @@ export function buildDevolucaoPayload(opts: {
   let ibsBCTot = 0, ibsUFTot = 0, ibsMunTot = 0, ibsTot = 0, cbsTot = 0;
   let vPISTot = 0, vCOFINSTot = 0;
   const avisosST: string[] = [];
+  // CRT 1 (Simples) e 4 (MEI) usam CSOSN; CRT 2 e 3 usam CST. Ver o ramo ICMSSN abaixo.
+  const crtEmit = Math.trunc(nz(emit.crt) || 3);
+  const emitenteSimples = crtEmit === 1 || crtEmit === 4;
+  const avisosCredSN: { item: string; v: number; p: number }[] = [];
 
   const det = sel.map((s, idx) => {
     const o: ItemFiscal | undefined = porItem.get(s.numero_item);
@@ -327,6 +331,44 @@ export function buildDevolucaoPayload(opts: {
     } else if (g === 'ICMS60') {
       // Mercadoria que JÁ veio com ST retida anteriormente: não há imposto a destacar.
       ICMS = { ICMS60: { orig, CST: '60' } };
+    } else if (g.startsWith('ICMSSN') && !emitenteSimples) {
+      // 🔴 23/11/2026 — Aquidaban, ACBr 400: «ICMSSN201.modBCST/vBCST/pCredSN… é obrigatório».
+      // A origem era de fornecedor do SIMPLES (CRT 1, CSOSN 201) e o espelho copiava o CSOSN.
+      // Mas quem EMITE a devolução é o tenant, e os três (Colorado, Cosmos, Aquidaban) são
+      // regime NORMAL (CRT 3): emitente fora do Simples não pode usar CSOSN — a SEFAZ recusaria
+      // mesmo com os campos preenchidos. O código tem que ser o do EMITENTE, não o da origem.
+      //
+      // Conversão (decisão do dono, 23/11/2026 — "com o crédito devolvido"):
+      //   · CSOSN 500 (ST já retida antes)  → CST 60, sem imposto a destacar.
+      //   · demais (101/102/201/202/900…)   → CST 90, DESTACANDO o crédito que a nota do Simples
+      //     permitiu aproveitar (pCredSN / vCredICMSSN, art. 23 da LC 123/2006). Quem é regime
+      //     normal e se creditou na entrada estorna esse crédito na devolução. CSOSN sem crédito
+      //     (102/202…) sai CST 90 com ICMS zero.
+      //   · ST da origem, se houver valor, vai nos campos de ST do próprio CST 90 (mesma regra
+      //     de 31/08: ST nos campos de ST, nunca em vOutro).
+      // `cst_manual` de 2 dígitos (CST) prevalece — o operador pode forçar 41/40/60/90.
+      const csosn = String(o.icms.CSOSN || '');
+      const cstN = (s.cst_manual && /^\d{2}$/.test(s.cst_manual)) ? s.cst_manual : (csosn === '500' ? '60' : '90');
+      if (cstN === '90') {
+        const pCred = nz(o.icms.pCredSN);
+        const vBC90 = pCred > 0 && nz(o.icms.vCredICMSSN) > 0 ? vProd : 0;
+        const vICMS90 = r2(vBC90 * pCred / 100);
+        ICMS = { ICMS90: {
+          orig, CST: '90',
+          ...(vBC90 > 0 ? { modBC: 3, vBC: vBC90, pICMS: pCred, vICMS: vICMS90 } : {}),
+          ...grupoST,
+        } };
+        vBCTot += vBC90; vICMSTot += vICMS90;
+        // Só soma ST se o grupo de ST foi de fato emitido. O CSOSN 201 desta origem trazia
+        // vBCST 5.424,63 com pICMSST 0 e vICMSST 0 — somar a base sem emitir o grupo deu
+        // cStat 533 (Total da BC ICMS-ST difere do somatório dos itens) no ensaio de 23/11.
+        if (vST > 0) { vBCSTTot += vBCST; vSTTot += vST; vFCPSTTot += vFCPST; }
+        if (vICMS90 > 0) avisosCredSN.push({ item: String(s.numero_item), v: vICMS90, p: pCred });
+      } else if (cstN === '60') {
+        ICMS = { ICMS60: { orig, CST: '60' } };
+      } else {
+        ICMS = { ICMS40: { orig, CST: cstN } };
+      }
     } else if (g.startsWith('ICMSSN')) {
       ICMS = { [g]: { orig, CSOSN: cst } };
     } else {
@@ -424,6 +466,9 @@ export function buildDevolucaoPayload(opts: {
   const infAdFisco = [
     avisosST.length ? `Devolucao de mercadoria sujeita a substituicao tributaria, com ST reproduzida `
       + `nos campos proprios conforme a operacao original (${avisosST.length} itens).` : '',
+    avisosCredSN.length ? `Mercadoria adquirida de optante do Simples Nacional: ICMS destacado (CST 90) `
+      + `corresponde ao estorno do credito aproveitado na entrada (art. 23 da LC 123/2006), `
+      + `R$ ${avisosCredSN.reduce((a, x) => a + x.v, 0).toFixed(2).replace('.', ',')}.` : '',
     `Devolucao referente a NF-e ${nf.numero}/${nf.serie} de ${(nf.dhEmi || '').slice(0, 10)}, chave ${nf.chave}.`,
   ].filter(Boolean).join(' ').slice(0, 2000);
 
@@ -515,7 +560,11 @@ export function buildDevolucaoPayload(opts: {
         // Rejeição 1119 «Total de IBS e CBS nao informado» no ensaio de 31/08. Sai SEMPRE,
         // zerado quando a nota de origem não tem o grupo: a SEFAZ cobra a estrutura, não o
         // valor — a mesma lição que a exportação aprendeu com a 1115 em 01/08.
-        IBSCBSTot: {
+        // ⚠️ 23/11/2026 — a regra é "total SE E SOMENTE SE algum item tem o grupo": a origem da
+        // Aquidaban (fornecedor do Simples) não tem IBSCBS em item nenhum, e o total sempre
+        // presente deu cStat 1118 «Total de IBS e CBS informado indevidamente» em homologação.
+        // A 1119 de 31/08 era o caso oposto (itens COM grupo e total ausente).
+        ...(det.some((d) => d.imposto.IBSCBS) ? { IBSCBSTot: {
           vBCIBSCBS: r2(ibsBCTot),
           gIBS: {
             vIBS: r2(ibsTot), vCredPres: 0, vCredPresCondSus: 0,
@@ -523,7 +572,7 @@ export function buildDevolucaoPayload(opts: {
             gIBSMun: { vDif: 0, vDevTrib: 0, vIBSMun: r2(ibsMunTot) },
           },
           gCBS: { vCBS: r2(cbsTot), vDif: 0, vDevTrib: 0, vCredPres: 0, vCredPresCondSus: 0 },
-        },
+        } } : {}),
       },
       // TRANSPORTE (21/08/2026 — retorno da ASTRA; transportadora e veículo em 31/08).
       // Antes ia `modFrete: 0` fixo e SEM o grupo <vol>, e o fornecedor teve que pedir carta
