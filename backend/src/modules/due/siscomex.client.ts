@@ -269,6 +269,8 @@ export async function autenticar(
 async function executar(sessao: Sessao, metodo: string, url: string, body: string | undefined, transport: Transport): Promise<RespostaHttp> {
   const headers: Record<string, string> = { Authorization: sessao.jwt, 'X-CSRF-Token': sessao.csrf };
   if (body != null && (metodo === 'POST' || metodo === 'PUT')) headers['Content-Type'] = 'application/xml';
+  // 24/11/2026: sem Accept o Portal pode responder em XML; as consultas são lidas como JSON.
+  if (metodo === 'GET') headers['Accept'] = 'application/json';
   const res = await transport({ metodo, url, headers, body, agent: sessao.agent });
   atualizarSessao(sessao, res); // token rolling — NUNCA reautenticar por chamada
   return res;

@@ -35,6 +35,20 @@ const normNum = (v: unknown): string | null => {
   return String(v).trim().replace(',', '.'); // NUMERIC do pg chega/vai como string
 };
 
+/** PucomexReturn do registro/retificação — 24/11/2026: o Portal (validação) respondeu em XML
+ *  (<pucomexReturn><due>…</due><ruc>…</ruc><chaveDeAcesso>…</chaveDeAcesso>…), não em JSON, e o
+ *  registro caiu em EM_DUVIDA mesmo com "Operação realizada com sucesso" (DU-E 26BR0000032954).
+ *  Aceita os dois formatos; devolve o objeto para guardar em json_retorno. */
+function lerPucomexReturn(resposta: { json: any; body: string }): { due: string; ruc: string; chaveDeAcesso: string; obj: any } {
+  if (resposta.json && typeof resposta.json === 'object') {
+    const j = resposta.json;
+    return { due: String(j.due || ''), ruc: String(j.ruc || ''), chaveDeAcesso: String(j.chaveDeAcesso || ''), obj: j };
+  }
+  const tag = (n: string) => (new RegExp(`<${n}>([^<]*)</${n}>`).exec(resposta.body || '') || [])[1]?.trim() || '';
+  const obj = { due: tag('due'), ruc: tag('ruc'), chaveDeAcesso: tag('chaveDeAcesso'), message: tag('message'), date: tag('date'), cpf: tag('cpf') };
+  return { due: obj.due, ruc: obj.ruc, chaveDeAcesso: obj.chaveDeAcesso, obj };
+}
+
 function httpErr(status: number, message: string): Error & { status: number } {
   const e = new Error(message) as Error & { status: number };
   e.status = status;
@@ -957,8 +971,9 @@ export async function registrarDue(req: Request, res: Response, next: NextFuncti
     }
 
     // ── 200 → PucomexReturn { due, ruc } ───────────────────────────────────────────
-    const numero: string = resposta.json?.due || '';
-    const ruc: string = resposta.json?.ruc || '';
+    const ret = lerPucomexReturn(resposta);
+    const numero: string = ret.due;
+    const ruc: string = ret.ruc;
     if (!numero) {
       // 200 sem número = INDETERMINADO (pode ter registrado sem devolver o nº). EM_DUVIDA (viva), sem auto-retry.
       await db.query(`UPDATE due SET status = 'EM_DUVIDA', motivo_rejeicao = $1, atualizado_em = now() WHERE id = $2`,
@@ -973,7 +988,7 @@ export async function registrarDue(req: Request, res: Response, next: NextFuncti
           UPDATE due SET status = 'REGISTRADA', numero = $1, ruc = $2,
                  xml_enviado = COALESCE(xml_enviado, $3), json_retorno = COALESCE(json_retorno, $4),
                  motivo_rejeicao = NULL, data_registro = now(), atualizado_em = now()
-          WHERE id = $5`, [numero, ruc || null, xml, JSON.stringify(resposta.json), id]);
+          WHERE id = $5`, [numero, ruc || null, xml, JSON.stringify(ret.obj), id]);
         // Espelho nos processos de TODAS as NF-e da DU-E (due_nfes). O NUMERO vai em processos.numero_due
         // (desde 03/09/2026); processos.chave_due e a CHAVE DE ACESSO da DU-E — outro dado, nao se mistura.
         //
@@ -1001,7 +1016,7 @@ export async function registrarDue(req: Request, res: Response, next: NextFuncti
                xml_enviado = COALESCE(xml_enviado, $3), json_retorno = COALESCE(json_retorno, $4),
                motivo_rejeicao = $5, data_registro = COALESCE(data_registro, now()), atualizado_em = now()
         WHERE id = $6`,
-        [numero, ruc || null, xml, JSON.stringify(resposta.json),
+        [numero, ruc || null, xml, JSON.stringify(ret.obj),
          `Registrada no Portal (nº ${numero}, RUC ${ruc}); finalização local falhou: ${e?.message}. Use Consultar para sincronizar.`.slice(0, 8000), id]).catch(() => {});
       res.status(502).json({ success: false, error: 'REGISTRADA_LOCAL_PENDENTE', message: `DU-E registrada no Portal (nº ${numero}) mas a gravação local falhou — NÃO registre de novo; use Consultar para sincronizar.` });
       return;
