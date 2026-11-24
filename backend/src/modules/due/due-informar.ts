@@ -4,14 +4,15 @@
  *
  * Por que existe (levantamento de 23/10/2026): o registro é ato pessoal (e-CPF) e o Portal não
  * importa XML de DU-E, então o AduanExp não transmite. O número registrado precisa voltar para
- * alimentar o Hub ("exportados"), o checklist e o campo 36 do MIC — via `processos.chave_due`.
+ * alimentar o Hub ("exportados"), o checklist e o campo 36 do MIC — via `processos.numero_due` (todos os processos da DU-E).
  *
- * ⚠️ MESMA PROTEÇÃO do registro direto (21/08/2026): `chave_due` só é espelhado quando a DU-E é
+ * ⚠️ MESMA PROTEÇÃO do registro direto (21/08/2026): o número só é espelhado no processo quando a DU-E é
  * de PRODUÇÃO. Número de treinamento/validação não vale perante a Receita e, se espelhado,
  * faria o painel mentir e o MIC sair com DU-E inexistente. Por isso `producao` tem de vir
  * explícito (checkbox na tela) — o padrão é NÃO espelhar.
  */
 import { Request, Response, NextFunction } from 'express';
+import { espelharNumeroDue, conflitoDeViva } from './due.controller';
 
 /** Aceita "26BR0014042272", "26BR001404227-2" e minúsculas; devolve o formato do CHECK do banco. */
 export function normalizarNumeroDue(raw: unknown): string | null {
@@ -37,7 +38,7 @@ export async function informarRegistroDue(req: Request, res: Response, next: Nex
       res.status(400).json({ success: false, message: 'A data de registro não pode ser futura.' }); return;
     }
 
-    const d = (await db.query(`SELECT id, status, numero, processo_id FROM due WHERE id = $1`, [id])).rows[0];
+    const d = (await db.query(`SELECT id, status, numero FROM due WHERE id = $1`, [id])).rows[0];
     if (!d) { res.status(404).json({ success: false, message: 'DU-E não encontrada.' }); return; }
     // Já tem número, ou está em andamento no Siscomex (REGISTRANDO/EM_DUVIDA): não sobrescrever.
     if (d.numero || !STATUS_PERMITIDOS.includes(d.status)) {
@@ -47,17 +48,26 @@ export async function informarRegistroDue(req: Request, res: Response, next: Nex
     }
 
     try {
+      let aplicado = false;
       await db.transaction(async (c: any) => {
-        await c.query(`
+        const up = await c.query(`
           UPDATE due SET status = 'REGISTRADA', numero = $1, ambiente = $2,
                  json_retorno = COALESCE(json_retorno, $3::jsonb), motivo_rejeicao = NULL,
                  data_registro = COALESCE($4::date::timestamptz, now()), atualizado_em = now()
-           WHERE id = $5`,
+           WHERE id = $5 AND numero IS NULL AND status IN ('RASCUNHO','REJEITADA','ERRO')`,
           [numero, producao ? 'producao' : 'validacao',
            JSON.stringify({ origem: 'INFORMADA_MANUALMENTE', em: new Date().toISOString() }), dataRegistro, id]);
-        if (producao) await c.query(`UPDATE processos SET chave_due = $1, atualizado_em = now() WHERE id = $2`, [numero, d.processo_id]);
+        if (!up.rowCount) return;   // outra ação mudou a DU-E entre a leitura e o UPDATE — nada gravado
+        aplicado = true;
+        if (producao) await espelharNumeroDue(c, id, numero);   // todos os processos da DU-E, no campo numero_due
       });
+      if (!aplicado) {
+        res.status(409).json({ success: false, message: 'A DU-E mudou de estado enquanto você informava o registro (já tem número ou saiu de RASCUNHO/REJEITADA/ERRO). Recarregue e confira.' });
+        return;
+      }
     } catch (e: any) {
+      const conflito = await conflitoDeViva(db, e);   // reviver REJEITADA com a NF-e ja em outra DU-E viva
+      if (conflito) { res.status(409).json({ success: false, error: 'DUE_ATIVA_EXISTENTE', message: conflito }); return; }
       if (e?.code === '23505') {   // unq_due_numero
         res.status(409).json({ success: false, message: `O número ${numero} já está em outra DU-E deste sistema.` }); return;
       }

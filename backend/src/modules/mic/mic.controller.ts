@@ -469,13 +469,14 @@ export async function getMicPrint(req: Request, res: Response, next: NextFunctio
     // tinha precedência sobre o `registro_exportacao` — que trazia a DU-E certa. Agora só passa
     // o que TEM FORMATO de DU-E; qualquer outra coisa é descartada e o fallback assume.
     const dues = (await db.query(`
-      SELECT DISTINCT p.chave_due
+      SELECT DISTINCT COALESCE(NULLIF(p.numero_due,''), p.chave_due) AS due
         FROM mic_nfes_saida mn
         JOIN nfes_saida ns ON ns.id = mn.nfe_saida_id
         JOIN processos p ON p.id = ns.processo_id
-       WHERE mn.mic_id = $1 AND NULLIF(p.chave_due,'') IS NOT NULL
-       ORDER BY p.chave_due`, [id])).rows
-      .map((r: any) => dueParaImpressao(r.chave_due))
+       WHERE mn.mic_id = $1 AND COALESCE(NULLIF(p.numero_due,''), NULLIF(p.chave_due,'')) IS NOT NULL
+       ORDER BY 1`, [id])).rows
+      // 24/11/2026: prefere numero_due (nº gravado pelo registro da DU-E no sistema).
+      .map((r: any) => dueParaImpressao(r.due))
       .filter(Boolean);
     const by = (p: string) => veics.find((v: any) => v.papel === p) || {};
     const cav = by('cavalo'), reb = by('reboque'), semi = by('semi'), subst = by('substituto');

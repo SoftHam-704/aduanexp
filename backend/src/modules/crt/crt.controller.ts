@@ -374,5 +374,12 @@ export async function deleteCrt(req: Request, res: Response, next: NextFunction)
       await c.query(`DELETE FROM crt WHERE id = $1`, [id]);
     });
     res.json({ success: true });
-  } catch (e) { next(e); }
+  } catch (e: any) {
+    // FK RESTRICT due.crt_id → crt (db/due_por_crt_2026-11-24.sql): CRT com DU-E (mesmo rascunho) não some.
+    if (e?.code === '23503' && e?.constraint === 'fk_due_crt') {
+      res.status(409).json({ success: false, error: 'CRT_COM_DUE', message: 'CRT tem DU-E vinculada — resolva/exclua a DU-E antes de excluir o CRT.' });
+      return;
+    }
+    next(e);
+  }
 }

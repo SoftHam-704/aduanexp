@@ -3,7 +3,7 @@ import { importarNFe } from '../compras/compras.controller';
 import { parseNFe } from '../compras/nfe-xml';
 import { emitirNfe as acbrEmitir, consultarNfe as acbrConsultar, getNfeXml as acbrXml, getNfePdf, baixarLogotipo, AcbrError, type Ambiente } from '../../services/acbr.service';
 import { buildNfeExportPayload } from './nfe-export-payload';
-import { ehNumeroDue, ehChaveDue } from '../../shared/utils/due';
+import { ehNumeroDue, ehChaveDue, dueParaImpressao } from '../../shared/utils/due';
 import { extrairDanfe } from './danfe-dados';
 import { num } from '../../shared/utils/numeric';
 import { porExtenso } from '../../shared/utils/extenso';
@@ -60,7 +60,7 @@ export async function listMemorandos(req: Request, res: Response, next: NextFunc
       filtro += `
         AND (
           NOT EXISTS (SELECT 1 FROM processos p WHERE p.memorando_id = m.id AND p.ativo)
-          OR EXISTS (SELECT 1 FROM processos p WHERE p.memorando_id = m.id AND p.ativo AND (p.chave_due IS NULL OR p.chave_due = ''))
+          OR EXISTS (SELECT 1 FROM processos p WHERE p.memorando_id = m.id AND p.ativo AND COALESCE(NULLIF(p.numero_due,''), NULLIF(p.chave_due,'')) IS NULL)
         )`;
     }
     const mem = await db.query(`
@@ -516,8 +516,10 @@ export async function bi(req: Request, res: Response, next: NextFunction): Promi
       GROUP BY c.razao_social ORDER BY valor DESC LIMIT 7`, [anoCur, mesLim]);
     const saude = await db.query(`
       SELECT COUNT(*)::int AS total,
-             COUNT(*) FILTER (WHERE chave_due IS NOT NULL AND chave_due<>'')::int AS exportados,
-             COUNT(*) FILTER (WHERE chave_due IS NULL OR chave_due='')::int AS andamento
+             -- 24/11/2026: o nº da DU-E registrada pelo sistema vai em numero_due (o campo chave_due
+             -- é a chave de acesso / anotação antiga) — vale qualquer um dos dois.
+             COUNT(*) FILTER (WHERE COALESCE(NULLIF(numero_due,''), NULLIF(chave_due,'')) IS NOT NULL)::int AS exportados,
+             COUNT(*) FILTER (WHERE COALESCE(NULLIF(numero_due,''), NULLIF(chave_due,'')) IS NULL)::int AS andamento
       FROM processos WHERE ativo AND extract(year from data)::int=$1 AND extract(month from data)::int<=$2`, [anoCur, mesLim]);
     const r = k.rows[0];
     const yoy = (a: any, b: any) => (Number(b) > 0 ? (Number(a) - Number(b)) / Number(b) : null);
@@ -645,7 +647,7 @@ export async function getProcesso(req: Request, res: Response, next: NextFunctio
     // NF-e PRECEDE a DU-E: se há DU-E/registro mas nfes_saida vazio (histórico legado
     // ainda não importado), inferimos a NF-e como emitida (rotulada "histórico").
     const nfeReal = nfe.rows[0];
-    const nfeHist = !nfeReal && (proc.chave_due || proc.registro_exportacao);
+    const nfeHist = !nfeReal && (proc.numero_due || proc.chave_due || proc.registro_exportacao);
     const docStatus: Record<string, any> = {
       // AUTO: derivado de outras tabelas (documentos emitidos pelo sistema)
       // PROCESSANDO não é "feito" — é transmissão em curso. Marcar como pronto esconderia
@@ -657,7 +659,8 @@ export async function getProcesso(req: Request, res: Response, next: NextFunctio
         : nfeHist
           ? { feito: true, auto: true, info: 'NF-e ' + (proc.numero_nota || proc.numero) + ' · histórico' }
           : { feito: false, auto: true },
-      DUE: proc.chave_due ? { feito: true, auto: true, info: proc.chave_due } : { feito: false, auto: true },
+      // numero_due = nº registrado pelo sistema (24/11/2026); chave_due = chave de acesso / legado.
+      DUE: (proc.numero_due || proc.chave_due) ? { feito: true, auto: true, info: proc.numero_due || proc.chave_due } : { feito: false, auto: true },
     };
     // UAT 2026-08-01 — MIC e CRT eram tratados como documentos MANUAIS: o operador criava o MIC
     // no sistema, finalizava o CRT no sistema, o cabeçalho do processo já exibia "BR630000002 /
@@ -2399,7 +2402,7 @@ export async function getMemorandoExport(req: Request, res: Response, next: Next
       SELECT ce.razao_social, ce.cnpj, ce.inscricao_estadual AS ie, ce.endereco, ce.numero, ce.bairro, ce.uf, ce.cep, ce.telefone, ce.email, ci.nome AS cidade
       FROM config_emitente ce LEFT JOIN public.cidades ci ON ci.codigo_ibge = ce.municipio_ibge LIMIT 1`)).rows[0] || {};
     const notas = (await db.query(`
-      SELECT p.numero, to_char(p.data,'DD/MM/YYYY') AS data, p.registro_exportacao, p.chave_due,
+      SELECT p.numero, to_char(p.data,'DD/MM/YYYY') AS data, p.registro_exportacao, p.chave_due, p.numero_due,
              (SELECT ns.chave_acesso FROM nfes_saida ns WHERE ns.processo_id = p.id AND ns.tipo='EXPORTACAO' AND ns.status='AUTORIZADA' ORDER BY ns.criado_em DESC LIMIT 1) AS chave
       FROM processos p WHERE p.memorando_id = $1 AND p.ativo = true ORDER BY p.data, p.numero`, [id])).rows;
     const pais = (await db.query(`
@@ -2430,7 +2433,7 @@ export async function getMemorandoExport(req: Request, res: Response, next: Next
         cidade: em.cidade, uf: em.uf, cep: em.cep, telefone: em.telefone, email: em.email },
       remetente: { nome: m.forn_nome, endereco: [m.forn_end, m.forn_num].filter(Boolean).join(', '),
         bairro: m.forn_bairro, cidade: m.forn_cidade, uf: m.forn_uf, cep: m.forn_cep, ie: m.forn_ie, cnpj: m.forn_cnpj },
-      notas: notas.map((n: any) => ({ numero: n.numero, modelo: '55', serie: 'ÚNICA', data: n.data, chave: n.chave || '', due: n.registro_exportacao || n.chave_due || '' })),
+      notas: notas.map((n: any) => ({ numero: n.numero, modelo: '55', serie: 'ÚNICA', data: n.data, chave: n.chave || '', due: n.numero_due || n.registro_exportacao || dueParaImpressao(n.chave_due) || '' })),
       produtos: produtos.map((p: any) => ({ qtd: Number(p.qtd), unidade: p.unidade, ncm: p.ncm, descricao: p.descricao, unitario: Number(p.unitario), valor_total: Number(p.valor_total) })),
       remessas: remessas.map((r: any) => ({ numero: r.numero, chave: r.chave, serie: r.serie, data: r.data, quantidade: Number(r.quantidade), unidade: r.unidade })),
     } });
@@ -2486,7 +2489,7 @@ export async function getCarta(req: Request, res: Response, next: NextFunction):
   try {
     const db = req.db!; const { id } = req.params;
     const p = await db.query(`
-      SELECT p.numero, p.numero_nota, p.chave_due, p.crt, p.registro_exportacao, p.aduana_saida,
+      SELECT p.numero, p.numero_nota, p.chave_due, p.numero_due, p.crt, p.registro_exportacao, p.aduana_saida,
              m.referencia AS memorando_ref, cor.aduana_saida AS corredor_aduana
       FROM processos p JOIN memorandos m ON m.id = p.memorando_id
       LEFT JOIN public.corredores cor ON cor.codigo = p.corredor_codigo
@@ -2518,7 +2521,7 @@ export async function getCarta(req: Request, res: Response, next: NextFunction):
       cep: fr.cep || '',
       ref_nfs: (fr.nfs || []).filter(Boolean).join(', '),
       nfe: proc.numero_nota || proc.numero,
-      due: proc.chave_due || proc.registro_exportacao || '',
+      due: proc.numero_due || proc.registro_exportacao || dueParaImpressao(proc.chave_due) || '',
       crt: proc.crt || '',
       chave_due: proc.chave_due || '',
       memorando: proc.memorando_ref,

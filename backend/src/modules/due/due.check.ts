@@ -5,12 +5,13 @@
 // consumo_entrada) e verifica os 5 aceites chamando os handlers reais.
 import { pool, createTenantDB, TenantDB } from '../../config/database';
 import { env } from '../../config/env';
-import { createDue, registrarDue, consultarDue, getDueXmlPreview, aplicarConsultaDue } from './due.controller';
+import { createDue, registrarDue, consultarDue, getDueXmlPreview, aplicarConsultaDue, listDue, getDue, crtsElegiveis, conflitoDeViva, espelharNumeroDue } from './due.controller';
 
 const TENANT = 'softhamdev';
 // Chaves 44 fixas do cenário (fixture — dígitos quaisquer, só formato):
 const CHAVE_ENTRADA = '50260611222333000181550010000012341000012345';
 const CHAVE_SAIDA = '50260699887766000155550010009999011000099901';
+const CHAVE_SAIDA2 = '50260699887766000155550010009999021000099902'; // 2ª NF-e (processo 999902) do mesmo CRT
 
 let falhas = 0;
 function check(nome: string, ok: boolean, detalhe?: string) {
@@ -36,7 +37,7 @@ async function call(handler: any, db: TenantDB, req: Partial<{ params: any; body
   return res;
 }
 
-async function semear(db: TenantDB): Promise<string> {
+async function semear(db: TenantDB): Promise<{ procId: string; proc2Id: string; crtId: string; nfe1: string; nfe2: string }> {
   return db.transaction(async (c) => {
     const one = async (sql: string, args: any[] = []) => (await c.query(sql, args)).rows[0];
     // fornecedor / cliente / memorando / processo (fixture idempotente por chaves naturais)
@@ -83,6 +84,39 @@ async function semear(db: TenantDB): Promise<string> {
       INSERT INTO nfes_saida (processo_id, tipo, status, chave_acesso, numero, acbr_environment)
       VALUES ($1,'EXPORTACAO','AUTORIZADA',$2, 999901, 'homologacao')`, [proc.id, CHAVE_SAIDA]);
 
+    // 2º processo (999902) do MESMO memorando/cliente: 1 item, NF-e 7501 AUTORIZADA própria, consumo da mesma nota de entrada
+    let proc2 = await one(`SELECT id FROM processos WHERE memorando_id = $1 AND numero = 999902`, [mem.id]);
+    if (!proc2) proc2 = await one(`
+      INSERT INTO processos (memorando_id, numero, data, cliente_id, moeda_id, incoterm_id, pais_destino_id, total_produtos, total_nota)
+      VALUES ($1, 999902, now(), $2, $3, $4, 586, 800, 800) RETURNING id`, [mem.id, cli.id, usd, inc]);
+    let it2 = await one(`SELECT id FROM itens_processo WHERE processo_id = $1 ORDER BY sequencia LIMIT 1`, [proc2.id]);
+    if (!it2) it2 = await one(`INSERT INTO itens_processo (processo_id, sequencia, codigo_fabrica, descricao, ncm, quantidade, unidade, valor_unitario, valor_total, peso_liquido) VALUES ($1,1,'DUE-CHK-3','PECA DUE CHECK 3','87089990',8,'UN',100,800,40) RETURNING id`, [proc2.id]);
+    // 2º item com BURACO na sequencia (1 e 3): invoice_line tem de ser 1 e 2 (nItem transmitido), não 1 e 3
+    let it3 = await one(`SELECT id FROM itens_processo WHERE processo_id = $1 AND sequencia = 3`, [proc2.id]);
+    if (!it3) it3 = await one(`INSERT INTO itens_processo (processo_id, sequencia, codigo_fabrica, descricao, ncm, quantidade, unidade, valor_unitario, valor_total, peso_liquido) VALUES ($1,3,'DUE-CHK-4','PECA DUE CHECK 4','87089990',2,'UN',100,200,10) RETURNING id`, [proc2.id]);
+    await c.query(`
+      INSERT INTO consumo_entrada (origem, nota_entrada_item_id, item_processo_id, quantidade)
+      VALUES ('EXPORT', $1, $2, 2)
+      ON CONFLICT (nota_entrada_item_id, item_processo_id) WHERE origem = 'EXPORT' DO NOTHING`, [neis[1].id, it3.id]);
+    await c.query(`
+      INSERT INTO consumo_entrada (origem, nota_entrada_item_id, item_processo_id, quantidade)
+      VALUES ('EXPORT', $1, $2, 3)
+      ON CONFLICT (nota_entrada_item_id, item_processo_id) WHERE origem = 'EXPORT' DO NOTHING`, [neis[0].id, it2.id]);
+    const nfe2 = await one(`SELECT id FROM nfes_saida WHERE processo_id = $1 AND tipo='EXPORTACAO' AND status='AUTORIZADA'`, [proc2.id])
+      ?? await one(`INSERT INTO nfes_saida (processo_id, tipo, status, chave_acesso, numero, acbr_environment)
+                    VALUES ($1,'EXPORTACAO','AUTORIZADA',$2, 999902, 'homologacao') RETURNING id`, [proc2.id, CHAVE_SAIDA2]);
+    const nfe1 = await one(`SELECT id FROM nfes_saida WHERE processo_id = $1 AND tipo='EXPORTACAO' AND status='AUTORIZADA'`, [proc.id]);
+
+    // CRT + MIC ligando as 2 NF-e (nfes_saida → mic_nfes_saida → mic → crt) — o agrupamento "por CRT"
+    let crt = await one(`SELECT id FROM crt WHERE numero = 'DUECHK-CRT'`);
+    if (!crt) crt = await one(`INSERT INTO crt (numero) VALUES ('DUECHK-CRT') RETURNING id`);
+    let mic = await one(`SELECT id FROM mic WHERE numero = 'DUECHK-MIC'`);
+    if (!mic) mic = await one(`INSERT INTO mic (numero, crt_id) VALUES ('DUECHK-MIC', $1) RETURNING id`, [crt.id]);
+    await c.query(`UPDATE mic SET crt_id = $1 WHERE id = $2`, [crt.id, mic.id]);
+    for (const n of [nfe1.id, nfe2.id]) {
+      await c.query(`INSERT INTO mic_nfes_saida (mic_id, nfe_saida_id) SELECT $1, $2 WHERE NOT EXISTS (SELECT 1 FROM mic_nfes_saida WHERE mic_id = $1 AND nfe_saida_id = $2)`, [mic.id, n]);
+    }
+
     // config_emitente/config_due prontos p/ o XML (só preenche o que estiver vazio)
     const emit = await one(`SELECT id FROM config_emitente WHERE singleton = true`);
     if (!emit) await c.query(`INSERT INTO config_emitente (razao_social, cnpj) VALUES ('DUE CHECK EMITENTE LTDA','00000000000191')`);
@@ -96,39 +130,66 @@ async function semear(db: TenantDB): Promise<string> {
       WHERE singleton = true`);
 
     // limpa DU-Es de execuções anteriores do check (cascade em itens/refs/eventos)
-    await c.query(`DELETE FROM due WHERE processo_id = $1`, [proc.id]);
-    await c.query(`UPDATE processos SET chave_due = NULL WHERE id = $1`, [proc.id]);
-    return proc.id as string;
+    await c.query(`DELETE FROM due WHERE processo_id = ANY($1::uuid[]) OR id IN (SELECT due_id FROM due_nfes WHERE processo_id = ANY($1::uuid[]))`, [[proc.id, proc2.id]]);
+    await c.query(`UPDATE processos SET chave_due = NULL, numero_due = NULL WHERE id = ANY($1::uuid[])`, [[proc.id, proc2.id]]);
+    return { procId: proc.id as string, proc2Id: proc2.id as string, crtId: crt.id as string, nfe1: nfe1.id as string, nfe2: nfe2.id as string };
   });
 }
 
 (async () => {
   if (process.env.DUE_MOCK !== '1') { console.error('Rode com DUE_MOCK=1 (o check não toca o Portal).'); process.exit(1); }
   const db = createTenantDB(TENANT);
-  const procId = await semear(db);
-  console.log(`— cenário semeado no ${TENANT} (processo ${procId})\n`);
+  const { procId, proc2Id, crtId, nfe1, nfe2 } = await semear(db);
+  console.log(`— cenário semeado no ${TENANT} (processos ${procId}, ${proc2Id}; CRT ${crtId})
+`);
 
-  // ── Aceite 1: POST / cria rascunho com filhos corretos vs consumo_entrada ────────
-  const r1 = await call(createDue, db, { body: { processo_id: procId } });
-  check('1a. POST / → 201 RASCUNHO', r1.statusCode === 201 && r1.body?.data?.status === 'RASCUNHO', `status ${r1.statusCode} ${JSON.stringify(r1.body).slice(0, 300)}`);
+  // ── Aceite 0: lista de elegíveis AGRUPADA por CRT ────────────────────────────────
+  const r0 = await call(crtsElegiveis, db, {});
+  const g0 = (r0.body?.data || []).find((g: any) => g.crt_id === crtId);
+  check('0. GET /crts-elegiveis agrupa as 2 NF-e do CRT (compatível, 2 processos, país único)',
+    r0.statusCode === 200 && g0?.qtd_nfes === 2 && g0.compativel === true && g0.processos.length === 2,
+    JSON.stringify(g0 && { ...g0, nfes: undefined }));
+
+  // ── Aceite 0b (B4): NCM do item diferente da NCM da remessa → 422 ER0166, e nada gravado ───────
+  await db.query(`UPDATE notas_entrada_itens SET ncm = '11111111' WHERE nota_entrada_id = (SELECT id FROM notas_entrada WHERE chave = $1) AND numero_item = 1`, [CHAVE_ENTRADA]);
+  const r0b = await call(createDue, db, { body: { crt_id: crtId } });
+  await db.query(`UPDATE notas_entrada_itens SET ncm = '87089990' WHERE nota_entrada_id = (SELECT id FROM notas_entrada WHERE chave = $1) AND numero_item = 1`, [CHAVE_ENTRADA]);
+  const n0b = Number((await db.query(`/*NO LOAD BALANCE*/ SELECT count(*) c FROM due WHERE crt_id = $1`, [crtId])).rows[0].c);
+  check('0b. NCM item ≠ NCM remessa → 422 (ER0166) e nenhuma DU-E criada', r0b.statusCode === 422 && /ER0166/.test(r0b.body?.message || '') && n0b === 0, `status ${r0b.statusCode} ${r0b.body?.message} n=${n0b}`);
+
+  // ── Aceite 1: POST { crt_id } cria rascunho com N NF-e e filhos corretos ─────────
+  const r1 = await call(createDue, db, { body: { crt_id: crtId } });
+  check('1a. POST { crt_id } → 201 RASCUNHO', r1.statusCode === 201 && r1.body?.data?.status === 'RASCUNHO', `status ${r1.statusCode} ${JSON.stringify(r1.body).slice(0, 300)}`);
   const dueId = r1.body?.data?.id;
   const itens = r1.body?.data?.itens || [];
   const refs = r1.body?.data?.notas_ref || [];
-  check('1b. due_itens = 2 (de itens_processo, invoice_line=sequencia)',
-    itens.length === 2 && Number(itens[0].invoice_line) === 1 && Number(itens[1].invoice_line) === 2);
+  const cab = (await db.query(`/*NO LOAD BALANCE*/ SELECT processo_id, nfe_saida_id, crt_id, viva FROM due WHERE id = $1`, [dueId])).rows[0];
+  check('1b. due: processo_id/nfe_saida_id NULL (legado), crt_id = CRT, viva', cab?.processo_id === null && cab?.nfe_saida_id === null && cab?.crt_id === crtId && cab?.viva === true, JSON.stringify(cab));
+  const dn = (await db.query(`/*NO LOAD BALANCE*/ SELECT nfe_saida_id, processo_id, viva FROM due_nfes WHERE due_id = $1`, [dueId])).rows;
+  check('1c. due_nfes: 2 linhas (as 2 NF-e / 2 processos), viva derivada pelo trigger',
+    dn.length === 2 && dn.every((r: any) => r.viva === true) && new Set(dn.map((r: any) => r.nfe_saida_id)).size === 2
+    && dn.some((r: any) => r.nfe_saida_id === nfe1 && r.processo_id === procId) && dn.some((r: any) => r.nfe_saida_id === nfe2 && r.processo_id === proc2Id));
+  check('1d. due_itens = 4, sequencia CONTÍNUA 1..4; invoice_line = nItem TRANSMITIDO (1,2,1,2 — buraco 1,3 do processo 2 vira 1,2); nfe_saida_id por item',
+    itens.length === 4 && itens.map((x: any) => x.sequencia).join() === '1,2,3,4' && itens.map((x: any) => x.invoice_line).join() === '1,2,1,2'
+    && itens[0].nfe_saida_id === nfe1 && itens[1].nfe_saida_id === nfe1 && itens[2].nfe_saida_id === nfe2 && itens[3].nfe_saida_id === nfe2,
+    JSON.stringify(itens.map((x: any) => [x.sequencia, x.invoice_line, x.nfe_saida_id])));
   const exportRefs = refs.filter((r: any) => r.tipo === 'EXPORT');
   const remNota = refs.filter((r: any) => r.tipo === 'REMESSA' && !r.due_item_id);
   const remItem = refs.filter((r: any) => r.tipo === 'REMESSA' && r.due_item_id);
-  check('1c. notas_ref: 1 EXPORT (chave da 7501) + 1 REMESSA nível-nota + 2 nível-item',
-    exportRefs.length === 1 && exportRefs[0].chave === CHAVE_SAIDA && remNota.length === 1
-    && remNota[0].chave === CHAVE_ENTRADA && remNota[0].emitente_documento === '11222333000181' && remItem.length === 2,
+  check('1e. notas_ref: NENHUMA EXPORT; 1 REMESSA nível-nota (dedup da mesma chave) + 4 nível-item',
+    exportRefs.length === 0 && remNota.length === 1 && remNota[0].chave === CHAVE_ENTRADA && remNota[0].emitente_documento === '11222333000181' && remItem.length === 4,
     JSON.stringify({ exportRefs: exportRefs.length, remNota: remNota.length, remItem: remItem.length }));
   const qts = remItem.map((r: any) => `${r.item_nota}:${Number(r.quantidade)}`).sort().join(',');
-  check('1d. nível-item espelha consumo_entrada (numero_item + quantidade)', qts === '1:10,2:5', qts);
+  check('1f. nível-item espelha consumo_entrada de AMBOS os processos (numero_item + quantidade)', qts === '1:10,1:3,2:2,2:5', qts);
+  check('1g. resposta traz crt_numero, qtd_nfes=2 e as NF-e', r1.body?.data?.crt_numero === 'DUECHK-CRT' && r1.body?.data?.qtd_nfes === 2 && (r1.body?.data?.nfes || []).length === 2);
   const rXml = await call(getDueXmlPreview, db, { params: { id: dueId } });
-  check('1e. GET /:id/xml gera preview com ReferencedInvoiceLine (sem transmitir)',
-    rXml.statusCode === 200 && String(rXml.body?.xml || '').includes('<DeclarationNFe>')
-    && String(rXml.body?.xml).includes('<ReferencedInvoiceLine>') && !String(rXml.body?.xml).includes('<UCR>'));
+  const xmlTxt = String(rXml.body?.xml || '');
+  const gs = xmlTxt.match(/<GoodsShipment>[\s\S]*?<\/GoodsShipment>/g) || [];
+  const seqsXml = [...xmlTxt.matchAll(/<SequenceNumeric>(\d{4})<\/SequenceNumeric>/g)].map((m) => m[1]).join();
+  check('1h. GET /:id/xml: 1 GoodsShipment por NF-e (chave de nfes_saida), sequência contínua 0001..0004, sem UCR',
+    rXml.statusCode === 200 && gs.length === 2 && gs[0].includes(CHAVE_SAIDA) && gs[1].includes(CHAVE_SAIDA2)
+    && seqsXml === '0001,0002,0003,0004' && xmlTxt.includes('<ReferencedInvoiceLine>') && !xmlTxt.includes('<UCR>'),
+    `status ${rXml.statusCode} gs=${gs.length} seqs=${seqsXml} ${rXml.body?.message || ''}`);
 
   // ── Aceite 2: TRAVA POR AMBIENTE (contrato reescrito em 07/08/2026) ─────────────
   //   validacao → basta a chave do tenant
@@ -141,26 +202,112 @@ async function semear(db: TenantDB): Promise<string> {
   const st2a = (await db.query(`SELECT status FROM due WHERE id = $1`, [dueId])).rows[0]?.status;
   check('2b. trava não altera o estado (segue RASCUNHO)', st2a === 'RASCUNHO', st2a);
 
-  // Produção com a chave do servidor fechada → 409, mesmo com o tenant habilitado.
+  // ── Aceite 1b: validações do montarXmlInput (transação DESFEITA — o rascunho não é alterado) ──
+  class Desfaz extends Error {}
+  async function emTx(mut: (c: any) => Promise<void>) {
+    let r: any = null;
+    await db.transaction(async (c) => {
+      await mut(c);
+      const wrap: any = { query: (t: string, p?: any[]) => c.query(t, p), transaction: () => { throw new Error('n/a'); } };
+      r = await call(getDueXmlPreview, wrap, { params: { id: dueId } });
+      throw new Desfaz();
+    }).catch((e: any) => { if (!(e instanceof Desfaz)) throw e; });
+    return r;
+  }
+  const rEr = await emTx(async (c) => { await c.query(`UPDATE due_itens SET quantidade_estatistica = 1 WHERE due_id = $1 AND sequencia = 1`, [dueId]); });
+  check('1i. ER0365: soma das remessas (10) > qtd estatística editada (1) → 422 antes de transmitir', rEr.statusCode === 422 && /ER0365/.test(rEr.body?.message || ''), `status ${rEr.statusCode} ${rEr.body?.message}`);
+  const rInd = await emTx(async (c) => { await c.query(`DELETE FROM due_notas_ref WHERE due_id = $1 AND due_item_id IN (SELECT id FROM due_itens WHERE due_id = $1 AND nfe_saida_id = $2)`, [dueId, nfe2]); });
+  check('1j. INDIRETA sem nenhuma remessa na nota (rascunho antigo) → 422 claro no montarXmlInput', rInd.statusCode === 422 && /INDIRETA/.test(rInd.body?.message || ''), `status ${rInd.statusCode} ${rInd.body?.message}`);
+
+  // A1 — o portão usa o ambiente DA DU-E (o mesmo da transmissão), não só o da config:
+  // config em PRODUÇÃO com DU-E criada em VALIDAÇÃO → recusa (AMBIENTE_DIVERGENTE), nada transmite.
   await db.query(`UPDATE config_due SET registro_habilitado = true, ambiente = 'producao' WHERE singleton = true`);
+  const r2e = await call(registrarDue, db, { params: { id: dueId } });
+  check('2c. config PRODUÇÃO + DU-E de VALIDAÇÃO → 409 AMBIENTE_DIVERGENTE', r2e.statusCode === 409 && r2e.body?.error === 'AMBIENTE_DIVERGENTE' && /criada para VALIDAÇÃO/.test(r2e.body?.message || ''), `status ${r2e.statusCode}: ${r2e.body?.message}`);
+  // DU-E de PRODUÇÃO com config em VALIDAÇÃO (a brecha): também recusa
+  await db.query(`UPDATE config_due SET ambiente = 'validacao' WHERE singleton = true`);
+  await db.query(`UPDATE due SET ambiente = 'producao' WHERE id = $1`, [dueId]);
+  const r2f = await call(registrarDue, db, { params: { id: dueId } });
+  check('2c2. DU-E de PRODUÇÃO + config em VALIDAÇÃO → 409 (não passa só com a chave do tenant)', r2f.statusCode === 409 && r2f.body?.error === 'AMBIENTE_DIVERGENTE', `status ${r2f.statusCode}: ${r2f.body?.message}`);
+  // Ambos em PRODUÇÃO, sem a chave do servidor → 409 REGISTRO_TRAVADO
+  await db.query(`UPDATE config_due SET ambiente = 'producao' WHERE singleton = true`);
   const r2c = await call(registrarDue, db, { params: { id: dueId } });
-  check('2c. PRODUÇÃO sem a chave do servidor → 409', r2c.statusCode === 409 && /PRODUÇÃO/.test(r2c.body?.message || ''), `status ${r2c.statusCode}: ${r2c.body?.message}`);
+  check('2c3. PRODUÇÃO (DU-E e config) sem a chave do servidor → 409 REGISTRO_TRAVADO', r2c.statusCode === 409 && r2c.body?.error === 'REGISTRO_TRAVADO' && /PRODUÇÃO/.test(r2c.body?.message || ''), `status ${r2c.statusCode}: ${r2c.body?.message}`);
   const st2c = (await db.query(`SELECT status FROM due WHERE id = $1`, [dueId])).rows[0]?.status;
-  check('2d. produção travada não altera o estado', st2c === 'RASCUNHO', st2c);
+  check('2d. portões não alteram o estado (segue RASCUNHO)', st2c === 'RASCUNHO', st2c);
+  await db.query(`UPDATE due SET ambiente = 'validacao' WHERE id = $1`, [dueId]);
 
   // ── Aceite 3: validação só com a chave do tenant + mock → REGISTRADA ─────────────
   await db.query(`UPDATE config_due SET ambiente = 'validacao' WHERE singleton = true`);
   const r3 = await call(registrarDue, db, { params: { id: dueId } });
   const d3 = (await db.query(`SELECT status, numero, ruc, xml_enviado, json_retorno FROM due WHERE id = $1`, [dueId])).rows[0];
-  const esp = (await db.query(`SELECT chave_due FROM processos WHERE id = $1`, [procId])).rows[0];
+  const esp = (await db.query(`/*NO LOAD BALANCE*/ SELECT string_agg(numero_due, ',') AS nd, count(chave_due) AS chaves FROM processos WHERE id = ANY($1::uuid[])`, [[procId, proc2Id]])).rows[0];
   check('3a. VALIDAÇÃO só com a chave do tenant (mock) → 200 REGISTRADA', r3.statusCode === 200 && d3?.status === 'REGISTRADA', `status ${r3.statusCode}/${d3?.status}`);
   check('3b. numero/ruc do PucomexReturn gravados', d3?.numero === '26BR0000000001' && !!d3?.ruc, `${d3?.numero}/${d3?.ruc}`);
   check('3c. xml_enviado (SNAPSHOT) não-nulo e é o XML gerado', !!d3?.xml_enviado && String(d3.xml_enviado).includes('<DeclarationNFe>') && !!d3?.json_retorno);
-  check('3d. espelho processos.chave_due = nº da DU-E', esp?.chave_due === '26BR0000000001', esp?.chave_due);
+  check('3d. em VALIDAÇÃO o número NÃO é espelhado nos processos (nem numero_due nem chave_due)', !esp?.nd && Number(esp?.chaves) === 0, JSON.stringify(esp));
+  // Espelho em PRODUÇÃO (função usada por registrar/consultar/informar): número → numero_due de TODOS os processos; chave_due intacta.
+  await espelharNumeroDue(db, dueId, '26BR0000000001');
+  const esp2 = (await db.query(`/*NO LOAD BALANCE*/ SELECT count(*) FILTER (WHERE numero_due = '26BR0000000001') AS nd, count(chave_due) AS chaves FROM processos WHERE id = ANY($1::uuid[])`, [[procId, proc2Id]])).rows[0];
+  check('3e. espelharNumeroDue grava numero_due nos 2 processos da DU-E e NÃO toca chave_due', Number(esp2?.nd) === 2 && Number(esp2?.chaves) === 0, JSON.stringify(esp2));
+  await db.query(`UPDATE processos SET numero_due = NULL WHERE id = ANY($1::uuid[])`, [[procId, proc2Id]]);
 
-  // ── Aceite 4: 2ª DU-E do mesmo processo → barrada pelo índice (23505→409) ────────
+  // ── Aceite 4: 2ª DU-E com a MESMA NF-e/processo → 409 (pré-checagem + índice único de due_nfes) ───
   const r4 = await call(createDue, db, { body: { processo_id: procId } });
-  check('4. 2º POST / do mesmo processo → 409 (unq_due_processo_viva)', r4.statusCode === 409 && r4.body?.error === 'DUE_ATIVA_EXISTENTE', `status ${r4.statusCode} ${JSON.stringify(r4.body).slice(0, 200)}`);
+  check('4a. POST { processo_id } de processo já em DU-E viva → 409 "A NF-e X já está na DU-E Y"',
+    r4.statusCode === 409 && r4.body?.error === 'DUE_ATIVA_EXISTENTE' && /A NF-e 999901 .* já está na DU-E/.test(r4.body?.message || ''), `status ${r4.statusCode} ${JSON.stringify(r4.body).slice(0, 250)}`);
+  const r4b = await call(createDue, db, { body: { nfe_saida_ids: [nfe2] } });
+  check('4b. POST { nfe_saida_ids } com NF-e já em DU-E viva → 409', r4b.statusCode === 409 && r4b.body?.error === 'DUE_ATIVA_EXISTENTE', `status ${r4b.statusCode} ${JSON.stringify(r4b.body).slice(0, 200)}`);
+  const r4c = await call(createDue, db, { body: { crt_id: crtId } });
+  check('4c. POST { crt_id } sem NF-e livre (todas em DU-E viva) → 409', r4c.statusCode === 409 && r4c.body?.error === 'DUE_ATIVA_EXISTENTE', `status ${r4c.statusCode} ${JSON.stringify(r4c.body).slice(0, 200)}`);
+  // Corrida simulada: ignora a pré-checagem e deixa o ÍNDICE decidir (unq_due_nfes_nfe_viva → 23505 → mensagem em português)
+  try {
+    await db.transaction(async (c) => {
+      const d2 = (await c.query(`INSERT INTO due (status, ambiente) VALUES ('RASCUNHO','validacao') RETURNING id`)).rows[0].id;
+      await c.query(`INSERT INTO due_nfes (due_id, nfe_saida_id, processo_id) VALUES ($1,$2,$3)`, [d2, nfe1, procId]);
+    });
+    check('4d. índice único parcial barra a NF-e em 2ª DU-E viva (23505)', false, 'INSERT passou — índice ausente?');
+  } catch (e: any) {
+    check('4d. índice único parcial barra a NF-e em 2ª DU-E viva (23505 unq_due_nfes_nfe_viva) com mensagem PT', e?.code === '23505' && e?.constraint === 'unq_due_nfes_nfe_viva' && /A NF-e 999901/.test(await conflitoDeViva(db, e) || ''), `${e?.code} ${e?.constraint}`);
+  }
+
+  // ── Aceite 4i: unicidade POR AMBIENTE — mesma NF-e em validação E produção é permitido; 2 no mesmo ambiente = 409 ───
+  await db.query(`UPDATE config_due SET ambiente = 'producao' WHERE singleton = true`);
+  const rP1 = await call(createDue, db, { body: { crt_id: crtId } });
+  check('4i. mesma NF-e em DU-E de PRODUÇÃO com a de VALIDAÇÃO viva → permitido (201, ambiente producao)', rP1.statusCode === 201 && rP1.body?.data?.ambiente === 'producao', `status ${rP1.statusCode} ${JSON.stringify(rP1.body).slice(0, 200)}`);
+  const rP2 = await call(createDue, db, { body: { processo_id: procId } });
+  const idP = String(rP1.body?.data?.id || '').slice(0, 8);
+  check('4j. 2ª DU-E de PRODUÇÃO com a mesma NF-e → 409 citando a DU-E de PRODUÇÃO (não a de validação)', rP2.statusCode === 409 && rP2.body?.message?.includes(idP) && !rP2.body.message.includes(String(dueId).slice(0, 8)), `status ${rP2.statusCode} ${rP2.body?.message}`);
+  const rEleg = await call(crtsElegiveis, db, {});
+  const gP = (rEleg.body?.data || []).find((g: any) => g.crt_id === crtId);
+  check('4k. elegíveis em PRODUÇÃO: CRT sem notas livres e com a DU-E viva de produção', gP?.qtd_nfes === 0 && gP.dues_vivas?.length === 1 && gP.dues_vivas[0].id === rP1.body?.data?.id, JSON.stringify(gP && { ...gP, nfes: undefined }));
+  await db.query(`UPDATE config_due SET ambiente = 'validacao' WHERE singleton = true`);
+  if (rP1.body?.data?.id) await db.query(`DELETE FROM due WHERE id = $1`, [rP1.body.data.id]);
+
+  // ── Aceite 4e: DU-E LEGADA (modelo 1 processo = 1 NF-e) continua listando e abrindo ─────────────
+  const rl = await call(listDue, db, {});
+  const novaNaLista = (rl.body?.data || []).find((x: any) => x.id === dueId);
+  check('4e. GET / lista a DU-E nova com CRT e qtd_nfes=2 (processos "999901, 999902")', rl.statusCode === 200 && novaNaLista?.crt_numero === 'DUECHK-CRT' && novaNaLista?.qtd_nfes === 2 && novaNaLista?.processo === '999901, 999902', JSON.stringify(novaNaLista));
+  const legada = (await db.query(`/*NO LOAD BALANCE*/ SELECT id FROM due WHERE processo_id IS NOT NULL AND id <> $1 ORDER BY criado_em LIMIT 1`, [dueId])).rows[0];
+  if (legada) {
+    const noLista = (rl.body?.data || []).find((x: any) => x.id === legada.id);
+    check('4f. DU-E legada aparece na lista (processo, qtd_nfes>=1)', !!noLista && noLista.processo && noLista.qtd_nfes >= 1, JSON.stringify(noLista));
+    const rg = await call(getDue, db, { params: { id: legada.id } });
+    check('4g. DU-E legada abre (nfes preenchidas por due_nfes)', rg.statusCode === 200 && (rg.body?.data?.nfes || []).length >= 1 && !!rg.body?.data?.processo, `status ${rg.statusCode}`);
+    // Fallback: sem linhas em due_nfes (simulado numa transação que é DESFEITA) a DU-E legada continua abrindo/listando
+    class Desfaz extends Error {}
+    let fb: any = null;
+    await db.transaction(async (c) => {
+      await c.query(`DELETE FROM due_nfes WHERE due_id = $1`, [legada.id]);
+      const wrap: any = { query: (t: string, p?: any[]) => c.query(t, p), transaction: () => { throw new Error('n/a'); } };
+      const g = await call(getDue, wrap, { params: { id: legada.id } });
+      const l = await call(listDue, wrap, {});
+      fb = { get: g, lista: (l.body?.data || []).find((x: any) => x.id === legada.id) };
+      throw new Desfaz();
+    }).catch((e: any) => { if (!(e instanceof Desfaz)) throw e; });
+    check('4h. FALLBACK legado: sem due_nfes, getDue/listDue usam d.processo_id (nfes=1, qtd_nfes=1)',
+      fb?.get?.statusCode === 200 && fb.get.body.data.nfes.length === 1 && fb.get.body.data.nfes[0].processo_id && fb.lista?.qtd_nfes === 1 && !!fb.lista?.processo, JSON.stringify(fb?.lista));
+  } else console.log('(sem DU-E legada no tenant — 4f/4g/4h puladas)');
 
   // ── Aceite 5: consultar + upsert idempotente de eventos ─────────────────────────
   const r5 = await call(consultarDue, db, { params: { id: dueId } }); // mock devolve PucomexReturn (sem eventos) → 200, json_consulta gravado

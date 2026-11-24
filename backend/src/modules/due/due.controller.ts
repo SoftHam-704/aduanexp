@@ -3,7 +3,7 @@ import { env } from '../../config/env';
 import { TenantDB } from '../../config/database';
 import { CFG_DUE_COLS, carregarChave, statusChave } from './due-credencial';
 import { decryptSecret } from '../../shared/utils/crypto';
-import { buildDueXml, DueXmlInput, DueXmlItem } from './due-xml-builder';
+import { buildDueXml, DueXmlInput, DueXmlItem, DueXmlNota } from './due-xml-builder';
 import { chamar, SiscomexError, SiscomexCtx, AmbienteDue } from './siscomex.client';
 
 // DU-E (Declaração Única de Exportação — Siscomex Portal Único). Fase E do blueprint
@@ -11,18 +11,15 @@ import { chamar, SiscomexError, SiscomexCtx, AmbienteDue } from './siscomex.clie
 // Máquina de estados espelha o emitirNfe endurecido (processos.controller.ts):
 //   RASCUNHO ─registrar→ REGISTRANDO ─200→ REGISTRADA | ─422→ REJEITADA | ─rede/5xx→ ERRO
 //   REGISTRADA ─consultar→ status = último evento Siscomex VERBATIM.
-// A "reserva" anti-corrida é a linha RASCUNHO + índice único parcial unq_due_processo_viva
-// (papel do idx_nfes_saida_processo_ativo na NF-e — lição F1 do war game).
+// A "reserva" anti-corrida é a linha RASCUNHO + índices únicos parciais de due_nfes
+// (unq_due_nfes_nfe_viva / unq_due_nfes_processo_viva — papel do idx_nfes_saida_processo_ativo na NF-e,
+// lição F1 do war game). MODELO (db/due_por_crt_2026-11-24.sql): 1 DU-E = N NF-e 7501 (due_nfes), em
+// geral as de 1 CRT (due.crt_id). due.processo_id/nfe_saida_id são LEGADO (NULL nas DU-E novas).
 // SNAPSHOT FISCAL IMUTÁVEL: xml_enviado/json_retorno NUNCA são reescritos após gravados.
 
-// Status LOCAIS que NÃO contam como DU-E "viva". DEVE espelhar o predicado do índice
-// unq_due_processo_viva (db/due_fase3_tenant.sql) — mudou lá, muda aqui.
-const STATUS_MORTOS = [
-  'REJEITADA', 'ERRO',
-  'CANCELADA_PELO_EXPORTADOR', 'CANCELADA_POR_EXPIRACAO_DE_PRAZO',
-  'CANCELADA_PELA_RFB', 'CANCELADA_PELA_RFB_A_PEDIDO_DO_EXPORTADOR',
-];
-const SQL_MORTOS = STATUS_MORTOS.map((s) => `'${s}'`).join(',');
+// "Viva" = due.viva (coluna GERADA no banco — definição única; o app não mantém lista de status mortos).
+// Limite oficial de NF-e por DU-E.
+const MAX_NFES_DUE = 2500;
 
 // Enquadramento default do rascunho (80000 = exportação definitiva comum). É PARÂMETRO
 // operacional em aberto (⚠ A3 do blueprint) — editável no rascunho via PUT /:id.
@@ -51,10 +48,20 @@ export async function listDue(req: Request, res: Response, next: NextFunction): 
       SELECT d.id, d.status, d.numero, d.ruc, d.ambiente, d.situacao_siscomex, d.canal,
              to_char(d.data_registro,'DD/MM/YYYY') AS data_registro, d.motivo_rejeicao,
              to_char(d.criado_em,'DD/MM/YYYY') AS criado_em, d.criado_em AS criado_em_iso,
-             p.numero AS processo, c.razao_social AS cliente_nome
+             d.crt_id, crt.numero AS crt_numero, d.viva,
+             COALESCE(NULLIF(n.qtd, 0), CASE WHEN d.processo_id IS NOT NULL THEN 1 ELSE 0 END) AS qtd_nfes,
+             x.processos AS processo, x.clientes AS cliente_nome
       FROM due d
-      JOIN processos p ON p.id = d.processo_id
-      LEFT JOIN clientes c ON c.id = p.cliente_id
+      LEFT JOIN crt ON crt.id = d.crt_id
+      LEFT JOIN LATERAL (SELECT count(*)::int AS qtd FROM due_nfes WHERE due_id = d.id) n ON true
+      -- processos da DU-E: via due_nfes; DU-E legada sem vínculo cai no d.processo_id
+      LEFT JOIN LATERAL (
+        SELECT string_agg(p.numero::text, ', ' ORDER BY p.numero) AS processos,
+               string_agg(DISTINCT c.razao_social, ' / ') AS clientes
+          FROM processos p LEFT JOIN clientes c ON c.id = p.cliente_id
+         WHERE p.id IN (SELECT processo_id FROM due_nfes WHERE due_id = d.id
+                        UNION SELECT d.processo_id WHERE d.processo_id IS NOT NULL)
+      ) x ON true
       ORDER BY d.criado_em DESC`)).rows;
     res.json({ success: true, data: rows });
   } catch (e) { next(e); }
@@ -154,6 +161,7 @@ export async function updateDueConfig(req: Request, res: Response, next: NextFun
 /** GET /api/due/processos-elegiveis — processos com NF-e 7501 AUTORIZADA e sem DU-E "viva". */
 export async function processosElegiveis(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
+    const amb = await ambienteCfg(req.db!);
     const rows = (await req.db!.query(`
       SELECT p.id, p.numero, p.numero_nota, p.total_nota, c.razao_social AS cliente_nome,
              ns.numero AS nfe_numero, ns.chave_acesso,
@@ -172,22 +180,204 @@ export async function processosElegiveis(req: Request, res: Response, next: Next
       -- Agora o processo CONTINUA na lista, trazendo a DU-E viva junto: o front oferece "abrir"
       -- em vez de "criar" e o operador enxerga o motivo.
       LEFT JOIN LATERAL (
-        SELECT id, status FROM due d
-         WHERE d.processo_id = p.id AND d.status NOT IN (${SQL_MORTOS})
+        SELECT d.id, d.status FROM due d
+         WHERE d.viva AND d.ambiente = $1 AND (d.processo_id = p.id
+            OR EXISTS (SELECT 1 FROM due_nfes dn WHERE dn.due_id = d.id AND dn.processo_id = p.id))
          ORDER BY d.criado_em DESC LIMIT 1
       ) due_viva ON true
       WHERE p.ativo
-      ORDER BY (due_viva.id IS NOT NULL), p.numero`)).rows;
+      ORDER BY (due_viva.id IS NOT NULL), p.numero`, [amb])).rows;
     res.json({ success: true, data: rows });
   } catch (e) { next(e); }
 }
 
+// Cliente de consulta comum a TenantDB e ao client da transação.
+type Qr = { query: (text: string, params?: any[]) => Promise<any> };
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Ambiente da configuração (config_due.ambiente) — escopo da unicidade de "DU-E viva" (por ambiente). */
+async function ambienteCfg(q: Qr): Promise<string> {
+  return String((await q.query(`SELECT ambiente FROM config_due WHERE singleton = true LIMIT 1`)).rows[0]?.ambiente || 'validacao');
+}
+
+/** NF-e 7501 candidatas à DU-E: AUTORIZADA (a ÚLTIMA do processo), de processo ativo, já com o CRT
+ *  (nfes_saida → mic_nfes_saida → mic → crt) e os dados que a DU-E exige uniformes (país, moeda).
+ *  Quem monta a query acrescenta filtros (AND ...) e ORDER BY. */
+const SQL_NFES_BASE = `
+  SELECT ns.id AS nfe_saida_id, ns.numero AS nfe_numero, ns.chave_acesso,
+         p.id AS processo_id, p.numero AS processo_numero, p.total_nota, p.moeda_id, p.incoterm_id,
+         p.cliente_id, c.razao_social AS cliente_nome,
+         COALESCE(p.pais_destino_id, c.pais_id) AS pais_id, pa.nome_pt AS pais_nome, mo.codigo AS moeda,
+         cx.crt_id, crt.numero AS crt_numero
+    FROM nfes_saida ns
+    JOIN processos p ON p.id = ns.processo_id AND p.ativo
+    LEFT JOIN clientes c ON c.id = p.cliente_id
+    LEFT JOIN public.paises pa ON pa.id = COALESCE(p.pais_destino_id, c.pais_id)
+    LEFT JOIN public.moedas mo ON mo.id = p.moeda_id
+    LEFT JOIN LATERAL (
+      SELECT mi.crt_id FROM mic_nfes_saida mn JOIN mic mi ON mi.id = mn.mic_id
+       WHERE mn.nfe_saida_id = ns.id AND mi.crt_id IS NOT NULL AND mi.ativo
+       ORDER BY mi.criado_em LIMIT 1) cx ON true
+    LEFT JOIN crt ON crt.id = cx.crt_id
+   WHERE ns.tipo = 'EXPORTACAO' AND ns.status = 'AUTORIZADA' AND ns.chave_acesso IS NOT NULL
+     AND ns.id = (SELECT x.id FROM nfes_saida x
+                   WHERE x.processo_id = ns.processo_id AND x.tipo = 'EXPORTACAO'
+                     AND x.status = 'AUTORIZADA' AND x.chave_acesso IS NOT NULL
+                   ORDER BY x.criado_em DESC LIMIT 1)`;
+/** Complemento: nem a NF-e nem o processo estão numa DU-E viva (due_nfes.viva; legado: due.viva por processo_id). */
+/** A unicidade é POR AMBIENTE (validação ≠ produção): a mesma NF-e pode ter 1 DU-E viva em cada. $n = ambiente. */
+const sqlNfeLivre = (n: number) => `
+     AND NOT EXISTS (SELECT 1 FROM due_nfes dn WHERE dn.viva AND dn.ambiente = $${n} AND (dn.nfe_saida_id = ns.id OR dn.processo_id = ns.processo_id))
+     AND NOT EXISTS (SELECT 1 FROM due d WHERE d.viva AND d.ambiente = $${n} AND d.processo_id = ns.processo_id)`;
+
+const dueRef = (r: { due_numero?: string | null; status?: string; due_id?: string }) =>
+  r.due_numero ? `DU-E ${r.due_numero}` : `DU-E em ${r.status || 'andamento'} (${String(r.due_id || '').slice(0, 8)})`;
+
+/** DU-E vivas que seguram as NF-e/processos informados (vínculo novo + legado sem due_nfes). */
+async function vivosDe(c: Qr, rows: any[], amb: string): Promise<any[]> {
+  if (!rows.length) return [];
+  return (await c.query(`
+    SELECT dn.nfe_saida_id, dn.processo_id, d.id AS due_id, d.numero AS due_numero, d.status,
+           ns.numero::text AS nfe_numero, p.numero AS processo_numero
+      FROM due_nfes dn
+      JOIN due d ON d.id = dn.due_id
+      JOIN nfes_saida ns ON ns.id = dn.nfe_saida_id
+      JOIN processos p ON p.id = dn.processo_id
+     WHERE dn.viva AND dn.ambiente = $3 AND (dn.nfe_saida_id = ANY($1::uuid[]) OR dn.processo_id = ANY($2::uuid[]))
+    UNION ALL
+    SELECT NULL::uuid, d.processo_id, d.id, d.numero, d.status, NULL::text, p.numero
+      FROM due d JOIN processos p ON p.id = d.processo_id
+     WHERE d.viva AND d.ambiente = $3 AND d.processo_id = ANY($2::uuid[])
+       AND NOT EXISTS (SELECT 1 FROM due_nfes x WHERE x.due_id = d.id)`,
+    [rows.map((r) => r.nfe_saida_id), rows.map((r) => r.processo_id), amb])).rows;
+}
+
+const msgConflito = (v: any) => v.nfe_numero
+  ? `A NF-e ${v.nfe_numero} (processo ${v.processo_numero}) já está na ${dueRef(v)}.`
+  : `O processo ${v.processo_numero} já está na ${dueRef(v)}.`;
+
+/** 23505 de índice de "DU-E viva" → mensagem em português com a NF-e/processo e a DU-E que a segura.
+ *  null = não é conflito de vivacidade (quem chama propaga o erro sem mascarar). */
+export async function conflitoDeViva(db: Qr, e: any): Promise<string | null> {
+  if (e?.code !== '23505' || !['unq_due_nfes_nfe_viva', 'unq_due_nfes_processo_viva', 'unq_due_processo_viva'].includes(e?.constraint)) return null;
+  // detail: Key (nfe_saida_id, ambiente)=(<uuid>, producao) already exists.
+  const det = String(e?.detail || '');
+  const uuid = det.match(/\(([0-9a-f-]{36})\b/i)?.[1];
+  const amb = det.match(/\b(validacao|producao)\)/)?.[1] ?? null;
+  try {
+    if (uuid) {
+      const porNfe = e.constraint === 'unq_due_nfes_nfe_viva';
+      const v = (await db.query(`
+        SELECT d.id AS due_id, d.numero AS due_numero, d.status, ns.numero::text AS nfe_numero, p.numero AS processo_numero
+          FROM due_nfes dn JOIN due d ON d.id = dn.due_id
+          JOIN nfes_saida ns ON ns.id = dn.nfe_saida_id JOIN processos p ON p.id = dn.processo_id
+         WHERE dn.viva AND ($2::text IS NULL OR dn.ambiente = $2) AND ${porNfe ? 'dn.nfe_saida_id' : 'dn.processo_id'} = $1 LIMIT 1`, [uuid, amb])).rows[0]
+        ?? (await db.query(`
+        SELECT d.id AS due_id, d.numero AS due_numero, d.status, NULL::text AS nfe_numero, p.numero AS processo_numero
+          FROM due d JOIN processos p ON p.id = d.processo_id WHERE d.viva AND ($2::text IS NULL OR d.ambiente = $2) AND d.processo_id = $1 LIMIT 1`, [uuid, amb])).rows[0];
+      if (v) return porNfe ? msgConflito(v) : msgConflito({ ...v, nfe_numero: null });
+    }
+  } catch { /* cai na mensagem genérica */ }
+  return 'Uma das NF-e (ou processos) já está em outra DU-E ativa. Abra a lista de DU-E e trabalhe nela — ou exclua o rascunho antigo antes de criar/registrar esta.';
+}
+
+/** GET /api/due/crts-elegiveis — NF-e 7501 AUTORIZADAS sem DU-E viva, AGRUPADAS por CRT (via MIC→CRT).
+ *  Nota sem CRT (ex.: fluvial) vira um grupo próprio. CRT cujas notas já estão todas em DU-E viva aparece
+ *  sem notas e com `dues_vivas` — filtro invisível é pior que filtro ausente (UAT 05/08/2026). */
+export async function crtsElegiveis(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!;
+    const amb = await ambienteCfg(db);   // lista as DU-E do ambiente da configuração
+    const rows = (await db.query(`${SQL_NFES_BASE} ${sqlNfeLivre(1)} ORDER BY crt.numero NULLS LAST, p.numero, ns.numero`, [amb])).rows;
+    const grupos = new Map<string, any>();
+    for (const r of rows) {
+      const key = r.crt_id || `nfe:${r.nfe_saida_id}`;
+      let g = grupos.get(key);
+      if (!g) {
+        g = { key, crt_id: r.crt_id || null, crt_numero: r.crt_numero || null, nfes: [], dues_vivas: [] };
+        grupos.set(key, g);
+      }
+      g.nfes.push({
+        nfe_saida_id: r.nfe_saida_id, nfe_numero: r.nfe_numero, chave_acesso: r.chave_acesso,
+        processo_id: r.processo_id, processo_numero: r.processo_numero, cliente_nome: r.cliente_nome,
+        pais_id: r.pais_id, pais_nome: r.pais_nome, moeda: r.moeda, total_nota: r.total_nota,
+      });
+    }
+    // CRTs com DU-E viva (inclusive os que já não têm nota livre)
+    const vivas = (await db.query(`
+      SELECT d.id, d.status, d.numero, d.crt_id, crt.numero AS crt_numero,
+             (SELECT count(*)::int FROM due_nfes dn WHERE dn.due_id = d.id) AS qtd_nfes
+        FROM due d JOIN crt ON crt.id = d.crt_id WHERE d.viva AND d.ambiente = $1 ORDER BY d.criado_em DESC`, [amb])).rows;
+    for (const v of vivas) {
+      let g = grupos.get(v.crt_id);
+      if (!g) { g = { key: v.crt_id, crt_id: v.crt_id, crt_numero: v.crt_numero, nfes: [], dues_vivas: [] }; grupos.set(v.crt_id, g); }
+      g.dues_vivas.push({ id: v.id, status: v.status, numero: v.numero, qtd_nfes: v.qtd_nfes });
+    }
+    const data = [...grupos.values()].map((g) => {
+      const uniq = (f: (n: any) => any) => [...new Set(g.nfes.map(f).filter((x: any) => x !== null && x !== undefined && x !== ''))];
+      const paises = uniq((n) => n.pais_id);
+      const moedas = uniq((n) => n.moeda);
+      const compativel = g.nfes.length > 0 && paises.length === 1 && moedas.length === 1 && g.nfes.length <= MAX_NFES_DUE
+        && g.nfes.every((n: any) => n.pais_id && n.moeda);
+      let motivo: string | null = null;
+      if (g.nfes.length) {
+        if (paises.length > 1) motivo = 'NF-e de países diferentes — a DU-E aceita um único país de importador.';
+        else if (moedas.length > 1) motivo = 'NF-e em moedas diferentes — a DU-E tem uma só moeda.';
+        else if (!compativel) motivo = 'Falta país ou moeda em algum processo.';
+      }
+      return {
+        key: g.key, crt_id: g.crt_id, crt_numero: g.crt_numero,
+        qtd_nfes: g.nfes.length,
+        processos: uniq((n) => n.processo_numero).sort((a: any, b: any) => a - b),
+        importadores: uniq((n) => n.cliente_nome),
+        pais_nome: uniq((n) => n.pais_nome).join(' / ') || null,
+        moeda: moedas.join(' / ') || null,
+        valor_total: g.nfes.reduce((a: number, n: any) => a + Number(n.total_nota || 0), 0),
+        compativel, motivo,
+        nfes: g.nfes, dues_vivas: g.dues_vivas,
+      };
+    });
+    res.json({ success: true, data });
+  } catch (e) { next(e); }
+}
+
+/** NF-e da DU-E (uma linha = um GoodsShipment) com processo/cliente/incoterm. DU-E LEGADA sem due_nfes
+ *  (modelo 1 processo = 1 NF-e) cai no d.processo_id / d.nfe_saida_id. */
+async function nfesDaDue(db: Qr, d: any): Promise<any[]> {
+  const rows = (await db.query(`
+    SELECT dn.nfe_saida_id, dn.processo_id, dn.viva, ns.numero AS nfe_numero, ns.chave_acesso,
+           p.numero AS processo_numero, p.incoterm_id, p.tipo_exportacao, p.total_nota, c.razao_social AS cliente_nome
+      FROM due_nfes dn
+      JOIN nfes_saida ns ON ns.id = dn.nfe_saida_id
+      JOIN processos p ON p.id = dn.processo_id
+      LEFT JOIN clientes c ON c.id = p.cliente_id
+     WHERE dn.due_id = $1
+     ORDER BY (SELECT min(di.sequencia) FROM due_itens di WHERE di.due_id = dn.due_id AND di.nfe_saida_id = dn.nfe_saida_id), p.numero, ns.numero`, [d.id])).rows;
+  if (rows.length || !d.processo_id) return rows;
+  return (await db.query(`
+    SELECT ns.id AS nfe_saida_id, p.id AS processo_id, $3::boolean AS viva, ns.numero AS nfe_numero, ns.chave_acesso,
+           p.numero AS processo_numero, p.incoterm_id, p.tipo_exportacao, p.total_nota, c.razao_social AS cliente_nome
+      FROM processos p
+      LEFT JOIN clientes c ON c.id = p.cliente_id
+      LEFT JOIN LATERAL (
+        SELECT id, numero, chave_acesso FROM nfes_saida x
+         WHERE ($2::uuid IS NOT NULL AND x.id = $2::uuid)
+            OR ($2::uuid IS NULL AND x.processo_id = p.id AND x.tipo = 'EXPORTACAO' AND x.status = 'AUTORIZADA')
+         ORDER BY x.criado_em DESC LIMIT 1) ns ON true
+     WHERE p.id = $1`, [d.processo_id, d.nfe_saida_id ?? null, !!d.viva])).rows;
+}
+
 async function carregarDue(db: TenantDB, id: string) {
   const d = (await db.query(`
-    SELECT d.*, p.numero AS processo, c.razao_social AS cliente_nome
-    FROM due d JOIN processos p ON p.id = d.processo_id
-    LEFT JOIN clientes c ON c.id = p.cliente_id WHERE d.id = $1`, [id])).rows[0];
+    SELECT d.*, crt.numero AS crt_numero
+    FROM due d LEFT JOIN crt ON crt.id = d.crt_id WHERE d.id = $1`, [id])).rows[0];
   if (!d) return null;
+  d.nfes = await nfesDaDue(db, d);
+  d.qtd_nfes = d.nfes.length;
+  const uniq = (xs: any[]) => [...new Set(xs.filter((x) => x !== null && x !== undefined && x !== ''))];
+  d.processo = uniq(d.nfes.map((n: any) => n.processo_numero)).join(', ');       // compat: antes era 1 número
+  d.cliente_nome = uniq(d.nfes.map((n: any) => n.cliente_nome)).join(' / ') || null;
   d.itens = (await db.query(`SELECT * FROM due_itens WHERE due_id = $1 ORDER BY sequencia`, [id])).rows;
   d.notas_ref = (await db.query(`
     SELECT id, due_item_id, tipo, chave, emitente_documento, item_nota, quantidade, nota_entrada_id
@@ -198,7 +388,7 @@ async function carregarDue(db: TenantDB, id: string) {
   return d;
 }
 
-/** GET /api/due/:id — detalhe: due + itens + notas_ref + eventos ordenados. */
+/** GET /api/due/:id — detalhe: due + nfes + itens + notas_ref + eventos ordenados. */
 export async function getDue(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const d = await carregarDue(req.db!, req.params.id);
@@ -207,116 +397,212 @@ export async function getDue(req: Request, res: Response, next: NextFunction): P
   } catch (e) { next(e); }
 }
 
-/** POST /api/due { processo_id } — monta o RASCUNHO (a "reserva"): cabeçalho + due_itens
- *  (de itens_processo) + due_notas_ref (EXPORT da nfes_saida; REMESSA do consumo_entrada),
- *  tudo na MESMA transação. Dupla DU-E viva → 23505 do unq_due_processo_viva → 409. */
+/** POST /api/due — monta o RASCUNHO (a "reserva"): cabeçalho + due_nfes + due_itens (de itens_processo) +
+ *  due_notas_ref REMESSA (do consumo_entrada), tudo na MESMA transação.
+ *  Body (um dos três): { crt_id } = todas as NF-e elegíveis do CRT · { nfe_saida_ids: [] } ·
+ *  { processo_id } (compat: a NF-e 7501 do processo, vira 1 nota).
+ *  NF-e/processo em outra DU-E viva → 409 (pré-checagem + índices únicos de due_nfes como árbitro). */
 export async function createDue(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const db = req.db!;
-    const processoId = String(req.body?.processo_id || '').trim();
-    if (!processoId) { res.status(400).json({ success: false, message: 'Informe processo_id.' }); return; }
+    const b = req.body || {};
+    const crtIdIn = String(b.crt_id || '').trim();
+    const processoIdIn = String(b.processo_id || '').trim();
+    const nfeIdsIn: string[] = Array.isArray(b.nfe_saida_ids) ? [...new Set<string>(b.nfe_saida_ids.map((x: any) => String(x).trim()).filter(Boolean))] : [];
+    if (!crtIdIn && !processoIdIn && !nfeIdsIn.length) {
+      res.status(400).json({ success: false, message: 'Informe crt_id, nfe_saida_ids ou processo_id.' }); return;
+    }
+    for (const id of [crtIdIn, processoIdIn, ...nfeIdsIn].filter(Boolean)) {
+      if (!UUID_RE.test(id)) { res.status(400).json({ success: false, message: `Identificador inválido: ${id}` }); return; }
+    }
+    const avisos: string[] = [];
 
     const dueId = await db.transaction(async (c) => {
-      const proc = (await c.query(`
-        SELECT p.id, p.ativo, p.moeda_id, p.incoterm_id, p.tipo_exportacao, COALESCE(p.pais_destino_id, cl.pais_id) AS pais_id
-        FROM processos p LEFT JOIN clientes cl ON cl.id = p.cliente_id
-        WHERE p.id = $1`, [processoId])).rows[0];
-      if (!proc) throw httpErr(404, 'Processo não encontrado.');
-      // Exportação DIRETA (CFOP 7102, 23/10/2026): a nota de entrada é uma COMPRA comum (5101/5102 da
-      // indústria, ou NF-e de entrada própria) — NÃO é remessa com fim específico, então não pode
-      // ser declarada ao Siscomex como "REMESSA"/ReferencedInvoice. Sem as REMESSA a DU-E segue o
-      // caso que o builder e a trava `comRef` já aceitam (zero referenciadas em todos os itens).
-      const direta = proc.tipo_exportacao === 'DIRETA';
-      if (!proc.ativo) throw httpErr(422, 'Processo inativo — não é possível criar DU-E (mesma regra da lista de elegíveis).');
-      const nfe = (await c.query(`
-        SELECT id, chave_acesso FROM nfes_saida
-        WHERE processo_id = $1 AND tipo = 'EXPORTACAO' AND status = 'AUTORIZADA' AND chave_acesso IS NOT NULL
-        ORDER BY criado_em DESC LIMIT 1`, [processoId])).rows[0];
-      if (!nfe) throw httpErr(422, 'Processo sem NF-e 7501 AUTORIZADA — emita a NF-e de exportação antes da DU-E.');
+      const ambNovo = await ambienteCfg(c);   // ambiente em que a DU-E nasce — escopo da unicidade (lido ANTES das pré-checagens)
+      // ── 1) quais NF-e entram ─────────────────────────────────────────────────────────────
+      let rows: any[];
+      if (crtIdIn) {
+        if (!(await c.query(`SELECT 1 FROM crt WHERE id = $1`, [crtIdIn])).rows.length) throw httpErr(404, 'CRT não encontrado.');
+        const todas = (await c.query(`${SQL_NFES_BASE} AND cx.crt_id = $1 ORDER BY p.numero, ns.numero`, [crtIdIn])).rows;
+        const vivos = await vivosDe(c, todas, ambNovo);
+        const presos = new Set(vivos.flatMap((v) => [v.nfe_saida_id, v.processo_id]));
+        rows = todas.filter((r) => !presos.has(r.nfe_saida_id) && !presos.has(r.processo_id));
+        for (const v of vivos) avisos.push(msgConflito(v) + ' (ficou fora desta DU-E)');
+        if (!rows.length) {
+          if (vivos.length) throw Object.assign(httpErr(409, `Todas as NF-e deste CRT já estão em DU-E ativa. ${msgConflito(vivos[0])}`), { errorCode: 'DUE_ATIVA_EXISTENTE' });
+          throw httpErr(422, 'CRT sem NF-e 7501 AUTORIZADA — emita a NF-e de exportação dos processos antes da DU-E.');
+        }
+      } else if (nfeIdsIn.length) {
+        rows = (await c.query(`${SQL_NFES_BASE} AND ns.id = ANY($1::uuid[]) ORDER BY p.numero, ns.numero`, [nfeIdsIn])).rows;
+        const achadas = new Set(rows.map((r) => r.nfe_saida_id));
+        const faltam = nfeIdsIn.filter((i) => !achadas.has(i));
+        if (faltam.length) throw httpErr(422, `NF-e ${faltam.join(', ')} não encontrada(s) ou não é a 7501 AUTORIZADA de um processo ativo.`);
+      } else {
+        const proc = (await c.query(`SELECT ativo FROM processos WHERE id = $1`, [processoIdIn])).rows[0];
+        if (!proc) throw httpErr(404, 'Processo não encontrado.');
+        if (!proc.ativo) throw httpErr(422, 'Processo inativo — não é possível criar DU-E (mesma regra da lista de elegíveis).');
+        rows = (await c.query(`${SQL_NFES_BASE} AND ns.processo_id = $1`, [processoIdIn])).rows;
+        if (!rows.length) throw httpErr(422, 'Processo sem NF-e 7501 AUTORIZADA — emita a NF-e de exportação antes da DU-E.');
+      }
+      if (!crtIdIn) {
+        const vivos = await vivosDe(c, rows, ambNovo);
+        if (vivos.length) throw Object.assign(httpErr(409, vivos.slice(0, 5).map(msgConflito).join(' ')), { errorCode: 'DUE_ATIVA_EXISTENTE' });
+      }
+      if (rows.length > MAX_NFES_DUE) throw httpErr(422, `A DU-E aceita no máximo ${MAX_NFES_DUE} NF-e (selecionadas: ${rows.length}).`);
+      if (new Set(rows.map((r) => r.processo_id)).size !== rows.length) throw httpErr(422, 'Há duas NF-e do mesmo processo na seleção — a DU-E leva uma NF-e por processo.');
+
+      // ── 2) país e moeda únicos (regra do Portal: 1 país de importador, 1 moeda por DU-E) ──────
+      const semDados = rows.filter((r) => !r.pais_id || !r.moeda_id);
+      if (semDados.length) throw httpErr(422, `Processo(s) ${semDados.map((r) => r.processo_numero).join(', ')} sem país de destino ou moeda — complete o cadastro antes da DU-E.`);
+      const paises = [...new Set(rows.map((r) => r.pais_nome || r.pais_id))];
+      if (new Set(rows.map((r) => r.pais_id)).size > 1) throw httpErr(422, `A DU-E aceita um único país de importador; a seleção mistura ${paises.join(', ')}.`);
+      const moedas = [...new Set(rows.map((r) => r.moeda))];
+      if (moedas.length > 1) throw httpErr(422, `A DU-E tem uma só moeda; a seleção mistura ${moedas.join(', ')}.`);
+      const importadores = [...new Set(rows.map((r) => r.cliente_nome).filter(Boolean))];
+      if (importadores.length > 1) avisos.push(`A seleção tem importadores diferentes (${importadores.join(', ')}) — confirme que é o mesmo importador na DU-E.`);
+
+      const processoIds = rows.map((r) => r.processo_id);
       const itens = (await c.query(`
-        SELECT id, sequencia, ncm, descricao, quantidade, valor_total, peso_liquido
-        FROM itens_processo WHERE processo_id = $1 ORDER BY sequencia`, [processoId])).rows;
-      if (!itens.length) throw httpErr(422, 'Processo sem itens — vincule do estoque antes de criar a DU-E.');
+        SELECT id, processo_id, sequencia, ncm, descricao, quantidade, valor_total, peso_liquido,
+               row_number() OVER (PARTITION BY processo_id ORDER BY sequencia)::int AS n_item
+        FROM itens_processo WHERE processo_id = ANY($1::uuid[]) ORDER BY sequencia`, [processoIds])).rows;
+      const itensPorProc = new Map<string, any[]>();
+      for (const it of itens) { const l = itensPorProc.get(it.processo_id) ?? []; l.push(it); itensPorProc.set(it.processo_id, l); }
+      const semItens = rows.filter((r) => !itensPorProc.get(r.processo_id)?.length);
+      if (semItens.length) throw httpErr(422, `Processo(s) ${semItens.map((r) => r.processo_numero).join(', ')} sem itens — vincule do estoque antes de criar a DU-E.`);
+
+      // Exportação DIRETA (CFOP 7102, 23/10/2026): a nota de entrada é uma COMPRA comum — NÃO é remessa
+      // com fim específico, então não é declarada ao Siscomex como "REMESSA"/ReferencedInvoice.
+      const diretos = new Set((await c.query(`SELECT id FROM processos WHERE id = ANY($1::uuid[]) AND tipo_exportacao = 'DIRETA'`, [processoIds])).rows.map((r: any) => r.id));
 
       // D: consumo de EXPORT com nota SEM chave de 44 díg seria descartado em silêncio na montagem
       // das REMESSA → DU-E indireta sem a nota do produtor (falso aceite). Barra explicitamente aqui.
       const semChave = (await c.query(`
-        SELECT DISTINCT ip.sequencia
+        SELECT DISTINCT ip.processo_id, ip.sequencia
         FROM consumo_entrada ce
-        JOIN itens_processo ip ON ip.id = ce.item_processo_id AND ip.processo_id = $1
+        JOIN itens_processo ip ON ip.id = ce.item_processo_id AND ip.processo_id = ANY($1::uuid[])
         JOIN notas_entrada_itens nei ON nei.id = ce.nota_entrada_item_id
         JOIN notas_entrada ne ON ne.id = nei.nota_entrada_id
         WHERE ce.origem = 'EXPORT' AND (ne.chave IS NULL OR length(ne.chave) <> 44)
-        ORDER BY ip.sequencia`, [processoId])).rows;
-      if (!direta && semChave.length) throw httpErr(422, `Consumo de nota de entrada SEM chave de 44 dígitos nos itens ${semChave.map((r: any) => r.sequencia).join(', ')} — a exportação indireta exige a chave da NF-e do produtor (remessa 5501/6501). Corrija a nota de entrada.`);
-
-      const cfg = (await c.query(`SELECT ambiente FROM config_due WHERE singleton = true LIMIT 1`)).rows[0];
-      const emit = (await c.query(`SELECT cnpj FROM config_emitente WHERE singleton = true LIMIT 1`)).rows[0];
-      const moeda = proc.moeda_id
-        ? (await c.query(`SELECT codigo FROM public.moedas WHERE id = $1`, [proc.moeda_id])).rows[0]?.codigo : null;
-      const paisIso = proc.pais_id
-        ? (await c.query(`SELECT codigo_iso FROM public.paises WHERE id = $1`, [proc.pais_id])).rows[0]?.codigo_iso : null;
-
-      // Cabeçalho — aqui o unq_due_processo_viva barra a 2ª DU-E ativa (23505 → 409 no catch)
-      const id = (await c.query(`
-        INSERT INTO due (processo_id, nfe_saida_id, ambiente, status, declarante_cnpj, moeda)
-        VALUES ($1,$2,$3,'RASCUNHO',$4,$5) RETURNING id`,
-        [processoId, nfe.id, cfg?.ambiente || 'validacao', soDigitos(emit?.cnpj) || null, moeda])).rows[0].id;
-
-      // due_itens espelham itens_processo (§3): invoice_line = sequencia (nItem da 7501);
-      // valores = valor_total (± frete conforme incoterm é ⚠ A3 — editável no rascunho).
-      const dueItemPorItem = new Map<string, string>();
-      for (const it of itens) {
-        const di = (await c.query(`
-          INSERT INTO due_itens (due_id, sequencia, item_processo_id, invoice_line, ncm, descricao_complementar,
-                                 valor_local_embarque, valor_condicao_venda, peso_liquido, quantidade_estatistica,
-                                 pais_destino_iso, enquadramentos)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
-          [id, it.sequencia, it.id, it.sequencia, it.ncm, it.descricao || null,
-           it.valor_total, it.valor_total, it.peso_liquido, it.quantidade, paisIso, ENQUADRAMENTO_DEFAULT])).rows[0];
-        dueItemPorItem.set(it.id, di.id);
+        ORDER BY ip.processo_id, ip.sequencia`, [processoIds])).rows.filter((r: any) => !diretos.has(r.processo_id));
+      if (semChave.length) {
+        const numPorProc = new Map(rows.map((r) => [r.processo_id, r.processo_numero]));
+        throw httpErr(422, `Consumo de nota de entrada SEM chave de 44 dígitos (processo/item: ${semChave.map((r: any) => `${numPorProc.get(r.processo_id)}/${r.sequencia}`).join(', ')}) — a exportação indireta exige a chave da NF-e do produtor (remessa 5501/6501). Corrija a nota de entrada.`);
       }
 
-      // EXPORT nível-nota: a NF-e 7501 (Invoice TypeCode 388)
-      await c.query(`INSERT INTO due_notas_ref (due_id, tipo, chave) VALUES ($1,'EXPORT',$2)`, [id, nfe.chave_acesso]);
-
-      // REMESSA (exportação indireta): consumo_entrada → notas_entrada.chave + fornecedores.cnpj.
-      // Nível-nota (due_item_id NULL, dedup por chave) + nível-item (numero_item + quantidade).
       const consumos = (await c.query(`
-        SELECT ce.item_processo_id, ce.quantidade, nei.numero_item, ne.id AS nota_id, ne.chave,
+        SELECT ce.item_processo_id, ip.processo_id, ce.quantidade, nei.numero_item, nei.ncm AS ncm_remessa, ne.id AS nota_id, ne.chave,
                f.cnpj AS fornecedor_cnpj
         FROM consumo_entrada ce
-        JOIN itens_processo ip ON ip.id = ce.item_processo_id AND ip.processo_id = $1
+        JOIN itens_processo ip ON ip.id = ce.item_processo_id AND ip.processo_id = ANY($1::uuid[])
         JOIN notas_entrada_itens nei ON nei.id = ce.nota_entrada_item_id
         JOIN notas_entrada ne ON ne.id = nei.nota_entrada_id
         JOIN fornecedores f ON f.id = ne.fornecedor_id
         WHERE ce.origem = 'EXPORT' AND ne.chave IS NOT NULL
-        ORDER BY ip.sequencia, ne.chave, nei.numero_item`, [processoId])).rows;
-      const remessaVista = new Set<string>();
-      for (const cs of (direta ? [] : consumos)) {
-        if (!remessaVista.has(cs.chave)) {
-          remessaVista.add(cs.chave);
-          await c.query(`
-            INSERT INTO due_notas_ref (due_id, tipo, chave, emitente_documento, nota_entrada_id)
-            VALUES ($1,'REMESSA',$2,$3,$4)`, [id, cs.chave, soDigitos(cs.fornecedor_cnpj) || null, cs.nota_id]);
+        ORDER BY ip.processo_id, ip.sequencia, ne.chave, nei.numero_item`, [processoIds])).rows
+        .filter((cs: any) => !diretos.has(cs.processo_id));
+
+      // B4 — exportação INDIRETA: cada processo precisa de remessa do produtor, a NCM do item tem de bater com a
+      // do item da remessa (Portal: ER0166) e a soma consumida não pode passar da quantidade (ER0365 — AVISO:
+      // consumo está na unidade comercial e a estatística nasce igual à quantidade, mas a unidade pode divergir).
+      const itemPorId = new Map<string, any>(itens.map((it: any) => [it.id, it]));
+      const comRemessa = new Set(consumos.map((cs: any) => cs.processo_id));
+      const semRemessa = rows.filter((r) => !diretos.has(r.processo_id) && !comRemessa.has(r.processo_id));
+      if (semRemessa.length) throw httpErr(422, `Processo(s) ${semRemessa.map((r) => r.processo_numero).join(', ')} de exportação INDIRETA sem nenhuma nota de remessa do produtor (consumo do estoque) — vincule o estoque antes de criar a DU-E.`);
+      const ncmDif = consumos.filter((cs: any) => {
+        const a = String(itemPorId.get(cs.item_processo_id)?.ncm ?? '').replace(/\D/g, '');
+        const b = String(cs.ncm_remessa ?? '').replace(/\D/g, '');
+        return a && b && a !== b;
+      });
+      if (ncmDif.length) {
+        const numPorProc = new Map(rows.map((r) => [r.processo_id, r.processo_numero]));
+        throw httpErr(422, `NCM do item diferente da NCM do item da remessa do produtor (Portal ER0166) — processo/item: ${[...new Set(ncmDif.map((cs: any) => `${numPorProc.get(cs.processo_id)}/${itemPorId.get(cs.item_processo_id)?.sequencia}`))].join(', ')}. Corrija o NCM no item ou na nota de entrada.`);
+      }
+      const somaPorItem = new Map<string, number>();
+      for (const cs of consumos) somaPorItem.set(cs.item_processo_id, (somaPorItem.get(cs.item_processo_id) ?? 0) + Number(cs.quantidade));
+      for (const [ipId, soma] of somaPorItem) {
+        const it = itemPorId.get(ipId);
+        if (it && soma > Number(it.quantidade) + 0.00005) avisos.push(`Processo/item ${rows.find((r) => r.processo_id === it.processo_id)?.processo_numero ?? ''}/${it.sequencia}: a soma das remessas (${soma}) passa da quantidade do item (${it.quantidade}) — o Portal pode rejeitar (ER0365); confira as unidades.`);
+      }
+
+      const emit = (await c.query(`SELECT cnpj FROM config_emitente WHERE singleton = true LIMIT 1`)).rows[0];
+      const paisIso = (await c.query(`SELECT codigo_iso FROM public.paises WHERE id = $1`, [rows[0].pais_id])).rows[0]?.codigo_iso;
+      // CRT da DU-E: o informado, ou o ÚNICO CRT comum a todas as notas (sem chute se houver 0 ou >1).
+      const crtsDasNotas = new Set(rows.map((r) => r.crt_id || null));
+      const crtId = crtIdIn || (crtsDasNotas.size === 1 ? [...crtsDasNotas][0] : null);
+
+      // ── 3) cabeçalho — processo_id/nfe_saida_id ficam NULL (legado); due_nfes é a âncora ──────────
+      const id = (await c.query(`
+        INSERT INTO due (crt_id, ambiente, status, declarante_cnpj, moeda)
+        VALUES ($1,$2,'RASCUNHO',$3,$4) RETURNING id`,
+        [crtId, ambNovo, soDigitos(emit?.cnpj) || null, moedas[0]])).rows[0].id;
+
+      // due_nfes SEM `viva` (o trigger deriva de due.viva). Os índices únicos parciais barram a 2ª DU-E viva.
+      await c.query(`
+        INSERT INTO due_nfes (due_id, nfe_saida_id, processo_id)
+        SELECT $1, t.nfe, t.proc FROM unnest($2::uuid[], $3::uuid[]) AS t(nfe, proc)`,
+        [id, rows.map((r) => r.nfe_saida_id), processoIds]);
+
+      // due_itens espelham itens_processo: sequencia CONTÍNUA na DU-E inteira (o item da 2ª nota é 0002+),
+      // invoice_line = nItem TRANSMITIDO na NF-e: o payload da NF-e numera i+1 na ordem de itens_processo.sequencia
+      // (processos.controller.ts emitir: ORDER BY ip.sequencia → nfe-export-payload nItem: i + 1), então é
+      // row_number() por processo — itens_processo.sequencia fica com buracos após desvincular item.
+      // (O chaveamento ordena por COALESCE(sequencia_xml, sequencia); para o nItem real vale a ordem do payload.)
+      // invoice_line = nItem DENTRO da nota; valores = valor_total (± frete conforme incoterm — editável).
+      const col = { seq: [] as number[], ip: [] as string[], nfe: [] as string[], inv: [] as number[], ncm: [] as (string | null)[],
+        desc: [] as (string | null)[], val: [] as any[], peso: [] as any[], qtd: [] as any[] };
+      let seq = 0;
+      for (const r of rows) {
+        for (const it of itensPorProc.get(r.processo_id)!) {
+          col.seq.push(++seq); col.ip.push(it.id); col.nfe.push(r.nfe_saida_id); col.inv.push(it.n_item);
+          col.ncm.push(it.ncm); col.desc.push(it.descricao || null);
+          col.val.push(it.valor_total); col.peso.push(it.peso_liquido); col.qtd.push(it.quantidade);
         }
+      }
+      const inseridos = (await c.query(`
+        INSERT INTO due_itens (due_id, sequencia, item_processo_id, nfe_saida_id, invoice_line, ncm, descricao_complementar,
+                               valor_local_embarque, valor_condicao_venda, peso_liquido, quantidade_estatistica,
+                               pais_destino_iso, enquadramentos)
+        SELECT $1, t.seq, t.ip, t.nfe, t.inv, t.ncm, t.descr, t.val, t.val, t.peso, t.qtd, $2::text, $3::varchar[]
+          FROM unnest($4::int[], $5::uuid[], $6::uuid[], $7::int[], $8::text[], $9::text[], $10::numeric[], $11::numeric[], $12::numeric[])
+               AS t(seq, ip, nfe, inv, ncm, descr, val, peso, qtd)
+        RETURNING id, item_processo_id`,
+        [id, paisIso, ENQUADRAMENTO_DEFAULT, col.seq, col.ip, col.nfe, col.inv, col.ncm, col.desc, col.val, col.peso, col.qtd])).rows;
+      const dueItemPorItem = new Map<string, string>(inseridos.map((x: any) => [x.item_processo_id, x.id]));
+
+      // REMESSA (exportação indireta): consumo_entrada → notas_entrada.chave + fornecedores.cnpj.
+      // Nível-nota (due_item_id NULL, dedup por chave) + nível-item (numero_item + quantidade).
+      // NÃO grava mais EXPORT: a chave da NF-e de exportação vem de nfes_saida via due_nfes.
+      const vista = new Set<string>();
+      const nota = { chave: [] as string[], emit: [] as (string | null)[], nota: [] as string[] };
+      const nivel = { item: [] as string[], chave: [] as string[], emit: [] as (string | null)[], itemNota: [] as number[], qtd: [] as any[], nota: [] as string[] };
+      for (const cs of consumos) {
+        const emitente = soDigitos(cs.fornecedor_cnpj) || null;
+        if (!vista.has(cs.chave)) { vista.add(cs.chave); nota.chave.push(cs.chave); nota.emit.push(emitente); nota.nota.push(cs.nota_id); }
+        nivel.item.push(dueItemPorItem.get(cs.item_processo_id)!); nivel.chave.push(cs.chave); nivel.emit.push(emitente);
+        nivel.itemNota.push(cs.numero_item); nivel.qtd.push(cs.quantidade); nivel.nota.push(cs.nota_id);
+      }
+      if (nota.chave.length) {
+        await c.query(`
+          INSERT INTO due_notas_ref (due_id, tipo, chave, emitente_documento, nota_entrada_id)
+          SELECT $1, 'REMESSA', t.chave, t.emit, t.nota FROM unnest($2::text[], $3::text[], $4::uuid[]) AS t(chave, emit, nota)`,
+          [id, nota.chave, nota.emit, nota.nota]);
         await c.query(`
           INSERT INTO due_notas_ref (due_id, due_item_id, tipo, chave, emitente_documento, item_nota, quantidade, nota_entrada_id)
-          VALUES ($1,$2,'REMESSA',$3,$4,$5,$6,$7)`,
-          [id, dueItemPorItem.get(cs.item_processo_id), cs.chave,
-           soDigitos(cs.fornecedor_cnpj) || null, cs.numero_item, cs.quantidade, cs.nota_id]);
+          SELECT $1, t.item, 'REMESSA', t.chave, t.emit, t.item_nota, t.qtd, t.nota
+            FROM unnest($2::uuid[], $3::text[], $4::text[], $5::int[], $6::numeric[], $7::uuid[]) AS t(item, chave, emit, item_nota, qtd, nota)`,
+          [id, nivel.item, nivel.chave, nivel.emit, nivel.itemNota, nivel.qtd, nivel.nota]);
       }
       return id as string;
     });
 
     const d = await carregarDue(db, dueId);
-    res.status(201).json({ success: true, data: d });
+    res.status(201).json({ success: true, data: d, avisos });
   } catch (e: any) {
-    // SÓ o 23505 do índice de vivacidade vira 409 — o resto propaga sem mascarar (lição do war game).
-    if (e?.code === '23505' && e?.constraint === 'unq_due_processo_viva') {
-      res.status(409).json({ success: false, error: 'DUE_ATIVA_EXISTENTE', message: 'Já existe DU-E ativa para este processo. Consulte/atualize a DU-E atual antes de criar outra.' });
-      return;
-    }
+    if (e?.errorCode) { res.status(e.status || 409).json({ success: false, error: e.errorCode, message: e.message }); return; }
+    // Corrida: o 23505 dos índices de vivacidade (due_nfes / legado) vira 409 — o resto propaga sem mascarar.
+    const msg = await conflitoDeViva(req.db!, e);
+    if (msg) { res.status(409).json({ success: false, error: 'DUE_ATIVA_EXISTENTE', message: msg }); return; }
     next(e);
   }
 }
@@ -361,9 +647,7 @@ export async function updateDue(req: Request, res: Response, next: NextFunction)
 /** Monta o DueXmlInput a partir do que está MATERIALIZADO (due + due_itens + due_notas_ref
  *  + config_due + incoterm do processo). Exportado p/ preview, registrar, retificar e checks. */
 export async function montarXmlInput(db: TenantDB, dueId: string): Promise<{ due: any; cfg: any; input: DueXmlInput }> {
-  const d = (await db.query(`
-    SELECT d.*, p.incoterm_id FROM due d JOIN processos p ON p.id = d.processo_id
-    WHERE d.id = $1`, [dueId])).rows[0];
+  const d = (await db.query(`SELECT d.* FROM due d WHERE d.id = $1`, [dueId])).rows[0];
   if (!d) throw httpErr(404, 'DU-E não encontrada.');
   const cfg = (await db.query(`SELECT ${CFG_DUE_COLS} FROM config_due WHERE singleton = true LIMIT 1`)).rows[0];
   if (!cfg) throw httpErr(422, 'config_due ausente — configure a DU-E em Configurações.');
@@ -377,12 +661,30 @@ export async function montarXmlInput(db: TenantDB, dueId: string): Promise<{ due
   if (faltas.length) throw httpErr(422, `Configuração da DU-E incompleta: ${faltas.join(', ')} (Configurações → DU-E).`);
   if (!d.declarante_cnpj) throw httpErr(422, 'DU-E sem CNPJ do declarante — verifique config_emitente.');
   if (!d.moeda) throw httpErr(422, 'DU-E sem moeda — informe a moeda no processo.');
-  const incoterm = d.incoterm_id
-    ? (await db.query(`SELECT codigo FROM public.incoterms WHERE id = $1`, [d.incoterm_id])).rows[0]?.codigo : null;
-  if (!incoterm) throw httpErr(422, 'Processo sem Incoterm — exigido no TradeTerms da DU-E.');
+
+  // NF-es da DU-E (uma <GoodsShipment> por nota) — chave e incoterm vêm da NF-e/processo de cada uma.
+  const nfes = await nfesDaDue(db, d);
+  if (!nfes.length || nfes.some((n: any) => !n.nfe_saida_id)) throw httpErr(422, 'DU-E sem a NF-e de exportação vinculada (due_nfes).');
+  for (const n of nfes) {
+    if (!n.chave_acesso) throw httpErr(422, `NF-e ${n.nfe_numero} (processo ${n.processo_numero}) sem chave de acesso — ainda não autorizada?`);
+  }
+  const incIds = [...new Set(nfes.map((n: any) => n.incoterm_id).filter(Boolean))];
+  const incPorId = new Map<number, string>(incIds.length
+    ? (await db.query(`SELECT id, codigo FROM public.incoterms WHERE id = ANY($1::int[])`, [incIds])).rows.map((r: any) => [r.id, String(r.codigo).trim()] as [number, string])
+    : []);
+  for (const n of nfes) {
+    if (!incPorId.get(n.incoterm_id)) throw httpErr(422, `Processo ${n.processo_numero} sem Incoterm — exigido no TradeTerms da DU-E.`);
+  }
 
   const itens = (await db.query(`SELECT * FROM due_itens WHERE due_id = $1 ORDER BY sequencia`, [dueId])).rows;
   if (!itens.length) throw httpErr(422, 'DU-E sem itens.');
+  // DU-E legada com item sem nfe_saida_id: só tem sentido se há UMA nota (o backfill já preenche).
+  for (const it of itens) {
+    if (!it.nfe_saida_id) {
+      if (nfes.length === 1) it.nfe_saida_id = nfes[0].nfe_saida_id;
+      else throw httpErr(422, `Item ${it.sequencia} sem NF-e de origem — recrie a DU-E.`);
+    }
+  }
   // A-07 (UAT 2026-08-01): itens_processo.peso_liquido nunca é gravado hoje, então o builder
   // (due-xml-builder.ts) recebia pesoLiquido nulo, virava a string "null" e estourava numa regex
   // — Error sem .status, o errorHandler devolvia 500 opaco. Barrar ANTES do builder, no mesmo
@@ -393,40 +695,64 @@ export async function montarXmlInput(db: TenantDB, dueId: string): Promise<{ due
   const refs = (await db.query(`
     SELECT due_item_id, tipo, chave, emitente_documento, item_nota, quantidade
     FROM due_notas_ref WHERE due_id = $1 ORDER BY criado_em`, [dueId])).rows;
-  const chaveExport = refs.find((r: any) => r.tipo === 'EXPORT' && !r.due_item_id)?.chave;
-  if (!chaveExport) throw httpErr(422, 'DU-E sem a NF-e de exportação referenciada (nota EXPORT).');
   const emitentePorChave = new Map<string, string>();
   for (const r of refs) if (r.tipo === 'REMESSA' && !r.due_item_id && r.emitente_documento) emitentePorChave.set(r.chave, r.emitente_documento);
 
-  const xmlItens: DueXmlItem[] = itens.map((it: any) => ({
-    sequencia: Number(it.sequencia),
-    ncm: it.ncm || undefined,
-    valorLocalEmbarque: it.valor_local_embarque,
-    valorCondicaoVenda: it.valor_condicao_venda,
-    pesoLiquido: it.peso_liquido,
-    paisDestino: it.pais_destino_iso || '',
-    quantidadeEstatistica: it.quantidade_estatistica,
-    invoiceLine: Number(it.invoice_line),
-    descricaoComplementar: it.descricao_complementar ?? undefined,
-    atributos: Array.isArray(it.atributos) ? it.atributos : undefined,
-    enquadramentos: it.enquadramentos || ENQUADRAMENTO_DEFAULT,
-    referenciadas: refs
-      .filter((r: any) => r.tipo === 'REMESSA' && r.due_item_id === it.id)
-      .map((r: any) => ({
-        chave: r.chave,
-        submitterCnpj: r.emitente_documento || emitentePorChave.get(r.chave) || '',
-        itemNota: Number(r.item_nota),
-        quantidade: r.quantidade,
-      })),
-  }));
+  const xmlItens = new Map<string, DueXmlItem[]>();   // nfe_saida_id → itens (na ordem de sequencia)
+  for (const it of itens) {
+    const xi: DueXmlItem = {
+      sequencia: Number(it.sequencia),
+      ncm: it.ncm || undefined,
+      valorLocalEmbarque: it.valor_local_embarque,
+      valorCondicaoVenda: it.valor_condicao_venda,
+      pesoLiquido: it.peso_liquido,
+      paisDestino: it.pais_destino_iso || '',
+      quantidadeEstatistica: it.quantidade_estatistica,
+      invoiceLine: Number(it.invoice_line),
+      descricaoComplementar: it.descricao_complementar ?? undefined,
+      atributos: Array.isArray(it.atributos) ? it.atributos : undefined,
+      enquadramentos: it.enquadramentos || ENQUADRAMENTO_DEFAULT,
+      referenciadas: refs
+        .filter((r: any) => r.tipo === 'REMESSA' && r.due_item_id === it.id)
+        .map((r: any) => ({
+          chave: r.chave,
+          submitterCnpj: r.emitente_documento || emitentePorChave.get(r.chave) || '',
+          itemNota: Number(r.item_nota),
+          quantidade: r.quantidade,
+        })),
+    };
+    const l = xmlItens.get(it.nfe_saida_id) ?? [];
+    l.push(xi); xmlItens.set(it.nfe_saida_id, l);
+  }
 
-  // D (ponta): exportação indireta = TODO item precisa da nota de remessa do produtor. Se ALGUNS itens
-  // têm referenciadas e outros não (ex.: consumo removido depois do vínculo), é inconsistente → barra.
-  // (Exportação direta legítima tem zero em todos → não dispara.)
-  const comRef = xmlItens.filter((i) => (i.referenciadas?.length ?? 0) > 0).length;
-  if (comRef > 0 && comRef < xmlItens.length) {
-    const semRef = xmlItens.filter((i) => !(i.referenciadas?.length)).map((i) => i.sequencia).join(', ');
-    throw httpErr(422, `Itens ${semRef} sem nota de remessa do produtor, mas outros itens têm — a exportação indireta exige a remessa (5501/6501) em TODOS. Revincule o consumo do estoque.`);
+  const notas: DueXmlNota[] = [];
+  for (const n of nfes) {
+    const its = xmlItens.get(n.nfe_saida_id);
+    if (!its?.length) throw httpErr(422, `NF-e ${n.nfe_numero} (processo ${n.processo_numero}) sem itens na DU-E.`);
+    // D (ponta): exportação indireta = TODO item DA NOTA precisa da nota de remessa do produtor. Se ALGUNS
+    // itens têm referenciadas e outros não (ex.: consumo removido depois do vínculo), é inconsistente → barra.
+    // A checagem é POR NOTA: um processo direto e outro indireto na mesma DU-E é legítimo.
+    // (Exportação direta legítima tem zero em todos os itens da nota → não dispara.)
+    const comRef = its.filter((i) => (i.referenciadas?.length ?? 0) > 0).length;
+    if (comRef > 0 && comRef < its.length) {
+      const semRef = its.filter((i) => !(i.referenciadas?.length)).map((i) => i.sequencia).join(', ');
+      throw httpErr(422, `NF-e ${n.nfe_numero} (processo ${n.processo_numero}): itens ${semRef} sem nota de remessa do produtor, mas outros itens têm — a exportação indireta exige a remessa (5501/6501) em TODOS. Revincule o consumo do estoque.`);
+    }
+    // B4 (rascunhos antigos): exportação INDIRETA (7501) exige remessa do produtor — nota sem nenhuma não vai.
+    if (n.tipo_exportacao !== 'DIRETA' && comRef === 0) {
+      throw httpErr(422, `NF-e ${n.nfe_numero} (processo ${n.processo_numero}) é de exportação INDIRETA e nenhum item tem nota de remessa do produtor — vincule o estoque (consumo) e recrie a DU-E.`);
+    }
+    // ER0365 (Portal): a soma das quantidades das remessas referenciadas de um item não pode passar da quantidade
+    // estatística do item. DECISÃO: erro 422 aqui (preview, registrar e retificar), porque o operador pode editar a
+    // quantidade estatística no rascunho depois da criação e o Portal rejeitaria só depois. O Portal compara os números
+    // crus (sem converter unidade), então comparar o mesmo é a checagem fiel; se as unidades divergem, o ajuste é do operador.
+    for (const i of its) {
+      const soma = (i.referenciadas ?? []).reduce((a, r) => a + Number(r.quantidade), 0);
+      if (soma > Number(i.quantidadeEstatistica) + 0.00005) {
+        throw httpErr(422, `NF-e ${n.nfe_numero} (processo ${n.processo_numero}), item ${i.sequencia}: a soma das quantidades das remessas (${soma}) passa da quantidade estatística (${Number(i.quantidadeEstatistica)}) — o Portal rejeita (ER0365). Ajuste a quantidade estatística do item.`);
+      }
+    }
+    notas.push({ chave44: n.chave_acesso, itens: its, incoterm: incPorId.get(n.incoterm_id)! });
   }
 
   const input: DueXmlInput = {
@@ -436,9 +762,9 @@ export async function montarXmlInput(db: TenantDB, dueId: string): Promise<{ due
     formaExportacao: cfg.forma_exportacao,
     viaTransporte: cfg.via_transporte_especial || undefined,
     moeda: d.moeda,
-    incoterm,
+    incoterm: notas[0].incoterm!,   // padrão; cada nota leva o seu (TradeTerms por GoodsShipment)
     ruc: d.ruc || undefined,
-    notas: [{ chave44: chaveExport, itens: xmlItens }],
+    notas,
   };
   return { due: d, cfg, input };
 }
@@ -482,6 +808,27 @@ async function montarCtx(db: TenantDB, d: { ambiente: string; declarante_cnpj: s
   };
 }
 
+/** Espelha o NUMERO da DU-E em processos.numero_due de TODOS os processos da DU-E (due_nfes; legado: due.processo_id).
+ *  Corrige o bug de gravar o numero em chave_due (que desde 03/09/2026 e a chave de acesso da DU-E). Idempotente.
+ *  Quem chama decide SE espelha (so PRODUCAO - ver registrarDue). Exportado p/ due-informar e checks. */
+export async function espelharNumeroDue(q: Qr, dueId: string, numero: string): Promise<void> {
+  await q.query(`
+    UPDATE processos SET numero_due = $1, atualizado_em = now()
+     WHERE numero_due IS DISTINCT FROM $1
+       AND id IN (SELECT processo_id FROM due_nfes WHERE due_id = $2 AND viva
+                  UNION SELECT processo_id FROM due WHERE id = $2 AND viva AND processo_id IS NOT NULL)`, [numero, dueId]);
+}
+
+/** Inverso: DU-E que virou morta (CANCELADA_*) não pode seguir como "exportado" no processo. Só limpa o
+ *  numero_due que É o desta DU-E (não mexe em número de outra DU-E nem em valor digitado à mão diferente). */
+export async function desespelharNumeroDue(q: Qr, dueId: string, numero: string): Promise<void> {
+  await q.query(`
+    UPDATE processos SET numero_due = NULL, atualizado_em = now()
+     WHERE numero_due = $1
+       AND id IN (SELECT processo_id FROM due_nfes WHERE due_id = $2
+                  UNION SELECT processo_id FROM due WHERE id = $2 AND processo_id IS NOT NULL)`, [numero, dueId]);
+}
+
 /** POST /api/due/:id/registrar — TRAVA DUPLA → claim REGISTRANDO → transmite → grava.
  *  200 → REGISTRADA (numero/ruc/xml_enviado SNAPSHOT/json_retorno + espelho processos.chave_due).
  *  422 Siscomex → REJEITADA (re-registrável). Rede/5xx/timeout/200-sem-nº → EM_DUVIDA (in-doubt: pode
@@ -518,12 +865,23 @@ export async function registrarDue(req: Request, res: Response, next: NextFuncti
     //   validacao → 1 chave  (registro_habilitado do tenant) — ambiente de teste do Portal Único
     //   producao  → 2 chaves (tenant + DUE_REGISTRO_HABILITADO no servidor) — irreversível
     const cfg = (await db.query(`SELECT ${CFG_DUE_COLS} FROM config_due WHERE singleton = true LIMIT 1`)).rows[0];
-    const ambienteDue = String(cfg?.ambiente || 'validacao');
+    // A transmissão usa d.ambiente (montarCtx) — o portão e o espelho TÊM de usar o mesmo, senão uma DU-E
+    // criada em produção passaria só com a chave do tenant (config em validação) e iria ao Portal real.
+    const ambienteDue = String(d.ambiente || 'validacao');
+    const ambienteCfg = String(cfg?.ambiente || 'validacao');
     const ehProducao = ambienteDue === 'producao';
     if (!cfg?.registro_habilitado) {
       res.status(409).json({
         success: false, error: 'REGISTRO_TRAVADO',
         message: 'Registro de DU-E desabilitado para esta empresa. Ligue "Registro habilitado" em Configurações → DU-E (exige perfil master).',
+      });
+      return;
+    }
+    if (ambienteDue !== ambienteCfg) {
+      const nome = (a: string) => (a === 'producao' ? 'PRODUÇÃO' : 'VALIDAÇÃO');
+      res.status(409).json({
+        success: false, error: 'AMBIENTE_DIVERGENTE',
+        message: `Esta DU-E foi criada para ${nome(ambienteDue)} e a configuração está em ${nome(ambienteCfg)}; recrie o rascunho ou volte a configuração (Configurações → DU-E).`,
       });
       return;
     }
@@ -541,7 +899,7 @@ export async function registrarDue(req: Request, res: Response, next: NextFuncti
     const ctx = await montarCtx(db, d, cfg);
 
     // ── Claim atômico (a "reserva" do emitirNfe): RASCUNHO/REJEITADA/ERRO → REGISTRANDO.
-    // Reviver REJEITADA/ERRO com outra DU-E viva no processo → 23505 do unq_due_processo_viva.
+    // Reviver REJEITADA/ERRO com NF-e/processo ja em outra DU-E viva → 23505 (trg_due_propaga_viva + indice unico parcial de due_nfes).
     try {
       const up = await db.query(
         `UPDATE due SET status = 'REGISTRANDO', atualizado_em = now()
@@ -555,9 +913,9 @@ export async function registrarDue(req: Request, res: Response, next: NextFuncti
         return;
       }
     } catch (e: any) {
-      if (e?.code === '23505' && e?.constraint === 'unq_due_processo_viva') {
-        res.status(409).json({ success: false, error: 'DUE_ATIVA_EXISTENTE',
-          message: 'Este processo já tem outra DU-E ativa. Abra a lista de DU-E, localize a do processo e trabalhe nela — ou exclua o rascunho antigo (ícone de lixeira) antes de registrar esta.' });
+      const msg = await conflitoDeViva(db, e);
+      if (msg) {
+        res.status(409).json({ success: false, error: 'DUE_ATIVA_EXISTENTE', message: msg });
         return;
       }
       throw e; // outros erros NÃO são mascarados como 409
@@ -576,7 +934,7 @@ export async function registrarDue(req: Request, res: Response, next: NextFuncti
         return;
       }
       // Rede/5xx/auth/timeout → situação INDETERMINADA: o Portal PODE ter registrado. NÃO auto-retry.
-      // EM_DUVIDA NÃO está em STATUS_MORTOS → conta como "viva" (não re-registrável, some dos elegíveis).
+      // EM_DUVIDA conta como "viva" (due.viva; não re-registrável, some dos elegíveis).
       // Resolver via Consultar / confirmação manual no Portal antes de nova tentativa (evita dupla DU-E).
       const msg = e instanceof SiscomexError ? e.message : (e?.message || 'Falha ao transmitir a DU-E ao Portal Único.');
       await db.query(`UPDATE due SET status = 'EM_DUVIDA', motivo_rejeicao = $1, atualizado_em = now() WHERE id = $2`, [String(msg).slice(0, 8000), id]);
@@ -602,7 +960,8 @@ export async function registrarDue(req: Request, res: Response, next: NextFuncti
                  xml_enviado = COALESCE(xml_enviado, $3), json_retorno = COALESCE(json_retorno, $4),
                  motivo_rejeicao = NULL, data_registro = now(), atualizado_em = now()
           WHERE id = $5`, [numero, ruc || null, xml, JSON.stringify(resposta.json), id]);
-        // Espelho de compatibilidade: telas/checklist leem processos.chave_due (blueprint §3).
+        // Espelho nos processos de TODAS as NF-e da DU-E (due_nfes). O NUMERO vai em processos.numero_due
+        // (desde 03/09/2026); processos.chave_due e a CHAVE DE ACESSO da DU-E — outro dado, nao se mistura.
         //
         // ⚠️ SÓ EM PRODUÇÃO (21/08/2026). Em validação o número é de TESTE e não vale nada perante
         // a Receita — mas `processos.chave_due` é lido como se fosse fato consumado em três lugares:
@@ -615,12 +974,12 @@ export async function registrarDue(req: Request, res: Response, next: NextFuncti
         //
         // Em validação o número continua visível onde deve: na própria tela da DU-E (due.numero).
         if (ehProducao) {
-          await c.query(`UPDATE processos SET chave_due = $1, atualizado_em = now() WHERE id = $2`, [numero, d.processo_id]);
+          await espelharNumeroDue(c, id, numero);
         }
       });
     } catch (e: any) {
       // Portal REGISTROU (temos numero/ruc) mas a finalização local falhou. Grava numero/ruc nas COLUNAS
-      // + status REGISTRADA_LOCAL_PENDENTE: NÃO está em STATUS_MORTOS → "viva" → o guard `if (d.numero)`
+      // + status REGISTRADA_LOCAL_PENDENTE: conta como "viva" (due.viva) → o guard `if (d.numero)`
       // e o índice bloqueiam qualquer re-transmissão. Recupera-se via Consultar (que promove a REGISTRADA).
       console.error(`[DUE] Registro ${numero} OK no Portal mas gravação local falhou (due ${id}):`, e?.message);
       await db.query(`
@@ -677,7 +1036,7 @@ export async function aplicarConsultaDue(db: TenantDB, dueId: string, json: any)
 export async function consultarDue(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const db = req.db!; const { id } = req.params;
-    const d = (await db.query(`SELECT id, processo_id, numero, ambiente, declarante_cnpj FROM due WHERE id = $1`, [id])).rows[0];
+    const d = (await db.query(`SELECT id, numero, ambiente, declarante_cnpj FROM due WHERE id = $1`, [id])).rows[0];
     if (!d) { res.status(404).json({ success: false, message: 'DU-E não encontrada.' }); return; }
     if (!d.numero) { res.status(409).json({ success: false, message: 'DU-E ainda não registrada — não há número para consultar.' }); return; }
     const cfg = (await db.query(`SELECT ${CFG_DUE_COLS} FROM config_due WHERE singleton = true LIMIT 1`)).rows[0];
@@ -686,7 +1045,7 @@ export async function consultarDue(req: Request, res: Response, next: NextFuncti
     await aplicarConsultaDue(db, id, resposta.json);
     // Recuperação do caminho REGISTRADA_LOCAL_PENDENTE: consultar OK confirma que o Portal tem a DU-E
     // → preenche o RUC (necessário p/ retificar), promove a REGISTRADA (se não veio evento posterior)
-    // e garante o espelho processos.chave_due.
+    // e garante o espelho processos.numero_due (todas as NF-e da DU-E).
     if (resposta.json?.ruc) await db.query(`UPDATE due SET ruc = COALESCE(ruc, $1) WHERE id = $2`, [resposta.json.ruc, id]);
     await db.query(`UPDATE due SET status = 'REGISTRADA' WHERE id = $1 AND status = 'REGISTRADA_LOCAL_PENDENTE'`, [id]);
     // ⚠️ Mesmo cuidado do registrarDue (21/08/2026): número de VALIDAÇÃO não entra em
@@ -696,7 +1055,10 @@ export async function consultarDue(req: Request, res: Response, next: NextFuncti
     // Usa `d.ambiente` (o ambiente em que a DU-E FOI registrada), não a config de agora: a
     // configuração pode ter mudado depois, o fato não muda.
     if (String(d.ambiente || 'validacao') === 'producao') {
-      await db.query(`UPDATE processos SET chave_due = $1, atualizado_em = now() WHERE id = $2 AND chave_due IS DISTINCT FROM $1`, [d.numero, d.processo_id]);
+      // DU-E viva → espelha; morta (cancelada pelo Portal) → limpa o número que ela tinha posto no processo.
+      const viva = (await db.query(`SELECT viva FROM due WHERE id = $1`, [id])).rows[0]?.viva;
+      if (viva) await espelharNumeroDue(db, id, d.numero);
+      else await desespelharNumeroDue(db, id, d.numero);
     }
     const out = await carregarDue(db, id);
     res.json({ success: true, data: out });

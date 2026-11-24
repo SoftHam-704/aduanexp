@@ -50,10 +50,10 @@ const linha = (r, v) => console.log('  ' + String(r).padEnd(30) + (v ?? '—'));
            (SELECT x.chave_acesso FROM nfes_saida x WHERE x.processo_id = p.id AND x.tipo='EXPORTACAO'
              AND x.status='AUTORIZADA' ORDER BY x.criado_em DESC LIMIT 1) AS nfe_chave
       FROM due d
-      JOIN processos p ON p.id = d.processo_id
+      JOIN processos p ON (p.id = d.processo_id OR p.id IN (SELECT processo_id FROM due_nfes WHERE due_id = d.id))   -- DU-E por CRT: via due_nfes; legado: processo_id
       JOIN clientes cl ON cl.id = p.cliente_id
       LEFT JOIN public.paises pa ON pa.id = COALESCE(p.pais_destino_id, cl.pais_id)
-     WHERE p.numero = $1`, [processo])).rows[0];
+     WHERE p.numero = $1 ORDER BY d.criado_em DESC`, [processo])).rows[0];
 
   if (!d) { console.error(`Nenhuma DU-E para o processo ${processo} no schema ${schema}.`); process.exit(1); }
 

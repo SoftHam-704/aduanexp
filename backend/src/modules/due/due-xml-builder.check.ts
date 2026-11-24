@@ -153,6 +153,37 @@ try {
   console.log('✓ retificação sem RUC lança erro');
 }
 
+// ── 5) N NF-e (DU-E por CRT): 1 <GoodsShipment> por nota, sequência contínua, incoterm por nota ──
+// registro_varias_nfe.fragmento.xml: o item da 2ª nota é 0002 e o invoice_line é o nItem DENTRO da nota.
+{
+  const itemBase = inputRegistro.notas[0].itens[0];
+  const input2: DueXmlInput = {
+    ...inputRegistro,
+    notas: [
+      { chave44: '35180600000000002720550900011741681000000000', incoterm: 'DDP',
+        itens: [{ ...itemBase, sequencia: 1, invoiceLine: 1 }] },
+      { chave44: '35180600000000002720550900011764551000000007', incoterm: 'FCA',
+        itens: [{ ...itemBase, sequencia: 2, invoiceLine: 1 }, { ...itemBase, sequencia: 3, invoiceLine: 2 }] },
+    ],
+  };
+  const xml2 = buildDueXml(input2);
+  const gs = extrair(xml2, 'GoodsShipment');
+  const seqs = [...xml2.matchAll(/<SequenceNumeric>(\d{4})<\/SequenceNumeric>/g)].map((m) => m[1]);
+  const ok2 = gs.length === 2
+    && /<ID schemeID="token">35180600000000002720550900011741681000000000<\/ID>/.test(gs[0])
+    && /<ID schemeID="token">35180600000000002720550900011764551000000007<\/ID>/.test(gs[1])
+    && (gs[1].match(/<GovernmentAgencyGoodsItem>/g) ?? []).length === 2
+    && /<ConditionCode>DDP<\/ConditionCode>/.test(gs[0]) && /<ConditionCode>FCA<\/ConditionCode>/.test(gs[1])
+    && seqs.join(',') === '0001,0002,0003';
+  if (!ok2) { falhas++; console.error('✗ 2 NF-e — esperado 2 GoodsShipment, itens 0001/0002/0003 contínuos, incoterm por nota', seqs.join(',')); }
+  else console.log('✓ 2 NF-e: 2 GoodsShipment, sequência contínua 0001..0003, incoterm por nota');
+  // Round-trip do XML de N notas
+  try {
+    const re = create(xml2.replace(/>\s+</g, '><')).end({ prettyPrint: true });
+    diff('2 NF-e — round-trip', re, xml2);
+  } catch (e) { falhas++; console.error(`✗ 2 NF-e round-trip: ${(e as Error).message}`); }
+}
+
 // ── Resultado ───────────────────────────────────────────────────────────────────────
 if (falhas > 0) {
   console.error(`\n${falhas} falha(s).`);

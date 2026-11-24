@@ -77,6 +77,8 @@ export interface DueXmlNota {
   chave44: string;
   /** Itens da DU-E cobertos por esta NF-e. */
   itens: DueXmlItem[];
+  /** Incoterm DESTA nota (TradeTerms do GoodsShipment). Ausente = usa o incoterm global do input. */
+  incoterm?: string;
 }
 
 /** Shape agregado de entrada do builder — espelha o mapa fonte→destino da §3 do blueprint. */
@@ -96,7 +98,8 @@ export interface DueXmlInput {
   observacoes?: string;
   /** Moeda de negociação ISO (processos.moeda → public.moedas, ex.: USD). */
   moeda: string;
-  /** Incoterm (TradeTerms/ConditionCode, ex.: DDP) — processos.incoterm. */
+  /** Incoterm padrão (TradeTerms/ConditionCode, ex.: DDP) — usado nas notas sem incoterm próprio
+   *  (cada nota pode trazer o seu: o Portal tem TradeTerms por GoodsShipment). */
   incoterm: string;
   /** RUC da DU-E (UCR/TraderAssignedReferenceID) — OBRIGATÓRIO na retificação, ignorado no registro. */
   ruc?: string;
@@ -189,7 +192,7 @@ function buildGoodsShipment(parent: XMLBuilder, nota: DueXmlNota, incoterm: stri
     ri.ele('TypeCode').txt('REM');
     ri.ele('Submitter').ele('ID', { schemeID: 'token' }).txt(cnpj);
   }
-  gs.ele('TradeTerms').ele('ConditionCode').txt(incoterm);
+  gs.ele('TradeTerms').ele('ConditionCode').txt(nota.incoterm || incoterm);
 }
 
 /** Gera o XML WCO GoodsDeclaration (DeclarationNFe) da DU-E.

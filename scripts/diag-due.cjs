@@ -26,7 +26,10 @@ const orf=(await c.query(`
          (SELECT x.status FROM nfes_saida x WHERE x.processo_id=p.id AND x.tipo='EXPORTACAO'
            ORDER BY x.criado_em DESC LIMIT 1) AS nfe_status,
          to_char(d.criado_em,'DD/MM/YYYY HH24:MI') AS criada
-    FROM due d JOIN processos p ON p.id=d.processo_id
+    FROM due d
+    JOIN LATERAL (SELECT processo_id FROM due_nfes WHERE due_id=d.id
+                  UNION SELECT d.processo_id WHERE d.processo_id IS NOT NULL) x ON true   -- DU-E por CRT: N processos; legado: d.processo_id
+    JOIN processos p ON p.id=x.processo_id
    ORDER BY d.criado_em`)).rows;
 console.log('\n== DU-Es x situação da NF-e do processo ==');
 if(!orf.length) console.log('  (nenhuma)');

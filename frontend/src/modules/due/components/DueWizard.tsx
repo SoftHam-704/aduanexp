@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
@@ -202,7 +202,8 @@ export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) 
   }
 
   const notasDoItem = (itemId: string) => (d.notas_ref || []).filter((n: any) => n.tipo === 'REMESSA' && n.due_item_id === itemId);
-  const chaveExport = (d.notas_ref || []).find((n: any) => n.tipo === 'EXPORT')?.chave || '';
+  // DU-E por CRT: 1 DU-E = N NF-e (d.nfes, de due_nfes). Itens agrupados por nota; a sequência é contínua na DU-E.
+  const nfes: any[] = d.nfes || [];
 
   // ── Pendências por etapa ────────────────────────────────────────────────────────────────
   const semPeso = itens.filter((it) => !n0(it.peso_liquido));
@@ -239,7 +240,8 @@ export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) 
           <button onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.25)' }}><Ico d={I.back} size={15} /> Voltar</button>
           <div style={{ minWidth: 0 }}>
             <h1 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: '#fff' }}>
-              DU-E do processo {d.processo}
+              {d.crt_numero ? `DU-E do CRT ${d.crt_numero}` : `DU-E do processo ${d.processo}`}
+              <span style={{ marginLeft: 10, fontSize: 12, fontWeight: 500, color: 'rgba(255,255,255,.55)' }}>{nfes.length} NF-e · processo{nfes.length === 1 ? '' : 's'} {d.processo}</span>
               {d.numero && <span style={{ marginLeft: 10, fontFamily: mono, fontSize: 14, color: G.mustard }}>{d.numero}</span>}
             </h1>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 3 }}>
@@ -290,7 +292,7 @@ export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) 
       )}
 
       {registrada ? (
-        <Acompanhamento d={d} chaveExport={chaveExport} itens={itens} />
+        <Acompanhamento d={d} nfes={nfes} itens={itens} />
       ) : (
         <>
           {/* ── Stepper clicável ────────────────────────────────────────────────── */}
@@ -318,10 +320,10 @@ export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) 
           {/* ── Corpo da etapa ──────────────────────────────────────────────────── */}
           <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '18px 32px 24px' }}>
             <div style={{ maxWidth: 1240, margin: '0 auto' }}>
-              {passo === 1 && <Passo1 d={d} itens={itens} chaveExport={chaveExport} notasDoItem={notasDoItem} />}
-              {passo === 2 && <Passo2 itens={itens} editavel={!!editavel} setItemField={setItemField} semPeso={semPeso} dueId={id} onPesoDistribuido={load} />}
-              {passo === 3 && <Passo3 itens={itens} editavel={!!editavel} setItemField={setItemField} aplicarTodos={aplicarTodos} avancado={avancado} setAvancado={setAvancado} />}
-              {passo === 4 && <Passo4 d={d} itens={itens} config={config} travado={travado} tudoPronto={tudoPronto} pendentes={pendentes} onIr={setPasso} />}
+              {passo === 1 && <Passo1 d={d} itens={itens} nfes={nfes} notasDoItem={notasDoItem} />}
+              {passo === 2 && <Passo2 nfes={nfes} itens={itens} editavel={!!editavel} setItemField={setItemField} semPeso={semPeso} dueId={id} onPesoDistribuido={load} />}
+              {passo === 3 && <Passo3 nfes={nfes} itens={itens} editavel={!!editavel} setItemField={setItemField} aplicarTodos={aplicarTodos} avancado={avancado} setAvancado={setAvancado} />}
+              {passo === 4 && <Passo4 d={d} nfes={nfes} itens={itens} config={config} travado={travado} tudoPronto={tudoPronto} pendentes={pendentes} onIr={setPasso} />}
             </div>
           </div>
 
@@ -364,25 +366,24 @@ export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) 
 }
 
 // ── ETAPA 1 — conferência, tudo em texto ────────────────────────────────────────────────────
-function Passo1({ d, itens, chaveExport, notasDoItem }: any) {
+function Passo1({ d, itens, nfes, notasDoItem }: any) {
   const total = itens.reduce((a: number, it: any) => a + Number(it.valor_local_embarque || 0), 0);
   return (
     <>
       <Titulo t="Confira a carga" s="Tudo aqui vem do processo e da NF-e — é só leitura. Se algo estiver errado, o conserto é no processo, não aqui." />
       <div style={{ display: 'flex', gap: 26, flexWrap: 'wrap', background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: '14px 18px', marginBottom: 14 }}>
-        <Campo t="Processo" v={d.processo} />
+        {d.crt_numero && <Campo t="CRT" v={d.crt_numero} />}
+        <Campo t={nfes.length === 1 ? 'Processo' : 'Processos'} v={d.processo} />
+        <Campo t="NF-e" v={nfes.length} />
         <Campo t="Itens" v={itens.length} />
         <Campo t="Valor total" v={brl(total)} destaque />
         <Campo t="Moeda" v={d.moeda || 'BRL'} />
-        <div style={{ minWidth: 300 }}>
-          <div style={{ fontSize: 9.5, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.05em', color: G.subtle }}>NF-e de exportação referenciada</div>
-          <div style={{ fontSize: 11, fontFamily: mono, color: G.text, wordBreak: 'break-all' }}>{chaveExport || '—'}</div>
-        </div>
       </div>
+      <ListaNfes nfes={nfes} />
 
       <Tabela cabecalho={['Seq', 'NCM', 'Descrição', 'Quantidade', 'Valor', 'Notas de remessa do produtor']}
         larguras={['6%', '10%', '30%', '12%', '14%', '28%']}>
-        {itens.map((it: any) => (
+        {porNota(itens, nfes, 6, (it: any) => (
           <tr key={it.id} style={{ borderBottom: `1px solid ${G.hairline}` }}>
             <Td mono>{it.sequencia}</Td>
             <Td mono>{it.ncm || '—'}</Td>
@@ -405,7 +406,7 @@ function Passo1({ d, itens, chaveExport, notasDoItem }: any) {
 }
 
 // ── ETAPA 2 — só o que precisa de atenção vira campo ────────────────────────────────────────
-function Passo2({ itens, editavel, setItemField, semPeso, dueId, onPesoDistribuido }: any) {
+function Passo2({ nfes, itens, editavel, setItemField, semPeso, dueId, onPesoDistribuido }: any) {
   const [distribuindo, setDistribuindo] = useState(false);
   const [resultado, setResultado] = useState<any>(null);
   const [erroPeso, setErroPeso] = useState('');
@@ -457,7 +458,7 @@ function Passo2({ itens, editavel, setItemField, semPeso, dueId, onPesoDistribui
       )}
       <Tabela cabecalho={['Seq', 'Descrição', 'Valor no embarque', 'Valor cond. venda', 'Peso líquido (kg)', 'Qtd. estatística']}
         larguras={['6%', '28%', '17%', '17%', '16%', '16%']}>
-        {itens.map((it: any) => (
+        {porNota(itens, nfes, 6, (it: any) => (
           <tr key={it.id} style={{ borderBottom: `1px solid ${G.hairline}` }}>
             <Td mono>{it.sequencia}</Td>
             <Td>{it.descricao_complementar || '—'}</Td>
@@ -478,7 +479,7 @@ function Passo2({ itens, editavel, setItemField, semPeso, dueId, onPesoDistribui
 }
 
 // ── ETAPA 3 — enquadramento com descrição e ação em lote ────────────────────────────────────
-function Passo3({ itens, editavel, setItemField, aplicarTodos, avancado, setAvancado }: any) {
+function Passo3({ nfes, itens, editavel, setItemField, aplicarTodos, avancado, setAvancado }: any) {
   const [emLote, setEmLote] = useState('80000');
   return (
     <>
@@ -496,7 +497,7 @@ function Passo3({ itens, editavel, setItemField, aplicarTodos, avancado, setAvan
         </div>
       )}
       <Tabela cabecalho={['Seq', 'NCM', 'Descrição', 'Enquadramento']} larguras={['6%', '12%', '46%', '36%']}>
-        {itens.map((it: any) => {
+        {porNota(itens, nfes, 4, (it: any) => {
           const vazio = !String(it._enq ?? '').trim();
           const conhecido = ENQUADRAMENTOS.find((e) => e.c === String(it._enq ?? '').trim());
           return (
@@ -539,7 +540,7 @@ function Passo3({ itens, editavel, setItemField, aplicarTodos, avancado, setAvan
 }
 
 // ── ETAPA 4 — resumo do que vai ser transmitido ─────────────────────────────────────────────
-function Passo4({ d, itens, config, travado, tudoPronto, pendentes, onIr }: any) {
+function Passo4({ d, nfes, itens, config, travado, tudoPronto, pendentes, onIr }: any) {
   const valor = itens.reduce((a: number, it: any) => a + Number(it.valor_local_embarque || 0), 0);
   const peso = itens.reduce((a: number, it: any) => a + Number(it.peso_liquido || 0), 0);
   const producao = config?.ambiente === 'producao';
@@ -563,7 +564,9 @@ function Passo4({ d, itens, config, travado, tudoPronto, pendentes, onIr }: any)
       </div>
 
       <div style={{ display: 'flex', gap: 30, flexWrap: 'wrap', background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: '16px 20px', marginBottom: 14 }}>
-        <Campo t="Processo" v={d.processo} />
+        {d.crt_numero && <Campo t="CRT" v={d.crt_numero} />}
+        <Campo t={nfes.length === 1 ? 'Processo' : 'Processos'} v={d.processo} />
+        <Campo t="NF-e" v={nfes.length} />
         <Campo t="Itens" v={itens.length} />
         <Campo t="Valor total" v={brl(valor)} destaque />
         <Campo t="Peso líquido" v={q4(peso) + ' kg'} />
@@ -599,7 +602,7 @@ function Passo4({ d, itens, config, travado, tudoPronto, pendentes, onIr }: any)
 }
 
 // ── Visão pós-registro ──────────────────────────────────────────────────────────────────────
-function Acompanhamento({ d, chaveExport, itens }: any) {
+function Acompanhamento({ d, nfes, itens }: any) {
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
       <div style={{ flex: 1, minWidth: 0, overflowY: 'auto', padding: '18px 32px' }}>
@@ -611,10 +614,9 @@ function Acompanhamento({ d, chaveExport, itens }: any) {
           <Campo t="Canal" v={d.canal || '—'} />
           <Campo t="Registrada em" v={d.data_registro ? new Date(d.data_registro).toLocaleString('pt-BR') : '—'} />
         </div>
-        <div style={{ fontSize: 9.5, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.05em', color: G.subtle }}>NF-e referenciada</div>
-        <div style={{ fontSize: 11.5, fontFamily: mono, color: G.text, wordBreak: 'break-all', marginBottom: 14 }}>{chaveExport || '—'}</div>
+        <ListaNfes nfes={nfes} />
         <Tabela cabecalho={['Seq', 'NCM', 'Descrição', 'Peso líq.', 'Valor']} larguras={['8%', '14%', '44%', '16%', '18%']}>
-          {itens.map((it: any) => (
+          {porNota(itens, nfes, 5, (it: any) => (
             <tr key={it.id} style={{ borderBottom: `1px solid ${G.hairline}` }}>
               <Td mono>{it.sequencia}</Td><Td mono>{it.ncm || '—'}</Td>
               <Td>{it.descricao_complementar || '—'}</Td>
@@ -636,6 +638,47 @@ function Acompanhamento({ d, chaveExport, itens }: any) {
     </div>
   );
 }
+
+// ── DU-E por CRT: itens agrupados por NF-e (GoodsShipment) ──────────────────────────────────
+/** Renderiza as linhas dos itens na ordem de sequencia (CONTÍNUA na DU-E inteira), com uma linha de
+ *  cabeçalho por NF-e quando a DU-E tem mais de uma. Função (não componente) — roda no render do pai. */
+function porNota(itens: any[], nfes: any[], cols: number, linha: (it: any) => React.ReactNode): React.ReactNode[] {
+  const multi = nfes.length > 1;
+  const grupos: { chave: string; nfe: any; itens: any[] }[] = [];
+  for (const it of itens) {
+    const k = it.nfe_saida_id || '';
+    let g = grupos.find((x) => x.chave === k);
+    if (!g) { g = { chave: k, nfe: nfes.find((n: any) => n.nfe_saida_id === k) || null, itens: [] }; grupos.push(g); }
+    g.itens.push(it);
+  }
+  return grupos.map((g) => (
+    <Fragment key={g.chave || 'sem-nota'}>
+      {multi && g.nfe && (
+        <tr style={{ background: 'rgba(255,255,255,.04)', borderBottom: `1px solid ${G.hairline}` }}>
+          <td colSpan={cols} style={{ padding: '7px 12px', fontSize: 11, fontFamily: mono, color: G.mustard }}>
+            NF-e {g.nfe.nfe_numero} · processo {g.nfe.processo_numero}{g.nfe.cliente_nome ? ` · ${g.nfe.cliente_nome}` : ''} · {g.itens.length} {g.itens.length === 1 ? 'item' : 'itens'}
+          </td>
+        </tr>
+      )}
+      {g.itens.map(linha)}
+    </Fragment>
+  ));
+}
+
+/** NF-es de exportação da DU-E (1 por GoodsShipment) — só leitura. */
+const ListaNfes = ({ nfes }: { nfes: any[] }) => (
+  <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: '10px 14px', marginBottom: 14, maxHeight: 150, overflowY: 'auto' }}>
+    <div style={{ fontSize: 9.5, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.05em', color: G.subtle, marginBottom: 5 }}>
+      NF-e de exportação {nfes.length === 1 ? 'referenciada' : `desta DU-E (${nfes.length})`}
+    </div>
+    {nfes.length === 0 && <div style={{ fontSize: 11.5, color: G.muted }}>—</div>}
+    {nfes.map((n: any) => (
+      <div key={n.nfe_saida_id || n.processo_id} style={{ fontSize: 11, fontFamily: mono, color: G.text, wordBreak: 'break-all', lineHeight: 1.7 }}>
+        <b>NF-e {n.nfe_numero ?? '—'}</b> · processo {n.processo_numero} · <span style={{ color: G.muted }}>{n.chave_acesso || 'sem chave'}</span>
+      </div>
+    ))}
+  </div>
+);
 
 // ── Peças ───────────────────────────────────────────────────────────────────────────────────
 const Titulo = ({ t, s }: { t: string; s: string }) => (
@@ -697,7 +740,7 @@ function CelulaNum({ v, dec, editavel, onChange }: { v: any; dec: number; editav
 function XmlModal({ dueId, onClose }: { dueId: string; onClose: () => void }) {
   const [xml, setXml] = useState(''); const [erro, setErro] = useState('');
   useEffect(() => {
-    api.get(`/due/${dueId}/xml`).then((r) => setXml(r.data.data?.xml || r.data.data || ''))
+    api.get(`/due/${dueId}/xml`).then((r) => setXml(r.data.xml || ''))
       .catch((e) => setErro(e?.response?.data?.message || 'Não foi possível gerar o XML.'));
   }, [dueId]);
   return (

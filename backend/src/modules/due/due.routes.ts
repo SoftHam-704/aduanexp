@@ -3,7 +3,7 @@ import { authMiddleware } from '../../middleware/auth';
 import { tenantMiddleware } from '../../middleware/tenant';
 import { requireRole } from '../../middleware/requireRole';
 import {
-  listDue, processosElegiveis, getDue, createDue, updateDue, getDueConfig, updateDueConfig,
+  listDue, processosElegiveis, crtsElegiveis, getDue, createDue, updateDue, getDueConfig, updateDueConfig,
   getDueXmlPreview, registrarDue, consultarDue, retificarDue, deleteDue, resolverDuvidaDue,
 } from './due.controller';
 
@@ -20,6 +20,7 @@ router.use(authMiddleware, tenantMiddleware);
 
 router.get('/', listDue);
 router.get('/processos-elegiveis', processosElegiveis);
+router.get('/crts-elegiveis', crtsElegiveis); // NF-e 7501 elegíveis AGRUPADAS por CRT (DU-E por CRT = N NF-e)
 router.get('/config', getDueConfig); // ANTES de /:id — senão "config" seria capturado como :id
 router.put('/config', requireRole('master'), updateDueConfig); // só master — trava registro_habilitado
 // Chave de acesso do Portal Único (Client-Id/Secret do responsável legal) — só master; o segredo

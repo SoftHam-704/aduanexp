@@ -616,7 +616,7 @@ export function HubPage() {
               <div>
                 {recentes.length === 0 && <div style={{ fontSize: 11.5, color: 'var(--ae-subtle)' }}>Sem movimentações recentes.</div>}
                 {recentes.slice(0, 5).map((r: any, i: number) => {
-                  const st: St = r.chave_due ? 'ok' : 'info';
+                  const st: St = (r.numero_due || r.chave_due) ? 'ok' : 'info';
                   return (
                     <div key={r.id || i} style={{ display: 'flex', gap: 12, paddingBottom: 15 }}>
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flexShrink: 0 }}>
@@ -625,7 +625,7 @@ export function HubPage() {
                       </div>
                       <div style={{ minWidth: 0 }}>
                         <div style={{ fontSize: 11.5, lineHeight: 1.4, color: 'var(--ae-fg)' }}>Processo Nº {r.numero} · {r.cliente_nome}</div>
-                        <div style={{ fontFamily: mono, fontSize: 9.5, color: 'var(--ae-subtle)', marginTop: 3 }}>{r.chave_due ? 'Exportado' : 'Em andamento'} · {dBR(r.data)} · {fmtBRL(r.total_nota)}</div>
+                        <div style={{ fontFamily: mono, fontSize: 9.5, color: 'var(--ae-subtle)', marginTop: 3 }}>{(r.numero_due || r.chave_due) ? 'Exportado' : 'Em andamento'} · {dBR(r.data)} · {fmtBRL(r.total_nota)}</div>
                       </div>
                     </div>
                   );
