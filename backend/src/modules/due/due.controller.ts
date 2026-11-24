@@ -465,7 +465,7 @@ async function montarCtx(db: TenantDB, d: { ambiente: string; declarante_cnpj: s
   }
   // 24/11/2026 — 1ª opção: CHAVE DE ACESSO do responsável legal (IMPEXP só aceita e-CPF; o e-CNPJ
   // do tenant dá PLAT-ER2008). O certificado local fica como alternativa legada.
-  const chave = await carregarChave(db);
+  const chave = await carregarChave(db, ambiente);
   if (chave) {
     const emit = (await db.query(`SELECT cnpj FROM config_emitente WHERE singleton = true LIMIT 1`)).rows[0];
     return { cnpj: soDigitos(d.declarante_cnpj || emit?.cnpj || ''), ambiente, chave, roleType };

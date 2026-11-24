@@ -28,6 +28,12 @@ export const CFG_DUE_COLS = `id, singleton, ambiente, registro_habilitado, role_
   via_transporte_especial, criado_em, atualizado_em`;
 
 const soDigitos = (s: string) => String(s || '').replace(/\D/g, '');
+/** Cada ambiente do Portal tem cadastro de chaves PRÓPRIO (24/11/2026: a chave de produção dá
+ *  PLAT-ER8007 na validação). Produção usa as colunas `chave_*`; validação, `chave_val_*`
+ *  (db/due_chave_acesso_validacao_2026-11-24.sql). O nome da coluna sai de um mapa fixo — nunca
+ *  de texto do usuário. */
+const PREFIXO: Record<AmbienteDue, string> = { producao: 'chave_', validacao: 'chave_val_' };
+const ambienteDe = (v: unknown): AmbienteDue => (String(v) === 'producao' ? 'producao' : 'validacao');
 const colunaInexistente = (e: any) => e?.code === '42703';
 
 /** Estado público da credencial (sem segredo). */
@@ -46,20 +52,21 @@ function mascarar(id: string): string {
   return id.length <= 8 ? '••••' : `${id.slice(0, 4)}••••${id.slice(-4)}`;
 }
 
-export async function statusChave(db: TenantDB): Promise<ChaveStatus> {
+async function statusDoAmbiente(db: TenantDB, amb: AmbienteDue): Promise<ChaveStatus> {
+  const p = PREFIXO[amb];
   try {
     const r = (await db.query(`
-      SELECT chave_client_id, (chave_secret_cifrado IS NOT NULL) AS tem_segredo, chave_cpf_titular,
-             to_char(chave_expira_em, 'YYYY-MM-DD') AS expira_em, chave_atualizada_em,
-             (chave_expira_em - CURRENT_DATE) AS dias
+      SELECT ${p}client_id AS client_id, (${p}secret_cifrado IS NOT NULL) AS tem_segredo, ${p}cpf_titular AS cpf,
+             to_char(${p}expira_em, 'YYYY-MM-DD') AS expira_em, ${p}atualizada_em AS atualizada_em,
+             (${p}expira_em - CURRENT_DATE) AS dias
         FROM config_due WHERE singleton = true LIMIT 1`)).rows[0];
-    const ok = !!(r?.chave_client_id && r?.tem_segredo);
+    const ok = !!(r?.client_id && r?.tem_segredo);
     return {
       configurada: ok,
-      client_id_mascarado: ok ? mascarar(r.chave_client_id) : null,
-      cpf_titular: r?.chave_cpf_titular ?? null,
+      client_id_mascarado: ok ? mascarar(r.client_id) : null,
+      cpf_titular: r?.cpf ?? null,
       expira_em: r?.expira_em ?? null,
-      atualizada_em: r?.chave_atualizada_em ? new Date(r.chave_atualizada_em).toISOString() : null,
+      atualizada_em: r?.atualizada_em ? new Date(r.atualizada_em).toISOString() : null,
       dias_para_expirar: r?.dias == null ? null : Number(r.dias),
     };
   } catch (e) {
@@ -70,12 +77,18 @@ export async function statusChave(db: TenantDB): Promise<ChaveStatus> {
   }
 }
 
+/** Status público das duas chaves (produção e validação) — nunca o segredo. */
+export async function statusChave(db: TenantDB): Promise<{ producao: ChaveStatus; validacao: ChaveStatus }> {
+  return { producao: await statusDoAmbiente(db, 'producao'), validacao: await statusDoAmbiente(db, 'validacao') };
+}
+
 /** Decifra a chave — SÓ para montar o contexto de autenticação. Devolve null se não houver. */
-export async function carregarChave(db: TenantDB): Promise<ChaveAcesso | null> {
+export async function carregarChave(db: TenantDB, ambiente: AmbienteDue): Promise<ChaveAcesso | null> {
+  const p = PREFIXO[ambiente];
   try {
-    const r = (await db.query(`SELECT chave_client_id, chave_secret_cifrado FROM config_due WHERE singleton = true LIMIT 1`)).rows[0];
-    if (!r?.chave_client_id || !r?.chave_secret_cifrado) return null;
-    return { clientId: r.chave_client_id, clientSecret: decryptSecret(r.chave_secret_cifrado) };
+    const r = (await db.query(`SELECT ${p}client_id AS client_id, ${p}secret_cifrado AS secret FROM config_due WHERE singleton = true LIMIT 1`)).rows[0];
+    if (!r?.client_id || !r?.secret) return null;
+    return { clientId: r.client_id, clientSecret: decryptSecret(r.secret) };
   } catch (e) {
     if (colunaInexistente(e)) return null;
     throw e;
@@ -96,7 +109,10 @@ export async function salvarChave(req: Request, res: Response, next: NextFunctio
     const segredo = String(b.client_secret ?? '').trim();
     const cpf = soDigitos(b.cpf_titular);
     const expira = String(b.expira_em ?? '').trim();
+    const amb = ambienteDe(b.ambiente);
+    const p = PREFIXO[amb];
     const erros: string[] = [];
+    if (!['producao', 'validacao'].includes(String(b.ambiente))) erros.push('Informe o ambiente da chave (produção ou validação).');
     if (!clientId || clientId.length > 200) erros.push('Client-Id obrigatório (até 200 caracteres).');
     if (!segredo || segredo.length > 500) erros.push('Client-Secret obrigatório.');
     if (cpf.length !== 11) erros.push('CPF do titular da chave deve ter 11 dígitos.');
@@ -104,14 +120,14 @@ export async function salvarChave(req: Request, res: Response, next: NextFunctio
     if (erros.length) { res.status(400).json({ success: false, message: erros.join(' ') }); return; }
 
     await req.db!.query(`
-      UPDATE config_due SET chave_client_id = $1, chave_secret_cifrado = $2, chave_cpf_titular = $3,
-             chave_expira_em = $4::date, chave_atualizada_em = now(), atualizado_em = now()
+      UPDATE config_due SET ${p}client_id = $1, ${p}secret_cifrado = $2, ${p}cpf_titular = $3,
+             ${p}expira_em = $4::date, ${p}atualizada_em = now(), atualizado_em = now()
        WHERE singleton = true`, [clientId, encryptSecret(segredo), cpf, expira]);
     invalidarSessoesDoCnpj(await cnpjDoTenant(req.db!)); // nunca reaproveitar sessão da credencial anterior
     res.json({ success: true, data: await statusChave(req.db!) });
   } catch (e) {
     if (colunaInexistente(e)) {
-      res.status(409).json({ success: false, message: 'Banco desta empresa ainda sem as colunas da chave de acesso (migration pendente). Avise o suporte SoftHam.' });
+      res.status(409).json({ success: false, message: 'Banco desta empresa ainda sem as colunas da chave de acesso deste ambiente (migration pendente). Avise o suporte SoftHam.' });
       return;
     }
     next(e);
@@ -122,9 +138,13 @@ export async function salvarChave(req: Request, res: Response, next: NextFunctio
  *  revogar também no Portal: apagar aqui não invalida a chave lá. */
 export async function apagarChave(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
+    if (!['producao', 'validacao'].includes(String(req.query.ambiente))) {
+      res.status(400).json({ success: false, message: 'Informe ?ambiente=producao ou ?ambiente=validacao.' }); return;
+    }
+    const p = PREFIXO[ambienteDe(req.query.ambiente)];
     await req.db!.query(`
-      UPDATE config_due SET chave_client_id = NULL, chave_secret_cifrado = NULL, chave_cpf_titular = NULL,
-             chave_expira_em = NULL, chave_atualizada_em = now(), atualizado_em = now()
+      UPDATE config_due SET ${p}client_id = NULL, ${p}secret_cifrado = NULL, ${p}cpf_titular = NULL,
+             ${p}expira_em = NULL, ${p}atualizada_em = now(), atualizado_em = now()
        WHERE singleton = true`);
     invalidarSessoesDoCnpj(await cnpjDoTenant(req.db!));
     res.json({ success: true, data: await statusChave(req.db!) });
@@ -140,11 +160,10 @@ export async function apagarChave(req: Request, res: Response, next: NextFunctio
 export async function testarChave(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const db = req.db!;
-    const chave = await carregarChave(db);
-    if (!chave) { res.status(400).json({ success: false, message: 'Nenhuma chave de acesso cadastrada.' }); return; }
     const cfg = (await db.query(`SELECT ambiente, role_type FROM config_due WHERE singleton = true LIMIT 1`)).rows[0] || {};
-    const amb = String(req.body?.ambiente || cfg.ambiente || 'validacao');
-    const ambiente = (amb === 'producao' ? 'producao' : 'validacao') as AmbienteDue;
+    const ambiente = ambienteDe(req.body?.ambiente || cfg.ambiente || 'validacao');
+    const chave = await carregarChave(db, ambiente);
+    if (!chave) { res.status(400).json({ success: false, message: `Nenhuma chave de acesso cadastrada para ${ambiente === 'producao' ? 'produção' : 'validação'}.` }); return; }
     const cnpj = await cnpjDoTenant(db);
     try {
       await autenticar({ cnpj, ambiente, chave, roleType: cfg.role_type || 'IMPEXP' });

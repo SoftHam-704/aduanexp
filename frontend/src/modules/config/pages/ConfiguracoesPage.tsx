@@ -99,6 +99,8 @@ export function ConfiguracoesPage() {
   const [testandoChv, setTestandoChv] = useState(false);
   const [msgChv, setMsgChv] = useState<{ ok: boolean; text: string } | null>(null);
   const setCh = (k: keyof typeof chv, v: string) => setChv((o) => ({ ...o, [k]: v }));
+  // Cada ambiente do Portal tem cadastro de chaves próprio (PLAT-ER8007 com a chave do outro).
+  const [chvAmb, setChvAmb] = useState<'producao' | 'validacao'>('producao');
 
   const hidratar = (d: any) => { setEmp(d.emitente || {}); setNfe(d.nfe || {}); setDocs(d.documentos || []); setNum(d.numeracao || []); };
   const recarregar = async () => { const { data } = await api.get('/config/emitente'); hidratar(data.data); };
@@ -179,29 +181,29 @@ export function ConfiguracoesPage() {
   async function salvarChaveDue() {
     setMsgChv(null); setSavingChv(true);
     try {
-      const { data } = await api.put('/due/config/chave', chv);
+      const { data } = await api.put('/due/config/chave', { ...chv, ambiente: chvAmb });
       setDue((o) => ({ ...o, chave_acesso: data.data }));
       setChv({ client_id: '', client_secret: '', cpf_titular: '', expira_em: '' }); // segredo sai da tela
-      setMsgChv({ ok: true, text: 'Chave de acesso salva (criptografada). Use "Testar conexão" para conferir.' });
+      setMsgChv({ ok: true, text: `Chave de ${chvAmb === 'producao' ? 'produção' : 'validação'} salva (criptografada). Use "Testar" para conferir.` });
     } catch (e: any) {
       setMsgChv({ ok: false, text: e?.response?.status === 403 ? 'Sem permissão (apenas administrador).' : (e?.response?.data?.message || 'Falha ao salvar a chave.') });
     } finally { setSavingChv(false); }
   }
   async function apagarChaveDue() {
-    if (!window.confirm('Apagar a chave de acesso do AduanExp? Isso NÃO revoga a chave no Portal Único — para revogar, use Perfil do Usuário → Chaves de acesso no Portal.')) return;
+    if (!window.confirm(`Apagar a chave de ${chvAmb === 'producao' ? 'PRODUÇÃO' : 'VALIDAÇÃO'} do AduanExp? Isso NÃO revoga a chave no Portal Único — para revogar, use Perfil do Usuário → Chaves de acesso no Portal.`)) return;
     setMsgChv(null); setSavingChv(true);
     try {
-      const { data } = await api.delete('/due/config/chave');
+      const { data } = await api.delete('/due/config/chave', { params: { ambiente: chvAmb } });
       setDue((o) => ({ ...o, chave_acesso: data.data }));
       setMsgChv({ ok: true, text: 'Chave apagada do AduanExp. Lembre de revogá-la também no Portal, se não for mais usar.' });
     } catch (e: any) {
       setMsgChv({ ok: false, text: e?.response?.data?.message || 'Falha ao apagar a chave.' });
     } finally { setSavingChv(false); }
   }
-  async function testarChaveDue(ambiente: 'validacao' | 'producao') {
+  async function testarChaveDue() {
     setMsgChv(null); setTestandoChv(true);
     try {
-      const { data } = await api.post('/due/config/testar', { ambiente });
+      const { data } = await api.post('/due/config/testar', { ambiente: chvAmb });
       setMsgChv({ ok: true, text: data?.data?.mensagem || 'Conectado.' });
     } catch (e: any) {
       setMsgChv({ ok: false, text: e?.response?.data?.message || 'Falha ao testar a conexão.' });
@@ -597,7 +599,9 @@ export function ConfiguracoesPage() {
 
           {/* Credencial do Portal Único — chave de acesso do responsável legal (24/11/2026) */}
           {(() => {
-            const st = due.chave_acesso || {};
+            const todas = due.chave_acesso || {};
+            const st = todas[chvAmb] || {};
+            const nomeAmb = (a: string) => (a === 'producao' ? 'Produção' : 'Validação (testes)');
             const vencendo = st.dias_para_expirar != null && st.dias_para_expirar <= 30;
             const dataBR = (s?: string | null) => (s ? s.split('-').reverse().join('/') : '—');
             const cpfFmt = (s?: string | null) => (s && s.length === 11 ? `${s.slice(0, 3)}.${s.slice(3, 6)}.${s.slice(6, 9)}-${s.slice(9)}` : (s || '—'));
@@ -612,12 +616,25 @@ export function ConfiguracoesPage() {
                   O segredo é gravado <b style={{ color: C.muted }}>criptografado</b> e nunca é mostrado de novo.
                 </div>
 
+                <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+                  {(['producao', 'validacao'] as const).map((a) => {
+                    const sx = todas[a] || {};
+                    const sel = chvAmb === a;
+                    return (
+                      <button key={a} type="button" onClick={() => { setChvAmb(a); setMsgChv(null); setChv({ client_id: '', client_secret: '', cpf_titular: '', expira_em: '' }); }}
+                        style={{ ...btnPrimary, background: sel ? C.accentSoft : 'transparent', color: sel ? C.accentBright : C.muted, border: `1px solid ${sel ? C.accentEdge : C.border}`, display: 'flex', alignItems: 'center', gap: 6 }}>
+                        {nomeAmb(a)} · <span style={{ color: sx.configurada ? C.accentBright : C.subtle }}>{sx.migracao_pendente ? 'pendente' : (sx.configurada ? 'configurada' : 'sem chave')}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
                 {st.migracao_pendente ? (
                   <div style={{ fontSize: 12.5, color: C.warn, display: 'flex', gap: 8, alignItems: 'center' }}><IconWarn /> O banco desta empresa ainda não recebeu a atualização da chave de acesso. Avise o suporte SoftHam.</div>
                 ) : (
                   <>
                     <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', fontSize: 12.5, marginBottom: 14, padding: '10px 12px', border: `1px solid ${C.border}`, borderRadius: 10 }}>
-                      <span>Situação: <b style={{ color: st.configurada ? C.accentBright : C.subtle }}>{st.configurada ? 'configurada' : 'não configurada'}</b></span>
+                      <span>{nomeAmb(chvAmb)}: <b style={{ color: st.configurada ? C.accentBright : C.subtle }}>{st.configurada ? 'configurada' : 'não configurada'}</b></span>
                       {st.configurada && <span>Client-Id: <code style={{ fontFamily: mono }}>{st.client_id_mascarado}</code></span>}
                       {st.cpf_titular && <span>Titular (CPF): <b>{cpfFmt(st.cpf_titular)}</b></span>}
                       {st.expira_em && <span>Validade: <b style={{ color: vencendo ? C.warn : undefined }}>{dataBR(st.expira_em)}</b>{st.dias_para_expirar != null && ` (${st.dias_para_expirar < 0 ? 'VENCIDA' : `${st.dias_para_expirar} dias`})`}</span>}
@@ -642,8 +659,7 @@ export function ConfiguracoesPage() {
 
                     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14, justifyContent: 'flex-end' }}>
                       {st.configurada && <button type="button" onClick={apagarChaveDue} disabled={dis} style={{ ...btnPrimary, background: 'transparent', color: C.warn, border: `1px solid ${C.border}`, opacity: dis ? 0.6 : 1 }}>Apagar chave</button>}
-                      {st.configurada && <button type="button" onClick={() => testarChaveDue('validacao')} disabled={dis || testandoChv} title="Só autentica — não lê nem grava DU-E. O Portal exige 60 s entre tentativas." style={{ ...btnPrimary, background: 'transparent', color: C.accentBright, border: `1px solid ${C.accentEdge}`, opacity: (dis || testandoChv) ? 0.6 : 1 }}>{testandoChv ? 'Testando…' : 'Testar (validação)'}</button>}
-                      {st.configurada && <button type="button" onClick={() => testarChaveDue('producao')} disabled={dis || testandoChv} title="Só autentica — não lê nem grava DU-E. O Portal exige 60 s entre tentativas." style={{ ...btnPrimary, background: 'transparent', color: C.accentBright, border: `1px solid ${C.accentEdge}`, opacity: (dis || testandoChv) ? 0.6 : 1 }}>{testandoChv ? 'Testando…' : 'Testar (produção)'}</button>}
+                      {st.configurada && <button type="button" onClick={testarChaveDue} disabled={dis || testandoChv} title="Só autentica — não lê nem grava DU-E. O Portal exige 60 s entre tentativas." style={{ ...btnPrimary, background: 'transparent', color: C.accentBright, border: `1px solid ${C.accentEdge}`, opacity: (dis || testandoChv) ? 0.6 : 1 }}>{testandoChv ? 'Testando…' : `Testar (${chvAmb === 'producao' ? 'produção' : 'validação'})`}</button>}
                       <button type="button" onClick={salvarChaveDue} disabled={dis || !chv.client_id || !chv.client_secret || !chv.cpf_titular || !chv.expira_em} style={{ ...btnPrimary, opacity: (dis || !chv.client_id || !chv.client_secret || !chv.cpf_titular || !chv.expira_em) ? 0.6 : 1 }}>{savingChv ? 'Salvando…' : (st.configurada ? 'Substituir chave' : 'Salvar chave')}</button>
                     </div>
                   </>
