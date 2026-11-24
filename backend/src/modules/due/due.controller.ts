@@ -208,7 +208,11 @@ const SQL_NFES_BASE = `
   SELECT ns.id AS nfe_saida_id, ns.numero AS nfe_numero, ns.chave_acesso,
          p.id AS processo_id, p.numero AS processo_numero, p.total_nota, p.moeda_id, p.incoterm_id,
          p.cliente_id, c.razao_social AS cliente_nome,
-         COALESCE(p.pais_destino_id, c.pais_id) AS pais_id, pa.nome_pt AS pais_nome, mo.codigo AS moeda,
+         COALESCE(p.pais_destino_id, c.pais_id) AS pais_id, pa.nome_pt AS pais_nome,
+         -- 24/11/2026: processo sem moeda = negociação em REAL. A NF-e 7501 é sempre em R$ e as
+         -- DU-E reais da Colorado saem "REAL/BRASIL - BRL" (26BR002119417-1); os 373 processos
+         -- dela têm moeda_id NULL. Moeda estrangeira só quando o processo informa.
+         COALESCE(mo.codigo, 'BRL') AS moeda,
          cx.crt_id, crt.numero AS crt_numero
     FROM nfes_saida ns
     JOIN processos p ON p.id = ns.processo_id AND p.ativo
@@ -324,7 +328,7 @@ export async function crtsElegiveis(req: Request, res: Response, next: NextFunct
       if (g.nfes.length) {
         if (paises.length > 1) motivo = 'NF-e de países diferentes — a DU-E aceita um único país de importador.';
         else if (moedas.length > 1) motivo = 'NF-e em moedas diferentes — a DU-E tem uma só moeda.';
-        else if (!compativel) motivo = 'Falta país ou moeda em algum processo.';
+        else if (!compativel) motivo = 'Falta o país de destino em algum processo.';
       }
       return {
         key: g.key, crt_id: g.crt_id, crt_numero: g.crt_numero,
@@ -452,8 +456,8 @@ export async function createDue(req: Request, res: Response, next: NextFunction)
       if (new Set(rows.map((r) => r.processo_id)).size !== rows.length) throw httpErr(422, 'Há duas NF-e do mesmo processo na seleção — a DU-E leva uma NF-e por processo.');
 
       // ── 2) país e moeda únicos (regra do Portal: 1 país de importador, 1 moeda por DU-E) ──────
-      const semDados = rows.filter((r) => !r.pais_id || !r.moeda_id);
-      if (semDados.length) throw httpErr(422, `Processo(s) ${semDados.map((r) => r.processo_numero).join(', ')} sem país de destino ou moeda — complete o cadastro antes da DU-E.`);
+      const semDados = rows.filter((r) => !r.pais_id); // moeda vazia = BRL (ver SQL_NFES_BASE)
+      if (semDados.length) throw httpErr(422, `Processo(s) ${semDados.map((r) => r.processo_numero).join(', ')} sem país de destino — complete o cadastro antes da DU-E.`);
       const paises = [...new Set(rows.map((r) => r.pais_nome || r.pais_id))];
       if (new Set(rows.map((r) => r.pais_id)).size > 1) throw httpErr(422, `A DU-E aceita um único país de importador; a seleção mistura ${paises.join(', ')}.`);
       const moedas = [...new Set(rows.map((r) => r.moeda))];
