@@ -91,6 +91,14 @@ export function ConfiguracoesPage() {
   const [savingDue, setSavingDue] = useState(false);
   const [erroDue, setErroDue] = useState(''); const [okDue, setOkDue] = useState('');
   const setDu = (k: string, v: any) => setDue((o) => ({ ...o, [k]: v }));
+  // Chave de acesso do Portal Único (Client-Id + Client-Secret do responsável legal). O segredo só
+  // existe neste estado enquanto é digitado: depois de salvar é apagado da tela e o backend nunca o
+  // devolve (a tela recebe só o status em `due.chave_acesso`).
+  const [chv, setChv] = useState<{ client_id: string; client_secret: string; cpf_titular: string; expira_em: string }>({ client_id: '', client_secret: '', cpf_titular: '', expira_em: '' });
+  const [savingChv, setSavingChv] = useState(false);
+  const [testandoChv, setTestandoChv] = useState(false);
+  const [msgChv, setMsgChv] = useState<{ ok: boolean; text: string } | null>(null);
+  const setCh = (k: keyof typeof chv, v: string) => setChv((o) => ({ ...o, [k]: v }));
 
   const hidratar = (d: any) => { setEmp(d.emitente || {}); setNfe(d.nfe || {}); setDocs(d.documentos || []); setNum(d.numeracao || []); };
   const recarregar = async () => { const { data } = await api.get('/config/emitente'); hidratar(data.data); };
@@ -166,6 +174,38 @@ export function ConfiguracoesPage() {
       setTestMsg({ ok: true, text: data.message || 'Conexão estabelecida!' });
     } catch (e: any) { setTestMsg({ ok: false, text: e?.response?.data?.message || 'Falha na conexão SMTP.' }); }
     finally { setTestando(false); }
+  }
+
+  async function salvarChaveDue() {
+    setMsgChv(null); setSavingChv(true);
+    try {
+      const { data } = await api.put('/due/config/chave', chv);
+      setDue((o) => ({ ...o, chave_acesso: data.data }));
+      setChv({ client_id: '', client_secret: '', cpf_titular: '', expira_em: '' }); // segredo sai da tela
+      setMsgChv({ ok: true, text: 'Chave de acesso salva (criptografada). Use "Testar conexão" para conferir.' });
+    } catch (e: any) {
+      setMsgChv({ ok: false, text: e?.response?.status === 403 ? 'Sem permissão (apenas administrador).' : (e?.response?.data?.message || 'Falha ao salvar a chave.') });
+    } finally { setSavingChv(false); }
+  }
+  async function apagarChaveDue() {
+    if (!window.confirm('Apagar a chave de acesso do AduanExp? Isso NÃO revoga a chave no Portal Único — para revogar, use Perfil do Usuário → Chaves de acesso no Portal.')) return;
+    setMsgChv(null); setSavingChv(true);
+    try {
+      const { data } = await api.delete('/due/config/chave');
+      setDue((o) => ({ ...o, chave_acesso: data.data }));
+      setMsgChv({ ok: true, text: 'Chave apagada do AduanExp. Lembre de revogá-la também no Portal, se não for mais usar.' });
+    } catch (e: any) {
+      setMsgChv({ ok: false, text: e?.response?.data?.message || 'Falha ao apagar a chave.' });
+    } finally { setSavingChv(false); }
+  }
+  async function testarChaveDue(ambiente: 'validacao' | 'producao') {
+    setMsgChv(null); setTestandoChv(true);
+    try {
+      const { data } = await api.post('/due/config/testar', { ambiente });
+      setMsgChv({ ok: true, text: data?.data?.mensagem || 'Conectado.' });
+    } catch (e: any) {
+      setMsgChv({ ok: false, text: e?.response?.data?.message || 'Falha ao testar a conexão.' });
+    } finally { setTestandoChv(false); }
   }
 
   async function salvarDue() {
@@ -555,13 +595,70 @@ export function ConfiguracoesPage() {
             </div>
           </div>
 
+          {/* Credencial do Portal Único — chave de acesso do responsável legal (24/11/2026) */}
+          {(() => {
+            const st = due.chave_acesso || {};
+            const vencendo = st.dias_para_expirar != null && st.dias_para_expirar <= 30;
+            const dataBR = (s?: string | null) => (s ? s.split('-').reverse().join('/') : '—');
+            const cpfFmt = (s?: string | null) => (s && s.length === 11 ? `${s.slice(0, 3)}.${s.slice(3, 6)}.${s.slice(6, 9)}-${s.slice(9)}` : (s || '—'));
+            const dis = !isMaster || savingChv;
+            const inpCss = { ...inputCss, opacity: isMaster ? 1 : 0.65, cursor: isMaster ? 'text' : 'not-allowed' } as React.CSSProperties;
+            return (
+              <div style={{ ...card, borderColor: st.configurada ? (vencendo ? C.warn : C.accentEdge) : C.border }}>
+                <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>Credencial do Portal Único (chave de acesso)</div>
+                <div style={{ fontSize: 11.5, color: C.subtle, marginBottom: 14, lineHeight: 1.55 }}>
+                  O AduanExp registra a DU-E <b style={{ color: C.muted }}>em nome do responsável legal</b>, usando a chave de acesso que ele gera no Portal Único
+                  (ícone do usuário → <i>Perfil do Usuário</i> → <i>Chaves de acesso</i>, tipo Pessoa Física, perfil IMPEXP).
+                  O segredo é gravado <b style={{ color: C.muted }}>criptografado</b> e nunca é mostrado de novo.
+                </div>
+
+                {st.migracao_pendente ? (
+                  <div style={{ fontSize: 12.5, color: C.warn, display: 'flex', gap: 8, alignItems: 'center' }}><IconWarn /> O banco desta empresa ainda não recebeu a atualização da chave de acesso. Avise o suporte SoftHam.</div>
+                ) : (
+                  <>
+                    <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', fontSize: 12.5, marginBottom: 14, padding: '10px 12px', border: `1px solid ${C.border}`, borderRadius: 10 }}>
+                      <span>Situação: <b style={{ color: st.configurada ? C.accentBright : C.subtle }}>{st.configurada ? 'configurada' : 'não configurada'}</b></span>
+                      {st.configurada && <span>Client-Id: <code style={{ fontFamily: mono }}>{st.client_id_mascarado}</code></span>}
+                      {st.cpf_titular && <span>Titular (CPF): <b>{cpfFmt(st.cpf_titular)}</b></span>}
+                      {st.expira_em && <span>Validade: <b style={{ color: vencendo ? C.warn : undefined }}>{dataBR(st.expira_em)}</b>{st.dias_para_expirar != null && ` (${st.dias_para_expirar < 0 ? 'VENCIDA' : `${st.dias_para_expirar} dias`})`}</span>}
+                    </div>
+
+                    <div style={grid}>
+                      <Field label={st.configurada ? 'Nova chave (Client-Id)' : 'Chave (Client-Id)'} span={6}>
+                        <input value={chv.client_id} disabled={dis} autoComplete="off" spellCheck={false} maxLength={200} onChange={(e) => setCh('client_id', e.target.value.trim())} style={{ ...inpCss, fontFamily: mono }} />
+                      </Field>
+                      <Field label="Segredo (Client-Secret)" span={6} help="Colado do Portal. Some da tela ao salvar.">
+                        <input type="password" value={chv.client_secret} disabled={dis} autoComplete="new-password" spellCheck={false} maxLength={500} onChange={(e) => setCh('client_secret', e.target.value.trim())} style={{ ...inpCss, fontFamily: mono }} />
+                      </Field>
+                      <Field label="CPF do titular da chave" span={6} help="Quem gerou a chave (normalmente o responsável legal).">
+                        <input value={chv.cpf_titular} disabled={dis} inputMode="numeric" maxLength={14} placeholder="000.000.000-00" onChange={(e) => setCh('cpf_titular', e.target.value)} style={inpCss} />
+                      </Field>
+                      <Field label="Validade da chave" span={6} help="A data que o Portal mostrou ao gerar a chave.">
+                        <input type="date" value={chv.expira_em} disabled={dis} onChange={(e) => setCh('expira_em', e.target.value)} style={inpCss} />
+                      </Field>
+                    </div>
+
+                    {msgChv && <div style={{ marginTop: 12, padding: 10, fontSize: 12.5, borderRadius: 10, display: 'flex', gap: 8, alignItems: 'center', color: msgChv.ok ? C.accentBright : C.warn, border: `1px solid ${msgChv.ok ? C.accentEdge : C.border}`, background: msgChv.ok ? C.accentSoft : undefined }}>{msgChv.ok ? <IconCheck /> : <IconWarn />} {msgChv.text}</div>}
+
+                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14, justifyContent: 'flex-end' }}>
+                      {st.configurada && <button type="button" onClick={apagarChaveDue} disabled={dis} style={{ ...btnPrimary, background: 'transparent', color: C.warn, border: `1px solid ${C.border}`, opacity: dis ? 0.6 : 1 }}>Apagar chave</button>}
+                      {st.configurada && <button type="button" onClick={() => testarChaveDue('validacao')} disabled={dis || testandoChv} title="Só autentica — não lê nem grava DU-E. O Portal exige 60 s entre tentativas." style={{ ...btnPrimary, background: 'transparent', color: C.accentBright, border: `1px solid ${C.accentEdge}`, opacity: (dis || testandoChv) ? 0.6 : 1 }}>{testandoChv ? 'Testando…' : 'Testar (validação)'}</button>}
+                      {st.configurada && <button type="button" onClick={() => testarChaveDue('producao')} disabled={dis || testandoChv} title="Só autentica — não lê nem grava DU-E. O Portal exige 60 s entre tentativas." style={{ ...btnPrimary, background: 'transparent', color: C.accentBright, border: `1px solid ${C.accentEdge}`, opacity: (dis || testandoChv) ? 0.6 : 1 }}>{testandoChv ? 'Testando…' : 'Testar (produção)'}</button>}
+                      <button type="button" onClick={salvarChaveDue} disabled={dis || !chv.client_id || !chv.client_secret || !chv.cpf_titular || !chv.expira_em} style={{ ...btnPrimary, opacity: (dis || !chv.client_id || !chv.client_secret || !chv.cpf_titular || !chv.expira_em) ? 0.6 : 1 }}>{savingChv ? 'Salvando…' : (st.configurada ? 'Substituir chave' : 'Salvar chave')}</button>
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })()}
+
           <div style={{ ...card, borderColor: due.registro_habilitado ? C.warn : C.border }}>
             <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4, display: 'flex', alignItems: 'center', gap: 8 }}>
               <IconLock /> Trava de registro no Siscomex
             </div>
             <div style={{ fontSize: 11.5, color: C.warn, marginBottom: 14, lineHeight: 1.5, display: 'flex', gap: 8, alignItems: 'flex-start' }}>
               <span style={{ flex: 'none', marginTop: 1 }}><IconWarn /></span>
-              <span>Destrava a transmissão REAL ao Siscomex — a DU-E exige NF-e de <b>PRODUÇÃO</b>. O AduanExp hoje só emite NF-e em homologação; ligue isto apenas quando o processo estiver pronto para produção.</span>
+              <span>Destrava a transmissão REAL ao Siscomex — a DU-E exige NF-e de <b>PRODUÇÃO</b>. O AduanExp já emite NF-e em produção desde 08/2026; no ambiente de validação a DU-E também usa NF-e de produção (sem efeito jurídico).</span>
             </div>
             <label style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 12.5, color: isMaster ? C.text : C.subtle, cursor: isMaster ? 'pointer' : 'not-allowed', marginBottom: 12 }}>
               <input type="checkbox" checked={!!due.registro_habilitado} disabled={!isMaster} onChange={(e) => setDu('registro_habilitado', e.target.checked)} />

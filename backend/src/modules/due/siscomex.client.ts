@@ -33,16 +33,32 @@ export interface PucomexReturn {
 
 export interface CertificadoMtls { pfx: Buffer; passphrase: string }
 
-/** Contexto por tenant. `cert` é obrigatório fora do mock (validado em autenticar). */
+/**
+ * Chave de acesso do Portal Único (Release Paraná, produção 12/07/2026) — Client-Id + Client-Secret
+ * gerados PELO PRÓPRIO USUÁRIO (pessoa física) em Portal → Perfil do Usuário → Chaves de acesso.
+ * 24/11/2026: o perfil IMPEXP (registrar DU-E) só aceita e-CPF — o mTLS com e-CNPJ do tenant dá
+ * PLAT-ER2008. A chave PF do responsável legal resolve sem guardar certificado de pessoa no servidor.
+ * 🔴 Quem usa a chave age COMO o dono dela (a DU-E sai em nome dele). O segredo chega aqui já
+ * decifrado pelo controller e NUNCA pode aparecer em log, mensagem de erro ou resposta de API.
+ */
+export interface ChaveAcesso { clientId: string; clientSecret: string }
+
+/** Contexto por tenant. Fora do mock exige `chave` OU `cert` (a chave tem preferência). */
 export interface SiscomexCtx {
   cnpj: string;
   ambiente: AmbienteDue;
+  chave?: ChaveAcesso;
   cert?: CertificadoMtls;
   roleType: string; // interveniente privado: 'IMPEXP'
 }
 
 interface Sessao { jwt: string; csrf: string; expiraEm: number; agent: https.Agent | undefined }
-const sessoes = new Map<string, Sessao>(); // key = `${cnpj}:${ambiente}`
+const sessoes = new Map<string, Sessao>(); // key = `${cnpj}:${ambiente}:${credencial}`
+// O Portal exige ≥ 60 s entre autenticações do mesmo usuário (PLAT-ER2033, desde 24/08/2025).
+// Guardamos a última TENTATIVA por credencial para recusar localmente, com mensagem clara, em vez
+// de levar o erro do Portal (ex.: duplo clique em "Testar conexão").
+const ultimaAutenticacao = new Map<string, number>();
+const INTERVALO_MIN_AUTH_MS = 60_000;
 
 export interface RespostaHttp {
   status: number;
@@ -151,7 +167,17 @@ export function parse422(body: string): { mensagem: string; bruto: string } {
 }
 
 function chaveSessao(ctx: SiscomexCtx): string {
-  return `${ctx.cnpj}:${ctx.ambiente}`;
+  // A credencial entra na chave da sessão: trocar a chave de acesso (ou voltar ao certificado)
+  // não pode reaproveitar o JWT da credencial anterior. Só o Client-Id — nunca o segredo.
+  const cred = ctx.chave ? `chave:${ctx.chave.clientId}` : 'cert';
+  return `${ctx.cnpj}:${ctx.ambiente}:${cred}`;
+}
+
+/** Descarta as sessões em cache de um CNPJ (ao salvar/apagar a credencial do tenant). */
+export function invalidarSessoesDoCnpj(cnpj: string): void {
+  for (const [k, s] of sessoes) {
+    if (k.startsWith(`${cnpj}:`)) { s.agent?.destroy(); sessoes.delete(k); }
+  }
 }
 
 function invalidarSessao(ctx: SiscomexCtx): void {
@@ -163,6 +189,7 @@ function invalidarSessao(ctx: SiscomexCtx): void {
 export function limparSessoes(): void {
   for (const s of sessoes.values()) s.agent?.destroy();
   sessoes.clear();
+  ultimaAutenticacao.clear();
 }
 
 /** Rolling: headers novos da resposta substituem os da sessão. */
@@ -179,28 +206,54 @@ function atualizarSessao(sessao: Sessao, res: RespostaHttp): void {
  * Autentica no Portal (`POST {base}/portal/api/autenticar`) com Agent mTLS + `Role-Type`.
  * Grava e devolve a sessão. Em `DUE_MOCK=1` devolve sessão fake sem rede/cert.
  */
-export async function autenticar(ctx: SiscomexCtx, transport: Transport = httpsTransport): Promise<Sessao> {
+export async function autenticar(
+  ctx: SiscomexCtx,
+  transport: Transport = httpsTransport,
+  opts: { ignorarIntervalo?: boolean } = {},
+): Promise<Sessao> {
   if (mockAtivo()) {
     const fake: Sessao = { jwt: 'mock-jwt', csrf: 'mock-csrf', expiraEm: Date.now() + 3_600_000, agent: undefined };
     sessoes.set(chaveSessao(ctx), fake);
     return fake;
   }
-  if (!ctx.cert?.pfx?.length || ctx.cert.passphrase == null) {
-    throw new SiscomexError(`Certificado digital (PFX) não configurado para o CNPJ ${ctx.cnpj}. Envie o certificado em Configurações.`, 0);
+  const usaChave = !!(ctx.chave?.clientId && ctx.chave?.clientSecret);
+  if (!usaChave && (!ctx.cert?.pfx?.length || ctx.cert.passphrase == null)) {
+    throw new SiscomexError(`Credencial do Portal Único não configurada para o CNPJ ${ctx.cnpj}. Cadastre a chave de acesso em Configurações → DU-E.`, 0);
   }
-  const agent = new https.Agent({ pfx: ctx.cert.pfx, passphrase: ctx.cert.passphrase, keepAlive: true });
-  const res = await transport({
-    metodo: 'POST',
-    url: `${BASES[ctx.ambiente]}/portal/api/autenticar`,
-    headers: { 'Role-Type': ctx.roleType },
-    agent,
-  });
+  const k = chaveSessao(ctx);
+  const ult = ultimaAutenticacao.get(k);
+  // `ignorarIntervalo`: só a reautenticação após 401 dentro de `chamar` — ali quem decide é o
+  // Portal (se recusar por PLAT-ER2033, o erro dele sobe com a mensagem original).
+  if (!opts.ignorarIntervalo && ult && Date.now() - ult < INTERVALO_MIN_AUTH_MS) {
+    const s = Math.ceil((INTERVALO_MIN_AUTH_MS - (Date.now() - ult)) / 1000);
+    throw new SiscomexError(`O Portal Único exige 60 segundos entre autenticações. Aguarde ${s}s e tente de novo.`, 429);
+  }
+  ultimaAutenticacao.set(k, Date.now());
+
+  // Chave de acesso: HTTPS comum (sem mTLS), credencial nos headers. Certificado: Agent mTLS.
+  const agent = usaChave ? undefined : new https.Agent({ pfx: ctx.cert!.pfx, passphrase: ctx.cert!.passphrase, keepAlive: true });
+  const res = await transport(usaChave
+    ? {
+      metodo: 'POST',
+      url: `${BASES[ctx.ambiente]}/portal/api/autenticar/chave-acesso`,
+      headers: { 'Client-Id': ctx.chave!.clientId, 'Client-Secret': ctx.chave!.clientSecret, 'Role-Type': ctx.roleType },
+      agent: undefined,
+    }
+    : {
+      metodo: 'POST',
+      url: `${BASES[ctx.ambiente]}/portal/api/autenticar`,
+      headers: { 'Role-Type': ctx.roleType },
+      agent,
+    });
   const jwt = header(res.headers, 'set-token');
   const csrf = header(res.headers, 'x-csrf-token');
   if (res.status !== 200 || !jwt || !csrf) {
-    agent.destroy();
+    agent?.destroy();
     const { mensagem, bruto } = parse422(res.body);
-    throw new SiscomexError(`[Siscomex Auth ${res.status}] ${mensagem || 'autenticação recusada (verifique certificado/Role-Type/habilitação no Portal).'}`, res.status, bruto);
+    const dica = usaChave
+      ? 'autenticação recusada (verifique a chave de acesso, a validade e o perfil IMPEXP no Portal).'
+      : 'autenticação recusada (verifique certificado/Role-Type/habilitação no Portal).';
+    throw new SiscomexError(`[Siscomex Auth ${res.status}] ${mensagem || dica}`, res.status, bruto);
   }
   const exp = header(res.headers, 'x-csrf-expiration');
   const sessao: Sessao = {
@@ -246,7 +299,7 @@ export async function chamar(
   if (res.status === 401) {
     // Sessão caducou no servidor: reautentica UMA vez e repete a chamada.
     invalidarSessao(ctx);
-    sessao = await autenticar(ctx, transport);
+    sessao = await autenticar(ctx, transport, { ignorarIntervalo: true });
     res = await executar(sessao, metodo, url, body, transport);
   }
   let json: any = null; try { json = res.body ? JSON.parse(res.body) : null; } catch { /* corpo não-JSON (XML/vazio) */ }

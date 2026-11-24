@@ -1,0 +1,22 @@
+
+Perfis de Acesso
+As operações do Portal Único de Comércio Exterior são executadas por usuários autorizados em perfis de acesso. Aos perfis de acesso são atribuídas as permissões de acesso às funcionalidades.
+Na versão atual, os usuários intervenientes privados podem atuar nos seguintes perfis:
+Acesso Público
+Agente de Carga [AGECARGA]
+Ajudante de Despachante [AJUDESPAC]
+Declarante Importador/Exportador [IMPEXP]
+Depositário [DEPOSIT]
+Empresa de Comércio Eletrônico [EMPRCOMEL]
+Habilitador [HABILITAD]
+Instituição Financeira [INSTFINANC]
+Operador Portuário [OPERPORT]
+PF Representante de TETI [TRANPEST]
+Ponto de Contato OEA [CONTATOOEA]
+Remessa Expressa/Correio [AGEREMESS]
+Responsável Legal OEA [RESPLEGAL]
+Terceiros (Outros Intervenientes) [TERCEIROS]
+Transportador [TRANSPORT]
+Importante
+_As informações sobre perfis e habilitação de acesso aos sistemas aduaneiros podem ser obtidas no site da Secretaria Especial da Receita Federal do Brasil (RFB){:target="blank"}.
+              

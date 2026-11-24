@@ -11,6 +11,7 @@
  * porque a ideia é justamente mostrar a quem registra o que ainda precisa ser decidido.
  */
 import { Request, Response, NextFunction } from 'express';
+import { CFG_DUE_COLS } from './due-credencial';
 
 const SEP = ';';
 const FALTA = 'FALTA';
@@ -41,7 +42,7 @@ export async function montarPacoteDue(db: any, dueId: string): Promise<PacoteDue
       LEFT JOIN nfes_saida ns ON ns.id = d.nfe_saida_id
      WHERE d.id = $1`, [dueId])).rows[0];
   if (!d) { const e: any = new Error('DU-E não encontrada.'); e.status = 404; throw e; }
-  const cfg = (await db.query(`SELECT * FROM config_due WHERE singleton = true LIMIT 1`)).rows[0] || {};
+  const cfg = (await db.query(`SELECT ${CFG_DUE_COLS} FROM config_due WHERE singleton = true LIMIT 1`)).rows[0] || {};
   const incoterm = d.incoterm_id
     ? (await db.query(`SELECT codigo FROM public.incoterms WHERE id = $1`, [d.incoterm_id])).rows[0]?.codigo : null;
   const itens = (await db.query(`

@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { env } from '../../config/env';
 import { TenantDB } from '../../config/database';
+import { CFG_DUE_COLS, carregarChave, statusChave } from './due-credencial';
 import { decryptSecret } from '../../shared/utils/crypto';
 import { buildDueXml, DueXmlInput, DueXmlItem } from './due-xml-builder';
 import { chamar, SiscomexError, SiscomexCtx, AmbienteDue } from './siscomex.client';
@@ -89,6 +90,8 @@ export async function getDueConfig(req: Request, res: Response, next: NextFuncti
         tipo_recinto_embarque: cfg?.tipo_recinto_embarque ?? null,
         forma_exportacao: cfg?.forma_exportacao ?? null,
         via_transporte_especial: cfg?.via_transporte_especial ?? null,
+        // Credencial do Portal: SÓ o status público (nunca o segredo) — ver due-credencial.ts.
+        chave_acesso: await statusChave(req.db!),
       },
     });
   } catch (e) { next(e); }
@@ -362,7 +365,7 @@ export async function montarXmlInput(db: TenantDB, dueId: string): Promise<{ due
     SELECT d.*, p.incoterm_id FROM due d JOIN processos p ON p.id = d.processo_id
     WHERE d.id = $1`, [dueId])).rows[0];
   if (!d) throw httpErr(404, 'DU-E não encontrada.');
-  const cfg = (await db.query(`SELECT * FROM config_due WHERE singleton = true LIMIT 1`)).rows[0];
+  const cfg = (await db.query(`SELECT ${CFG_DUE_COLS} FROM config_due WHERE singleton = true LIMIT 1`)).rows[0];
   if (!cfg) throw httpErr(422, 'config_due ausente — configure a DU-E em Configurações.');
   const faltas: string[] = [];
   for (const [campo, rotulo] of [
@@ -460,6 +463,13 @@ async function montarCtx(db: TenantDB, d: { ambiente: string; declarante_cnpj: s
   if (mockAtivo()) {
     return { cnpj: soDigitos(d.declarante_cnpj || ''), ambiente, cert: undefined, roleType };
   }
+  // 24/11/2026 — 1ª opção: CHAVE DE ACESSO do responsável legal (IMPEXP só aceita e-CPF; o e-CNPJ
+  // do tenant dá PLAT-ER2008). O certificado local fica como alternativa legada.
+  const chave = await carregarChave(db);
+  if (chave) {
+    const emit = (await db.query(`SELECT cnpj FROM config_emitente WHERE singleton = true LIMIT 1`)).rows[0];
+    return { cnpj: soDigitos(d.declarante_cnpj || emit?.cnpj || ''), ambiente, chave, roleType };
+  }
   const cert = (await db.query(`SELECT cnpj, pfx, senha_cifrada FROM config_certificado WHERE singleton = true LIMIT 1`)).rows[0];
   if (!cert?.pfx?.length || !cert?.senha_cifrada) {
     throw httpErr(422, 'Certificado digital (PFX) não está armazenado localmente — reenvie o certificado em Configurações (o mTLS da DU-E exige o PFX no servidor).');
@@ -507,7 +517,7 @@ export async function registrarDue(req: Request, res: Response, next: NextFuncti
     // Agora a exigência acompanha o risco:
     //   validacao → 1 chave  (registro_habilitado do tenant) — ambiente de teste do Portal Único
     //   producao  → 2 chaves (tenant + DUE_REGISTRO_HABILITADO no servidor) — irreversível
-    const cfg = (await db.query(`SELECT * FROM config_due WHERE singleton = true LIMIT 1`)).rows[0];
+    const cfg = (await db.query(`SELECT ${CFG_DUE_COLS} FROM config_due WHERE singleton = true LIMIT 1`)).rows[0];
     const ambienteDue = String(cfg?.ambiente || 'validacao');
     const ehProducao = ambienteDue === 'producao';
     if (!cfg?.registro_habilitado) {
@@ -670,7 +680,7 @@ export async function consultarDue(req: Request, res: Response, next: NextFuncti
     const d = (await db.query(`SELECT id, processo_id, numero, ambiente, declarante_cnpj FROM due WHERE id = $1`, [id])).rows[0];
     if (!d) { res.status(404).json({ success: false, message: 'DU-E não encontrada.' }); return; }
     if (!d.numero) { res.status(409).json({ success: false, message: 'DU-E ainda não registrada — não há número para consultar.' }); return; }
-    const cfg = (await db.query(`SELECT * FROM config_due WHERE singleton = true LIMIT 1`)).rows[0];
+    const cfg = (await db.query(`SELECT ${CFG_DUE_COLS} FROM config_due WHERE singleton = true LIMIT 1`)).rows[0];
     const ctx = await montarCtx(db, d, cfg);
     const resposta = await chamar('GET', `/due/api/ext/due/numero-da-due/${encodeURIComponent(d.numero)}`, undefined, ctx);
     await aplicarConsultaDue(db, id, resposta.json);
@@ -725,7 +735,7 @@ export async function retificarDue(req: Request, res: Response, next: NextFuncti
       res.status(409).json({ success: false, message: 'Só DU-E registrada (com número e RUC) pode ser retificada.' });
       return;
     }
-    const cfg = (await db.query(`SELECT * FROM config_due WHERE singleton = true LIMIT 1`)).rows[0];
+    const cfg = (await db.query(`SELECT ${CFG_DUE_COLS} FROM config_due WHERE singleton = true LIMIT 1`)).rows[0];
     // Retificação também transmite ao Portal → mesma trava dupla do registro (§1).
     if (!cfg?.registro_habilitado || !env.DUE_REGISTRO_HABILITADO) {
       res.status(409).json({ success: false, error: 'REGISTRO_TRAVADO', message: 'Retificação de DU-E TRAVADA — mesmas duas chaves do registro (config_due.registro_habilitado + DUE_REGISTRO_HABILITADO).' });

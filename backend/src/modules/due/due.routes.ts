@@ -13,6 +13,7 @@ import {
 import { distribuirPeso } from './due-peso';
 import { pacoteDue } from './due-pacote';
 import { informarRegistroDue } from './due-informar';
+import { salvarChave, apagarChave, testarChave } from './due-credencial';
 
 const router = Router();
 router.use(authMiddleware, tenantMiddleware);
@@ -21,6 +22,11 @@ router.get('/', listDue);
 router.get('/processos-elegiveis', processosElegiveis);
 router.get('/config', getDueConfig); // ANTES de /:id — senão "config" seria capturado como :id
 router.put('/config', requireRole('master'), updateDueConfig); // só master — trava registro_habilitado
+// Chave de acesso do Portal Único (Client-Id/Secret do responsável legal) — só master; o segredo
+// entra aqui e nunca mais sai (resposta = status público). Ver due-credencial.ts.
+router.put('/config/chave', requireRole('master'), salvarChave);
+router.delete('/config/chave', requireRole('master'), apagarChave);
+router.post('/config/testar', requireRole('master'), testarChave);
 router.get('/:id/xml', getDueXmlPreview);
 router.get('/:id/pacote', pacoteDue); // CSV de conferência p/ quem registra — não transmite
 router.get('/:id', getDue);

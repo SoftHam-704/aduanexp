@@ -1,0 +1,19 @@
+
+Ambientes disponíveis
+Produção
+URL principal: https://portalunico.siscomex.gov.br/
+Disponibilidade: público geral.
+Treinamento / Validação
+URL principal: https://val.portalunico.siscomex.gov.br/
+Disponibilidade: público geral.
+O ambiente de Treinamento do Portal Único Siscomex é disponibilizado para o desenvolvimento de novas aplicações que consumam as APIs de serviços do Portal. Nele você pode integrar sua nova aplicação em todo o seu ciclo de desenvolvimento, incluindo prototipação e testes. Além desta finalidade, ele também pode ser usado para demonstração do funcionamento do Portal ao público geral.
+Os cadastros acessados são em sua maioria os mesmos dados disponíveis em produção.
+Quando houver uma nova release do Portal prestes a ser entregue, ela é implantada com antecedência neste ambiente. Mudanças na documentação também são publicadas na página espećifica.
+Este ambiente normalmente fica disponível durante todos os dias da semana. Porém, em previsão contratual, podem ocorrer manutenções nele de segunda a sexta entre 18:00 até as 07:00 do dia seguinte, ou durante os sábados e domingos.
+Homologação
+URL principal: https://hom.pucomex.serpro.gov.br/
+Disponibilidade: restrito à clientes e entidades previamente autorizadas.
+O ambiente de Homologação é de acesso restrito e usado exclusivamente pelos responsáveis pelo Portal Único Siscomex. O acesso pode ser concedido a entidades e particulares previamente autorizados por eles.
+Os cadastros acessados são incompletos, contendo apenas os dados necessários para condução das homologações.
+Periodicamente ocorrem eventos de manutenção deste ambiente, e a reserva dele para uso em prospecções de novas funcionalidades e treinamentos.
+              

@@ -1,0 +1,50 @@
+
+  Lista de Mensagens de alertas da DU-E
+Lista com as mensagens de alertas.
+Código | 
+Descrição | 
+DUEX-AL0001 | 
+Não foram encontradas DU-E que atendam aos parâmetros da consulta. | 
+DUEX-AL0002 | 
+O usuário não possui permissão para consultar a DU-E completa. | 
+DUEX-AL0003 | 
+Operação sujeita a tratamento administrativo o que impede registro da DU-E. Utilize os sistemas NOVOEX/DE-WEB. | 
+DUEX-AL0004 | 
+Item DU-E {0}: Operações com enquadramentos de operação relativos a regimes especiais (reexportação, transformação de exportação temporária em definitiva) impedem o registro da DU-E. Utilize os sistemas NOVOEX/DE-WEB. | 
+DUEX-AL0005 | 
+Operações com certificados CCPTC/CCROM impedem o registro da DU-E. Utilize os sistemas NOVOEX/DE-WEB. | 
+DUEX-AL0006 | 
+Erro ao executar o tratamento administrativo no sistema NOVOEX. | 
+DUEX-AL0007 | 
+Erro ao executar a validação dos Atos Concessórios no sistema DRAWBACK. | 
+DUEX-AL0008 | 
+A DU-E informada não existe. | 
+DUEX-AL0009 | 
+A solicitação de DU-E informada não existe. | 
+DUEX-AL0011 | 
+Não é possível a anexação de documentos em DU-E no perfil de acesso público. | 
+DUEX-AL0012 | 
+Houve um problema com a anexação de documentos. Caso você tenha anexado algum documento, por favor, repita a operação, porém através da consulta da DU-E. | 
+DUEX-AL0013 | 
+O sistema está indisponível para anexar documentos. Por favor, tente mais tarde. Se o problema persistir, abra um chamado junto ao Serpro. | 
+DUEX-AL0014 | 
+Esta DU-E possui vínculos com atos concessórios de Drawback. Seu cancelamento poderá afetar a comprovação do adimplemento do regime. | 
+DUEX-AL0015 | 
+Esta DU-E está com a carga consolidada. | 
+DUEX-AL0018 | 
+Item DU-E {0}: {1} | 
+DUEX-AL0019 | 
+{0} | 
+DUEX-AL0020 | 
+Item DU-E {0}: {1} {2} inválido. | 
+DUEX-AL0021 | 
+{0} {1} inválido. | 
+DUEX-AL0025 | 
+Por questões de performance do sistema, consultas que envolvem parâmetros a nível de Item de DUE (exportador, NCM e enquadramento de operação) devem abranger um prazo máximo de 3 meses. Por favor, refaça sua consulta restringindo o prazo. | 
+DUEX-AL0026 | 
+Por questões de performance do sistema, o período informado para a consulta não pode ultrapassar 12 meses. Por favor, refaça sua consulta restringindo o período. | 
+DUEX-AL0027 | 
+O somatório dos valores informados de recolhimento, compensação e/ou contestação do imposto de exportação estão diferentes do valor total do tributo a recolher. | 
+DUEX-AL0028 | 
+{0} | 
+              
