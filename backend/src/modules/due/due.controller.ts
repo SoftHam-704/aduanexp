@@ -1056,8 +1056,17 @@ export async function aplicarConsultaDue(db: TenantDB, dueId: string, json: any)
       if (nome.includes('DESEMBARACADA')) await c.query(`UPDATE due SET data_desembaraco = COALESCE(data_desembaraco, $1) WHERE id = $2`, [data, dueId]);
       if (nome.startsWith('AVERBADA')) await c.query(`UPDATE due SET data_averbacao = COALESCE(data_averbacao, $1) WHERE id = $2`, [data, dueId]);
     }
-    // status ← último evento Siscomex VERBATIM (§4.3). varchar(60) — nomes CANCELADA_* cabem.
-    if (ultimo) await c.query(`UPDATE due SET status = $1 WHERE id = $2`, [ultimo.evento.slice(0, 60), dueId]);
+    // 24/11/2026 — status ← `situacao` da consulta (enum DUEX: REGISTRADA, DESEMBARACADA,
+    // AVERBADA_*, CANCELADA_*…). A 1ª consulta real (DU-E 26BR0000032954, validação) trouxe
+    // `situacao: "REGISTRADA"` e eventos com nome HUMANO ("Registro"); gravar o nome do evento como
+    // status punha "Registro" fora da máquina de estados (due.viva, badges, travas). O nome do
+    // último evento só vale como reserva quando a resposta não traz `situacao` textual.
+    const sitTexto = typeof situacao === 'string' && /^[A-Z_]+$/.test(situacao.trim()) ? situacao.trim() : null;
+    const novoStatus = sitTexto ?? (ultimo ? ultimo.evento : null);
+    if (novoStatus) await c.query(`UPDATE due SET status = $1 WHERE id = $2`, [novoStatus.slice(0, 60), dueId]);
+    if (sitTexto?.startsWith('AVERBADA') && ultimo) {
+      await c.query(`UPDATE due SET data_averbacao = COALESCE(data_averbacao, $1) WHERE id = $2`, [ultimo.data, dueId]);
+    }
   });
 }
 
