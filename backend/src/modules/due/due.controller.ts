@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { env } from '../../config/env';
 import { TenantDB } from '../../config/database';
 import { CFG_DUE_COLS, carregarChave, statusChave } from './due-credencial';
+import { atributosPorNcm, dicaAtributoFaltante } from './due-atributos';
 import { decryptSecret } from '../../shared/utils/crypto';
 import { buildDueXml, DueXmlInput, DueXmlItem, DueXmlNota } from './due-xml-builder';
 import { chamar, SiscomexError, SiscomexCtx, AmbienteDue } from './siscomex.client';
@@ -578,24 +579,28 @@ export async function createDue(req: Request, res: Response, next: NextFunction)
       // (O chaveamento ordena por COALESCE(sequencia_xml, sequencia); para o nItem real vale a ordem do payload.)
       // invoice_line = nItem DENTRO da nota; valores = valor_total (± frete conforme incoterm — editável).
       const col = { seq: [] as number[], ip: [] as string[], nfe: [] as string[], inv: [] as number[], ncm: [] as (string | null)[],
-        desc: [] as (string | null)[], val: [] as any[], peso: [] as any[], qtd: [] as any[] };
+        desc: [] as (string | null)[], val: [] as any[], peso: [] as any[], qtd: [] as any[], atr: [] as (string | null)[] };
+      // Atributos ATT_* automáticos pela NCM (cadastro da empresa — due-atributos.ts).
+      const atrNcm = await atributosPorNcm(c, itens.map((it: any) => it.ncm));
       let seq = 0;
       for (const r of rows) {
         for (const it of itensPorProc.get(r.processo_id)!) {
           col.seq.push(++seq); col.ip.push(it.id); col.nfe.push(r.nfe_saida_id); col.inv.push(it.n_item);
           col.ncm.push(it.ncm); col.desc.push(it.descricao || null);
           col.val.push(it.valor_total); col.peso.push(it.peso_liquido); col.qtd.push(it.qtd_estatistica);
+          const atr = atrNcm.get(String(it.ncm ?? '').replace(/\D/g, ''));
+          col.atr.push(atr?.length ? JSON.stringify(atr) : null);
         }
       }
       const inseridos = (await c.query(`
         INSERT INTO due_itens (due_id, sequencia, item_processo_id, nfe_saida_id, invoice_line, ncm, descricao_complementar,
                                valor_local_embarque, valor_condicao_venda, peso_liquido, quantidade_estatistica,
-                               pais_destino_iso, enquadramentos)
-        SELECT $1, t.seq, t.ip, t.nfe, t.inv, t.ncm, t.descr, t.val, t.val, t.peso, t.qtd, $2::text, $3::varchar[]
-          FROM unnest($4::int[], $5::uuid[], $6::uuid[], $7::int[], $8::text[], $9::text[], $10::numeric[], $11::numeric[], $12::numeric[])
-               AS t(seq, ip, nfe, inv, ncm, descr, val, peso, qtd)
+                               pais_destino_iso, enquadramentos, atributos)
+        SELECT $1, t.seq, t.ip, t.nfe, t.inv, t.ncm, t.descr, t.val, t.val, t.peso, t.qtd, $2::text, $3::varchar[], t.atr::jsonb
+          FROM unnest($4::int[], $5::uuid[], $6::uuid[], $7::int[], $8::text[], $9::text[], $10::numeric[], $11::numeric[], $12::numeric[], $13::text[])
+               AS t(seq, ip, nfe, inv, ncm, descr, val, peso, qtd, atr)
         RETURNING id, item_processo_id`,
-        [id, paisIso, ENQUADRAMENTO_DEFAULT, col.seq, col.ip, col.nfe, col.inv, col.ncm, col.desc, col.val, col.peso, col.qtd])).rows;
+        [id, paisIso, ENQUADRAMENTO_DEFAULT, col.seq, col.ip, col.nfe, col.inv, col.ncm, col.desc, col.val, col.peso, col.qtd, col.atr])).rows;
       const dueItemPorItem = new Map<string, string>(inseridos.map((x: any) => [x.item_processo_id, x.id]));
 
       // REMESSA (exportação indireta): consumo_entrada → notas_entrada.chave + fornecedores.cnpj.
@@ -958,7 +963,8 @@ export async function registrarDue(req: Request, res: Response, next: NextFuncti
         // Rejeição de negócio → REJEITADA (editável e re-registrável). Motivo parseado + bruto.
         await db.query(`UPDATE due SET status = 'REJEITADA', motivo_rejeicao = $1, atualizado_em = now() WHERE id = $2`,
           [`${e.message}\n---\n${e.bruto}`.slice(0, 8000), id]);
-        res.status(422).json({ success: false, error: 'DUE_REJEITADA', message: e.message });
+        const dica = dicaAtributoFaltante(e.message);
+        res.status(422).json({ success: false, error: 'DUE_REJEITADA', message: dica ? `${e.message} — ${dica}` : e.message });
         return;
       }
       // Rede/5xx/auth/timeout → situação INDETERMINADA: o Portal PODE ter registrado. NÃO auto-retry.

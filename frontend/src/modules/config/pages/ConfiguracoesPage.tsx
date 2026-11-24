@@ -101,10 +101,16 @@ export function ConfiguracoesPage() {
   const setCh = (k: keyof typeof chv, v: string) => setChv((o) => ({ ...o, [k]: v }));
   // Cada ambiente do Portal tem cadastro de chaves próprio (PLAT-ER8007 com a chave do outro).
   const [chvAmb, setChvAmb] = useState<'producao' | 'validacao'>('producao');
+  // Atributos ATT_* por NCM (padrão da empresa) — preenchidos sozinhos nos itens ao criar a DU-E.
+  const [atrs, setAtrs] = useState<any[]>([]);
+  const [atrPend, setAtrPend] = useState(false);
+  const [novoAtr, setNovoAtr] = useState({ ncm: '', codigo: '', valor: '', descricao: '' });
+  const [msgAtr, setMsgAtr] = useState<{ ok: boolean; text: string } | null>(null);
+  const recarregarAtrs = async () => { try { const { data } = await api.get('/due/atributos'); setAtrs(data.data || []); setAtrPend(!!data.migracao_pendente); } catch { /* */ } };
 
   const hidratar = (d: any) => { setEmp(d.emitente || {}); setNfe(d.nfe || {}); setDocs(d.documentos || []); setNum(d.numeracao || []); };
   const recarregar = async () => { const { data } = await api.get('/config/emitente'); hidratar(data.data); };
-  const recarregarDue = async () => { const { data } = await api.get('/due/config'); setDue(data.data || {}); };
+  const recarregarDue = async () => { const { data } = await api.get('/due/config'); setDue(data.data || {}); recarregarAtrs(); };
 
   useEffect(() => { (async () => { try { await recarregar(); try { const { data } = await api.get('/email/config'); setMail(data.data || {}); } catch { /* */ } try { await recarregarDue(); } catch { /* */ } } finally { setLoading(false); } })(); }, []);
 
@@ -208,6 +214,21 @@ export function ConfiguracoesPage() {
     } catch (e: any) {
       setMsgChv({ ok: false, text: e?.response?.data?.message || 'Falha ao testar a conexão.' });
     } finally { setTestandoChv(false); }
+  }
+
+  async function incluirAtr() {
+    setMsgAtr(null);
+    try {
+      await api.post('/due/atributos', novoAtr);
+      setNovoAtr({ ncm: '', codigo: '', valor: '', descricao: '' });
+      await recarregarAtrs();
+      setMsgAtr({ ok: true, text: 'Atributo cadastrado. Vale para as DU-E criadas daqui em diante.' });
+    } catch (e: any) { setMsgAtr({ ok: false, text: e?.response?.status === 403 ? 'Sem permissão (apenas administrador).' : (e?.response?.data?.message || 'Falha ao cadastrar.') }); }
+  }
+  async function excluirAtr(id: string) {
+    setMsgAtr(null);
+    try { await api.delete(`/due/atributos/${id}`); await recarregarAtrs(); }
+    catch (e: any) { setMsgAtr({ ok: false, text: e?.response?.data?.message || 'Falha ao excluir.' }); }
   }
 
   async function salvarDue() {
@@ -595,6 +616,50 @@ export function ConfiguracoesPage() {
               <Field label="Recinto embarque" span={4}>{inpDu('recinto_embarque', { mono: true, maxLength: 7 })}</Field>
               <Field label="Tipo recinto embarque" span={4} help="281 alfandegado · 22 não-dom. · 19 domiciliar">{inpDu('tipo_recinto_embarque', { mono: true, maxLength: 3, ph: '281' })}</Field>
             </div>
+          </div>
+
+          {/* Atributos ATT_* por NCM — padrão da empresa (24/11/2026: o Portal recusou por ATT_1090 na 7308.30.00) */}
+          <div style={card}>
+            <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>Atributos da DU-E por NCM</div>
+            <div style={{ fontSize: 11.5, color: C.subtle, marginBottom: 14, lineHeight: 1.55 }}>
+              Algumas NCMs exigem atributos no Portal Único (ex.: <code style={{ fontFamily: mono }}>ATT_1090</code> "Destaque" na 7308.30.00).
+              O que estiver cadastrado aqui é preenchido <b style={{ color: C.muted }}>sozinho</b> nos itens ao criar a DU-E. O valor depende do produto — na dúvida, confira numa DU-E anterior do despachante.
+            </div>
+            {atrPend ? (
+              <div style={{ fontSize: 12.5, color: C.warn, display: 'flex', gap: 8, alignItems: 'center' }}><IconWarn /> O banco desta empresa ainda não recebeu o cadastro de atributos. Avise o suporte SoftHam.</div>
+            ) : (
+              <>
+                <div style={{ border: `1px solid ${C.border}`, borderRadius: 10, overflow: 'hidden', marginBottom: 12 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '120px 120px 100px 1fr 60px', gap: 8, padding: '8px 12px', fontFamily: mono, fontSize: 10, textTransform: 'uppercase', letterSpacing: '.06em', color: C.subtle, borderBottom: `1px solid ${C.border}` }}>
+                    <span>NCM</span><span>Atributo</span><span>Valor</span><span>Descrição</span><span />
+                  </div>
+                  {atrs.length === 0 && <div style={{ padding: 12, fontSize: 12.5, color: C.subtle }}>Nenhum atributo cadastrado.</div>}
+                  {atrs.map((a: any) => (
+                    <div key={a.id} style={{ display: 'grid', gridTemplateColumns: '120px 120px 100px 1fr 60px', gap: 8, padding: '8px 12px', fontSize: 12.5, borderBottom: `1px solid ${C.border}`, alignItems: 'center' }}>
+                      <span style={{ fontFamily: mono }}>{String(a.ncm).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1.$2.$3')}</span>
+                      <span style={{ fontFamily: mono }}>{a.codigo}</span>
+                      <span style={{ fontFamily: mono, fontWeight: 700 }}>{a.valor}</span>
+                      <span style={{ color: C.muted }}>{a.descricao || '—'}</span>
+                      {isMaster ? <button type="button" onClick={() => excluirAtr(a.id)} title="Excluir" style={{ background: 'none', border: 'none', color: C.warn, cursor: 'pointer', fontSize: 12 }}>excluir</button> : <span />}
+                    </div>
+                  ))}
+                </div>
+                {isMaster && (
+                  <div style={grid}>
+                    <Field label="NCM" span={3}><input value={novoAtr.ncm} maxLength={10} placeholder="7308.30.00" onChange={(e) => setNovoAtr((o) => ({ ...o, ncm: e.target.value }))} style={{ ...inputCss, fontFamily: mono }} /></Field>
+                    <Field label="Atributo" span={3}><input value={novoAtr.codigo} maxLength={20} placeholder="ATT_1090" onChange={(e) => setNovoAtr((o) => ({ ...o, codigo: e.target.value.toUpperCase() }))} style={{ ...inputCss, fontFamily: mono }} /></Field>
+                    <Field label="Valor" span={2}><input value={novoAtr.valor} maxLength={100} placeholder="99" onChange={(e) => setNovoAtr((o) => ({ ...o, valor: e.target.value }))} style={{ ...inputCss, fontFamily: mono }} /></Field>
+                    <Field label="Descrição (opcional)" span={4}><input value={novoAtr.descricao} maxLength={200} placeholder="Destaque - DEMAIS" onChange={(e) => setNovoAtr((o) => ({ ...o, descricao: e.target.value }))} style={inputCss} /></Field>
+                  </div>
+                )}
+                {msgAtr && <div style={{ marginTop: 12, padding: 10, fontSize: 12.5, borderRadius: 10, display: 'flex', gap: 8, alignItems: 'center', color: msgAtr.ok ? C.accentBright : C.warn, border: `1px solid ${msgAtr.ok ? C.accentEdge : C.border}`, background: msgAtr.ok ? C.accentSoft : undefined }}>{msgAtr.ok ? <IconCheck /> : <IconWarn />} {msgAtr.text}</div>}
+                {isMaster && (
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
+                    <button type="button" onClick={incluirAtr} disabled={!novoAtr.ncm || !novoAtr.codigo || !novoAtr.valor} style={{ ...btnPrimary, opacity: (!novoAtr.ncm || !novoAtr.codigo || !novoAtr.valor) ? 0.6 : 1 }}>Adicionar atributo</button>
+                  </div>
+                )}
+              </>
+            )}
           </div>
 
           {/* Credencial do Portal Único — chave de acesso do responsável legal (24/11/2026) */}
