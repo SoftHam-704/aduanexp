@@ -468,6 +468,11 @@ export async function createDue(req: Request, res: Response, next: NextFunction)
       const processoIds = rows.map((r) => r.processo_id);
       const itens = (await c.query(`
         SELECT id, processo_id, sequencia, ncm, descricao, quantidade, valor_total, peso_liquido,
+               -- 24/11/2026 — QUANTIDADE ESTATÍSTICA = quantidade TRIBUTÁVEL da NF-e 7501 (qTrib/uTrib).
+               -- Na exportação a unidade tributável É a unidade estatística da NCM; a DU-E real da
+               -- Colorado (26BR002119417-1) declara 35,11080 KG no item que tem 3 UN comerciais.
+               -- Mandar a quantidade comercial (3) era errado. Sem qTrib (legado), cai na comercial.
+               COALESCE(NULLIF(quantidade_trib, 0), quantidade) AS qtd_estatistica,
                row_number() OVER (PARTITION BY processo_id ORDER BY sequencia)::int AS n_item
         FROM itens_processo WHERE processo_id = ANY($1::uuid[]) ORDER BY sequencia`, [processoIds])).rows;
       const itensPorProc = new Map<string, any[]>();
@@ -495,7 +500,12 @@ export async function createDue(req: Request, res: Response, next: NextFunction)
       }
 
       const consumos = (await c.query(`
-        SELECT ce.item_processo_id, ip.processo_id, ce.quantidade, nei.numero_item, nei.ncm AS ncm_remessa, ne.id AS nota_id, ne.chave,
+        -- Quantidade da REMESSA na unidade TRIBUTÁVEL da nota do produtor (a mesma da quantidade
+        -- estatística — o Portal soma e compara, ER0365): consumo (comercial) × qTrib/qCom do item da
+        -- nota de entrada. Ex.: 3 UN de um item 3 UN = 35,1108 KG → 35,1108.
+        SELECT ce.item_processo_id, ip.processo_id,
+               ROUND(ce.quantidade * COALESCE(NULLIF(nei.quantidade_trib, 0) / NULLIF(nei.quantidade, 0), 1), 4) AS quantidade,
+               nei.numero_item, nei.ncm AS ncm_remessa, ne.id AS nota_id, ne.chave,
                f.cnpj AS fornecedor_cnpj
         FROM consumo_entrada ce
         JOIN itens_processo ip ON ip.id = ce.item_processo_id AND ip.processo_id = ANY($1::uuid[])
@@ -526,7 +536,7 @@ export async function createDue(req: Request, res: Response, next: NextFunction)
       for (const cs of consumos) somaPorItem.set(cs.item_processo_id, (somaPorItem.get(cs.item_processo_id) ?? 0) + Number(cs.quantidade));
       for (const [ipId, soma] of somaPorItem) {
         const it = itemPorId.get(ipId);
-        if (it && soma > Number(it.quantidade) + 0.00005) avisos.push(`Processo/item ${rows.find((r) => r.processo_id === it.processo_id)?.processo_numero ?? ''}/${it.sequencia}: a soma das remessas (${soma}) passa da quantidade do item (${it.quantidade}) — o Portal pode rejeitar (ER0365); confira as unidades.`);
+        if (it && soma > Number(it.qtd_estatistica) + 0.00005) avisos.push(`Processo/item ${rows.find((r) => r.processo_id === it.processo_id)?.processo_numero ?? ''}/${it.sequencia}: a soma das remessas (${soma}) passa da quantidade estatística do item (${it.qtd_estatistica}) — o Portal pode rejeitar (ER0365); confira as unidades.`);
       }
 
       const emit = (await c.query(`SELECT cnpj FROM config_emitente WHERE singleton = true LIMIT 1`)).rows[0];
@@ -560,7 +570,7 @@ export async function createDue(req: Request, res: Response, next: NextFunction)
         for (const it of itensPorProc.get(r.processo_id)!) {
           col.seq.push(++seq); col.ip.push(it.id); col.nfe.push(r.nfe_saida_id); col.inv.push(it.n_item);
           col.ncm.push(it.ncm); col.desc.push(it.descricao || null);
-          col.val.push(it.valor_total); col.peso.push(it.peso_liquido); col.qtd.push(it.quantidade);
+          col.val.push(it.valor_total); col.peso.push(it.peso_liquido); col.qtd.push(it.qtd_estatistica);
         }
       }
       const inseridos = (await c.query(`
