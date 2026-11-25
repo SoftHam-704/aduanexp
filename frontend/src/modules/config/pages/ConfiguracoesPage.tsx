@@ -4,6 +4,7 @@ import { useAuthStore } from '@/shared/stores/useAuthStore';
 import { CCLASSTRIB_410, IBSCBS_EXPORTACAO } from '../utils/cclasstrib';
 
 const mono = "'IBM Plex Mono',monospace";
+const fmtNcm = (n: unknown) => String(n ?? '').replace(/^(\d{4})(\d{2})(\d{2})$/, '$1.$2.$3');
 // Códigos do módulo DFe (07/08/2026). Vivem juntos na tela porque cobrem o mesmo trecho — o
 // brasileiro — e são contratados em conjunto. Se um dia entrar um terceiro documento de
 // transporte nacional, é aqui que ele se junta ao grupo.
@@ -106,7 +107,15 @@ export function ConfiguracoesPage() {
   const [atrPend, setAtrPend] = useState(false);
   const [novoAtr, setNovoAtr] = useState({ ncm: '', codigo: '', valor: '', descricao: '' });
   const [msgAtr, setMsgAtr] = useState<{ ok: boolean; text: string } | null>(null);
-  const recarregarAtrs = async () => { try { const { data } = await api.get('/due/atributos'); setAtrs(data.data || []); setAtrPend(!!data.migracao_pendente); } catch { /* */ } };
+  // Exigidos pelo catálogo oficial do Siscomex para as NCMs que a empresa exporta (GET /due/atributos/exigidos).
+  const [exig, setExig] = useState<any[]>([]);
+  const [exigCatalogo, setExigCatalogo] = useState(true);
+  const [escolhaAtr, setEscolhaAtr] = useState<Record<string, string>>({});
+  const [salvandoAtr, setSalvandoAtr] = useState<string | null>(null);
+  const recarregarAtrs = async () => {
+    try { const { data } = await api.get('/due/atributos'); setAtrs(data.data || []); setAtrPend(!!data.migracao_pendente); } catch { /* */ }
+    try { const { data } = await api.get('/due/atributos/exigidos'); setExig(data.data || []); setExigCatalogo(data.catalogo !== false); } catch { /* */ }
+  };
 
   const hidratar = (d: any) => { setEmp(d.emitente || {}); setNfe(d.nfe || {}); setDocs(d.documentos || []); setNum(d.numeracao || []); };
   const recarregar = async () => { const { data } = await api.get('/config/emitente'); hidratar(data.data); };
@@ -224,6 +233,21 @@ export function ConfiguracoesPage() {
       await recarregarAtrs();
       setMsgAtr({ ok: true, text: 'Atributo cadastrado. Vale para as DU-E criadas daqui em diante.' });
     } catch (e: any) { setMsgAtr({ ok: false, text: e?.response?.status === 403 ? 'Sem permissão (apenas administrador).' : (e?.response?.data?.message || 'Falha ao cadastrar.') }); }
+  }
+  /** Grava o valor escolhido na lista de exigidos (mesmo POST do cadastro manual; o servidor confere no catálogo). */
+  async function definirExigido(r: any) {
+    const chave = `${r.ncm}|${r.codigo}`;
+    const valor = escolhaAtr[chave];
+    if (!valor) return;
+    const opc = (r.dominio || []).find((d: any) => d.codigo === valor);
+    setMsgAtr(null); setSalvandoAtr(chave);
+    try {
+      await api.post('/due/atributos', { ncm: r.ncm, codigo: r.codigo, valor, descricao: opc ? `${r.nome_apresentacao || r.nome} - ${opc.descricao}`.slice(0, 200) : null });
+      setEscolhaAtr((o) => { const n = { ...o }; delete n[chave]; return n; });
+      await recarregarAtrs();
+      setMsgAtr({ ok: true, text: `NCM ${fmtNcm(r.ncm)}: ${r.codigo} = ${valor} definido. Vale para as DU-E criadas daqui em diante.` });
+    } catch (e: any) { setMsgAtr({ ok: false, text: e?.response?.status === 403 ? 'Sem permissão (apenas administrador).' : (e?.response?.data?.message || 'Falha ao gravar.') }); }
+    finally { setSalvandoAtr(null); }
   }
   async function excluirAtr(id: string) {
     setMsgAtr(null);
@@ -623,12 +647,71 @@ export function ConfiguracoesPage() {
             <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>Atributos da DU-E por NCM</div>
             <div style={{ fontSize: 11.5, color: C.subtle, marginBottom: 14, lineHeight: 1.55 }}>
               Algumas NCMs exigem atributos no Portal Único (ex.: <code style={{ fontFamily: mono }}>ATT_1090</code> "Destaque" na 7308.30.00).
-              O que estiver cadastrado aqui é preenchido <b style={{ color: C.muted }}>sozinho</b> nos itens ao criar a DU-E. O valor depende do produto — na dúvida, confira numa DU-E anterior do despachante.
+              A lista abaixo vem do <b style={{ color: C.muted }}>catálogo oficial do Siscomex</b> (atualizado todo dia) cruzado com o que a empresa exporta: escolha a opção uma vez por NCM
+              e ela é preenchida <b style={{ color: C.muted }}>sozinha</b> nos itens ao criar a DU-E. A opção depende do produto — na dúvida, confira numa DU-E anterior do despachante.
             </div>
             {atrPend ? (
               <div style={{ fontSize: 12.5, color: C.warn, display: 'flex', gap: 8, alignItems: 'center' }}><IconWarn /> O banco desta empresa ainda não recebeu o cadastro de atributos. Avise o suporte SoftHam.</div>
             ) : (
               <>
+                {/* O que o catálogo oficial exige para as NCMs que a empresa exporta — a "lista de tarefas". */}
+                {!exigCatalogo ? (
+                  <div style={{ fontSize: 12, color: C.subtle, marginBottom: 12 }}>Catálogo oficial de atributos ainda não carregado no servidor — use o cadastro manual abaixo.</div>
+                ) : exig.length > 0 && (() => {
+                  const faltando = exig.filter((r) => r.obrigatorio && !(r.valores || []).length).length;
+                  return (
+                    <div style={{ marginBottom: 16 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, fontSize: 12.5 }}>
+                        <b>NCMs que a empresa exporta e exigem atributo</b>
+                        <span style={{ color: C.subtle }}>{new Set(exig.map((r) => r.ncm)).size} NCMs</span>
+                        <span style={{ marginLeft: 'auto', fontFamily: mono, fontSize: 11, padding: '2px 8px', borderRadius: 999, color: faltando ? C.warn : C.accentBright, border: `1px solid ${faltando ? C.border : C.accentEdge}`, background: faltando ? undefined : C.accentSoft }}>
+                          {faltando ? `${faltando} faltando definir` : 'todas definidas'}
+                        </span>
+                      </div>
+                      <div style={{ border: `1px solid ${C.border}`, borderRadius: 10, maxHeight: 380, overflowY: 'auto' }}>
+                        {exig.map((r: any) => {
+                          const chave = `${r.ncm}|${r.codigo}`;
+                          const definidos: string[] = r.valores || [];
+                          const dom: any[] = r.dominio || [];
+                          const descDe = (v: string) => dom.find((d) => d.codigo === v)?.descricao;
+                          return (
+                            <div key={chave} style={{ display: 'grid', gridTemplateColumns: '1fr 1.3fr 150px', gap: 12, padding: '10px 12px', borderBottom: `1px solid ${C.border}`, alignItems: 'center', fontSize: 12.5 }}>
+                              <div style={{ minWidth: 0 }}>
+                                <div style={{ fontFamily: mono, fontWeight: 700 }}>{fmtNcm(r.ncm)} <span style={{ fontWeight: 400, color: C.subtle, fontSize: 11 }}>· {r.itens} {r.itens === 1 ? 'item' : 'itens'}</span></div>
+                                <div title={r.ncm_descricao || ''} style={{ color: C.muted, fontSize: 11.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.ncm_descricao || '—'}</div>
+                              </div>
+                              <div style={{ minWidth: 0 }}>
+                                <div title={r.orientacao_preenchimento || r.informacao_adicional || ''}>
+                                  <span style={{ fontFamily: mono, fontSize: 11, color: C.subtle }}>{r.codigo}</span> {r.nome_apresentacao || r.nome}{r.obrigatorio ? '' : <span style={{ color: C.subtle }}> (opcional)</span>}
+                                </div>
+                                {definidos.length > 0 ? (
+                                  <div style={{ color: C.accentBright, fontSize: 12 }}>{definidos.map((v) => `${v}${descDe(v) ? ' — ' + descDe(v) : ''}`).join(' · ')}</div>
+                                ) : isMaster && dom.length > 0 ? (
+                                  <select value={escolhaAtr[chave] || ''} onChange={(e) => setEscolhaAtr((o) => ({ ...o, [chave]: e.target.value }))} style={{ ...inputCss, marginTop: 4, padding: '6px 8px', fontSize: 12 }}>
+                                    <option value="">Escolha a opção que descreve o produto…</option>
+                                    {dom.map((d) => <option key={d.codigo} value={d.codigo}>{d.codigo} — {d.descricao}</option>)}
+                                  </select>
+                                ) : (
+                                  <div style={{ color: C.subtle, fontSize: 11.5 }}>{dom.length ? 'Ainda não definido.' : 'Campo livre — use o cadastro manual abaixo.'}</div>
+                                )}
+                              </div>
+                              <div style={{ textAlign: 'right' }}>
+                                {definidos.length > 0 ? (
+                                  <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', color: C.accentBright, fontSize: 12 }}><IconCheck /> definido</span>
+                                ) : isMaster && dom.length > 0 ? (
+                                  <button type="button" onClick={() => definirExigido(r)} disabled={!escolhaAtr[chave] || salvandoAtr === chave} style={{ ...btnPrimary, padding: '6px 12px', fontSize: 12, opacity: (!escolhaAtr[chave] || salvandoAtr === chave) ? 0.6 : 1 }}>{salvandoAtr === chave ? 'Gravando…' : 'Definir'}</button>
+                                ) : (
+                                  <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', color: C.warn, fontSize: 12 }}><IconWarn /> falta</span>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
+                <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 8 }}>Definidos pela empresa</div>
                 <div style={{ border: `1px solid ${C.border}`, borderRadius: 10, overflow: 'hidden', marginBottom: 12 }}>
                   <div style={{ display: 'grid', gridTemplateColumns: '120px 120px 100px 1fr 60px', gap: 8, padding: '8px 12px', fontFamily: mono, fontSize: 10, textTransform: 'uppercase', letterSpacing: '.06em', color: C.subtle, borderBottom: `1px solid ${C.border}` }}>
                     <span>NCM</span><span>Atributo</span><span>Valor</span><span>Descrição</span><span />
@@ -636,7 +719,7 @@ export function ConfiguracoesPage() {
                   {atrs.length === 0 && <div style={{ padding: 12, fontSize: 12.5, color: C.subtle }}>Nenhum atributo cadastrado.</div>}
                   {atrs.map((a: any) => (
                     <div key={a.id} style={{ display: 'grid', gridTemplateColumns: '120px 120px 100px 1fr 60px', gap: 8, padding: '8px 12px', fontSize: 12.5, borderBottom: `1px solid ${C.border}`, alignItems: 'center' }}>
-                      <span style={{ fontFamily: mono }}>{String(a.ncm).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1.$2.$3')}</span>
+                      <span style={{ fontFamily: mono }}>{fmtNcm(a.ncm)}</span>
                       <span style={{ fontFamily: mono }}>{a.codigo}</span>
                       <span style={{ fontFamily: mono, fontWeight: 700 }}>{a.valor}</span>
                       <span style={{ color: C.muted }}>{a.descricao || '—'}</span>

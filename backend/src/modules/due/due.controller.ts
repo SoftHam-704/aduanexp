@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { env } from '../../config/env';
 import { TenantDB } from '../../config/database';
 import { CFG_DUE_COLS, carregarChave, statusChave } from './due-credencial';
-import { atributosPorNcm, dicaAtributoFaltante } from './due-atributos';
+import { atributosPorNcm, dicaAtributoFaltante, exigidosExportacao } from './due-atributos';
 import { decryptSecret } from '../../shared/utils/crypto';
 import { buildDueXml, DueXmlInput, DueXmlItem, DueXmlNota } from './due-xml-builder';
 import { chamar, SiscomexError, SiscomexCtx, AmbienteDue } from './siscomex.client';
@@ -582,6 +582,14 @@ export async function createDue(req: Request, res: Response, next: NextFunction)
         desc: [] as (string | null)[], val: [] as any[], peso: [] as any[], qtd: [] as any[], atr: [] as (string | null)[] };
       // Atributos ATT_* automáticos pela NCM (cadastro da empresa — due-atributos.ts).
       const atrNcm = await atributosPorNcm(c, itens.map((it: any) => it.ncm));
+      // Aviso ANTES do Portal: NCM com atributo OBRIGATÓRIO na exportação (catálogo oficial) sem valor no
+      // padrão da empresa → o registro seria recusado (CADA-ER5008). Não bloqueia: dá para ajustar no rascunho.
+      const exigidos = await exigidosExportacao(c, itens.map((it: any) => it.ncm));
+      for (const [ncmX, cods] of exigidos) {
+        const tem = new Set((atrNcm.get(ncmX) ?? []).map((a) => a.codigo));
+        const faltam = cods.filter((cd) => !tem.has(cd));
+        if (faltam.length) avisos.push(`NCM ${ncmX} exige ${faltam.join(', ')} na exportação e a empresa ainda não definiu o valor — defina em Configurações → DU-E → Atributos (ou ajuste no rascunho) antes de registrar.`);
+      }
       let seq = 0;
       for (const r of rows) {
         for (const it of itensPorProc.get(r.processo_id)!) {

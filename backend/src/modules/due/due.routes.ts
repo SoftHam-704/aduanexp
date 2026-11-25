@@ -14,7 +14,7 @@ import { distribuirPeso } from './due-peso';
 import { pacoteDue } from './due-pacote';
 import { informarRegistroDue } from './due-informar';
 import { salvarChave, apagarChave, testarChave } from './due-credencial';
-import { listarAtributos, incluirAtributo, excluirAtributo } from './due-atributos';
+import { listarAtributos, incluirAtributo, excluirAtributo, atributosExigidos } from './due-atributos';
 
 const router = Router();
 router.use(authMiddleware, tenantMiddleware);
@@ -30,6 +30,7 @@ router.put('/config/chave', requireRole('master'), salvarChave);
 router.delete('/config/chave', requireRole('master'), apagarChave);
 router.post('/config/testar', requireRole('master'), testarChave);
 // Atributos ATT_* por NCM (padrão da empresa, preenchidos sozinhos ao criar a DU-E) — antes de /:id.
+router.get('/atributos/exigidos', atributosExigidos);
 router.get('/atributos', listarAtributos);
 router.post('/atributos', requireRole('master'), incluirAtributo);
 router.delete('/atributos/:id', requireRole('master'), excluirAtributo);
