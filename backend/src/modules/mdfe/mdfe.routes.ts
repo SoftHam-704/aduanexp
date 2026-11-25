@@ -5,6 +5,7 @@ import {
   listMdfe, proximoNumeroMdfe, nfesDisponiveisMdfe, sugestaoMdfe, getMdfe, previaMdfe,
   createMdfe, updateMdfe, deleteMdfe,
   emitirMdfeCtrl, consultarMdfeCtrl, cancelarMdfeCtrl, encerrarMdfeCtrl, pdfMdfe,
+  incluirCondutorCtrl, incluirDocumentoCtrl, trocarVeiculoCtrl,
 } from './mdfe.controller';
 
 const router = Router();
@@ -26,5 +27,8 @@ router.post('/:id/emitir', emitirMdfeCtrl);
 router.post('/:id/consultar', consultarMdfeCtrl);
 router.post('/:id/cancelar', cancelarMdfeCtrl);
 router.post('/:id/encerrar', encerrarMdfeCtrl);
+router.post('/:id/condutor', incluirCondutorCtrl);
+router.post('/:id/incluir-documento', incluirDocumentoCtrl);
+router.post('/:id/trocar-veiculo', trocarVeiculoCtrl);
 
 export default router;

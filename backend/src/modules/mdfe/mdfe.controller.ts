@@ -14,10 +14,10 @@
 import { Request, Response, NextFunction } from 'express';
 import {
   emitirMdfe as acbrEmitir, consultarMdfe as acbrConsultar, cancelarMdfe as acbrCancelar,
-  encerrarMdfe as acbrEncerrar, getMdfePdf as acbrPdf, configurarMdfeEmpresa as acbrConfigurarMdfe, AcbrError, Ambiente,
+  encerrarMdfe as acbrEncerrar, incluirCondutorMdfe as acbrIncluirCondutor, incluirDfeMdfe as acbrIncluirDfe, getMdfePdf as acbrPdf, configurarMdfeEmpresa as acbrConfigurarMdfe, AcbrError, Ambiente,
 } from '../../services/acbr.service';
 import { buildMdfePayload, MdfeInput } from './mdfe-payload';
-import { validarMdfe } from './mdfe.validator';
+import { validarMdfe, cpfValido, chaveValida } from './mdfe.validator';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -50,7 +50,7 @@ export async function listMdfe(req: Request, res: Response, next: NextFunction):
   try {
     const rows = (await req.db!.query(`
       SELECT m.id, m.serie, m.numero, m.chave, m.status, m.tipo_emitente,
-             m.uf_inicio, m.uf_fim, m.valor_carga, m.peso_carga,
+             m.uf_inicio, m.uf_fim, m.valor_carga, m.peso_carga, m.veiculo_id,
              to_char(m.data_emissao, 'DD/MM/YYYY') AS data_fmt, m.data_emissao AS data_iso,
              m.encerrado_em, t.nome AS transportadora_nome, v.placa,
              (SELECT COUNT(*)::int FROM mdfe_documentos d WHERE d.mdfe_id = m.id) AS documentos
@@ -513,45 +513,207 @@ export async function cancelarMdfeCtrl(req: Request, res: Response, next: NextFu
   }
 }
 
-/** POST /api/mdfe/:id/encerrar
+/** Erro de regra de negócio com o status HTTP que a tela deve receber. */
+class ErroMdfe extends Error { constructor(public http: number, msg: string) { super(msg); } }
+
+/**
+ * Encerra o MDF-e na SEFAZ e grava o evento. Compartilhado entre "Encerrar" e "Trocar veículo".
  *  ⚠️ Encerramento não é cosmético: MDF-e autorizado e NÃO encerrado fica pendente na SEFAZ e
  *  impede o próximo manifesto do emitente. É o tropeço clássico do modelo 58. */
+async function encerrarNaSefaz(db: any, id: string, municipioIdRaw: unknown): Promise<void> {
+  const m = (await db.query(`SELECT status, ambiente, resposta, uf_fim FROM mdfe WHERE id=$1`, [id])).rows[0];
+  if (!m) throw new ErroMdfe(404, 'MDF-e não encontrado.');
+  if (m.status !== 'AUTORIZADO') throw new ErroMdfe(409, `Só MDF-e AUTORIZADO pode ser encerrado (este está ${m.status}).`);
+  const municipioId = norm(municipioIdRaw);
+  const cid = municipioId
+    ? (await db.query(`SELECT codigo_ibge, uf FROM public.cidades WHERE id=$1`, [municipioId])).rows[0]
+    : null;
+  if (!cid?.codigo_ibge) throw new ErroMdfe(400, 'Informe o município onde a viagem foi encerrada (o evento exige o código IBGE).');
+  const acbrId = String(m.resposta?.id || '');
+  const amb = (m.ambiente === 'producao' ? 'producao' : 'homologacao') as Ambiente;
+  // Nomes exatos do DTO `TMdfePedidoEncerramento`. Chutei `municipio` e a ACBr devolveu
+  // `InvalidJsonProperty` (07/08/2026) — é `codigo_municipio`, e a data do encerramento é
+  // obrigatória. Conferido no MeuDFe, que encerra MDF-e em produção.
+  const r = await acbrEncerrar(amb, acbrId, {
+    codigo_municipio: String(cid.codigo_ibge),
+    uf: cid.uf || m.uf_fim,
+    data_encerramento: new Date().toISOString().slice(0, 10),
+  });
+  await db.transaction(async (c: any) => {
+    await c.query(
+      `UPDATE mdfe SET status='ENCERRADO', encerrado_em=now(), encerrado_municipio_id=$1, atualizado_em=now() WHERE id=$2`,
+      [municipioId, id]);
+    await c.query(
+      `INSERT INTO mdfe_eventos (mdfe_id, evento, protocolo, codigo_status, resposta)
+       VALUES ($1,'ENCERRAMENTO',$2,$3,$4)`,
+      [id, r?.protocolo || null, Number(r?.codigo_status || 0) || null, JSON.stringify(r)]);
+  });
+}
+
+/** Converte erro de negócio / ACBr em resposta HTTP; o resto segue para o errorHandler. */
+function responderErro(e: any, res: Response, next: NextFunction): void {
+  if (e instanceof ErroMdfe) { res.status(e.http).json({ success: false, message: e.message }); return; }
+  if (e instanceof AcbrError) { res.status(502).json({ success: false, message: e.message }); return; }
+  next(e);
+}
+
+/** POST /api/mdfe/:id/encerrar */
 export async function encerrarMdfeCtrl(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const db = req.db!; const { id } = req.params;
-    const b = req.body as Record<string, any>;
-    const m = (await db.query(`SELECT status, ambiente, resposta, uf_fim FROM mdfe WHERE id=$1`, [id])).rows[0];
-    if (!m) { res.status(404).json({ success: false, message: 'MDF-e não encontrado.' }); return; }
-    if (m.status !== 'AUTORIZADO') { res.status(409).json({ success: false, message: `Só MDF-e AUTORIZADO pode ser encerrado (este está ${m.status}).` }); return; }
-    const municipioId = norm(b.municipio_id);
-    const cid = municipioId
-      ? (await db.query(`SELECT codigo_ibge, uf FROM public.cidades WHERE id=$1`, [municipioId])).rows[0]
-      : null;
-    if (!cid?.codigo_ibge) { res.status(400).json({ success: false, message: 'Informe o município onde a viagem foi encerrada (o evento exige o código IBGE).' }); return; }
-    const acbrId = String(m.resposta?.id || '');
-    const amb = (m.ambiente === 'producao' ? 'producao' : 'homologacao') as Ambiente;
-    // Nomes exatos do DTO `TMdfePedidoEncerramento`. Chutei `municipio` e a ACBr devolveu
-    // `InvalidJsonProperty` (07/08/2026) — é `codigo_municipio`, e a data do encerramento é
-    // obrigatória. Conferido no MeuDFe, que encerra MDF-e em produção.
-    const r = await acbrEncerrar(amb, acbrId, {
-      codigo_municipio: String(cid.codigo_ibge),
-      uf: cid.uf || m.uf_fim,
-      data_encerramento: new Date().toISOString().slice(0, 10),
-    });
-    await db.transaction(async (c) => {
+    await encerrarNaSefaz(req.db!, req.params.id, (req.body as any)?.municipio_id);
+    res.json({ success: true, message: 'MDF-e encerrado.' });
+  } catch (e) { responderErro(e, res, next); }
+}
+
+/** Carrega o MDF-e e exige que esteja AUTORIZADO (evento só existe para documento vivo na SEFAZ). */
+async function mdfeVivo(db: any, id: string): Promise<{ m: any; acbrId: string; amb: Ambiente }> {
+  const m = (await db.query(
+    `SELECT id, status, ambiente, resposta, tipo_emitente, municipio_carga_id, municipio_carga_nome
+       FROM mdfe WHERE id=$1`, [id])).rows[0];
+  if (!m) throw new ErroMdfe(404, 'MDF-e não encontrado.');
+  if (m.status !== 'AUTORIZADO') throw new ErroMdfe(409, `Só MDF-e AUTORIZADO aceita este evento (este está ${m.status}).`);
+  const acbrId = String(m.resposta?.id || '');
+  if (!acbrId) throw new ErroMdfe(409, 'Este MDF-e não tem registro na ACBr — consulte a situação antes.');
+  return { m, acbrId, amb: (m.ambiente === 'producao' ? 'producao' : 'homologacao') as Ambiente };
+}
+
+/** cStat de evento aceito pela SEFAZ: 135 (registrado e vinculado) e 136 (registrado, sem vinculação). */
+function eventoRecusado(r: any): string | null {
+  const cod = Number(r?.codigo_status ?? r?.cStat ?? 0);
+  if (cod && cod !== 135 && cod !== 136) return `A SEFAZ recusou o evento (${cod}): ${r?.motivo_status || r?.motivo || r?.xMotivo || 'sem motivo informado'}.`;
+  return null;
+}
+
+/** POST /api/mdfe/:id/condutor — INCLUSÃO DE CONDUTOR (evento 110114): o motorista trocou na viagem.
+ *  Sem isto a única saída seria encerrar o manifesto e emitir outro. Aceita o motorista do
+ *  cadastro (`motorista_id`) ou nome+CPF digitados. */
+export async function incluirCondutorCtrl(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!; const { id } = req.params; const b = req.body as Record<string, any>;
+    let nome = String(b.nome || '').trim(); let cpf = String(b.cpf || '').replace(/\D/g, '');
+    const motoristaId = norm(b.motorista_id);
+    if (motoristaId) {
+      const mo = (await db.query(`SELECT nome, cpf FROM motoristas WHERE id=$1`, [motoristaId])).rows[0];
+      if (!mo) throw new ErroMdfe(404, 'Motorista não encontrado.');
+      nome = String(mo.nome || '').trim(); cpf = String(mo.cpf || '').replace(/\D/g, '');
+    }
+    if (nome.length < 2) throw new ErroMdfe(400, 'Informe o nome do condutor.');
+    // Mesma pré-checagem da emissão: CPF com dígito verificador — não transmitir o que a SEFAZ recusa.
+    if (!cpfValido(cpf)) throw new ErroMdfe(400, 'CPF do condutor inválido.');
+    const { acbrId, amb } = await mdfeVivo(db, id);
+    const ja = (await db.query(
+      `SELECT 1 FROM mdfe_condutores WHERE mdfe_id=$1 AND regexp_replace(COALESCE(cpf,''), '\\D', '', 'g') = $2`, [id, cpf])).rows.length;
+    if (ja) throw new ErroMdfe(409, 'Este condutor já consta no manifesto.');
+
+    const r: any = await acbrIncluirCondutor(amb, acbrId, { cpf_condutor: cpf, nome_condutor: nome });
+    const recusa = eventoRecusado(r);
+    if (recusa) throw new ErroMdfe(422, recusa);
+    await db.transaction(async (c: any) => {
+      await c.query(`INSERT INTO mdfe_condutores (mdfe_id, motorista_id, nome, cpf) VALUES ($1,$2,$3,$4)`, [id, motoristaId, nome, cpf]);
       await c.query(
-        `UPDATE mdfe SET status='ENCERRADO', encerrado_em=now(), encerrado_municipio_id=$1, atualizado_em=now() WHERE id=$2`,
-        [municipioId, id]);
-      await c.query(
-        `INSERT INTO mdfe_eventos (mdfe_id, evento, protocolo, codigo_status, resposta)
-         VALUES ($1,'ENCERRAMENTO',$2,$3,$4)`,
+        `INSERT INTO mdfe_eventos (mdfe_id, evento, sequencia, protocolo, codigo_status, resposta)
+         VALUES ($1,'INCLUSAO_CONDUTOR',(SELECT COALESCE(MAX(sequencia),0)+1 FROM mdfe_eventos WHERE mdfe_id=$1 AND evento='INCLUSAO_CONDUTOR'),$2,$3,$4)`,
         [id, r?.protocolo || null, Number(r?.codigo_status || 0) || null, JSON.stringify(r)]);
     });
-    res.json({ success: true, message: 'MDF-e encerrado.' });
-  } catch (e: any) {
-    if (e instanceof AcbrError) { res.status(502).json({ success: false, message: e.message }); return; }
-    next(e);
-  }
+    res.json({ success: true, message: `Condutor ${nome} incluído no manifesto.` });
+  } catch (e) { responderErro(e, res, next); }
+}
+
+/** POST /api/mdfe/:id/incluir-documento — INCLUSÃO DE DF-e (evento 110115): acrescenta NF-e a um
+ *  manifesto já autorizado (o caminhão passou noutro cliente e pegou mais carga). O município de
+ *  carregamento vem do próprio manifesto. */
+export async function incluirDocumentoCtrl(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!; const { id } = req.params; const b = req.body as Record<string, any>;
+    const brutas: string[] = Array.isArray(b.chaves) ? b.chaves : [b.chave];
+    const chaves = [...new Set(brutas.map((c) => String(c ?? '').replace(/\D/g, '')).filter(Boolean))];
+    if (!chaves.length) throw new ErroMdfe(400, 'Informe ao menos uma chave de acesso.');
+    const ruins = chaves.filter((c) => !chaveValida(c));
+    if (ruins.length) throw new ErroMdfe(400, `Chave inválida (44 dígitos com dígito verificador): ${ruins.join(', ')}`);
+
+    const { m, acbrId, amb } = await mdfeVivo(db, id);
+    const cid = m.municipio_carga_id
+      ? (await db.query(`SELECT nome, codigo_ibge FROM public.cidades WHERE id=$1`, [m.municipio_carga_id])).rows[0] : null;
+    const ibge = cid?.codigo_ibge ? String(cid.codigo_ibge) : '';
+    const nomeMun = String(m.municipio_carga_nome || cid?.nome || '');
+    if (!ibge || !nomeMun) throw new ErroMdfe(409, 'O manifesto não tem município de carregamento definido — não é possível incluir documento.');
+
+    const dup = (await db.query(`SELECT chave FROM mdfe_documentos WHERE mdfe_id=$1 AND chave = ANY($2::text[])`, [id, chaves])).rows;
+    if (dup.length) throw new ErroMdfe(409, `Já consta no manifesto: ${dup.map((d: any) => d.chave).join(', ')}`);
+    // Nota manifestada em OUTRO MDF-e vivo é erro de operação (a SEFAZ também recusaria).
+    const outro = (await db.query(
+      `SELECT d.chave, m2.serie, m2.numero FROM mdfe_documentos d JOIN mdfe m2 ON m2.id = d.mdfe_id
+        WHERE d.chave = ANY($1::text[]) AND d.mdfe_id <> $2 AND m2.status IN ('AUTORIZADO','PROCESSANDO')`, [chaves, id])).rows;
+    if (outro.length) throw new ErroMdfe(409, `Nota já está em outro MDF-e ativo: ${outro.map((o: any) => `${o.chave} (MDF-e ${o.serie}/${o.numero})`).join('; ')}`);
+
+    const tipo = Number(m.tipo_emitente) === 1 ? 'CTE' : 'NFE';
+    // ⚠️ STRING nos dois campos de município: a ACBr recusa número aqui ("Invalid string JSON value").
+    const r: any = await acbrIncluirDfe(amb, acbrId, {
+      codigo_municipio_carrega: ibge, municipio_carrega: nomeMun, documentos: chaves.map((chave) => ({ chave })),
+    });
+    const recusa = eventoRecusado(r);
+    if (recusa) throw new ErroMdfe(422, recusa);
+    await db.transaction(async (c: any) => {
+      for (const chave of chaves) {
+        // Se a nota é nossa, guarda o vínculo; se é de terceiro, fica só a chave.
+        const nf = (await c.query(`SELECT id FROM nfes_saida WHERE chave_acesso = $1 LIMIT 1`, [chave])).rows[0];
+        await c.query(
+          `INSERT INTO mdfe_documentos (mdfe_id, tipo, chave, nfe_saida_id) VALUES ($1,$2,$3,$4)`,
+          [id, tipo, chave, nf?.id ?? null]);
+      }
+      await c.query(
+        `INSERT INTO mdfe_eventos (mdfe_id, evento, sequencia, protocolo, codigo_status, resposta)
+         VALUES ($1,'INCLUSAO_DFE',(SELECT COALESCE(MAX(sequencia),0)+1 FROM mdfe_eventos WHERE mdfe_id=$1 AND evento='INCLUSAO_DFE'),$2,$3,$4)`,
+        [id, r?.protocolo || null, Number(r?.codigo_status || 0) || null, JSON.stringify(r)]);
+    });
+    res.json({ success: true, message: `${chaves.length} documento(s) incluído(s) no manifesto.` });
+  } catch (e) { responderErro(e, res, next); }
+}
+
+/** POST /api/mdfe/:id/trocar-veiculo — o caminhão quebrou e outro assume a carga.
+ *  ⚠️ NÃO existe evento de troca de veículo no MDF-e (sondado pelo MeuDFe em 12/09/2026: 19
+ *  endpoints da ACBr, o enum oficial do ACBr Delphi e o layout da SEFAZ). O caminho correto é
+ *  ENCERRAR o manifesto atual e EMITIR outro com o veículo novo — fazemos os dois passos guiados.
+ *  Devolve o RASCUNHO novo (não transmite): quem opera confere e transmite. */
+export async function trocarVeiculoCtrl(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!; const { id } = req.params; const b = req.body as Record<string, any>;
+    const veiculoId = norm(b.veiculo_id);
+    if (!veiculoId) throw new ErroMdfe(400, 'Escolha o veículo que assume a carga.');
+    const v = (await db.query(`SELECT id, placa FROM veiculos WHERE id=$1`, [veiculoId])).rows[0];
+    if (!v) throw new ErroMdfe(404, 'Veículo não encontrado.');
+    const orig = (await db.query(`SELECT * FROM mdfe WHERE id=$1`, [id])).rows[0];
+    if (!orig) throw new ErroMdfe(404, 'MDF-e não encontrado.');
+    if (orig.status !== 'AUTORIZADO') throw new ErroMdfe(409, `Só MDF-e AUTORIZADO pode ter o veículo trocado (este está ${orig.status}).`);
+    if (String(orig.veiculo_id) === String(veiculoId)) throw new ErroMdfe(400, 'Este já é o veículo do manifesto.');
+
+    // 1) a viagem daquele caminhão terminou de fato ali → encerra (pede o município do ponto).
+    await encerrarNaSefaz(db, id, b.municipio_id);
+
+    // 2) rascunho novo com TUDO do anterior, só o veículo muda — é a mesma carga noutro caminhão.
+    const novo = await db.transaction(async (c: any) => {
+      const n = (await c.query(
+        `SELECT serie, proximo_numero FROM numeracao_fiscal WHERE tipo_documento_codigo='MDFE' ORDER BY serie LIMIT 1`)).rows[0];
+      const numero = Number(n?.proximo_numero || 1); const serie = Number(n?.serie ?? orig.serie);
+      const ins = (await c.query(
+        `INSERT INTO mdfe (serie, numero, tipo_emitente, uf_inicio, uf_fim, municipio_carga_id, municipio_carga_nome,
+                           transportadora_id, veiculo_id, rntrc, produto_predominante, valor_carga, peso_carga,
+                           unidade_peso, observacoes)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
+        [serie, numero, orig.tipo_emitente, orig.uf_inicio, orig.uf_fim, orig.municipio_carga_id, orig.municipio_carga_nome,
+         orig.transportadora_id, veiculoId, orig.rntrc, orig.produto_predominante, orig.valor_carga, orig.peso_carga,
+         orig.unidade_peso, orig.observacoes])).rows[0];
+      await c.query(`INSERT INTO mdfe_condutores (mdfe_id, motorista_id, nome, cpf)
+                     SELECT $1, motorista_id, nome, cpf FROM mdfe_condutores WHERE mdfe_id=$2`, [ins.id, id]);
+      await c.query(`INSERT INTO mdfe_documentos (mdfe_id, tipo, chave, nfe_saida_id, valor, peso, municipio_descarga_id, municipio_descarga_nome)
+                     SELECT $1, tipo, chave, nfe_saida_id, valor, peso, municipio_descarga_id, municipio_descarga_nome
+                       FROM mdfe_documentos WHERE mdfe_id=$2`, [ins.id, id]);
+      await c.query(`UPDATE numeracao_fiscal SET proximo_numero=$1, atualizado_em=now()
+                      WHERE tipo_documento_codigo='MDFE' AND proximo_numero <= $2`, [numero + 1, numero]);
+      return ins;
+    });
+    res.status(201).json({ success: true, data: novo, message: `MDF-e ${orig.serie}/${orig.numero} encerrado. Rascunho ${novo.serie}/${novo.numero} criado com o veículo ${v.placa} — confira e transmita.` });
+  } catch (e) { responderErro(e, res, next); }
 }
 
 /** GET /api/mdfe/:id/pdf — DAMDFE. */

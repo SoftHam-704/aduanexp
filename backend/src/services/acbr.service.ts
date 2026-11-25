@@ -223,6 +223,18 @@ export function consultarMdfe(amb: Ambiente, id: string) {
 export function encerrarMdfe(amb: Ambiente, id: string, dados: Record<string, unknown>) {
   return request(amb, 'POST', `/mdfe/${id}/encerramento`, dados);
 }
+/** Evento INCLUSÃO DE CONDUTOR (110114). Campos confirmados pelo MeuDFe (sondagem 12/09/2026). */
+export function incluirCondutorMdfe(amb: Ambiente, id: string, dados: { cpf_condutor: string; nome_condutor: string }) {
+  return request(amb, 'POST', `/mdfe/${id}/inclusao-condutor`, dados);
+}
+/** Evento INCLUSÃO DE DF-e (110115). `codigo_municipio_carrega`/`municipio_carrega` são STRING
+ *  (número é recusado) e a lista se chama `documentos`. */
+export function incluirDfeMdfe(
+  amb: Ambiente, id: string,
+  dados: { codigo_municipio_carrega: string; municipio_carrega: string; documentos: { chave: string }[] },
+) {
+  return request(amb, 'POST', `/mdfe/${id}/inclusao-dfe`, dados);
+}
 export function cancelarMdfe(amb: Ambiente, id: string, justificativa: string) {
   return request(amb, 'POST', `/mdfe/${id}/cancelamento`, { justificativa });
 }

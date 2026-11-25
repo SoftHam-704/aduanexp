@@ -27,6 +27,9 @@ const I = {
   check: '<path d="M20 6 9 17l-5-5"/>',
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
   printer: '<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  filePlus: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M12 12v6M9 15h6"/>',
+  swap: '<path d="M17 3l4 4-4 4"/><path d="M3 7h18"/><path d="M7 21l-4-4 4-4"/><path d="M21 17H3"/>',
   flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>',
 };
 const lbl: React.CSSProperties = { fontSize: 10, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.06em', color: G.muted, display: 'block', marginBottom: 4 };
@@ -101,6 +104,8 @@ export function MdfePage() {
   // Encerramento pede o MUNICÍPIO, e município se escolhe numa lista — pedir o id por `prompt`
   // seria empurrar para o operador um dado que ele não tem como saber.
   const [encerrarDe, setEncerrarDe] = useState<any>(null);
+  // Eventos sobre manifesto JÁ autorizado: condutor, documento e troca de veículo.
+  const [eventoDe, setEventoDe] = useState<{ tipo: 'condutor' | 'documento' | 'veiculo'; mdfe: any } | null>(null);
   async function excluir(m: any) {
     if (!confirm(`Excluir o rascunho ${m.serie}/${m.numero}?`)) return;
     try { await api.delete(`/mdfe/${m.id}`); load(); }
@@ -138,7 +143,7 @@ export function MdfePage() {
         )}
         <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <DataGrid
-            rows={rows} loading={loading} rowKey={(m: any) => m.id} fill actionsWidth={210}
+            rows={rows} loading={loading} rowKey={(m: any) => m.id} fill actionsWidth={300}
             emptyText="Nenhum MDF-e. Clique em “Novo MDF-e” para manifestar uma viagem."
             columns={[
               { key: 'numero', label: 'Série/Nº', width: 110, mono: true, sortValue: (m: any) => Number(m.numero), render: (m: any) => <span style={{ fontWeight: 700, color: G.text }}>{m.serie}/{m.numero}</span> },
@@ -165,6 +170,9 @@ export function MdfePage() {
                 )}
                 {m.status === 'AUTORIZADO' && (
                   <>
+                    <button title="Incluir condutor (motorista trocou na viagem)" onClick={() => setEventoDe({ tipo: 'condutor', mdfe: m })} style={{ ...btnSec, padding: 6 }}><Ico d={I.user} size={14} /></button>
+                    <button title="Incluir documento (NF-e a mais na carga)" onClick={() => setEventoDe({ tipo: 'documento', mdfe: m })} style={{ ...btnSec, padding: 6 }}><Ico d={I.filePlus} size={14} /></button>
+                    <button title="Trocar veículo (encerra este e abre rascunho novo)" onClick={() => setEventoDe({ tipo: 'veiculo', mdfe: m })} style={{ ...btnSec, padding: 6 }}><Ico d={I.swap} size={14} /></button>
                     <button title="Encerrar a viagem" onClick={() => setEncerrarDe(m)} style={{ ...btnSec, padding: 6, borderColor: 'rgba(95,208,232,.4)', color: '#5FD0E8' }}><Ico d={I.flag} size={14} /></button>
                     <button title="Cancelar o manifesto" onClick={() => cancelar(m)} style={{ ...btnSec, padding: 6, color: G.red }}><Ico d={I.x} size={14} /></button>
                   </>
@@ -178,6 +186,14 @@ export function MdfePage() {
         </div>
       </div>
 
+      {eventoDe && (
+        <EventoModal
+          tipo={eventoDe.tipo}
+          mdfe={eventoDe.mdfe}
+          onClose={() => setEventoDe(null)}
+          onFeito={(texto, erro) => { setEventoDe(null); setMsg({ tipo: erro ? 'erro' : 'ok', texto }); load(); }}
+        />
+      )}
       {encerrarDe && (
         <EncerrarModal
           mdfe={encerrarDe}
@@ -223,6 +239,111 @@ function EncerrarModal({ mdfe, onClose, onConfirm }: { mdfe: any; onClose: () =>
           <button onClick={onClose} style={btnSec}>Cancelar</button>
           <button onClick={() => id && onConfirm(Number(id))} disabled={!id} style={{ ...btnPri, opacity: id ? 1 : .5 }}>
             <Ico d={I.flag} size={14} color="#04231b" /> Encerrar viagem
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Eventos sobre MDF-e já autorizado ───────────────────────────────────────────────────────
+// Incluir condutor (110114), incluir documento (110115) e trocar veículo. Escopo de módulo.
+// ⚠️ Trocar veículo NÃO é evento da SEFAZ: encerra o manifesto atual e abre um RASCUNHO novo com
+// o veículo novo — por isso a janela pede o município onde o caminhão parou.
+function EventoModal({ tipo, mdfe, onClose, onFeito }: {
+  tipo: 'condutor' | 'documento' | 'veiculo'; mdfe: any; onClose: () => void; onFeito: (texto: string, erro?: boolean) => void;
+}) {
+  const [motoristas, setMotoristas] = useState<any[]>([]);
+  const [veiculos, setVeiculos] = useState<any[]>([]);
+  const [cidades, setCidades] = useState<any[]>([]);
+  const [motoristaId, setMotoristaId] = useState('');
+  const [chaves, setChaves] = useState('');
+  const [veiculoId, setVeiculoId] = useState('');
+  const [uf, setUf] = useState<string>(mdfe.uf_fim || 'MS');
+  const [municipioId, setMunicipioId] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [erro, setErro] = useState('');
+
+  useEffect(() => {
+    if (tipo === 'condutor') api.get('/cadastros/motoristas').then((r) => setMotoristas(r.data.data || [])).catch(() => setMotoristas([]));
+    if (tipo === 'veiculo') api.get('/cadastros/veiculos').then((r) => setVeiculos(r.data.data || [])).catch(() => setVeiculos([]));
+  }, [tipo]);
+  useEffect(() => {
+    if (tipo !== 'veiculo') return;
+    setMunicipioId('');
+    api.get(`/ref/cidades?uf=${uf}`).then((r) => setCidades(r.data.data || [])).catch(() => setCidades([]));
+  }, [tipo, uf]);
+
+  const titulo = tipo === 'condutor' ? 'Incluir condutor' : tipo === 'documento' ? 'Incluir documento' : 'Trocar veículo';
+  const lista = chaves.split(/[\s,;]+/).map((c) => c.replace(/\D/g, '')).filter(Boolean);
+  const pronto = tipo === 'condutor' ? !!motoristaId : tipo === 'documento' ? lista.length > 0 : !!veiculoId && !!municipioId;
+
+  async function confirmar() {
+    setBusy(true); setErro('');
+    try {
+      const rota = tipo === 'condutor' ? 'condutor' : tipo === 'documento' ? 'incluir-documento' : 'trocar-veiculo';
+      const body = tipo === 'condutor' ? { motorista_id: motoristaId }
+        : tipo === 'documento' ? { chaves: lista }
+        : { veiculo_id: veiculoId, municipio_id: Number(municipioId) };
+      const r = await api.post(`/mdfe/${mdfe.id}/${rota}`, body);
+      onFeito(r.data.message || 'Feito.');
+    } catch (e: any) {
+      setErro(e?.response?.data?.message || 'Não foi possível concluir.');
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 20 }}>
+      <div style={{ width: 480, background: 'var(--ae-panel-solid, #06243c)', border: `1px solid ${G.border}`, borderRadius: 12, padding: 18 }}>
+        <div style={{ fontSize: 14, fontWeight: 700, color: G.text }}>{titulo} · MDF-e {mdfe.serie}/{mdfe.numero}</div>
+        <div style={{ fontSize: 11.5, color: G.subtle, marginTop: 4, lineHeight: 1.5 }}>
+          {tipo === 'condutor' && 'O motorista trocou no meio da viagem. O evento vai à SEFAZ e o condutor passa a constar no manifesto, sem emitir outro.'}
+          {tipo === 'documento' && 'O caminhão pegou mais carga. Cole a chave de acesso (44 dígitos) de cada NF-e — uma por linha. Elas entram no manifesto já autorizado.'}
+          {tipo === 'veiculo' && <>A SEFAZ <b>não tem evento de troca de veículo</b>. O caminho correto é encerrar este manifesto (onde o caminhão parou) e emitir outro com a mesma carga no veículo novo. Eu encerro e deixo o <b>rascunho</b> pronto para você conferir e transmitir.</>}
+        </div>
+
+        <div style={{ marginTop: 14, display: 'grid', gap: 10 }}>
+          {tipo === 'condutor' && (
+            <div><span style={lbl}>Motorista</span>
+              <select value={motoristaId} onChange={(e) => setMotoristaId(e.target.value)} style={inp}>
+                <option value="">— selecione —</option>
+                {motoristas.map((m) => <option key={m.id} value={m.id}>{m.nome}{m.cpf ? ` · ${m.cpf}` : ''}</option>)}
+              </select>
+            </div>
+          )}
+          {tipo === 'documento' && (
+            <div><span style={lbl}>Chaves de acesso</span>
+              <textarea value={chaves} onChange={(e) => setChaves(e.target.value)} rows={4} placeholder="Uma chave por linha" style={{ ...inp, fontFamily: mono, resize: 'vertical' }} />
+              <div style={{ fontSize: 11, color: G.subtle, marginTop: 4 }}>{lista.length} chave(s) lida(s)</div>
+            </div>
+          )}
+          {tipo === 'veiculo' && (
+            <>
+              <div><span style={lbl}>Veículo que assume a carga</span>
+                <select value={veiculoId} onChange={(e) => setVeiculoId(e.target.value)} style={inp}>
+                  <option value="">— selecione —</option>
+                  {veiculos.filter((v) => String(v.id) !== String(mdfe.veiculo_id)).map((v) => <option key={v.id} value={v.id}>{v.placa}{v.tipo ? ` · ${v.tipo}` : ''}</option>)}
+                </select>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr', gap: 10 }}>
+                <div><span style={lbl}>UF onde parou</span><select value={uf} onChange={(e) => setUf(e.target.value)} style={inp}>{UFS.map((u) => <option key={u} value={u}>{u}</option>)}</select></div>
+                <div><span style={lbl}>Município onde parou</span>
+                  <select value={municipioId} onChange={(e) => setMunicipioId(e.target.value)} style={inp}>
+                    <option value="">— selecione —</option>
+                    {cidades.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+                  </select>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+
+        {erro && <div style={{ marginTop: 12, padding: '8px 10px', borderRadius: 8, fontSize: 12, background: 'rgba(242,96,107,.12)', color: G.red, border: '1px solid rgba(242,96,107,.3)' }}>{erro}</div>}
+        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 18 }}>
+          <button onClick={onClose} disabled={busy} style={btnSec}>Cancelar</button>
+          <button onClick={confirmar} disabled={!pronto || busy} style={{ ...btnPri, opacity: pronto && !busy ? 1 : .5 }}>
+            {busy ? 'Enviando…' : tipo === 'veiculo' ? 'Encerrar e abrir rascunho' : 'Enviar à SEFAZ'}
           </button>
         </div>
       </div>
