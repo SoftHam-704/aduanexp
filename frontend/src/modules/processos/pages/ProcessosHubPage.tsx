@@ -1821,7 +1821,7 @@ export function ProcessosHubPage() {
                 <DataGrid
                   rows={procs} loading={loadingP} rowKey={(p: any) => p.id} actionsWidth={56} fill emptyText="Sem processos neste memorando."
                   columns={[
-                    { key: 'numero', label: 'Nº Processo', width: 128, mono: true },
+                    { key: 'numero', label: 'Nº Processo', width: 140, mono: true },
                     { key: 'cliente_nome', label: 'Cliente (importador)', render: (p: any) => <span style={{ fontWeight: 600, color: G.text }}>{p.cliente_nome || '—'}</span> },
                     { key: 'numero_nota', label: 'Nº NF-e', width: 100, mono: true, sortValue: (p: any) => p.nfe_numero ?? p.numero_nota, render: (p: any) => {
                       const n = p.nfe_numero ?? p.numero_nota;
