@@ -30,6 +30,8 @@ const I = {
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   filePlus: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M12 12v6M9 15h6"/>',
   swap: '<path d="M17 3l4 4-4 4"/><path d="M3 7h18"/><path d="M7 21l-4-4 4-4"/><path d="M21 17H3"/>',
+  mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>',
+  code: '<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>',
   flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>',
 };
 const lbl: React.CSSProperties = { fontSize: 10, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.06em', color: G.muted, display: 'block', marginBottom: 4 };
@@ -105,6 +107,21 @@ export function MdfePage() {
   // seria empurrar para o operador um dado que ele não tem como saber.
   const [encerrarDe, setEncerrarDe] = useState<any>(null);
   // Eventos sobre manifesto JÁ autorizado: condutor, documento e troca de veículo.
+  const [emailDe, setEmailDe] = useState<any>(null);
+  // PDF/XML exigem o token: abrir a URL direto (window.open) chegava sem Authorization e dava 401.
+  async function baixar(m: any, tipo: 'pdf' | 'xml') {
+    try {
+      const r = await api.get(`/mdfe/${m.id}/${tipo}`, { responseType: 'blob' });
+      const url = URL.createObjectURL(new Blob([r.data], { type: tipo === 'pdf' ? 'application/pdf' : 'application/xml' }));
+      if (tipo === 'pdf') { window.open(url, '_blank'); return; }
+      const a = document.createElement('a'); a.href = url; a.download = `mdfe-${m.numero}.xml`; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (e: any) {
+      let texto = 'Não foi possível baixar.';
+      try { texto = JSON.parse(await (e?.response?.data as Blob).text()).message || texto; } catch { /* corpo não era JSON */ }
+      setMsg({ tipo: 'erro', texto });
+    }
+  }
   const [eventoDe, setEventoDe] = useState<{ tipo: 'condutor' | 'documento' | 'veiculo'; mdfe: any } | null>(null);
   async function excluir(m: any) {
     if (!confirm(`Excluir o rascunho ${m.serie}/${m.numero}?`)) return;
@@ -143,7 +160,7 @@ export function MdfePage() {
         )}
         <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <DataGrid
-            rows={rows} loading={loading} rowKey={(m: any) => m.id} fill actionsWidth={300}
+            rows={rows} loading={loading} rowKey={(m: any) => m.id} fill actionsWidth={370}
             emptyText="Nenhum MDF-e. Clique em “Novo MDF-e” para manifestar uma viagem."
             columns={[
               { key: 'numero', label: 'Série/Nº', width: 110, mono: true, sortValue: (m: any) => Number(m.numero), render: (m: any) => <span style={{ fontWeight: 700, color: G.text }}>{m.serie}/{m.numero}</span> },
@@ -178,7 +195,11 @@ export function MdfePage() {
                   </>
                 )}
                 {['AUTORIZADO', 'ENCERRADO', 'CANCELADO'].includes(m.status) && (
-                  <button title="DAMDFE (PDF)" onClick={() => window.open(`/api/mdfe/${m.id}/pdf`, '_blank')} style={{ ...btnSec, padding: 6 }}><Ico d={I.printer} size={14} /></button>
+                  <>
+                    <button title="DAMDFE (PDF)" onClick={() => baixar(m, 'pdf')} style={{ ...btnSec, padding: 6 }}><Ico d={I.printer} size={14} /></button>
+                    <button title="Baixar o XML" onClick={() => baixar(m, 'xml')} style={{ ...btnSec, padding: 6 }}><Ico d={I.code} size={14} /></button>
+                    {m.status !== 'CANCELADO' && <button title="Enviar por e-mail (PDF + XML)" onClick={() => setEmailDe(m)} style={{ ...btnSec, padding: 6 }}><Ico d={I.mail} size={14} /></button>}
+                  </>
                 )}
               </div>
             )}
@@ -186,6 +207,9 @@ export function MdfePage() {
         </div>
       </div>
 
+      {emailDe && (
+        <EmailMdfeModal mdfe={emailDe} onClose={() => setEmailDe(null)} />
+      )}
       {eventoDe && (
         <EventoModal
           tipo={eventoDe.tipo}
@@ -240,6 +264,37 @@ function EncerrarModal({ mdfe, onClose, onConfirm }: { mdfe: any; onClose: () =>
           <button onClick={() => id && onConfirm(Number(id))} disabled={!id} style={{ ...btnPri, opacity: id ? 1 : .5 }}>
             <Ico d={I.flag} size={14} color="#04231b" /> Encerrar viagem
           </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Envio por e-mail (DAMDFE + XML) ─────────────────────────────────────────────────────────
+function EmailMdfeModal({ mdfe, onClose }: { mdfe: any; onClose: () => void }) {
+  const [to, setTo] = useState('');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [ok, setOk] = useState('');
+  async function enviar() {
+    if (!/.+@.+\..+/.test(to.trim())) { setErr('Informe um e-mail válido.'); return; }
+    setBusy(true); setErr(''); setOk('');
+    try { const r = await api.post(`/mdfe/${mdfe.id}/email`, { to: to.trim(), mensagem: msg.trim() }); setOk(r.data.message || 'Enviado!'); setTimeout(onClose, 1400); }
+    catch (e: any) { setErr(e?.response?.data?.message || 'Falha ao enviar.'); } finally { setBusy(false); }
+  }
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 20 }}>
+      <div style={{ width: 480, background: 'var(--ae-panel-solid, #06243c)', border: `1px solid ${G.border}`, borderRadius: 12, padding: 18 }}>
+        <div style={{ fontSize: 14, fontWeight: 700, color: G.text }}>Enviar MDF-e {mdfe.serie}/{mdfe.numero} por e-mail</div>
+        <div style={{ fontSize: 11.5, color: G.subtle, marginTop: 4, lineHeight: 1.5 }}>Anexa o <b>DAMDFE (PDF)</b> e o <b>XML</b>. Usa o SMTP de Configurações → E-mail.</div>
+        {err && <div style={{ marginTop: 12, padding: '8px 10px', borderRadius: 8, fontSize: 12, background: 'rgba(242,96,107,.12)', color: G.red, border: '1px solid rgba(242,96,107,.3)' }}>{err}</div>}
+        {ok && <div style={{ marginTop: 12, padding: '8px 10px', borderRadius: 8, fontSize: 12, background: G.accentSoft, color: G.green }}>✓ {ok}</div>}
+        <div style={{ marginTop: 14, display: 'grid', gap: 10 }}>
+          <div><span style={lbl}>Destinatário</span><input value={to} onChange={(e) => setTo(e.target.value)} placeholder="motorista@empresa.com" style={inp} /></div>
+          <div><span style={lbl}>Mensagem (opcional)</span><textarea value={msg} onChange={(e) => setMsg(e.target.value)} rows={3} placeholder="Segue em anexo o MDF-e…" style={{ ...inp, resize: 'vertical' }} /></div>
+        </div>
+        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 18 }}>
+          <button onClick={onClose} style={btnSec}>Cancelar</button>
+          <button onClick={enviar} disabled={busy} style={{ ...btnPri, opacity: busy ? .6 : 1 }}>{busy ? 'Enviando…' : 'Enviar e-mail'}</button>
         </div>
       </div>
     </div>

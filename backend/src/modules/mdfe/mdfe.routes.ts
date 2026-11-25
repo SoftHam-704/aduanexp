@@ -5,7 +5,7 @@ import {
   listMdfe, proximoNumeroMdfe, nfesDisponiveisMdfe, sugestaoMdfe, getMdfe, previaMdfe,
   createMdfe, updateMdfe, deleteMdfe,
   emitirMdfeCtrl, consultarMdfeCtrl, cancelarMdfeCtrl, encerrarMdfeCtrl, pdfMdfe,
-  incluirCondutorCtrl, incluirDocumentoCtrl, trocarVeiculoCtrl,
+  incluirCondutorCtrl, incluirDocumentoCtrl, trocarVeiculoCtrl, xmlMdfe, emailMdfe,
 } from './mdfe.controller';
 
 const router = Router();
@@ -19,6 +19,7 @@ router.get('/nfes-disponiveis', nfesDisponiveisMdfe);
 router.post('/sugestao', sugestaoMdfe);   // antes de POST '/' não é necessário, mas mantém o par com o MIC
 router.get('/:id/previa', previaMdfe);
 router.get('/:id/pdf', pdfMdfe);
+router.get('/:id/xml', xmlMdfe);
 router.get('/:id', getMdfe);
 router.post('/', createMdfe);
 router.put('/:id', updateMdfe);
@@ -27,6 +28,7 @@ router.post('/:id/emitir', emitirMdfeCtrl);
 router.post('/:id/consultar', consultarMdfeCtrl);
 router.post('/:id/cancelar', cancelarMdfeCtrl);
 router.post('/:id/encerrar', encerrarMdfeCtrl);
+router.post('/:id/email', emailMdfe);
 router.post('/:id/condutor', incluirCondutorCtrl);
 router.post('/:id/incluir-documento', incluirDocumentoCtrl);
 router.post('/:id/trocar-veiculo', trocarVeiculoCtrl);

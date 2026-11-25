@@ -14,9 +14,10 @@
 import { Request, Response, NextFunction } from 'express';
 import {
   emitirMdfe as acbrEmitir, consultarMdfe as acbrConsultar, cancelarMdfe as acbrCancelar,
-  encerrarMdfe as acbrEncerrar, incluirCondutorMdfe as acbrIncluirCondutor, incluirDfeMdfe as acbrIncluirDfe, getMdfePdf as acbrPdf, configurarMdfeEmpresa as acbrConfigurarMdfe, AcbrError, Ambiente,
+  encerrarMdfe as acbrEncerrar, getMdfeXml as acbrXml, incluirCondutorMdfe as acbrIncluirCondutor, incluirDfeMdfe as acbrIncluirDfe, getMdfePdf as acbrPdf, configurarMdfeEmpresa as acbrConfigurarMdfe, AcbrError, Ambiente,
 } from '../../services/acbr.service';
 import { buildMdfePayload, MdfeInput } from './mdfe-payload';
+import { enviar as enviarEmail, erroAmigavel } from '../email/email.service';
 import { validarMdfe, cpfValido, chaveValida } from './mdfe.validator';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -713,6 +714,65 @@ export async function trocarVeiculoCtrl(req: Request, res: Response, next: NextF
       return ins;
     });
     res.status(201).json({ success: true, data: novo, message: `MDF-e ${orig.serie}/${orig.numero} encerrado. Rascunho ${novo.serie}/${novo.numero} criado com o veículo ${v.placa} — confira e transmita.` });
+  } catch (e) { responderErro(e, res, next); }
+}
+
+/** GET /api/mdfe/:id/xml — XML do MDF-e (o autorizado, com protocolo). Só existe depois de transmitido. */
+export async function xmlMdfe(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const m = (await req.db!.query(`SELECT ambiente, resposta, numero, xml FROM mdfe WHERE id=$1`, [req.params.id])).rows[0];
+    if (!m) { res.status(404).json({ success: false, message: 'MDF-e não encontrado.' }); return; }
+    // Cópia local (quando houver) vale mais que ir à ACBr: é o que foi preservado como emitido.
+    let xml: string | null = m.xml ? String(m.xml) : null;
+    if (!xml) {
+      if (!m.resposta?.id) { res.status(409).json({ success: false, message: 'MDF-e ainda não transmitido — não há XML.' }); return; }
+      const amb = (m.ambiente === 'producao' ? 'producao' : 'homologacao') as Ambiente;
+      xml = await acbrXml(amb, String(m.resposta.id));
+    }
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="mdfe-${m.numero}.xml"`);
+    res.send(xml);
+  } catch (e) { responderErro(e, res, next); }
+}
+
+/** POST /api/mdfe/:id/email — envia DAMDFE (PDF) + XML com o SMTP do tenant (Configurações → E-mail).
+ *  O envio fica no histórico de e-mails (`emails_enviados`, sem vínculo de NF-e). */
+export async function emailMdfe(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!; const { id } = req.params; const b = req.body as Record<string, any>;
+    const to = String(b.to || '').trim();
+    if (!/.+@.+\..+/.test(to)) throw new ErroMdfe(400, 'Informe um e-mail de destinatário válido.');
+    const cfg = (await db.query(`SELECT * FROM config_email WHERE singleton = true LIMIT 1`)).rows[0];
+    if (!cfg?.smtp_host || !cfg?.smtp_remetente) throw new ErroMdfe(400, 'Configure o e-mail (SMTP) em Configurações antes de enviar.');
+    const m = (await db.query(
+      `SELECT m.numero, m.serie, m.chave, m.status, m.ambiente, m.resposta, m.xml, m.uf_inicio, m.uf_fim, v.placa
+         FROM mdfe m LEFT JOIN veiculos v ON v.id = m.veiculo_id WHERE m.id=$1`, [id])).rows[0];
+    if (!m) throw new ErroMdfe(404, 'MDF-e não encontrado.');
+    if (!['AUTORIZADO', 'ENCERRADO'].includes(m.status)) throw new ErroMdfe(409, `Só MDF-e autorizado ou encerrado vai por e-mail (este está ${m.status}).`);
+    const acbrId = String(m.resposta?.id || '');
+    const amb = (m.ambiente === 'producao' ? 'producao' : 'homologacao') as Ambiente;
+    const anexos: { filename: string; content: Buffer | string; contentType?: string }[] = [];
+    if (acbrId) { try { anexos.push({ filename: `MDFe-${m.numero}.pdf`, content: await acbrPdf(amb, acbrId), contentType: 'application/pdf' }); } catch { /* DAMDFE pode faltar */ } }
+    try {
+      const xml = m.xml ? String(m.xml) : (acbrId ? await acbrXml(amb, acbrId) : '');
+      if (xml) anexos.push({ filename: `MDFe-${m.numero}.xml`, content: Buffer.from(xml, 'utf-8'), contentType: 'application/xml' });
+    } catch { /* idem */ }
+    if (!anexos.length) throw new ErroMdfe(409, 'MDF-e ainda não tem PDF/XML disponíveis na ACBr.');
+
+    const assunto = `MDF-e nº ${m.numero}${m.chave ? ` · ${m.chave}` : ''}`;
+    const extra = String(b.mensagem || '').trim();
+    const corpo = extra || `Segue em anexo o MDF-e nº ${m.serie}/${m.numero} (DAMDFE em PDF e XML).\nPercurso: ${m.uf_inicio} → ${m.uf_fim}${m.placa ? ` · Veículo ${m.placa}` : ''}${m.chave ? `\nChave de acesso: ${m.chave}` : ''}`;
+    const nomes = anexos.map((a) => a.filename);
+    try {
+      const info: any = await enviarEmail(cfg, { to, subject: assunto, text: corpo, attachments: anexos });
+      await db.query(`INSERT INTO emails_enviados (destinatario, assunto, corpo, anexos, message_id, status) VALUES ($1,$2,$3,$4,$5,'ENVIADO')`,
+        [to, assunto, corpo, JSON.stringify(nomes), info?.messageId || null]);
+    } catch (sendErr: any) {
+      await db.query(`INSERT INTO emails_enviados (destinatario, assunto, corpo, anexos, status, erro) VALUES ($1,$2,$3,$4,'ERRO',$5)`,
+        [to, assunto, corpo, JSON.stringify(nomes), erroAmigavel(sendErr)]).catch(() => {});
+      throw new ErroMdfe(502, erroAmigavel(sendErr));
+    }
+    res.json({ success: true, message: `MDF-e enviado para ${to}.` });
   } catch (e) { responderErro(e, res, next); }
 }
 
