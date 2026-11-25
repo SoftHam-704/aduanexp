@@ -63,6 +63,8 @@ export interface DueXmlItem {
   descricaoComplementar?: string;
   /** Prioridade de carga (AdditionalInformation PRI) — opcional. */
   prioridadeCarga?: { codigo: string; descricao: string };
+  /** LPCO (licenças) da NCM do item → AdditionalDocument CategoryCode=LPCO, ID=número (até 11 caracteres). */
+  lpcos?: string[];
   /** Atributos da NCM (ProductCharacteristics): codigo = TypeCode "ATT_...", valor = Description. */
   atributos?: { codigo: string; valor: string }[];
   /** Enquadramentos da operação (GovernmentProcedure/CurrentCode, ex.: 80000). */
@@ -143,6 +145,14 @@ function buildItem(parent: XMLBuilder, item: DueXmlItem): void {
   const dest = el.ele('Destination');
   dest.ele('CountryCode').txt(item.paisDestino);
   dest.ele('GoodsMeasure').ele('TariffQuantity').txt(num(item.quantidadeEstatistica));
+  // LPCO (docs/due/oficial-2026-11, "DUE com LPCO"): um AdditionalDocument por licença, no nível do item.
+  // ⚠️ A POSIÇÃO entre Destination e AdditionalInformation segue a ordem alfabética do WCO e não está num
+  // golden completo — confirmar no 1º registro em VALIDAÇÃO antes de usar em produção. Sem LPCO, nada muda.
+  for (const lp of item.lpcos ?? []) {
+    const ad = el.ele('AdditionalDocument');
+    ad.ele('CategoryCode').txt('LPCO');
+    ad.ele('ID').txt(lp);
+  }
   // Prioridade de carga (PRI) — opcional
   if (item.prioridadeCarga) {
     const pri = el.ele('AdditionalInformation');

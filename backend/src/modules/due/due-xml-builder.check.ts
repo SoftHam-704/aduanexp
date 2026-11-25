@@ -204,6 +204,21 @@ try {
   } catch (e) { falhas++; console.error(`✗ 2 NF-e round-trip: ${(e as Error).message}`); }
 }
 
+// ── LPCO por item (AdditionalDocument LPCO) ─────────────────────────────────────────
+{
+  const comLpco = buildDueXml({
+    ...inputRegistro,
+    notas: inputRegistro.notas.map((n) => ({ ...n, itens: n.itens.map((it, i) => (i === 0 ? { ...it, lpcos: ['E1800000067', 'E1700000028'] } : it)) })),
+  });
+  const ids = [...comLpco.matchAll(/<AdditionalDocument>\s*<CategoryCode>LPCO<\/CategoryCode>\s*<ID>([^<]+)<\/ID>\s*<\/AdditionalDocument>/g)].map((m) => m[1]);
+  const ok = ids.join(',') === 'E1800000067,E1700000028' && comLpco.indexOf('<AdditionalDocument>') < comLpco.indexOf('<Commodity>');
+  if (!ok) { falhas++; console.error('✗ LPCO — esperado 2 AdditionalDocument LPCO antes do Commodity', ids.join(',')); }
+  else console.log('✓ LPCO: 2 AdditionalDocument (CategoryCode=LPCO) no item, antes do Commodity');
+  const semLpco = buildDueXml(inputRegistro);
+  if (semLpco.includes('AdditionalDocument')) { falhas++; console.error('✗ LPCO — sem licença não pode gerar AdditionalDocument'); }
+  else console.log('✓ LPCO: sem licença, nenhum AdditionalDocument (XML dos golden intacto)');
+}
+
 // ── Resultado ───────────────────────────────────────────────────────────────────────
 if (falhas > 0) {
   console.error(`\n${falhas} falha(s).`);

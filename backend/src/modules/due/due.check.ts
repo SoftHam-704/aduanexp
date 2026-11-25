@@ -378,6 +378,29 @@ async function semear(db: TenantDB): Promise<{ procId: string; proc2Id: string; 
   check('6i. DU-E cancelada: não edita nem retifica (409)', r6i.statusCode === 409 && r6j.statusCode === 409 && r6j.body?.error === 'NAO_RETIFICAVEL', `${r6i.statusCode}/${r6j.statusCode}`);
   await db.query(`UPDATE due SET status = $2 WHERE id = $1`, [dueId, stOrig]);
 
+  // ── Aceite 7: LPCO por NCM (25/11/2026) — grava, rejeita NCM de fora, entra no XML e é idempotente ──
+  {
+    const st7 = (await db.query(`SELECT status FROM due WHERE id = $1`, [dueId])).rows[0].status;
+    await db.query(`UPDATE due SET status = 'RASCUNHO' WHERE id = $1`, [dueId]);
+    const ncm7 = String((await db.query(`SELECT trim(ncm) AS ncm FROM due_itens WHERE due_id = $1 AND ncm IS NOT NULL ORDER BY sequencia LIMIT 1`, [dueId])).rows[0]?.ncm || '');
+    const rL1 = await call(updateDue, db, { params: { id: dueId }, body: { lpcos: [{ ncm: ncm7, numero: ' e1800000067 ' }, { ncm: ncm7, numero: 'E1700000028' }] } });
+    const gravados = (await db.query(`SELECT numero FROM due_lpco WHERE due_id = $1 ORDER BY numero`, [dueId])).rows.map((x: any) => x.numero).join(',');
+    check('7a. LPCO gravado por NCM (maiúsculas, trim)', rL1.statusCode === 200 && gravados === 'E1700000028,E1800000067', `${rL1.statusCode} ${gravados}`);
+    const rL2 = await call(updateDue, db, { params: { id: dueId }, body: { lpcos: [{ ncm: '99999999', numero: 'E1800000067' }] } });
+    check('7b. LPCO de NCM que não está na DU-E → 422', rL2.statusCode === 422, String(rL2.statusCode));
+    const rL3 = await call(updateDue, db, { params: { id: dueId }, body: { lpcos: [{ ncm: ncm7, numero: 'LPCO COM ESPACO' }] } });
+    check('7c. número de LPCO inválido → 422', rL3.statusCode === 422, String(rL3.statusCode));
+    const rXml7 = await call(getDueXmlPreview, db, { params: { id: dueId } });
+    const xml7 = String(rXml7.body?.data?.xml ?? rXml7.body?.xml ?? rXml7.body ?? '');
+    check('7d. XML leva AdditionalDocument LPCO nos itens da NCM', /<CategoryCode>LPCO<\/CategoryCode>\s*<ID>E1800000067<\/ID>/.test(xml7), xml7.slice(0, 120));
+    const rD = await call(getDue, db, { params: { id: dueId } });
+    check('7e. getDue devolve os LPCO', (rD.body?.data?.lpcos || []).length === 2, JSON.stringify(rD.body?.data?.lpcos));
+    await call(updateDue, db, { params: { id: dueId }, body: { lpcos: [] } });
+    const resto = Number((await db.query(`SELECT count(*) c FROM due_lpco WHERE due_id = $1`, [dueId])).rows[0].c);
+    check('7f. conjunto vazio remove os LPCO', resto === 0, String(resto));
+    await db.query(`UPDATE due SET status = $2 WHERE id = $1`, [dueId, st7]);
+  }
+
   // Restaura a trava do tenant (o fixture continua no softhamdev p/ inspeção)
   await db.query(`UPDATE config_due SET registro_habilitado = false WHERE singleton = true`);
   await pool.end();

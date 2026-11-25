@@ -131,6 +131,8 @@ export function EventosTimeline({ eventos }: { eventos: any[] }) {
 export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const [d, setD] = useState<any>(null);
   const [itens, setItens] = useState<any[]>([]);
+  // LPCO por NCM (vale para todos os itens da NCM) — gravado junto com os itens.
+  const [lpcos, setLpcos] = useState<{ ncm: string; numero: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
   const [saving, setSaving] = useState(false);
@@ -161,6 +163,7 @@ export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) 
       api.get('/due/config').then((r) => r.data.data).catch(() => null),
     ]).then(([dd, cfg]) => {
       setD(dd);
+      if (!manterItens) setLpcos((dd.lpcos || []).map((l: any) => ({ ncm: String(l.ncm).trim(), numero: String(l.numero) })));
       if (!manterItens) setItens((dd.itens || []).map((it: any) => ({ ...it, _enq: (it.enquadramentos || []).join(', '), _atr: JSON.stringify(it.atributos ?? []) })));
       setConfig(cfg);
     }).catch(() => setD(null)).finally(() => setLoading(false));
@@ -202,6 +205,7 @@ export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) 
 
   function gravarItens() {
     return api.put(`/due/${id}`, {
+      lpcos,
       itens: itens.map((it) => {
         let atributos: any = undefined;
         try { atributos = it._atr ? JSON.parse(it._atr) : undefined; } catch { atributos = undefined; }
@@ -391,7 +395,7 @@ export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) 
             <div style={{ maxWidth: 1240, margin: '0 auto' }}>
               {passo === 1 && <Passo1 d={d} itens={itens} nfes={nfes} notasDoItem={notasDoItem} />}
               {passo === 2 && <Passo2 nfes={nfes} itens={itens} editavel={!!editavel} setItemField={setItemField} semPeso={semPeso} dueId={id} onPesoDistribuido={load} />}
-              {passo === 3 && <Passo3 nfes={nfes} itens={itens} editavel={!!editavel} setItemField={setItemField} aplicarTodos={aplicarTodos} avancado={avancado} setAvancado={setAvancado} />}
+              {passo === 3 && <Passo3 nfes={nfes} itens={itens} editavel={!!editavel} setItemField={setItemField} aplicarTodos={aplicarTodos} avancado={avancado} setAvancado={setAvancado} lpcos={lpcos} setLpcos={setLpcos} />}
               {passo === 4 && !retificando && <Passo4 d={d} nfes={nfes} itens={itens} config={config} travado={travado} tudoPronto={tudoPronto} pendentes={pendentes} onIr={setPasso} />}
               {passo === 4 && retificando && <Passo4Retificacao d={d} itens={itens} config={config} travado={travado} motivo={motivo} setMotivo={setMotivo} />}
             </div>
@@ -555,7 +559,7 @@ function Passo2({ nfes, itens, editavel, setItemField, semPeso, dueId, onPesoDis
 }
 
 // ── ETAPA 3 — enquadramento com descrição e ação em lote ────────────────────────────────────
-function Passo3({ nfes, itens, editavel, setItemField, aplicarTodos, avancado, setAvancado }: any) {
+function Passo3({ nfes, itens, editavel, setItemField, aplicarTodos, avancado, setAvancado, lpcos, setLpcos }: any) {
   const [emLote, setEmLote] = useState('80000');
   return (
     <>
@@ -593,6 +597,8 @@ function Passo3({ nfes, itens, editavel, setItemField, aplicarTodos, avancado, s
         })}
       </Tabela>
 
+      <ResumoNcm itens={itens} lpcos={lpcos} setLpcos={setLpcos} editavel={editavel} />
+
       <button onClick={() => setAvancado(!avancado)} style={{ ...btnSec, marginTop: 14 }}>
         <Ico d={I.info} size={14} /> {avancado ? 'Esconder' : 'Mostrar'} atributos avançados (ATT_*)
       </button>
@@ -612,6 +618,79 @@ function Passo3({ nfes, itens, editavel, setItemField, aplicarTodos, avancado, s
           ))}
         </>
       )}
+    </>
+  );
+}
+
+// ── Resumo por NCM + LPCO ───────────────────────────────────────────────────────────────────
+// Soma valor e peso por NCM (o que a Receita enxerga ao conferir a carga) e permite informar as
+// licenças (LPCO) de cada NCM. O LPCO vale para TODOS os itens daquela NCM e vai no XML como
+// AdditionalDocument (CategoryCode=LPCO) em cada um. Escopo de módulo (não definir no render).
+function CelulaLpco({ ncm, lpcos, setLpcos, editavel }: any) {
+  const [novo, setNovo] = useState('');
+  const doNcm = (lpcos || []).filter((l: any) => l.ncm === ncm);
+  const valido = /^[A-Z0-9]{1,11}$/.test(novo.trim().toUpperCase());
+  const jaTem = doNcm.some((l: any) => l.numero === novo.trim().toUpperCase());
+  const adicionar = () => {
+    if (!valido || jaTem) return;
+    setLpcos((a: any[]) => [...a, { ncm, numero: novo.trim().toUpperCase() }]);
+    setNovo('');
+  };
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+      {doNcm.map((l: any) => (
+        <span key={l.numero} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontFamily: mono, fontSize: 12, padding: '2px 8px', borderRadius: 99, background: G.card, border: `1px solid ${G.border}` }}>
+          {l.numero}
+          {editavel && <button title="Remover este LPCO" onClick={() => setLpcos((a: any[]) => a.filter((x) => !(x.ncm === ncm && x.numero === l.numero)))} style={{ all: 'unset', cursor: 'pointer', color: G.red, fontWeight: 700 }}>×</button>}
+        </span>
+      ))}
+      {!doNcm.length && !editavel && <span style={{ color: G.subtle }}>—</span>}
+      {editavel && (
+        <>
+          <input value={novo} onChange={(e) => setNovo(e.target.value.toUpperCase())} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); adicionar(); } }}
+            maxLength={11} placeholder="E1800000067" aria-label={`Número do LPCO da NCM ${ncm}`}
+            style={{ ...inp, width: 130, fontFamily: mono, fontSize: 12, padding: '4px 8px', borderColor: novo && !valido ? G.red : G.border }} />
+          <button onClick={adicionar} disabled={!valido || jaTem} style={{ ...btnSec, padding: '4px 10px', fontSize: 12, opacity: valido && !jaTem ? 1 : .5 }}>Incluir</button>
+        </>
+      )}
+    </div>
+  );
+}
+
+function ResumoNcm({ itens, lpcos, setLpcos, editavel }: any) {
+  const mapa = new Map<string, { ncm: string; qtd: number; vmcv: number; vmle: number; peso: number }>();
+  for (const it of itens) {
+    const k = String(it.ncm ?? '').trim() || '—';
+    const g = mapa.get(k) ?? { ncm: k, qtd: 0, vmcv: 0, vmle: 0, peso: 0 };
+    g.qtd += 1; g.vmcv += Number(it.valor_condicao_venda || 0); g.vmle += Number(it.valor_local_embarque || 0); g.peso += Number(it.peso_liquido || 0);
+    mapa.set(k, g);
+  }
+  const linhas = [...mapa.values()];
+  const tot = linhas.reduce((a, g) => ({ qtd: a.qtd + g.qtd, vmcv: a.vmcv + g.vmcv, vmle: a.vmle + g.vmle, peso: a.peso + g.peso }), { qtd: 0, vmcv: 0, vmle: 0, peso: 0 });
+  if (!linhas.length) return null;
+  return (
+    <>
+      <div style={{ marginTop: 22 }}><Titulo t="Resumo por NCM e licenças (LPCO)" s="O que a Receita vê ao conferir a carga, somado por NCM. Se alguma NCM exige licença (LPCO), informe o número aqui — ele vale para todos os itens daquela NCM." /></div>
+      <Tabela cabecalho={['NCM', 'Itens', 'Valor cond. venda (VMCV)', 'Valor local embarque (VMLE)', 'Peso líquido (kg)', 'LPCO']} larguras={['11%', '7%', '17%', '17%', '16%', '32%']}>
+        {linhas.map((g) => (
+          <tr key={g.ncm} style={{ borderBottom: `1px solid ${G.hairline}` }}>
+            <Td mono>{g.ncm}</Td>
+            <Td al="right" mono>{g.qtd}</Td>
+            <Td al="right" mono>{brl(g.vmcv)}</Td>
+            <Td al="right" mono>{brl(g.vmle)}</Td>
+            <Td al="right" mono>{q4(g.peso)}</Td>
+            <Td>{g.ncm !== '—' ? <CelulaLpco ncm={g.ncm} lpcos={lpcos} setLpcos={setLpcos} editavel={editavel} /> : '—'}</Td>
+          </tr>
+        ))}
+        <tr style={{ background: 'rgba(3,55,69,.35)' }}>
+          <Td><b>Total</b></Td>
+          <Td al="right" mono><b>{tot.qtd}</b></Td>
+          <Td al="right" mono><b>{brl(tot.vmcv)}</b></Td>
+          <Td al="right" mono><b>{brl(tot.vmle)}</b></Td>
+          <Td al="right" mono><b>{q4(tot.peso)}</b></Td>
+          <Td>{''}</Td>
+        </tr>
+      </Tabela>
     </>
   );
 }

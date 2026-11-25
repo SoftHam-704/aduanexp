@@ -403,6 +403,7 @@ async function carregarDue(db: TenantDB, id: string) {
   d.processo = uniq(d.nfes.map((n: any) => n.processo_numero)).join(', ');       // compat: antes era 1 número
   d.cliente_nome = uniq(d.nfes.map((n: any) => n.cliente_nome)).join(' / ') || null;
   d.itens = (await db.query(`SELECT * FROM due_itens WHERE due_id = $1 ORDER BY sequencia`, [id])).rows;
+  d.lpcos = (await db.query(`SELECT id, ncm, numero FROM due_lpco WHERE due_id = $1 ORDER BY ncm, numero`, [id])).rows;
   d.notas_ref = (await db.query(`
     SELECT id, due_item_id, tipo, chave, emitente_documento, item_nota, quantidade, nota_entrada_id
     FROM due_notas_ref WHERE due_id = $1 ORDER BY tipo, chave, item_nota NULLS FIRST`, [id])).rows;
@@ -704,6 +705,27 @@ export async function updateDue(req: Request, res: Response, next: NextFunction)
            it.atributos !== undefined ? JSON.stringify(it.atributos) : null, it.id, id]);
         mudou += r.rowCount || 0;
       }
+      // LPCO por NCM: a tela manda o conjunto inteiro; trocamos só se for diferente (Salvar sem mexer não abre pendência).
+      if (Array.isArray(req.body?.lpcos)) {
+        const ncmsDaDue = new Set((await c.query(`SELECT DISTINCT trim(ncm) AS ncm FROM due_itens WHERE due_id = $1`, [id])).rows.map((x: any) => String(x.ncm)));
+        const novos = new Map<string, { ncm: string; numero: string }>();
+        for (const l of req.body.lpcos) {
+          const ncm = String(l?.ncm ?? '').replace(/\D/g, '');
+          const numero = String(l?.numero ?? '').trim().toUpperCase();
+          if (!numero) continue;
+          if (!ncmsDaDue.has(ncm)) throw httpErr(422, `LPCO ${numero}: a NCM ${ncm || '(vazia)'} não está nesta DU-E.`);
+          if (!/^[A-Z0-9]{1,11}$/.test(numero)) throw httpErr(422, `LPCO "${numero}" inválido — são até 11 letras/números, sem espaço (ex.: E1800000067).`);
+          novos.set(`${ncm}|${numero}`, { ncm, numero });
+        }
+        const atuais = (await c.query(`SELECT trim(ncm) AS ncm, numero FROM due_lpco WHERE due_id = $1`, [id])).rows;
+        const chaveAtual = new Set(atuais.map((x: any) => `${x.ncm}|${x.numero}`));
+        const igual = chaveAtual.size === novos.size && [...novos.keys()].every((k) => chaveAtual.has(k));
+        if (!igual) {
+          await c.query(`DELETE FROM due_lpco WHERE due_id = $1`, [id]);
+          for (const l of novos.values()) await c.query(`INSERT INTO due_lpco (due_id, ncm, numero) VALUES ($1, $2, $3)`, [id, l.ncm, l.numero]);
+          mudou++;
+        }
+      }
       if (!rascunho && mudou > 0) {
         // Pendência = existe ALTERACAO mais nova que o último envio. Uma linha por rodada, mas com o
         // horário RENOVADO a cada alteração: assim uma mudança salva DURANTE um envio (o envio carimba o
@@ -784,6 +806,11 @@ export async function montarXmlInput(db: TenantDB, dueId: string): Promise<{ due
   const emitentePorChave = new Map<string, string>();
   for (const r of refs) if (r.tipo === 'REMESSA' && !r.due_item_id && r.emitente_documento) emitentePorChave.set(r.chave, r.emitente_documento);
 
+  // LPCO é cadastrado por NCM e vale para todos os itens daquela NCM (como no FazComex).
+  const lpcoPorNcm = new Map<string, string[]>();
+  for (const l of (await db.query(`SELECT ncm, numero FROM due_lpco WHERE due_id = $1 ORDER BY numero`, [dueId])).rows) {
+    const k = String(l.ncm).trim(); lpcoPorNcm.set(k, [...(lpcoPorNcm.get(k) ?? []), String(l.numero).trim()]);
+  }
   const xmlItens = new Map<string, DueXmlItem[]>();   // nfe_saida_id → itens (na ordem de sequencia)
   for (const it of itens) {
     const xi: DueXmlItem = {
@@ -797,6 +824,7 @@ export async function montarXmlInput(db: TenantDB, dueId: string): Promise<{ due
       invoiceLine: Number(it.invoice_line),
       descricaoComplementar: it.descricao_complementar ?? undefined,
       atributos: Array.isArray(it.atributos) ? it.atributos : undefined,
+      lpcos: lpcoPorNcm.get(String(it.ncm ?? '').trim()),
       enquadramentos: it.enquadramentos || ENQUADRAMENTO_DEFAULT,
       referenciadas: refs
         .filter((r: any) => r.tipo === 'REMESSA' && r.due_item_id === it.id)
