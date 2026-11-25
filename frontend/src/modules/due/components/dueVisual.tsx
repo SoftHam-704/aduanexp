@@ -27,16 +27,16 @@ const SITUACOES: Record<string, Situacao> = {
   // Portal Único (DUEX)
   EM_ELABORACAO: { label: 'Em elaboração no Portal', tom: 'neutra', etapa: 0, grupo: 'rascunho' },
   REGISTRADA: { label: 'Registrada', tom: 'aviso', etapa: 1, grupo: 'andamento' },
-  ACD_EM_PROCESSAMENTO: { label: 'Apresentação da carga em processamento', tom: 'aviso', etapa: 1, grupo: 'andamento' },
+  ACD_EM_PROCESSAMENTO: { label: 'Carga em apresentação', tom: 'aviso', etapa: 1, grupo: 'andamento' },
   CARGA_APRESENTADA_PARA_DESPACHO: { label: 'Carga apresentada', tom: 'aviso', etapa: 2, grupo: 'andamento' },
   SELECIONADA_PARA_FISCALIZACAO: { label: 'Selecionada para fiscalização', tom: 'aviso', etapa: 2, grupo: 'andamento' },
   EM_ANALISE_FISCAL: { label: 'Em análise fiscal', tom: 'aviso', etapa: 2, grupo: 'andamento' },
   CONCLUSAO_DA_CONFERENCIA_ADUANA: { label: 'Conferência concluída', tom: 'aviso', etapa: 2, grupo: 'andamento' },
-  EMBARQUE_ANTECIPADO_PENDENTE_DE_AUTORIZACAO: { label: 'Embarque antecipado aguardando autorização', tom: 'aviso', etapa: 2, grupo: 'andamento' },
+  EMBARQUE_ANTECIPADO_PENDENTE_DE_AUTORIZACAO: { label: 'Embarque antecipado pendente', tom: 'aviso', etapa: 2, grupo: 'andamento' },
   EMBARQUE_ANTECIPADO_AUTORIZADO: { label: 'Embarque antecipado autorizado', tom: 'aviso', etapa: 2, grupo: 'andamento' },
-  EMBARQUE_ANTECIPADO_COM_PENDENCIA_LPCO: { label: 'Embarque antecipado com pendência (LPCO)', tom: 'aviso', etapa: 2, grupo: 'andamento' },
+  EMBARQUE_ANTECIPADO_COM_PENDENCIA_LPCO: { label: 'Embarque antecipado · LPCO', tom: 'aviso', etapa: 2, grupo: 'andamento' },
   LIBERADA_SEM_CONFERENCIA_ADUANEIRA: { label: 'Liberada sem conferência', tom: 'aviso', etapa: 3, grupo: 'andamento' },
-  DESEMBARACADA_COM_PENDENCIA_LPCO: { label: 'Desembaraçada com pendência (LPCO)', tom: 'aviso', etapa: 3, grupo: 'andamento' },
+  DESEMBARACADA_COM_PENDENCIA_LPCO: { label: 'Desembaraçada · LPCO', tom: 'aviso', etapa: 3, grupo: 'andamento' },
   DESEMBARACADA: { label: 'Desembaraçada', tom: 'aviso', etapa: 3, grupo: 'andamento' },
   AVERBADA_SEM_DIVERGENCIA: { label: 'Averbada', tom: 'ok', etapa: 5, grupo: 'averbada' },
   CANCELADA_PELO_EXPORTADOR: { label: 'Cancelada pelo exportador', tom: 'neutra', etapa: 0, grupo: 'encerrada' },
@@ -57,14 +57,14 @@ export function situacao(status: string | null | undefined): Situacao {
 }
 
 /** Selo de situação: ponto + texto (a cor nunca é o único código). */
-export function SeloSituacao({ status, teste }: { status: string; teste?: boolean }) {
+export function SeloSituacao({ status, teste, semSufixo }: { status: string; teste?: boolean; semSufixo?: boolean }) {
   const s = situacao(status);
   // Em VALIDAÇÃO o selo fica neutro: nada ali vale perante a Receita, não pode parecer "andando".
   const tom: Tom = teste ? 'neutra' : s.tom;
   return (
     <span className={`due-situ due-situ--${tom}`} title={status}>
       {tom !== 'neutra' && <span className="due-ponto" />}
-      {s.label}{teste ? ' · teste' : ''}
+      {s.label}{teste && !semSufixo ? ' · teste' : ''}
     </span>
   );
 }
@@ -103,8 +103,12 @@ export const FundoHero = () => (
 );
 
 /** Ambiente: PRODUÇÃO em branco (vale), VALIDAÇÃO apagado (teste). */
-export const Ambiente = ({ amb }: { amb: string | null | undefined }) => (
-  amb === 'producao'
-    ? <span className="due-amb due-amb--prod">PRODUÇÃO</span>
-    : <span className="due-amb due-amb--val">VALIDAÇÃO</span>
-);
+export const Ambiente = ({ amb, compacto }: { amb: string | null | undefined; compacto?: boolean }) => {
+  const prod = amb === 'producao';
+  const txt = prod ? 'PRODUÇÃO' : 'VALIDAÇÃO';
+  return (
+    <span className={`due-amb ${prod ? 'due-amb--prod' : 'due-amb--val'}`} style={compacto ? { letterSpacing: 0 } : undefined}>
+      {compacto ? txt[0] + txt.slice(1).toLowerCase() : txt}
+    </span>
+  );
+};

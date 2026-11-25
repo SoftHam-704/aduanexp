@@ -223,7 +223,7 @@ async function ambienteCfg(q: Qr): Promise<string> {
  *  (nfes_saida → mic_nfes_saida → mic → crt) e os dados que a DU-E exige uniformes (país, moeda).
  *  Quem monta a query acrescenta filtros (AND ...) e ORDER BY. */
 const SQL_NFES_BASE = `
-  SELECT ns.id AS nfe_saida_id, ns.numero AS nfe_numero, ns.chave_acesso,
+  SELECT ns.id AS nfe_saida_id, ns.numero AS nfe_numero, ns.chave_acesso, ns.criado_em AS nfe_em,
          p.id AS processo_id, p.numero AS processo_numero, p.total_nota, p.moeda_id, p.incoterm_id,
          p.cliente_id, c.razao_social AS cliente_nome,
          COALESCE(p.pais_destino_id, c.pais_id) AS pais_id, pa.nome_pt AS pais_nome,
@@ -323,7 +323,7 @@ export async function crtsElegiveis(req: Request, res: Response, next: NextFunct
       g.nfes.push({
         nfe_saida_id: r.nfe_saida_id, nfe_numero: r.nfe_numero, chave_acesso: r.chave_acesso,
         processo_id: r.processo_id, processo_numero: r.processo_numero, cliente_nome: r.cliente_nome,
-        pais_id: r.pais_id, pais_nome: r.pais_nome, moeda: r.moeda, total_nota: r.total_nota,
+        pais_id: r.pais_id, pais_nome: r.pais_nome, moeda: r.moeda, total_nota: r.total_nota, nfe_em: r.nfe_em,
       });
     }
     // CRTs com DU-E viva (inclusive os que já não têm nota livre)
@@ -356,6 +356,8 @@ export async function crtsElegiveis(req: Request, res: Response, next: NextFunct
         pais_nome: uniq((n) => n.pais_nome).join(' / ') || null,
         moeda: moedas.join(' / ') || null,
         valor_total: g.nfes.reduce((a: number, n: any) => a + Number(n.total_nota || 0), 0),
+        // NF-e mais recente do grupo: CRT antigo sem DU-E aqui quase sempre teve a DU-E feita pelo despachante.
+        ultima_nfe_em: g.nfes.reduce((m: any, n: any) => (n.nfe_em && (!m || n.nfe_em > m) ? n.nfe_em : m), null),
         compativel, motivo,
         nfes: g.nfes, dues_vivas: g.dues_vivas,
       };

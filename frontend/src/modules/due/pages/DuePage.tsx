@@ -96,7 +96,7 @@ function Numeros({ rows, crtsSemDue }: { rows: any[]; crtsSemDue: number | null 
     { r: 'Aguardando averbação', cor: 'var(--due-aviso)', v: String(andando.length), a: andando.length ? `a mais antiga registrada há ${dias} dia${dias === 1 ? '' : 's'}` : 'nenhuma DU-E em andamento' },
     { r: 'Averbadas no mês', cor: 'var(--due-ok)', v: String(averbadasMes), a: 'fecham o fim específico das compras' },
     { r: 'Valor registrado no mês', v: moedas.length ? fmtValor(moedas[0][1], moedas[0][0]) : '—', a: moedas.length > 1 ? `+ ${moedas.length - 1} outra${moedas.length > 2 ? 's' : ''} moeda${moedas.length > 2 ? 's' : ''}` : 'soma das DU-Es registradas' },
-    { r: 'CRTs sem DU-E', v: crtsSemDue == null ? '—' : String(crtsSemDue), a: 'com NF-e autorizada, prontos para criar' },
+    { r: 'CRTs sem DU-E', v: crtsSemDue == null ? '—' : String(crtsSemDue), a: 'com NF-e dos últimos 30 dias' },
   ];
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 10, flex: 'none' }}>
@@ -124,7 +124,9 @@ export function DuePage() {
     setLoading(true);
     api.get('/due').then((r) => setRows(r.data.data || [])).catch(() => setRows([])).finally(() => setLoading(false));
     api.get('/due/crts-elegiveis')
-      .then((r) => setCrtsSemDue((r.data.data || []).filter((g: any) => g.crt_id && g.qtd_nfes > 0 && g.compativel).length))
+      // Só CRT com NF-e dos últimos 30 dias: CRT antigo sem DU-E aqui teve a DU-E feita pelo despachante, fora do sistema.
+      .then((r) => setCrtsSemDue((r.data.data || []).filter((g: any) => g.crt_id && g.qtd_nfes > 0 && g.compativel
+        && g.ultima_nfe_em && Date.now() - new Date(g.ultima_nfe_em).getTime() <= 30 * 86400000).length))
       .catch(() => setCrtsSemDue(null));
   }
   useEffect(() => { load(); }, []);
@@ -194,17 +196,17 @@ export function DuePage() {
               ? 'Nenhuma DU-E ainda. Clique em “Nova DU-E” para criar um rascunho a partir de um CRT com NF-e 7501 autorizadas.'
               : 'Nenhuma DU-E nesta situação.'}
             columns={[
-              { key: 'crt_numero', label: 'CRT', width: 130, mono: true, render: (d: any) => <span style={{ color: G.text }}>{d.crt_numero || '—'}</span> },
-              { key: 'qtd_nfes', label: 'NF-e', width: 70, mono: true, align: 'right', render: (d: any) => d.qtd_nfes },
-              { key: 'processo', label: 'Processos', width: 150, mono: true, render: (d: any) => d.processo || '—' },
+              { key: 'crt_numero', label: 'CRT', width: 112, mono: true, render: (d: any) => <span style={{ color: G.text }}>{d.crt_numero || '—'}</span> },
+              { key: 'qtd_nfes', label: 'NF-e', width: 80, mono: true, align: 'right', render: (d: any) => d.qtd_nfes },
+              { key: 'processo', label: 'Processos', width: 104, mono: true, render: (d: any) => d.processo || '—' },
               { key: 'cliente_nome', label: 'Importador', render: (d: any) => <span style={{ color: G.text }}>{d.cliente_nome || '—'}</span> },
-              { key: 'numero', label: 'Nº DU-E', width: 160, mono: true, render: (d: any) => d.numero ? <span style={{ color: G.text }}>{d.numero}</span> : '—' },
-              { key: 'ambiente', label: 'Ambiente', width: 110, render: (d: any) => <Ambiente amb={d.ambiente} /> },
-              { key: 'status', label: 'Situação', width: 230, sortValue: (d: any) => situacao(d.status).label, render: (d: any) => <SeloSituacao status={d.status} teste={d.ambiente !== 'producao' && !!d.numero} /> },
-              { key: 'valor', label: 'Valor', width: 150, mono: true, align: 'right', sortValue: (d: any) => Number(d.valor || 0), render: (d: any) => fmtValor(d.valor, d.moeda || 'BRL') },
-              { key: 'data_registro', label: 'Registro', width: 110, mono: true, sortValue: (d: any) => d.data_registro_iso || '', render: (d: any) => d.data_registro || '—' },
+              { key: 'numero', label: 'Nº DU-E', width: 140, mono: true, render: (d: any) => d.numero ? <span style={{ color: G.text }}>{d.numero}</span> : '—' },
+              { key: 'ambiente', label: 'Ambiente', width: 100, render: (d: any) => <Ambiente amb={d.ambiente} compacto /> },
+              { key: 'status', label: 'Situação', width: 196, sortValue: (d: any) => situacao(d.status).label, render: (d: any) => <SeloSituacao status={d.status} teste={d.ambiente !== 'producao' && !!d.numero} semSufixo /> },   // neutro em validação; "teste" já está na coluna Ambiente
+              { key: 'valor', label: 'Valor', width: 132, mono: true, align: 'right', sortValue: (d: any) => Number(d.valor || 0), render: (d: any) => fmtValor(d.valor, d.moeda || 'BRL') },
+              { key: 'data_registro', label: 'Registro', width: 100, mono: true, sortValue: (d: any) => d.data_registro_iso || '', render: (d: any) => d.data_registro_iso ? new Date(d.data_registro_iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '—' },
             ]}
-            actionsWidth={120}
+            actionsWidth={96}
             actions={(d: any) => (
               <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
                 {!d.numero && ['RASCUNHO', 'REJEITADA', 'ERRO'].includes(d.status) && (
@@ -244,7 +246,13 @@ function NovaDueModal({ onClose, onCreated, onLote }: { onClose: () => void; onC
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [lote, setLote] = useState<{ feitos: number; total: number; erros: string[] } | null>(null);
 
-  useEffect(() => { api.get('/due/crts-elegiveis').then((r) => setGrupos(r.data.data || [])).catch(() => setGrupos([])).finally(() => setLoading(false)); }, []);
+  // Mais recentes primeiro (pela NF-e mais nova do CRT): os antigos sem DU-E aqui quase sempre tiveram a DU-E feita
+  // pelo despachante — o que interessa hoje está no topo.
+  useEffect(() => {
+    api.get('/due/crts-elegiveis')
+      .then((r) => setGrupos([...(r.data.data || [])].sort((x: any, y: any) => String(y.ultima_nfe_em || '').localeCompare(String(x.ultima_nfe_em || '')))))
+      .catch(() => setGrupos([])).finally(() => setLoading(false));
+  }, []);
 
   const livres = grupos.filter((g) => g.qtd_nfes > 0 && g.compativel);
   const toggle = (k: string) => setSel((s) => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n; });
@@ -300,7 +308,7 @@ function NovaDueModal({ onClose, onCreated, onLote }: { onClose: () => void; onC
                   ? <input type="checkbox" checked={marcado} disabled={!!lote} onChange={() => toggle(g.key)} style={{ flex: 'none', cursor: 'pointer' }} />
                   : <span style={{ width: 14, flex: 'none' }} />}
                 <button onClick={() => (soViva ? onCreated(viva.id) : podeMarcar ? toggle(g.key) : undefined)} disabled={!!lote || bloqueado}
-                  title={soViva ? `Este CRT já tem uma DU-E (${viva.status}) — clique para abrir` : bloqueado ? g.motivo : 'Marcar para criar'}
+                  title={soViva ? `Este CRT já tem uma DU-E (${situacao(viva.status).label}) — clique para abrir` : bloqueado ? g.motivo : 'Marcar para criar'}
                   style={{ display: 'flex', flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'space-between', gap: 10, border: 'none', background: 'transparent', cursor: lote ? 'wait' : bloqueado ? 'not-allowed' : 'pointer', textAlign: 'left', padding: 0 }}>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: 12.5, fontWeight: 600, color: '#fff', fontFamily: mono }}>
@@ -314,12 +322,12 @@ function NovaDueModal({ onClose, onCreated, onLote }: { onClose: () => void; onC
                         : 'Todas as NF-e deste CRT já estão em DU-E'}
                     </div>
                     {bloqueado && <div style={{ fontSize: 12, color: G.risco, marginTop: 2 }}>⚠ {g.motivo}</div>}
-                    {g.qtd_nfes > 0 && viva && <div style={{ fontSize: 12, color: G.aviso, marginTop: 2 }}>Este CRT já tem outra DU-E ({String(viva.status).replace(/_/g, ' ')}) — esta leva só as NF-e restantes.</div>}
+                    {g.qtd_nfes > 0 && viva && <div style={{ fontSize: 12, color: G.aviso, marginTop: 2 }}>Este CRT já tem outra DU-E ({situacao(viva.status).label}) — esta leva só as NF-e restantes.</div>}
                   </div>
                   {soViva ? (
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flex: 'none' }}>
                         <span className="due-situ due-situ--aviso">
-                          JÁ TEM · {String(viva.status || '').replace(/_/g, ' ')}{viva.qtd_nfes ? ` · ${viva.qtd_nfes} NF-e` : ''}
+                          Já tem DU-E · {situacao(viva.status).label}{viva.qtd_nfes ? ` · ${viva.qtd_nfes} NF-e` : ''}
                         </span>
                         <span style={{ fontSize: 12.5, color: '#fff', fontWeight: 600, whiteSpace: 'nowrap' }}>abrir ›</span>
                       </span>

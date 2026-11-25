@@ -178,7 +178,7 @@
 /* ───────────── selo de situação (sinal + texto) ───────────── */
 .due-raiz .due-situ {
   display: inline-flex; align-items: center; gap: 7px; height: 24px; padding: 0 10px 0 9px; border-radius: 99px;
-  font: 600 12px var(--due-f-texto); border: 1px solid; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  font: 600 12px var(--due-f-texto); border: 1px solid; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; flex: none;
 }
 .due-raiz .due-situ--ok { color: var(--due-ok); border-color: color-mix(in srgb, var(--due-ok) 40%, transparent); background: color-mix(in srgb, var(--due-ok) 12%, transparent); }
 .due-raiz .due-situ--aviso { color: var(--due-aviso); border-color: color-mix(in srgb, var(--due-aviso) 40%, transparent); background: color-mix(in srgb, var(--due-aviso) 12%, transparent); }

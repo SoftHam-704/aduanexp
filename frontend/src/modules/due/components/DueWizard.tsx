@@ -776,10 +776,15 @@ function Acompanhamento({ d, nfes, itens }: any) {
   const valor = itens.reduce((a: number, it: any) => a + Number(it.valor_condicao_venda || 0), 0);
   const peso = itens.reduce((a: number, it: any) => a + Number(it.peso_liquido || 0), 0);
   const canal = String(d.canal || '').toLowerCase();
+  // Valor do resumo: na moeda da DU-E, sem centavos (o valor exato está na tabela e no XML).
+  const valorCurto = (() => {
+    try { return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: d.moeda || 'BRL', maximumFractionDigits: 0 }).format(valor); }
+    catch { return `${d.moeda || 'BRL'} ${Math.round(valor).toLocaleString('pt-BR')}`; }
+  })();
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: 12, padding: '16px 32px 18px' }}>
       <div style={{ flex: 1, minWidth: 0, overflowY: 'auto' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1.5fr repeat(4, minmax(0, 1fr))', gap: 10, marginBottom: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.45fr) minmax(0,.8fr) minmax(0,1.15fr) minmax(0,1fr) minmax(0,.8fr)', gap: 10, marginBottom: 12 }}>
           <div className="due-cartao due-kpi">
             <div className="due-kpi__r">Número da DU-E</div>
             <div className="due-kpi__v" style={{ fontFamily: mono, fontSize: 20, fontWeight: 500 }}>{d.numero || '—'}</div>
@@ -788,11 +793,11 @@ function Acompanhamento({ d, nfes, itens }: any) {
           <div className="due-cartao due-kpi">
             <div className="due-kpi__r">Canal</div>
             <div className="due-kpi__v" style={{ fontSize: 22, color: CANAL_TOM[canal] || '#fff' }}>{canal ? canal[0].toUpperCase() + canal.slice(1) : '—'}</div>
-            <div className="due-kpi__a">{canal === 'verde' ? 'sem conferência' : canal ? 'com conferência' : 'ainda não definido'}</div>
+            <div className="due-kpi__a">{canal === 'verde' ? 'sem conferência' : canal ? 'com conferência' : 'sai na apresentação'}</div>
           </div>
           <div className="due-cartao due-kpi">
             <div className="due-kpi__r">Valor</div>
-            <div className="due-kpi__v" style={{ fontSize: 22 }}>{d.moeda || 'BRL'} {brl(valor)}</div>
+            <div className="due-kpi__v" style={{ fontSize: 22 }} title={`${d.moeda || 'BRL'} ${brl(valor)}`}>{valorCurto}</div>
             <div className="due-kpi__a">{itens.length} {itens.length === 1 ? 'item' : 'itens'} · {nfes.length} NF-e</div>
           </div>
           <div className="due-cartao due-kpi">
@@ -860,8 +865,8 @@ function porNota(itens: any[], nfes: any[], cols: number, linha: (it: any) => Re
 
 /** NF-es de exportação da DU-E (1 por GoodsShipment) — só leitura. */
 const ListaNfes = ({ nfes }: { nfes: any[] }) => (
-  <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: '10px 14px', marginBottom: 14, maxHeight: 150, overflowY: 'auto' }}>
-    <div style={{ fontSize: 12, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.05em', color: G.subtle, marginBottom: 5 }}>
+  <div className="due-cartao" style={{ padding: '10px 14px', marginBottom: 12, maxHeight: 150, overflowY: 'auto' }}>
+    <div style={{ fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.06em', color: G.subtle, marginBottom: 5 }}>
       NF-e de exportação {nfes.length === 1 ? 'referenciada' : `desta DU-E (${nfes.length})`}
     </div>
     {nfes.length === 0 && <div style={{ fontSize: 12, color: G.muted }}>—</div>}
