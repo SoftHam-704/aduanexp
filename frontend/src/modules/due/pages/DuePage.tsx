@@ -6,15 +6,15 @@ import { DataGrid } from '@/shared/components/DataGrid';
 
 // DU-E (Declaração Única de Exportação — Siscomex Portal Único). Lista × detalhe (selectedId null = lista);
 // modais e subcomponentes SEMPRE no escopo do módulo (nunca definidos dentro do render).
-// Identidade visual própria desde 25/11/2026: tudo sob `.due-raiz` (../due-raiz.css, protótipo aprovado em
+// Identidade visual própria desde 25/11/2026: tudo sob `.id-raiz` (../id-raiz.css, protótipo aprovado em
 // DS/AduanExp DU-E Identidade.html). Cor é SINAL: teal = averbada, âmbar = em andamento/atenção, vermelho = recusa.
 
 const G = {
   card: 'var(--ae-panel)', border: 'var(--ae-border)', text: 'var(--ae-text)', muted: 'var(--ae-text-subtle)',
-  panelSolid: 'var(--due-cartao)', input: 'var(--ae-input-bg)',
-  aviso: 'var(--due-aviso)', ok: 'var(--due-ok)', risco: 'var(--due-risco)', texto2: 'var(--due-texto-2)',
+  panelSolid: 'var(--id-cartao)', input: 'var(--ae-input-bg)',
+  aviso: 'var(--id-aviso)', ok: 'var(--id-ok)', risco: 'var(--id-risco)', texto2: 'var(--id-texto-2)',
 };
-const mono = 'var(--due-f-tecnica)';
+const mono = 'var(--id-f-tecnica)';
 const Ico = ({ d, size = 16, color = 'currentColor' }: { d: string; size?: number; color?: string }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: d }} />
 );
@@ -47,10 +47,10 @@ function InformarRegistroModal({ alvo, onClose, onSaved }: { alvo: { id: string;
     <div style={scrim}>
       <div style={{ ...janela, width: 500, padding: 22, display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div>
-          <div className="due-titulo" style={{ fontSize: 18, fontWeight: 700, color: '#fff' }}>Informar DU-E registrada — {alvo.processo}</div>
+          <div className="id-titulo" style={{ fontSize: 18, fontWeight: 700, color: '#fff' }}>Informar DU-E registrada — {alvo.processo}</div>
           <div style={{ fontSize: 12.5, color: G.muted, marginTop: 4, lineHeight: 1.5 }}>Use quando o despachante (ou você) registrou a DU-E direto no Portal Único. O número volta para o sistema.</div>
         </div>
-        {err && <div style={{ background: 'color-mix(in srgb, var(--due-risco) 12%, transparent)', color: G.risco, padding: '8px 12px', borderRadius: 10, fontSize: 13 }}>⚠ {err}</div>}
+        {err && <div style={{ background: 'color-mix(in srgb, var(--id-risco) 12%, transparent)', color: G.risco, padding: '8px 12px', borderRadius: 10, fontSize: 13 }}>⚠ {err}</div>}
         <label style={lbl}>Número da DU-E<input value={numero} onChange={(e) => setNumero(e.target.value.toUpperCase())} placeholder="26BR0014042272" maxLength={20} style={{ ...inp, fontFamily: mono }} autoFocus /></label>
         <label style={lbl}>Data do registro (opcional)<input type="date" value={data} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setData(e.target.value)} style={inp} /></label>
         <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, color: G.text, cursor: 'pointer', lineHeight: 1.5 }}>
@@ -58,8 +58,8 @@ function InformarRegistroModal({ alvo, onClose, onSaved }: { alvo: { id: string;
           <span>Registrada no Portal de <b>PRODUÇÃO</b> (não é treinamento/validação). Só assim o número vai para o Hub, o checklist e o campo 36 do MIC.</span>
         </label>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-          <button onClick={onClose} className="due-btn due-btn--sec">Cancelar</button>
-          <button onClick={salvar} disabled={sv || !numero.trim()} className="due-btn due-btn--acao">{sv ? 'Salvando…' : 'Salvar'}</button>
+          <button onClick={onClose} className="id-btn id-btn--sec">Cancelar</button>
+          <button onClick={salvar} disabled={sv || !numero.trim()} className="id-btn id-btn--acao">{sv ? 'Salvando…' : 'Salvar'}</button>
         </div>
       </div>
     </div>
@@ -69,10 +69,10 @@ function InformarRegistroModal({ alvo, onClose, onSaved }: { alvo: { id: string;
 type Filtro = 'todas' | 'rascunho' | 'andamento' | 'averbada' | 'problema';
 const FILTROS: { k: Filtro; t: string; cor?: string }[] = [
   { k: 'todas', t: 'Todas' },
-  { k: 'rascunho', t: 'Rascunho', cor: 'var(--due-texto-3)' },
-  { k: 'andamento', t: 'Aguardando averbação', cor: 'var(--due-aviso)' },
-  { k: 'averbada', t: 'Averbadas', cor: 'var(--due-ok)' },
-  { k: 'problema', t: 'Com problema', cor: 'var(--due-risco)' },
+  { k: 'rascunho', t: 'Rascunho', cor: 'var(--id-texto-3)' },
+  { k: 'andamento', t: 'Aguardando averbação', cor: 'var(--id-aviso)' },
+  { k: 'averbada', t: 'Averbadas', cor: 'var(--id-ok)' },
+  { k: 'problema', t: 'Com problema', cor: 'var(--id-risco)' },
 ];
 const grupoDe = (d: any): Filtro => {
   const g = situacao(d.status).grupo;
@@ -93,18 +93,18 @@ function Numeros({ rows, crtsSemDue }: { rows: any[]; crtsSemDue: number | null 
   const moedas = [...porMoeda.entries()].sort((a, b) => b[1] - a[1]);
   const dias = diasDesde(maisAntiga);
   const kpis = [
-    { r: 'Aguardando averbação', cor: 'var(--due-aviso)', v: String(andando.length), a: andando.length ? `a mais antiga registrada há ${dias} dia${dias === 1 ? '' : 's'}` : 'nenhuma em produção (teste não conta)' },
-    { r: 'Averbadas no mês', cor: 'var(--due-ok)', v: String(averbadasMes), a: 'só produção · fecham o fim específico' },
-    { r: 'Valor registrado no mês', v: moedas.length ? fmtValor(moedas[0][1], moedas[0][0]) : '—', a: moedas.length > 1 ? `+ ${moedas.length - 1} outra${moedas.length > 2 ? 's' : ''} moeda${moedas.length > 2 ? 's' : ''}` : 'soma das DU-Es registradas' },
-    { r: 'CRTs sem DU-E', v: crtsSemDue == null ? '—' : String(crtsSemDue), a: 'com NF-e dos últimos 30 dias' },
+    { r: 'Aguardando averbação', sup: 'id-sup-papel', cor: 'var(--id-aviso)', v: String(andando.length), a: andando.length ? `a mais antiga registrada há ${dias} dia${dias === 1 ? '' : 's'}` : 'nenhuma em produção (teste não conta)' },
+    { r: 'Averbadas no mês', sup: 'id-sup-marca', cor: 'var(--id-ok)', v: String(averbadasMes), a: 'só produção · fecham o fim específico' },
+    { r: 'Valor registrado no mês', sup: 'id-sup-meiotom', v: moedas.length ? fmtValor(moedas[0][1], moedas[0][0]) : '—', a: moedas.length > 1 ? `+ ${moedas.length - 1} outra${moedas.length > 2 ? 's' : ''} moeda${moedas.length > 2 ? 's' : ''}` : 'soma das DU-Es registradas' },
+    { r: 'CRTs sem DU-E', sup: '', v: crtsSemDue == null ? '—' : String(crtsSemDue), a: 'com NF-e dos últimos 30 dias' },
   ];
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 10, flex: 'none' }}>
       {kpis.map((k, i) => (
-        <div key={k.r} className="due-cartao due-kpi due-sobe" style={{ animationDelay: `${i * 40}ms` }}>
-          <div className="due-kpi__r">{k.cor && <span className="due-ponto" style={{ color: k.cor, width: 8, height: 8 }} />}{k.r}</div>
-          <div className="due-kpi__v" title={k.v}>{k.v}</div>
-          <div className="due-kpi__a">{k.a}</div>
+        <div key={k.r} className={`id-cartao id-kpi id-sobe ${k.sup}`} style={{ animationDelay: `${i * 40}ms` }}>
+          <div className="id-kpi__r">{k.cor && <span className="id-ponto" style={{ color: k.cor, width: 8, height: 8 }} />}{k.r}</div>
+          <div className="id-kpi__v" title={k.v}>{k.v}</div>
+          <div className="id-kpi__a">{k.a}</div>
         </div>
       ))}
     </div>
@@ -157,39 +157,39 @@ export function DuePage() {
 
   if (selectedId) {
     return (
-      <div className="due-raiz" style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <div className="id-raiz" style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         <DueDetail id={selectedId} onClose={() => { setSelectedId(null); load(); }} />
       </div>
     );
   }
 
   return (
-    <div className="due-raiz" style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      <div className="due-hero" style={{ padding: '22px 32px 16px' }}>
+    <div className="id-raiz" style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <div className="id-hero" style={{ padding: '22px 32px 16px' }}>
         <FundoHero />
         <div style={{ maxWidth: 1480, margin: '0 auto', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 20 }}>
           <div style={{ minWidth: 0 }}>
-            <div className="due-sobretitulo">Exportação · Portal Único Siscomex</div>
-            <h1 className="due-titulo-hero">DU-E <span>Declaração Única de Exportação</span></h1>
-            <div style={{ fontSize: 13, color: 'var(--due-texto-2)' }}>Do CRT à averbação, sem abrir o Siscomex. Uma DU-E por CRT, com todas as NF-e de exportação dele.</div>
+            <div className="id-sobretitulo">Exportação · Portal Único Siscomex</div>
+            <h1 className="id-titulo-hero">DU-E <span>Declaração Única de Exportação</span></h1>
+            <div style={{ fontSize: 13, color: 'var(--id-texto-2)' }}>Do CRT à averbação, sem abrir o Siscomex. Uma DU-E por CRT, com todas as NF-e de exportação dele.</div>
           </div>
-          <button onClick={() => setShowNovo(true)} className="due-btn due-btn--acao" style={{ flex: 'none' }}><Ico d={I.plus} size={15} /> Nova DU-E</button>
+          <button onClick={() => setShowNovo(true)} className="id-btn id-btn--acao" style={{ flex: 'none' }}><Ico d={I.plus} size={15} /> Nova DU-E</button>
         </div>
         <div style={{ maxWidth: 1480, margin: '14px auto 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }} role="group" aria-label="Filtrar por situação">
             {FILTROS.map((f) => (
-              <button key={f.k} className="due-pil" aria-pressed={filtro === f.k} onClick={() => setFiltro(f.k)}>
-                {f.cor && <span className="due-ponto" style={{ color: f.cor }} />}{f.t} <span className="due-n">{contagem[f.k]}</span>
+              <button key={f.k} className="id-pil" aria-pressed={filtro === f.k} onClick={() => setFiltro(f.k)}>
+                {f.cor && <span className="id-ponto" style={{ color: f.cor }} />}{f.t} <span className="id-n">{contagem[f.k]}</span>
               </button>
             ))}
           </div>
-          <span style={{ fontSize: 12.5, color: 'var(--due-texto-3)' }}>O Portal é consultado toda manhã às 06:30 · para ver agora, abra a DU-E e use Consultar</span>
+          <span style={{ fontSize: 12.5, color: 'var(--id-texto-3)' }}>O Portal é consultado toda manhã às 06:30 · para ver agora, abra a DU-E e use Consultar</span>
         </div>
       </div>
 
       <div style={{ maxWidth: 1480, margin: '14px auto 0', padding: '0 32px 20px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
         <Numeros rows={rows} crtsSemDue={crtsSemDue} />
-        <div className="due-cartao" style={{ overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        <div className="id-cartao" style={{ overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <DataGrid
             rows={visiveis} loading={loading} rowKey={(d: any) => d.id} fill onRowClick={(d: any) => setSelectedId(d.id)}
             emptyText={filtro === 'todas'
@@ -210,10 +210,10 @@ export function DuePage() {
             actions={(d: any) => (
               <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
                 {!d.numero && ['RASCUNHO', 'REJEITADA', 'ERRO'].includes(d.status) && (
-                  <button className="due-icone" onClick={(e) => { e.stopPropagation(); setInformando({ id: d.id, processo: d.crt_numero ? `CRT ${d.crt_numero}` : `processo ${d.processo}` }); }} title="Informar DU-E registrada (pelo despachante ou direto no Portal)" style={{ color: G.ok }}><Ico d={I.check} size={15} /></button>
+                  <button className="id-icone" onClick={(e) => { e.stopPropagation(); setInformando({ id: d.id, processo: d.crt_numero ? `CRT ${d.crt_numero}` : `processo ${d.processo}` }); }} title="Informar DU-E registrada (pelo despachante ou direto no Portal)" style={{ color: G.ok }}><Ico d={I.check} size={15} /></button>
                 )}
-                <button className="due-icone" onClick={(e) => { e.stopPropagation(); baixarPacote(d.id, d.crt_numero ? `CRT_${d.crt_numero}` : `processo_${d.processo}`); }} title="Baixar pacote de dados (planilha para quem registra a DU-E)" style={{ color: G.texto2 }}><Ico d={I.download} size={15} /></button>
-                <button className="due-icone" onClick={(e) => { e.stopPropagation(); excluir(d.id, d.numero, d.crt_numero ? `do CRT ${d.crt_numero}` : `do processo ${d.processo}`); }} title="Excluir" style={{ color: G.risco }}><Ico d={I.trash} size={15} /></button>
+                <button className="id-icone" onClick={(e) => { e.stopPropagation(); baixarPacote(d.id, d.crt_numero ? `CRT_${d.crt_numero}` : `processo_${d.processo}`); }} title="Baixar pacote de dados (planilha para quem registra a DU-E)" style={{ color: G.texto2 }}><Ico d={I.download} size={15} /></button>
+                <button className="id-icone" onClick={(e) => { e.stopPropagation(); excluir(d.id, d.numero, d.crt_numero ? `do CRT ${d.crt_numero}` : `do processo ${d.processo}`); }} title="Excluir" style={{ color: G.risco }}><Ico d={I.trash} size={15} /></button>
               </div>
             )}
           />
@@ -284,12 +284,12 @@ function NovaDueModal({ onClose, onCreated, onLote }: { onClose: () => void; onC
       <div style={{ ...janela, width: 780, maxWidth: '100%', maxHeight: '82vh', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         <div style={{ padding: '14px 20px', borderBottom: `1px solid ${G.border}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flex: 'none' }}>
           <div>
-            <div className="due-titulo" style={{ fontSize: 18, fontWeight: 700, color: '#fff' }}>Nova DU-E — escolha o CRT</div>
-            <div style={{ fontSize: 12, color: 'var(--due-texto-3)' }}>Uma DU-E leva todas as NF-e 7501 autorizadas do CRT. Quem já tem DU-E aparece marcado — clique para abrir.</div>
+            <div className="id-titulo" style={{ fontSize: 18, fontWeight: 700, color: '#fff' }}>Nova DU-E — escolha o CRT</div>
+            <div style={{ fontSize: 12, color: 'var(--id-texto-3)' }}>Uma DU-E leva todas as NF-e 7501 autorizadas do CRT. Quem já tem DU-E aparece marcado — clique para abrir.</div>
           </div>
-          <button onClick={onClose} className="due-icone" aria-label="Fechar" style={{ color: '#fff' }}><Ico d={I.x} size={17} /></button>
+          <button onClick={onClose} className="id-icone" aria-label="Fechar" style={{ color: '#fff' }}><Ico d={I.x} size={17} /></button>
         </div>
-        {err && <div style={{ background: 'color-mix(in srgb, var(--due-risco) 12%, transparent)', color: G.risco, padding: '8px 20px', fontSize: 12.5, flex: 'none' }}>⚠ {err}</div>}
+        {err && <div style={{ background: 'color-mix(in srgb, var(--id-risco) 12%, transparent)', color: G.risco, padding: '8px 20px', fontSize: 12.5, flex: 'none' }}>⚠ {err}</div>}
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
           {loading && <div style={{ padding: 24, textAlign: 'center', color: G.muted, fontSize: 12.5 }}>Carregando…</div>}
           {!loading && grupos.length === 0 && <div style={{ padding: 24, textAlign: 'center', color: G.muted, fontSize: 12.5 }}>Nenhuma NF-e elegível — emita a NF-e 7501 de exportação primeiro.</div>}
@@ -314,9 +314,9 @@ function NovaDueModal({ onClose, onCreated, onLote }: { onClose: () => void; onC
                     <div style={{ fontSize: 12.5, fontWeight: 600, color: '#fff', fontFamily: mono }}>
                       {g.crt_numero ? `CRT ${g.crt_numero}` : `NF-e ${g.nfes[0]?.nfe_numero ?? ''} · sem CRT`}
                       {g.qtd_nfes > 0 && <span style={{ color: G.texto2, fontWeight: 700 }}> · {g.qtd_nfes} NF-e</span>}
-                      {g.qtd_nfes > 0 && <span style={{ color: 'var(--due-texto-3)', fontWeight: 400 }}> · {fmtValor(g.valor_total, g.moeda)}</span>}
+                      {g.qtd_nfes > 0 && <span style={{ color: 'var(--id-texto-3)', fontWeight: 400 }}> · {fmtValor(g.valor_total, g.moeda)}</span>}
                     </div>
-                    <div style={{ fontSize: 12, color: 'var(--due-texto-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <div style={{ fontSize: 12, color: 'var(--id-texto-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {g.qtd_nfes > 0
                         ? `Processo${g.processos.length === 1 ? '' : 's'} ${g.processos.join(', ')} · ${g.importadores.join(' / ') || 'sem importador'}${g.pais_nome ? ` · ${g.pais_nome}` : ''}`
                         : 'Todas as NF-e deste CRT já estão em DU-E'}
@@ -326,12 +326,12 @@ function NovaDueModal({ onClose, onCreated, onLote }: { onClose: () => void; onC
                   </div>
                   {soViva ? (
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flex: 'none' }}>
-                        <span className="due-situ due-situ--aviso">
+                        <span className="id-situ id-situ--aviso">
                           Já tem DU-E · {situacao(viva.status).label}{viva.qtd_nfes ? ` · ${viva.qtd_nfes} NF-e` : ''}
                         </span>
                         <span style={{ fontSize: 12.5, color: '#fff', fontWeight: 600, whiteSpace: 'nowrap' }}>abrir ›</span>
                       </span>
-                    ) : podeMarcar ? <span style={{ fontSize: 12, color: 'var(--due-texto-3)', whiteSpace: 'nowrap' }}>{marcado ? 'marcado' : 'marcar'}</span> : null}
+                    ) : podeMarcar ? <span style={{ fontSize: 12, color: 'var(--id-texto-3)', whiteSpace: 'nowrap' }}>{marcado ? 'marcado' : 'marcar'}</span> : null}
                 </button>
               </div>
             );
@@ -340,7 +340,7 @@ function NovaDueModal({ onClose, onCreated, onLote }: { onClose: () => void; onC
         {/* Barra de ação do lote — fica FORA da área rolável, sempre visível. */}
         {livres.length > 0 && (
           <div style={{ padding: '10px 20px', borderTop: `1px solid ${G.border}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flex: 'none' }}>
-            <button onClick={marcarTodos} disabled={!!lote} className="due-btn due-btn--sec due-btn--compacto">
+            <button onClick={marcarTodos} disabled={!!lote} className="id-btn id-btn--sec id-btn--compacto">
               {sel.size === livres.length ? 'Desmarcar todos' : `Marcar todos (${livres.length})`}
             </button>
             {lote ? (
@@ -348,7 +348,7 @@ function NovaDueModal({ onClose, onCreated, onLote }: { onClose: () => void; onC
                 Criando {lote.feitos}/{lote.total}…{lote.erros.length ? ` · ${lote.erros.length} com erro` : ''}
               </span>
             ) : (
-              <button onClick={criarLote} disabled={!sel.size} className="due-btn due-btn--acao">
+              <button onClick={criarLote} disabled={!sel.size} className="id-btn id-btn--acao">
                 <Ico d={I.plus} size={14} />
                 Criar {sel.size || ''} DU-E{sel.size === 1 ? '' : 's'}
               </button>

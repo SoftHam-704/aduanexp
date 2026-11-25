@@ -1,8 +1,8 @@
-import './../due-raiz.css';
+import '@/shared/styles/identidade.css';
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
 // Peças visuais da identidade da DU-E (25/11/2026) — usadas pela lista (DuePage) e pelo assistente
-// (DueWizard). As classes moram em ../due-raiz.css, sob `.due-raiz`.
+// (DueWizard). As classes moram em ../id-raiz.css, sob `.id-raiz`.
 // ════════════════════════════════════════════════════════════════════════════════════════════
 
 export type Tom = 'ok' | 'aviso' | 'risco' | 'neutra';
@@ -62,8 +62,8 @@ export function SeloSituacao({ status, teste, semSufixo }: { status: string; tes
   // Em VALIDAÇÃO o selo fica neutro: nada ali vale perante a Receita, não pode parecer "andando".
   const tom: Tom = teste ? 'neutra' : s.tom;
   return (
-    <span className={`due-situ due-situ--${tom}`} title={status}>
-      {tom !== 'neutra' && <span className="due-ponto" />}
+    <span className={`id-situ id-situ--${tom}`} title={status}>
+      {tom !== 'neutra' && <span className="id-ponto" />}
       {s.label}{teste && !semSufixo ? ' · teste' : ''}
     </span>
   );
@@ -72,15 +72,15 @@ export function SeloSituacao({ status, teste, semSufixo }: { status: string; tes
 /** Fios sedosos do hero (estáticos). Coordenadas num quadro de 1366×220, esticado à largura. */
 export function Fios() {
   return (
-    <svg className="due-fios" viewBox="0 0 1366 220" preserveAspectRatio="none" aria-hidden="true">
+    <svg className="id-fios" viewBox="0 0 1366 220" preserveAspectRatio="none" aria-hidden="true">
       <defs>
-        <linearGradient id="due-fio" x1="0" x2="1" y1="0" y2="0">
+        <linearGradient id="id-fio" x1="0" x2="1" y1="0" y2="0">
           <stop offset="0" stopColor="#b4c8c8" stopOpacity="0" />
           <stop offset=".45" stopColor="#d9e7e7" stopOpacity=".55" />
           <stop offset="1" stopColor="#5b969c" stopOpacity="0" />
         </linearGradient>
       </defs>
-      <g fill="none" stroke="url(#due-fio)" strokeWidth="1.1">
+      <g fill="none" stroke="url(#id-fio)" strokeWidth="1.1">
         <path d="M-20 170 C 260 60, 520 210, 820 110 S 1250 30, 1390 90" />
         <path d="M-20 176 C 270 70, 530 214, 830 118 S 1250 40, 1390 98" strokeOpacity=".8" />
         <path d="M-20 182 C 280 82, 540 218, 840 126 S 1250 52, 1390 108" strokeOpacity=".6" />
@@ -97,8 +97,8 @@ export function Fios() {
 export const FundoHero = () => (
   <>
     <Fios />
-    <div className="due-pontos" />
-    <span className="due-mais" style={{ right: 46, top: 18 }} />
+    <div className="id-pontos" />
+    <span className="id-mais" style={{ right: 46, top: 18 }} />
   </>
 );
 
@@ -107,7 +107,7 @@ export const Ambiente = ({ amb, compacto }: { amb: string | null | undefined; co
   const prod = amb === 'producao';
   const txt = prod ? 'PRODUÇÃO' : 'VALIDAÇÃO';
   return (
-    <span className={`due-amb ${prod ? 'due-amb--prod' : 'due-amb--val'}`} style={compacto ? { letterSpacing: 0 } : undefined}>
+    <span className={`id-amb ${prod ? 'id-amb--prod' : 'id-amb--val'}`} style={compacto ? { letterSpacing: 0 } : undefined}>
       {compacto ? txt[0] + txt.slice(1).toLowerCase() : txt}
     </span>
   );

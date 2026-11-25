@@ -1,0 +1,263 @@
+/*
+ * IDENTIDADE NOVA DO ADUANEXP (Hamilton, 25/11/2026) — nasceu na DU-E e vai sendo aplicada tela por tela
+ * (DU-E primeiro; Processos em seguida). Antes chamava `due-raiz.css` (prefixo `due-`); agora é tema do sistema.
+ *
+ * TUDO aqui mora sob `.id-raiz`: nenhuma regra solta, nenhuma variável em :root. Tela que não envolve o
+ * conteúdo em `.id-raiz` não muda. Dentro dela, os tokens `--ae-*` do app são REDEFINIDOS, então os
+ * componentes compartilhados (DataGrid, etc.) herdam a identidade sem serem tocados.
+ *
+ * CONTRASTE ENTRE SUPERFÍCIES (o que faz o quadro de referência ser bonito — pedido do dono): o cartão
+ * escolhe a superfície pelo SIGNIFICADO, como no BI do RepOne:
+ *   · `id-sup-papel`  (branco)          → atenção/risco ("aguardando", "confira antes de transmitir")
+ *   · `id-sup-marca`  (petróleo→teal)   → positivo/neutro de destaque ("averbadas", número registrado)
+ *   · `id-sup-meiotom`(pontos no canto) → narrativa ("caminho até a averbação")
+ *   · escura (padrão `id-cartao`)       → tabela, lista e todo o resto
+ * Limite por tela: até 2 papel, 2 marca, 1 meio-tom; nunca duas iguais vizinhas; marca NUNCA leva
+ * risco/atenção (vermelho e âmbar não têm contraste sobre teal). Cada superfície redefine os tokens de texto,
+ * borda e SINAL dentro dela — no papel, teal/âmbar/vermelho viram as versões "tinta" (contraste ≥ 4,5:1).
+ *
+ * Linguagem: quadro petróleo/teal sobre abismo (mesma família do Financeiro do RepOne) — fios, marca "+",
+ * grade de pontos, pílulas, cartão de borda fina e raio generoso. Só a LINGUAGEM; nenhum logotipo de terceiros.
+ * Regras herdadas do BI do RepOne (DS/REFERENCIA-IDENTIDADE-BI-REPONE.md):
+ *   · cor é SINAL, não decoração: teal = ok/averbada, âmbar = atenção/aguardando, vermelho = risco/recusa;
+ *     sinal entra por elemento (ponto, selo, número), nunca como moldura; selo sempre com texto (nunca só cor);
+ *   · piso de 12px; números com largura igual (tabular); dado técnico (chave, NCM, RUC, nº) em fonte técnica;
+ *   · efeitos estáticos — nada se move sozinho; prefers-reduced-motion respeitado.
+ * Protótipo aprovado: DS/AduanExp DU-E Identidade.html.
+ *
+ * Fontes DENTRO do pacote (nunca do Google em tempo de execução):
+ *   · títulos: Satoshi (ITF Free Font License 2.0 — uso comercial e auto-hospedagem permitidos; PROIBIDO
+ *     alterar o arquivo). public/fonts/satoshi/ guarda o woff2 OFICIAL e a licença, como vieram do fontshare.com.
+ *   · texto e números: Inter (fontsource); dado técnico: JetBrains Mono (fontsource).
+ */
+@import "@fontsource-variable/inter/index.css";
+@import "@fontsource-variable/jetbrains-mono/index.css";
+
+@font-face {
+  font-family: "AE Titulo";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 900;
+  src: url(/fonts/satoshi/Satoshi-Variable.woff2) format("woff2");
+}
+
+@keyframes id-sobe { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+.id-raiz {
+  /* ── paleta (pixels do quadro; os escuros carregam uma pitada de teal, nunca neutro puro) ── */
+  --id-abismo: #041113;
+  --id-abismo-2: #081818;
+  --id-cartao: #0c1214;
+  --id-cartao-2: #0f1a1d;
+  --id-petroleo: #033745;
+  --id-petroleo-2: #194955;
+  --id-teal-marca: #017d97;
+  --id-teal-vivo: #248ca3;
+  --id-nevoa: #5b969c;
+  --id-borda: #2a3a3c;
+  --id-fio: #485858;
+  --id-contorno: #a9bcbc;
+  --id-texto: #eaf3f3;
+  --id-texto-2: #b4c8c8;
+  --id-texto-3: #8fa9a9;
+  --id-tinta: #07242c;          /* texto sobre branco */
+  --id-forte: #ffffff;          /* número/título de destaque dentro de cartão */
+  /* ── sinais ── */
+  --id-ok: #2ed4be;
+  --id-aviso: #f59e0a;
+  --id-risco: #f93f4e;
+  /* ── forma, movimento, letra ── */
+  --id-raio: 14px;
+  --id-pilula: 999px;
+  --id-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --id-f-titulo: "AE Titulo", "Inter Variable", system-ui, sans-serif;
+  --id-f-texto: "Inter Variable", system-ui, sans-serif;
+  --id-f-tecnica: "JetBrains Mono Variable", ui-monospace, monospace;
+
+  /* ── tokens do app redefinidos (componentes compartilhados herdam) ── */
+  --ae-panel: var(--id-cartao);
+  --ae-panel-solid: var(--id-cartao);
+  --ae-surface: var(--id-cartao-2);
+  --ae-border: var(--id-borda);
+  --ae-hairline: rgba(42, 58, 60, 0.6);
+  --ae-grid: rgba(42, 58, 60, 0.45);
+  --ae-hover: rgba(36, 140, 163, 0.06);
+  --ae-input-bg: #0a1517;
+  --ae-text: var(--id-texto);
+  --ae-fg: var(--id-texto);
+  --ae-text-muted: var(--id-texto-2);
+  --ae-muted: var(--id-texto-2);
+  --ae-text-subtle: var(--id-texto-3);
+  --ae-subtle: var(--id-texto-3);
+  --ae-accent: var(--id-ok);
+  --ae-accent-bright: var(--id-ok);
+  --ae-accent-soft: rgba(46, 212, 190, 0.12);
+  --ae-accent-edge: rgba(46, 212, 190, 0.4);
+  --ae-grid-tech: var(--id-f-tecnica);
+  --ae-grid-th-font: var(--id-f-texto);
+  --ae-grid-th-size: 12px;
+  --ae-grid-th-weight: 600;
+  --ae-grid-th-ls: 0.06em;
+
+  background: var(--id-abismo);
+  color: var(--id-texto);
+  font-family: var(--id-f-texto);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  color-scheme: dark;
+}
+
+/* ───────────── hero: fios, "+", grade de pontos (estáticos) ───────────── */
+.id-raiz .id-hero {
+  position: relative;
+  overflow: hidden;
+  flex: none;
+  background: radial-gradient(120% 140% at 85% 0%, var(--id-petroleo-2) 0%, var(--id-petroleo) 34%, var(--id-abismo) 78%);
+  border-bottom: 1px solid var(--id-borda);
+}
+.id-raiz .id-hero > * { position: relative; }
+.id-raiz .id-hero > .id-fios,
+.id-raiz .id-hero > .id-pontos,
+.id-raiz .id-hero > .id-mais { position: absolute; pointer-events: none; }
+.id-raiz .id-fios { inset: 0; width: 100%; height: 100%; }
+.id-raiz .id-pontos {
+  right: 0; top: 0; width: 46%; height: 100%; opacity: 0.35;
+  background-image: radial-gradient(circle, var(--id-texto-2) 1px, transparent 1.4px);
+  background-size: 12px 12px;
+  -webkit-mask-image: linear-gradient(225deg, #000 0%, transparent 70%);
+  mask-image: linear-gradient(225deg, #000 0%, transparent 70%);
+}
+.id-raiz .id-mais { width: 22px; height: 22px; }
+.id-raiz .id-mais::before, .id-raiz .id-mais::after { content: ""; position: absolute; background: rgba(234, 243, 243, 0.75); }
+.id-raiz .id-mais::before { left: 50%; top: 0; width: 1px; height: 100%; }
+.id-raiz .id-mais::after { top: 50%; left: 0; height: 1px; width: 100%; }
+
+.id-raiz .id-sobretitulo { font: 600 12px var(--id-f-texto); letter-spacing: 0.28em; text-transform: uppercase; color: var(--id-texto-3); }
+.id-raiz .id-titulo-hero { margin: 4px 0 2px; font: 700 38px/1 var(--id-f-titulo); letter-spacing: -0.015em; color: #fff; display: flex; align-items: baseline; gap: 14px; white-space: nowrap; }
+.id-raiz .id-titulo-hero span { font: 400 21px/1 var(--id-f-titulo); color: var(--id-texto-2); letter-spacing: 0; }
+.id-raiz .id-titulo { font-family: var(--id-f-titulo); }
+
+/* cabeçalho do detalhe (DU-E aberta) */
+.id-raiz .id-det-cab {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 14px 32px; border-bottom: 1px solid var(--id-borda);
+  background: linear-gradient(90deg, var(--id-petroleo) 0%, var(--id-abismo) 70%);
+}
+
+/* ───────────── pílulas ───────────── */
+.id-raiz .id-pil {
+  display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 14px;
+  border-radius: var(--id-pilula); border: 1px solid var(--id-contorno); background: transparent;
+  color: var(--id-texto); font: 600 12.5px var(--id-f-texto); white-space: nowrap; cursor: pointer;
+  transition: transform 0.2s var(--id-ease), background-color 0.2s var(--id-ease);
+}
+.id-raiz .id-pil:hover { transform: translateY(-1px); }
+.id-raiz .id-pil .id-n { color: var(--id-texto-2); }
+.id-raiz .id-pil[aria-pressed="true"] { background: #fff; border-color: #fff; color: var(--id-tinta); }
+.id-raiz .id-pil[aria-pressed="true"] .id-n { color: #2c4a50; }
+.id-raiz .id-ponto { width: 7px; height: 7px; border-radius: 99px; background: currentColor; display: inline-block; flex: none; }
+
+/* ───────────── botões (pílula) ───────────── */
+.id-raiz .id-btn {
+  display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px;
+  border-radius: var(--id-pilula); font: 600 13px var(--id-f-texto); white-space: nowrap; cursor: pointer;
+  border: 1px solid transparent; transition: transform 0.2s var(--id-ease), opacity 0.2s var(--id-ease);
+}
+.id-raiz .id-btn:hover:not(:disabled) { transform: translateY(-1px); }
+.id-raiz .id-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.id-raiz .id-btn--acao { background: #fff; color: var(--id-tinta); border-color: #fff; }
+.id-raiz .id-btn--marca { background: var(--id-teal-marca); color: #fff; border-color: var(--id-teal-marca); }
+.id-raiz .id-btn--sec { background: transparent; color: var(--id-texto); border-color: var(--id-contorno); }
+.id-raiz .id-btn--aviso { background: transparent; color: var(--id-aviso); border-color: color-mix(in srgb, var(--id-aviso) 55%, transparent); }
+.id-raiz .id-btn--fantasma { background: transparent; color: var(--id-texto-2); }
+.id-raiz .id-btn--compacto { height: 30px; padding: 0 12px; font-size: 12.5px; }
+.id-raiz .id-icone { background: none; border: none; cursor: pointer; padding: 5px; border-radius: 8px; display: inline-grid; place-items: center; }
+.id-raiz .id-icone:hover { background: rgba(255, 255, 255, 0.06); }
+
+/* ───────────── cartões ───────────── */
+.id-raiz .id-cartao {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--id-teal-vivo) 7%, var(--id-cartao)) 0%, var(--id-cartao) 62%);
+  border: 1px solid var(--id-borda);
+  border-radius: var(--id-raio);
+}
+.id-raiz .id-sobe { animation: id-sobe 320ms var(--id-ease) both; }
+.id-raiz .id-kpi { padding: 12px 16px; min-width: 0; }
+.id-raiz .id-kpi__r { font: 600 12px var(--id-f-texto); letter-spacing: 0.06em; text-transform: uppercase; color: var(--id-texto-3); display: flex; align-items: center; gap: 7px; }
+.id-raiz .id-kpi__v { font: 500 28px/1.1 var(--id-f-titulo); color: var(--id-forte); margin-top: 6px; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.id-raiz .id-kpi__a { font-size: 12.5px; color: var(--id-texto-3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ───────────── superfícies por significado (contraste do quadro) ───────────── */
+.id-raiz .id-cartao { color: var(--id-texto); }
+.id-raiz .id-sup-papel {
+  --id-texto: #07242c; --id-texto-2: #2c4a50; --id-texto-3: #485858; --id-forte: #07242c;
+  --id-borda: #d3dcdc; --id-fio: #b9c7c7; --id-contorno: #485858;
+  --id-ok: #005e58; --id-aviso: #8f4700; --id-risco: #b3261e;
+  --ae-text: #07242c; --ae-text-muted: #2c4a50; --ae-text-subtle: #485858; --ae-border: #d3dcdc; --ae-hairline: #e3eaea;
+  background: linear-gradient(180deg, #eef2f2 0%, #f8f8f8 62%);
+  border-color: #d3dcdc;
+  color-scheme: light;
+}
+.id-raiz .id-sup-marca {
+  /* o ponto MAIS CLARO do degradê (#017d97) é onde o contraste do branco foi medido (≥ 4,5:1) */
+  --id-texto: #ffffff; --id-texto-2: #ffffff; --id-texto-3: #ffffff; --id-forte: #ffffff;
+  --id-borda: #017d97; --id-fio: rgba(255, 255, 255, 0.45); --id-contorno: #ffffff;
+  --id-ok: #ffffff; --id-aviso: #ffffff; --id-risco: #ffffff;
+  --ae-text: #ffffff; --ae-text-subtle: #ffffff; --ae-text-muted: #ffffff;
+  background: linear-gradient(160deg, #033745 0%, #017d97 100%);
+  border-color: #017d97;
+}
+.id-raiz .id-sup-meiotom { position: relative; overflow: hidden; background: var(--id-cartao); }
+.id-raiz .id-sup-meiotom::before {
+  content: ""; position: absolute; right: 0; top: 0; width: 45%; height: 70%; pointer-events: none; opacity: 0.55;
+  background-image: radial-gradient(circle, #eaf3f3 1px, transparent 1.5px), radial-gradient(circle, #248ca3 1px, transparent 1.5px);
+  background-size: 12px 12px, 12px 12px; background-position: 0 0, 6px 6px;
+  -webkit-mask-image: linear-gradient(225deg, #000 0%, transparent 72%);
+  mask-image: linear-gradient(225deg, #000 0%, transparent 72%);
+}
+.id-raiz .id-sup-meiotom > * { position: relative; }
+
+/* ───────────── selo de situação (sinal + texto) ───────────── */
+.id-raiz .id-situ {
+  display: inline-flex; align-items: center; gap: 7px; height: 24px; padding: 0 10px 0 9px; border-radius: 99px;
+  font: 600 12px var(--id-f-texto); border: 1px solid; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; flex: none;
+}
+.id-raiz .id-situ--ok { color: var(--id-ok); border-color: color-mix(in srgb, var(--id-ok) 40%, transparent); background: color-mix(in srgb, var(--id-ok) 12%, transparent); }
+.id-raiz .id-situ--aviso { color: var(--id-aviso); border-color: color-mix(in srgb, var(--id-aviso) 40%, transparent); background: color-mix(in srgb, var(--id-aviso) 12%, transparent); }
+.id-raiz .id-situ--risco { color: var(--id-risco); border-color: color-mix(in srgb, var(--id-risco) 40%, transparent); background: color-mix(in srgb, var(--id-risco) 12%, transparent); }
+.id-raiz .id-situ--neutra { color: var(--id-texto-2); border-color: var(--id-fio); }
+.id-raiz .id-amb { font: 600 12px var(--id-f-texto); letter-spacing: 0.06em; }
+.id-raiz .id-amb--prod { color: #fff; }
+.id-raiz .id-amb--val { color: var(--id-texto-3); }
+
+/* ───────────── passos do assistente (pílulas numeradas) ───────────── */
+.id-raiz .id-passo {
+  display: inline-flex; align-items: center; gap: 9px; height: 34px; padding: 0 16px 0 5px; border-radius: 99px;
+  border: 1px solid var(--id-fio); background: transparent; color: var(--id-texto-2); font: 600 13px var(--id-f-texto);
+  cursor: pointer; white-space: nowrap;
+}
+.id-raiz .id-passo__n { width: 24px; height: 24px; border-radius: 99px; display: grid; place-items: center; font: 700 12px var(--id-f-titulo); border: 1px solid var(--id-fio); color: var(--id-texto-2); }
+.id-raiz .id-passo--feito { border-color: color-mix(in srgb, var(--id-ok) 45%, transparent); color: var(--id-texto); }
+.id-raiz .id-passo--feito .id-passo__n { background: var(--id-ok); border-color: var(--id-ok); color: #04231b; }
+.id-raiz .id-passo--atual { background: #fff; color: var(--id-tinta); border-color: #fff; }
+.id-raiz .id-passo--atual .id-passo__n { background: var(--id-tinta); color: #fff; border-color: var(--id-tinta); }
+.id-raiz .id-liga { flex: 1; height: 1px; background: var(--id-fio); min-width: 14px; }
+.id-raiz .id-liga--feita { background: color-mix(in srgb, var(--id-ok) 50%, transparent); }
+
+/* ───────────── caminho até a averbação ───────────── */
+.id-raiz .id-cadeia { display: flex; align-items: flex-start; }
+.id-raiz .id-elo { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 1; position: relative; text-align: center; }
+.id-raiz .id-elo__bola { width: 30px; height: 30px; border-radius: 99px; display: grid; place-items: center; border: 1px solid var(--id-fio); color: var(--id-texto-3); font: 700 12px var(--id-f-titulo); background: var(--id-cartao); position: relative; z-index: 1; }
+.id-raiz .id-elo--feito .id-elo__bola { background: var(--id-ok); border-color: var(--id-ok); color: #04231b; }
+.id-raiz .id-elo--agora .id-elo__bola { background: #fff; border-color: #fff; color: var(--id-tinta); }
+.id-raiz .id-elo--parou .id-elo__bola { background: var(--id-risco); border-color: var(--id-risco); color: #fff; }
+.id-raiz .id-elo__nome { font: 600 12.5px var(--id-f-texto); color: var(--id-texto-2); }
+.id-raiz .id-elo__quando { font-size: 12px; color: var(--id-texto-3); }
+.id-raiz .id-elo:not(:last-child)::after { content: ""; position: absolute; top: 15px; left: 50%; width: 100%; height: 1px; background: var(--id-fio); }
+.id-raiz .id-elo--feito:not(:last-child)::after { background: color-mix(in srgb, var(--id-ok) 55%, transparent); }
+
+/* ───────────── acessibilidade e movimento ───────────── */
+.id-raiz :focus-visible { outline: 2px solid var(--id-nevoa); outline-offset: 2px; border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) {
+  .id-raiz *, .id-raiz *::before, .id-raiz *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}

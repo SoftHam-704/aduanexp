@@ -27,19 +27,19 @@ import { SeloSituacao, situacao, ETAPAS_CAMINHO, Ambiente } from './dueVisual';
 // "mostrar", nunca atrás de adivinhação.
 // ════════════════════════════════════════════════════════════════════════════════════════════
 
-// Identidade da DU-E (25/11/2026): os valores vêm dos tokens de ../due-raiz.css (a tela é sempre renderizada
-// dentro de `.due-raiz`). Cor é SINAL — teal = ok, âmbar = atenção, vermelho = risco — nunca enfeite.
+// Identidade da DU-E (25/11/2026): os valores vêm dos tokens de ../id-raiz.css (a tela é sempre renderizada
+// dentro de `.id-raiz`). Cor é SINAL — teal = ok, âmbar = atenção, vermelho = risco — nunca enfeite.
 const G = {
   card: 'var(--ae-panel)', border: 'var(--ae-border)',
   text: 'var(--ae-text)', muted: 'var(--ae-text-subtle)', subtle: 'var(--ae-text-subtle)',
-  input: 'var(--ae-input-bg)', mustard: 'var(--due-aviso)', green: 'var(--due-ok)',
-  red: 'var(--due-risco)', orange: 'var(--due-aviso)',
-  accent: 'var(--due-ok)', accentSoft: 'var(--ae-accent-soft)',
+  input: 'var(--ae-input-bg)', mustard: 'var(--id-aviso)', green: 'var(--id-ok)',
+  red: 'var(--id-risco)', orange: 'var(--id-aviso)',
+  accent: 'var(--id-ok)', accentSoft: 'var(--ae-accent-soft)',
   accentEdge: 'var(--ae-accent-edge)',
-  hairline: 'var(--ae-hairline)', texto2: 'var(--due-texto-2)',
+  hairline: 'var(--ae-hairline)', texto2: 'var(--id-texto-2)',
 };
-const mono = 'var(--due-f-tecnica)';
-const titulo = 'var(--due-f-titulo)';
+const mono = 'var(--id-f-tecnica)';
+const titulo = 'var(--id-f-titulo)';
 const Ico = ({ d, size = 16, color = 'currentColor' }: { d: string; size?: number; color?: string }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: d }} />
 );
@@ -65,9 +65,9 @@ const tamMotivo = (m: string) => m.replace(/\s+/g, ' ').trim().length;
 const lbl: React.CSSProperties = { fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.06em', color: G.muted, display: 'block', marginBottom: 4 };
 const inp: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '7px 9px', border: `1px solid ${G.border}`, borderRadius: 9, fontSize: 13, background: G.input, color: G.text, outline: 'none' };
 // Botões em pílula. Ação = branco; transmitir ao Portal (ato que vale perante a Receita) = teal de marca.
-const btnPri: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 8, height: 36, padding: '0 16px', border: '1px solid #fff', borderRadius: 999, fontSize: 13, fontWeight: 600, color: 'var(--due-tinta)', background: '#fff', cursor: 'pointer', whiteSpace: 'nowrap' };
-const btnSec: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 8, height: 36, padding: '0 15px', border: '1px solid var(--due-contorno)', borderRadius: 999, fontSize: 13, fontWeight: 600, color: G.text, cursor: 'pointer', background: 'transparent', whiteSpace: 'nowrap' };
-const btnMarca: React.CSSProperties = { ...btnPri, background: 'var(--due-teal-marca)', borderColor: 'var(--due-teal-marca)', color: '#fff' };
+const btnPri: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 8, height: 36, padding: '0 16px', border: '1px solid #fff', borderRadius: 999, fontSize: 13, fontWeight: 600, color: 'var(--id-tinta)', background: '#fff', cursor: 'pointer', whiteSpace: 'nowrap' };
+const btnSec: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 8, height: 36, padding: '0 15px', border: '1px solid var(--id-contorno)', borderRadius: 999, fontSize: 13, fontWeight: 600, color: G.text, cursor: 'pointer', background: 'transparent', whiteSpace: 'nowrap' };
+const btnMarca: React.CSSProperties = { ...btnPri, background: 'var(--id-teal-marca)', borderColor: 'var(--id-teal-marca)', color: '#fff' };
 
 const n0 = (v: any) => Number(v || 0) > 0;
 const brl = (v: any) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -244,7 +244,7 @@ export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) 
   if (loading || !d) {
     return (
       <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-        <div className="due-det-cab">
+        <div className="id-det-cab">
           <button onClick={onClose} style={{ ...btnSec, color: '#fff' }}><Ico d={I.back} size={15} /> Voltar</button>
         </div>
         <div style={{ flex: 1, display: 'grid', placeItems: 'center', color: G.muted }}>{loading ? 'Carregando…' : 'DU-E não encontrada.'}</div>
@@ -290,7 +290,7 @@ export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       {/* ── Cabeçalho ──────────────────────────────────────────────────────────── */}
-      <div className="due-det-cab">
+      <div className="id-det-cab">
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
           <button onClick={onClose} style={{ ...btnSec, color: '#fff' }}><Ico d={I.back} size={15} /> Voltar</button>
           <div style={{ minWidth: 0 }}>
@@ -299,7 +299,7 @@ export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) 
                 ? <>DU-E <span style={{ fontFamily: mono, fontWeight: 500 }}>{d.numero}</span></>
                 : d.crt_numero ? <>DU-E do CRT <span style={{ fontFamily: mono, fontWeight: 500 }}>{d.crt_numero}</span></> : `DU-E do processo ${d.processo}`}
             </h1>
-            <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 4, fontSize: 12.5, color: 'var(--due-texto-3)', minWidth: 0 }}>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 4, fontSize: 12.5, color: 'var(--id-texto-3)', minWidth: 0 }}>
               <SeloSituacao status={d.status} teste={d.ambiente !== 'producao' && !!d.numero} />
               <Ambiente amb={d.ambiente || config?.ambiente} />
               <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -314,7 +314,7 @@ export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) 
           {registrada && retif.pode && (
             <button onClick={() => { setRetificando(true); setPasso(2); setErr(''); setOkMsg(''); }}
               title="Corrigir a DU-E já registrada: altere os itens e envie com o motivo"
-              style={{ ...btnSec, color: G.mustard, borderColor: 'color-mix(in srgb, var(--due-aviso) 55%, transparent)' }}><Ico d={I.edit} size={14} color={G.mustard} /> Retificar</button>
+              style={{ ...btnSec, color: G.mustard, borderColor: 'color-mix(in srgb, var(--id-aviso) 55%, transparent)' }}><Ico d={I.edit} size={14} color={G.mustard} /> Retificar</button>
           )}
           {retificando && (
             <button onClick={() => { setRetificando(false); setMotivo(''); setPasso(1); load(); }}
@@ -342,7 +342,7 @@ export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) 
       {d.status === 'REJEITADA' && d.motivo_rejeicao && <Faixa tom="erro"><b>Rejeitada pelo Portal:</b> {d.motivo_rejeicao}</Faixa>}
 
       {d.status === 'EM_DUVIDA' && (
-        <div style={{ background: 'color-mix(in srgb, var(--due-aviso) 10%, var(--due-abismo))', padding: '12px 32px', borderBottom: `1px solid ${G.border}`, flex: 'none' }}>
+        <div style={{ background: 'color-mix(in srgb, var(--id-aviso) 10%, var(--id-abismo))', padding: '12px 32px', borderBottom: `1px solid ${G.border}`, flex: 'none' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: G.orange, fontWeight: 700, fontSize: 12.5, marginBottom: 6 }}>
             <Ico d={I.alert} size={15} color={G.orange} /> Situação indeterminada — confirme no Portal Único antes de decidir
           </div>
@@ -377,10 +377,10 @@ export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) 
               return (
                 <Fragment key={e.n}>
                   <button onClick={() => setPasso(e.n)} aria-current={atual ? 'step' : undefined}
-                    className={`due-passo ${atual ? 'due-passo--atual' : e.ok ? 'due-passo--feito' : ''}`}>
-                    <span className="due-passo__n">{e.ok && !atual ? '✓' : String(e.n).padStart(2, '0')}</span>{e.t}
+                    className={`id-passo ${atual ? 'id-passo--atual' : e.ok ? 'id-passo--feito' : ''}`}>
+                    <span className="id-passo__n">{e.ok && !atual ? '✓' : String(e.n).padStart(2, '0')}</span>{e.t}
                   </button>
-                  {i < ETAPAS.length - 1 && <span className={`due-liga ${e.ok ? 'due-liga--feita' : ''}`} />}
+                  {i < ETAPAS.length - 1 && <span className={`id-liga ${e.ok ? 'id-liga--feita' : ''}`} />}
                 </Fragment>
               );
             })}
@@ -640,7 +640,8 @@ function Passo4({ d, nfes, itens, config, travado, tudoPronto, pendentes, onIr }
         </div>
       </div>
 
-      <div style={{ display: 'flex', gap: 30, flexWrap: 'wrap', background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: '16px 20px', marginBottom: 14 }}>
+      {/* Resumo do que vai ser transmitido: superfície PAPEL (atenção — confira antes de enviar). */}
+      <div className="id-cartao id-sup-papel" style={{ display: 'flex', gap: 30, flexWrap: 'wrap', padding: '16px 20px', marginBottom: 14 }}>
         {d.crt_numero && <Campo t="CRT" v={d.crt_numero} />}
         <Campo t={nfes.length === 1 ? 'Processo' : 'Processos'} v={d.processo} />
         <Campo t="NF-e" v={nfes.length} />
@@ -687,7 +688,7 @@ function Passo4Retificacao({ d, itens, config, travado, motivo, setMotivo }: any
   return (
     <>
       <Titulo t="Enviar retificação" s="O Portal recebe a DU-E inteira de novo, já com as suas correções, junto com o motivo." />
-      <div style={{ display: 'flex', gap: 30, flexWrap: 'wrap', background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: '16px 20px', marginBottom: 14 }}>
+      <div className="id-cartao id-sup-papel" style={{ display: 'flex', gap: 30, flexWrap: 'wrap', padding: '16px 20px', marginBottom: 14 }}>
         <Campo t="DU-E" v={d.numero} destaque />
         <Campo t="Itens" v={itens.length} />
         <Campo t="Valor total" v={brl(valor)} />
@@ -746,23 +747,23 @@ function Caminho({ d }: { d: any }) {
   const parou = s.grupo === 'problema' || s.grupo === 'encerrada';
   const consultado = quando(d.atualizado_em);
   return (
-    <div className="due-cartao" style={{ padding: '14px 18px 16px', marginBottom: 12 }}>
+    <div className="id-cartao id-sup-meiotom" style={{ padding: '14px 18px 16px', marginBottom: 12 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 14 }}>
-        <div style={{ flex: 1, fontSize: 17, fontWeight: 600, fontFamily: titulo, color: '#fff' }}>Caminho até a averbação</div>
+        <div style={{ flex: 1, fontSize: 17, fontWeight: 600, fontFamily: titulo, color: 'var(--id-forte)' }}>Caminho até a averbação</div>
         <span style={{ fontSize: 12.5, color: G.muted }}>
           {d.ambiente !== 'producao' ? 'Ambiente de teste — a Receita não acompanha esta DU-E' : consultado ? `atualizado ${consultado}` : ''}
         </span>
       </div>
-      <div className="due-cadeia">
+      <div className="id-cadeia">
         {ETAPAS_CAMINHO.map((nome, i) => {
           const ok = feito(i);
           const agora = !ok && i === atual;
-          const classe = ok ? 'due-elo--feito' : agora ? (parou ? 'due-elo--parou' : 'due-elo--agora') : '';
+          const classe = ok ? 'id-elo--feito' : agora ? (parou ? 'id-elo--parou' : 'id-elo--agora') : '';
           return (
-            <div key={nome} className={`due-elo ${classe}`}>
-              <span className="due-elo__bola">{ok ? '✓' : agora && parou ? '!' : String(i + 1).padStart(2, '0')}</span>
-              <span className="due-elo__nome">{nome}</span>
-              <span className="due-elo__quando">{ok ? (quando(datas[i]) || 'concluído') : agora ? (parou ? s.label : 'aguardando') : '—'}</span>
+            <div key={nome} className={`id-elo ${classe}`}>
+              <span className="id-elo__bola">{ok ? '✓' : agora && parou ? '!' : String(i + 1).padStart(2, '0')}</span>
+              <span className="id-elo__nome">{nome}</span>
+              <span className="id-elo__quando">{ok ? (quando(datas[i]) || 'concluído') : agora ? (parou ? s.label : 'aguardando') : '—'}</span>
             </div>
           );
         })}
@@ -785,30 +786,31 @@ function Acompanhamento({ d, nfes, itens }: any) {
     <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: 12, padding: '16px 32px 18px' }}>
       <div style={{ flex: 1, minWidth: 0, overflowY: 'auto' }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.45fr) minmax(0,.8fr) minmax(0,1.15fr) minmax(0,1fr) minmax(0,.8fr)', gap: 10, marginBottom: 12 }}>
-          <div className="due-cartao due-kpi">
-            <div className="due-kpi__r">Número da DU-E</div>
-            <div className="due-kpi__v" style={{ fontFamily: mono, fontSize: 20, fontWeight: 500 }}>{d.numero || '—'}</div>
-            <div className="due-kpi__a" style={{ fontFamily: mono }} title={d.ruc || ''}>{d.ruc ? `RUC ${d.ruc}` : 'RUC ainda não recebido'}</div>
+          {/* Número registrado em PRODUÇÃO = superfície MARCA (positivo). Em validação fica escura: é teste. */}
+          <div className={`id-cartao id-kpi ${d.ambiente === 'producao' ? 'id-sup-marca' : ''}`}>
+            <div className="id-kpi__r">Número da DU-E</div>
+            <div className="id-kpi__v" style={{ fontFamily: mono, fontSize: 20, fontWeight: 500 }}>{d.numero || '—'}</div>
+            <div className="id-kpi__a" style={{ fontFamily: mono }} title={d.ruc || ''}>{d.ruc ? `RUC ${d.ruc}` : 'RUC ainda não recebido'}</div>
           </div>
-          <div className="due-cartao due-kpi">
-            <div className="due-kpi__r">Canal</div>
-            <div className="due-kpi__v" style={{ fontSize: 22, color: CANAL_TOM[canal] || '#fff' }}>{canal ? canal[0].toUpperCase() + canal.slice(1) : '—'}</div>
-            <div className="due-kpi__a">{canal === 'verde' ? 'sem conferência' : canal ? 'com conferência' : 'sai na apresentação'}</div>
+          <div className="id-cartao id-kpi">
+            <div className="id-kpi__r">Canal</div>
+            <div className="id-kpi__v" style={{ fontSize: 22, color: CANAL_TOM[canal] || '#fff' }}>{canal ? canal[0].toUpperCase() + canal.slice(1) : '—'}</div>
+            <div className="id-kpi__a">{canal === 'verde' ? 'sem conferência' : canal ? 'com conferência' : 'sai na apresentação'}</div>
           </div>
-          <div className="due-cartao due-kpi">
-            <div className="due-kpi__r">Valor</div>
-            <div className="due-kpi__v" style={{ fontSize: 22 }} title={`${d.moeda || 'BRL'} ${brl(valor)}`}>{valorCurto}</div>
-            <div className="due-kpi__a">{itens.length} {itens.length === 1 ? 'item' : 'itens'} · {nfes.length} NF-e</div>
+          <div className="id-cartao id-kpi">
+            <div className="id-kpi__r">Valor</div>
+            <div className="id-kpi__v" style={{ fontSize: 22 }} title={`${d.moeda || 'BRL'} ${brl(valor)}`}>{valorCurto}</div>
+            <div className="id-kpi__a">{itens.length} {itens.length === 1 ? 'item' : 'itens'} · {nfes.length} NF-e</div>
           </div>
-          <div className="due-cartao due-kpi">
-            <div className="due-kpi__r">Peso líquido</div>
-            <div className="due-kpi__v" style={{ fontSize: 22 }}>{Number(peso).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} kg</div>
-            <div className="due-kpi__a">soma dos itens</div>
+          <div className="id-cartao id-kpi">
+            <div className="id-kpi__r">Peso líquido</div>
+            <div className="id-kpi__v" style={{ fontSize: 22 }}>{Number(peso).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} kg</div>
+            <div className="id-kpi__a">soma dos itens</div>
           </div>
-          <div className="due-cartao due-kpi">
-            <div className="due-kpi__r">Registrada</div>
-            <div className="due-kpi__v" style={{ fontSize: 22 }}>{d.data_registro ? new Date(d.data_registro).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '—'}</div>
-            <div className="due-kpi__a">{d.data_registro ? new Date(d.data_registro).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''}</div>
+          <div className="id-cartao id-kpi">
+            <div className="id-kpi__r">Registrada</div>
+            <div className="id-kpi__v" style={{ fontSize: 22 }}>{d.data_registro ? new Date(d.data_registro).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '—'}</div>
+            <div className="id-kpi__a">{d.data_registro ? new Date(d.data_registro).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''}</div>
           </div>
         </div>
         <Caminho d={d} />
@@ -824,7 +826,7 @@ function Acompanhamento({ d, nfes, itens }: any) {
           ))}
         </Tabela>
       </div>
-      <div className="due-cartao" style={{ width: 330, flex: 'none', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <div className="id-cartao" style={{ width: 330, flex: 'none', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         <div style={{ padding: '14px 16px 10px' }}>
           <div style={{ fontSize: 17, fontWeight: 600, fontFamily: titulo, color: '#fff' }}>Histórico</div>
           <div style={{ fontSize: 12.5, color: G.muted }}>Portal Único e AduanExp, mais recente no topo</div>
@@ -865,7 +867,7 @@ function porNota(itens: any[], nfes: any[], cols: number, linha: (it: any) => Re
 
 /** NF-es de exportação da DU-E (1 por GoodsShipment) — só leitura. */
 const ListaNfes = ({ nfes }: { nfes: any[] }) => (
-  <div className="due-cartao" style={{ padding: '10px 14px', marginBottom: 12, maxHeight: 150, overflowY: 'auto' }}>
+  <div className="id-cartao" style={{ padding: '10px 14px', marginBottom: 12, maxHeight: 150, overflowY: 'auto' }}>
     <div style={{ fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.06em', color: G.subtle, marginBottom: 5 }}>
       NF-e de exportação {nfes.length === 1 ? 'referenciada' : `desta DU-E (${nfes.length})`}
     </div>
@@ -888,7 +890,7 @@ const Titulo = ({ t, s }: { t: string; s: string }) => (
 const Campo = ({ t, v, destaque }: { t: string; v: any; destaque?: boolean }) => (
   <div>
     <div style={{ fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.06em', color: G.subtle }}>{t}</div>
-    <div style={{ fontSize: destaque ? 20 : 15, fontWeight: destaque ? 500 : 600, color: '#fff', fontFamily: destaque ? titulo : undefined, marginTop: 2 }}>{v ?? '—'}</div>
+    <div style={{ fontSize: destaque ? 20 : 15, fontWeight: destaque ? 500 : 600, color: 'var(--id-forte)', fontFamily: destaque ? titulo : undefined, marginTop: 2 }}>{v ?? '—'}</div>
   </div>
 );
 const Nota = ({ children }: { children: React.ReactNode }) => (
@@ -897,15 +899,15 @@ const Nota = ({ children }: { children: React.ReactNode }) => (
   </div>
 );
 const FAIXA = {
-  erro: { bg: 'color-mix(in srgb, var(--due-risco) 10%, var(--due-abismo))', borda: 'color-mix(in srgb, var(--due-risco) 30%, transparent)', ico: '⚠' },
-  aviso: { bg: 'color-mix(in srgb, var(--due-aviso) 10%, var(--due-abismo))', borda: 'color-mix(in srgb, var(--due-aviso) 30%, transparent)', ico: '✎' },
-  ok: { bg: 'color-mix(in srgb, var(--due-ok) 10%, var(--due-abismo))', borda: 'color-mix(in srgb, var(--due-ok) 30%, transparent)', ico: '✓' },
+  erro: { bg: 'color-mix(in srgb, var(--id-risco) 10%, var(--id-abismo))', borda: 'color-mix(in srgb, var(--id-risco) 30%, transparent)', ico: '⚠' },
+  aviso: { bg: 'color-mix(in srgb, var(--id-aviso) 10%, var(--id-abismo))', borda: 'color-mix(in srgb, var(--id-aviso) 30%, transparent)', ico: '✎' },
+  ok: { bg: 'color-mix(in srgb, var(--id-ok) 10%, var(--id-abismo))', borda: 'color-mix(in srgb, var(--id-ok) 30%, transparent)', ico: '✓' },
 } as const;
 const Faixa = ({ tom, children }: { tom: keyof typeof FAIXA; children: React.ReactNode }) => (
   <div style={{ background: FAIXA[tom].bg, color: G.text, padding: '9px 32px', fontSize: 12.5, lineHeight: 1.5, flex: 'none', borderBottom: `1px solid ${FAIXA[tom].borda}` }}>{FAIXA[tom].ico} {children}</div>
 );
 const Tabela = ({ cabecalho, larguras, children }: { cabecalho: string[]; larguras: string[]; children: React.ReactNode }) => (
-  <div className="due-cartao" style={{ overflow: 'hidden' }}>
+  <div className="id-cartao" style={{ overflow: 'hidden' }}>
     <table style={{ width: '100%', borderCollapse: 'collapse' }}>
       <thead><tr style={{ borderBottom: `1px solid ${G.border}` }}>
         {cabecalho.map((c, i) => (
