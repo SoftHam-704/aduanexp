@@ -93,8 +93,8 @@ function Numeros({ rows, crtsSemDue }: { rows: any[]; crtsSemDue: number | null 
   const moedas = [...porMoeda.entries()].sort((a, b) => b[1] - a[1]);
   const dias = diasDesde(maisAntiga);
   const kpis = [
-    { r: 'Aguardando averbação', cor: 'var(--due-aviso)', v: String(andando.length), a: andando.length ? `a mais antiga registrada há ${dias} dia${dias === 1 ? '' : 's'}` : 'nenhuma DU-E em andamento' },
-    { r: 'Averbadas no mês', cor: 'var(--due-ok)', v: String(averbadasMes), a: 'fecham o fim específico das compras' },
+    { r: 'Aguardando averbação', cor: 'var(--due-aviso)', v: String(andando.length), a: andando.length ? `a mais antiga registrada há ${dias} dia${dias === 1 ? '' : 's'}` : 'nenhuma em produção (teste não conta)' },
+    { r: 'Averbadas no mês', cor: 'var(--due-ok)', v: String(averbadasMes), a: 'só produção · fecham o fim específico' },
     { r: 'Valor registrado no mês', v: moedas.length ? fmtValor(moedas[0][1], moedas[0][0]) : '—', a: moedas.length > 1 ? `+ ${moedas.length - 1} outra${moedas.length > 2 ? 's' : ''} moeda${moedas.length > 2 ? 's' : ''}` : 'soma das DU-Es registradas' },
     { r: 'CRTs sem DU-E', v: crtsSemDue == null ? '—' : String(crtsSemDue), a: 'com NF-e dos últimos 30 dias' },
   ];
