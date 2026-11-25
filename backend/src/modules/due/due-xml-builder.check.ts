@@ -127,7 +127,27 @@ try {
 
 // ── 4) UCR: retificação INCLUI <UCR>; registro NÃO inclui ───────────────────────────
 const RUC = '8BR00000000100000000000000000024234';
-const xmlRetif = buildDueXml({ ...inputRegistro, ruc: RUC }, { retificacao: true });
+const MOTIVO = 'Correção do peso líquido do item 0003 conforme romaneio de carga';
+const xmlRetif = buildDueXml({ ...inputRegistro, ruc: RUC }, { retificacao: true, motivo: MOTIVO });
+// Motivo (DEF) logo após <DeclarationOffice> — exemplo oficial "Retificar DUE com NFE pós ACD".
+if (!/<\/DeclarationOffice><AdditionalInformation><StatementDescription languageID="">Correção do peso líquido do item 0003 conforme romaneio de carga<\/StatementDescription><StatementTypeCode>DEF<\/StatementTypeCode><\/AdditionalInformation>/
+  .test(xmlRetif.replace(/\n\s*/g, ''))) {
+  falhas++;
+  console.error('✗ retificação — <AdditionalInformation> DEF (motivo) ausente ou fora do lugar');
+} else {
+  console.log('✓ retificação inclui o motivo (DEF) após DeclarationOffice');
+}
+if (xmlRegistro.includes('<StatementTypeCode>DEF</StatementTypeCode>')) {
+  falhas++;
+  console.error('✗ registro — NÃO deveria conter motivo de retificação (DEF)');
+}
+try {
+  buildDueXml({ ...inputRegistro, ruc: RUC }, { retificacao: true });
+  falhas++;
+  console.error('✗ retificação sem motivo deveria lançar erro');
+} catch {
+  console.log('✓ retificação sem motivo lança erro');
+}
 const ucrEsperado = `<UCR><TraderAssignedReferenceID>${RUC}</TraderAssignedReferenceID></UCR>`;
 if (!normalizar(xmlRetif).replace(/\s+/g, '').includes(ucrEsperado)) {
   falhas++;
@@ -146,7 +166,7 @@ if (xmlRegistro.includes('<UCR>')) {
 }
 // Retificação sem RUC deve falhar cedo
 try {
-  buildDueXml(inputRegistro, { retificacao: true });
+  buildDueXml(inputRegistro, { retificacao: true, motivo: MOTIVO });
   falhas++;
   console.error('✗ retificação sem RUC deveria lançar erro');
 } catch {

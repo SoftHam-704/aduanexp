@@ -833,7 +833,10 @@ export function ConfiguracoesPage() {
               {due.registro_habilitado_env ? <span style={{ color: C.accentBright, display: 'flex' }}><IconCheck /></span> : <span style={{ color: C.subtle, display: 'flex' }}><IconWarn /></span>}
               <span>2ª chave (servidor) <code style={{ fontFamily: mono }}>DUE_REGISTRO_HABILITADO</code>: <b style={{ color: due.registro_habilitado_env ? C.accentBright : C.subtle }}>{due.registro_habilitado_env ? 'ligada' : 'desligada'}</b> — somente leitura aqui.</span>
             </div>
-            <div style={{ fontSize: 10.5, color: C.subtle, marginTop: 10, lineHeight: 1.5 }}>As <b style={{ color: C.muted }}>duas</b> chaves precisam estar ligadas (esta + a variável de ambiente do servidor) para a DU-E transmitir de verdade ao Portal Único.</div>
+            <div style={{ fontSize: 12, color: C.subtle, marginTop: 10, lineHeight: 1.5 }}>
+              Vale para <b style={{ color: C.muted }}>registrar e retificar</b>. Em <b style={{ color: C.muted }}>validação</b> (teste) basta esta chave da empresa.
+              Em <b style={{ color: C.muted }}>produção</b>, que vale perante a Receita, as <b style={{ color: C.muted }}>duas</b> precisam estar ligadas: esta e a do servidor.
+            </div>
           </div>
 
           {erroDue && <div style={{ padding: 11, color: C.warn, fontSize: 12.5, border: `1px solid ${C.border}`, borderRadius: 10, display: 'flex', gap: 8, alignItems: 'center' }}><IconWarn /> {erroDue}</div>}

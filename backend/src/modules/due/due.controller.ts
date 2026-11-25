@@ -404,6 +404,8 @@ async function carregarDue(db: TenantDB, id: string) {
   d.eventos = (await db.query(`
     SELECT id, evento, motivo, detalhes, informacoes_adicionais, responsavel, data_evento, origem
     FROM due_eventos WHERE due_id = $1 ORDER BY data_evento, criado_em`, [id])).rows;
+  d.transmitida_aqui = transmitidaAqui(d, d.eventos);
+  d.retificacao = estadoRetificacao(d, d.eventos);
   return d;
 }
 
@@ -648,22 +650,34 @@ export async function createDue(req: Request, res: Response, next: NextFunction)
   }
 }
 
-/** PUT /api/due/:id — edita o rascunho (valores/enquadramentos/atributos dos itens).
- *  Só status RASCUNHO/REJEITADA (§4.1). Body: { itens: [{ id, ...campos editáveis }] }. */
+/** PUT /api/due/:id — edita os itens (valores/peso/qtd/enquadramentos/atributos).
+ *  RASCUNHO/REJEITADA (§4.1) ou DU-E REGISTRADA em preparação de RETIFICAÇÃO (25/11/2026): neste caso
+ *  a alteração fica pendente (evento ALTERACAO_PARA_RETIFICACAO, com quem alterou) até o envio. O
+ *  snapshot fiscal do registro (xml_enviado/json_retorno) nunca é tocado. Body: { itens: [{ id, ... }] }. */
 export async function updateDue(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const db = req.db!; const { id } = req.params;
-    const d = (await db.query(`SELECT id, status FROM due WHERE id = $1`, [id])).rows[0];
+    const d = (await db.query(`SELECT d.id, d.status, d.numero, d.ruc, d.viva, ${SQL_TRANSMITIDA_AQUI} AS transmitida_aqui FROM due d WHERE d.id = $1`, [id])).rows[0];
     if (!d) { res.status(404).json({ success: false, message: 'DU-E não encontrada.' }); return; }
-    if (!['RASCUNHO', 'REJEITADA'].includes(d.status)) {
-      res.status(409).json({ success: false, message: `DU-E com status ${d.status} não pode ser editada — só RASCUNHO ou REJEITADA.` });
-      return;
+    const rascunho = ['RASCUNHO', 'REJEITADA'].includes(d.status);
+    if (!rascunho) {
+      const bloqueio = motivoNaoRetifica(d);
+      if (bloqueio) { res.status(409).json({ success: false, message: `Esta DU-E não pode ser alterada: ${bloqueio}` }); return; }
     }
+    const quem = String((req.user as any)?.nome || (req.user as any)?.username || 'operador').slice(0, 100);
     const itens: any[] = Array.isArray(req.body?.itens) ? req.body.itens : [];
     await db.transaction(async (c) => {
+      if (!rascunho) {
+        // Mesma trava da retificação: enquanto um envio monta o XML e fala com o Portal, ninguém altera os
+        // itens desta DU-E — senão a mudança poderia ficar fora do XML e a pendência fechar mesmo assim.
+        const lk = (await c.query(`/*NO LOAD BALANCE*/ SELECT pg_try_advisory_xact_lock(hashtext('due-retificacao'), hashtext($1::text)) AS ok`, [id])).rows[0]?.ok;
+        if (!lk) throw httpErr(409, 'Uma retificação desta DU-E está sendo enviada agora. Aguarde terminar e salve de novo.');
+      }
+      // Só conta como alteração o que MUDOU de fato (IS DISTINCT FROM): Salvar sem mexer não abre pendência.
+      let mudou = 0;
       for (const it of itens) {
         if (!it?.id) continue;
-        await c.query(`
+        const r = await c.query(`
           UPDATE due_itens SET
             valor_local_embarque   = COALESCE($1, valor_local_embarque),
             valor_condicao_venda   = COALESCE($2, valor_condicao_venda),
@@ -672,11 +686,37 @@ export async function updateDue(req: Request, res: Response, next: NextFunction)
             descricao_complementar = COALESCE($5, descricao_complementar),
             enquadramentos         = COALESCE($6, enquadramentos),
             atributos              = COALESCE($7, atributos)
-          WHERE id = $8 AND due_id = $9`,
+          WHERE id = $8 AND due_id = $9
+            AND (valor_local_embarque, valor_condicao_venda, peso_liquido, quantidade_estatistica,
+                 descricao_complementar, enquadramentos, atributos)
+                IS DISTINCT FROM
+                (COALESCE($1, valor_local_embarque), COALESCE($2, valor_condicao_venda), COALESCE($3, peso_liquido),
+                 COALESCE($4, quantidade_estatistica), COALESCE($5, descricao_complementar),
+                 COALESCE($6, enquadramentos), COALESCE($7, atributos))`,
           [normNum(it.valor_local_embarque), normNum(it.valor_condicao_venda), normNum(it.peso_liquido),
            normNum(it.quantidade_estatistica), it.descricao_complementar ?? null,
            Array.isArray(it.enquadramentos) ? it.enquadramentos : null,
            it.atributos !== undefined ? JSON.stringify(it.atributos) : null, it.id, id]);
+        mudou += r.rowCount || 0;
+      }
+      if (!rascunho && mudou > 0) {
+        // Pendência = existe ALTERACAO mais nova que o último envio. Uma linha por rodada, mas com o
+        // horário RENOVADO a cada alteração: assim uma mudança salva DURANTE um envio (o envio carimba o
+        // instante em que montou o XML) continua pendente — não some junto com a retificação.
+        const renovada = await c.query(`
+          UPDATE due_eventos SET data_evento = clock_timestamp(), responsavel = $3
+           WHERE id = (SELECT a.id FROM due_eventos a
+                        WHERE a.due_id = $1::uuid AND a.evento = $2::text
+                          AND a.data_evento > COALESCE((SELECT max(data_evento) FROM due_eventos
+                                                         WHERE due_id = $1::uuid AND evento = $4::text), '-infinity')
+                        ORDER BY a.data_evento DESC LIMIT 1)`,
+          [id, EV_ALTERACAO, quem, EV_RETIF_ENVIADA]);
+        if (!renovada.rowCount) {
+          await c.query(`
+            INSERT INTO due_eventos (due_id, evento, informacoes_adicionais, responsavel, data_evento, origem)
+            VALUES ($1, $2, 'Itens alterados no AduanExp para retificação — ainda NÃO enviados ao Portal.', $3, clock_timestamp(), 'SISTEMA')
+            ON CONFLICT (due_id, evento, data_evento) DO NOTHING`, [id, EV_ALTERACAO, quem]);
+        }
       }
       await c.query(`UPDATE due SET atualizado_em = now() WHERE id = $1`, [id]);
     });
@@ -815,13 +855,93 @@ export async function getDueXmlPreview(req: Request, res: Response, next: NextFu
   try {
     const { input } = await montarXmlInput(req.db!, req.params.id);
     const retificacao = String(req.query.retificacao || '') === '1';
-    const xml = buildDueXml(input, retificacao ? { retificacao: true } : undefined);
+    // Prévia da retificação: o motivo ainda pode não ter sido digitado — mostra o lugar dele.
+    const motivo = String(req.query.motivo || '').replace(/\s+/g, ' ').trim() || '(o motivo da retificação entra aqui)';
+    let xml: string;
+    try { xml = buildDueXml(input, retificacao ? { retificacao: true, motivo } : undefined); }
+    catch (e: any) { res.status(422).json({ success: false, message: e?.message || 'Não foi possível montar o XML.' }); return; }
     res.json({ success: true, xml });
   } catch (e) { next(e); }
 }
 
 /** Contexto Siscomex do tenant: certificado local (config_certificado, senha via
  *  decryptSecret) + ambiente da DU-E + Role-Type. NUNCA logar pfx/senha. */
+/** Trava de TRANSMISSÃO ao Portal — a MESMA regra para registro e retificação (25/11/2026: a
+ *  retificação exigia as duas chaves até em validação, enquanto o registro exigia uma; quem testava
+ *  registrava e não conseguia retificar). A exigência acompanha o risco:
+ *    validacao → 1 chave  (config_due.registro_habilitado do tenant)
+ *    producao  → 2 chaves (tenant + DUE_REGISTRO_HABILITADO no servidor)
+ *  E o ambiente da DU-E tem de ser o da configuração (a transmissão usa d.ambiente — montarCtx). */
+function travaTransmissao(d: { ambiente?: string | null }, cfg: any, acao: 'Registro' | 'Retificação'): { error: string; message: string } | null {
+  const nome = (a: string) => (a === 'producao' ? 'PRODUÇÃO' : 'VALIDAÇÃO');
+  const ambienteDue = String(d.ambiente || 'validacao');
+  const ambienteCfg = String(cfg?.ambiente || 'validacao');
+  if (!cfg?.registro_habilitado) {
+    return { error: 'REGISTRO_TRAVADO', message: `${acao} de DU-E desabilitado para esta empresa. Ligue "Registro habilitado" em Configurações → DU-E (exige perfil master).` };
+  }
+  if (ambienteDue !== ambienteCfg) {
+    return {
+      error: 'AMBIENTE_DIVERGENTE',
+      message: acao === 'Registro'
+        ? `Esta DU-E foi criada para ${nome(ambienteDue)} e a configuração está em ${nome(ambienteCfg)}; recrie o rascunho ou volte a configuração (Configurações → DU-E).`
+        : `Esta DU-E foi registrada em ${nome(ambienteDue)} e a configuração está em ${nome(ambienteCfg)}; volte a configuração para ${nome(ambienteDue)} para retificá-la (Configurações → DU-E).`,
+    };
+  }
+  if (ambienteDue === 'producao' && !env.DUE_REGISTRO_HABILITADO) {
+    return {
+      error: 'REGISTRO_TRAVADO',
+      message: `${acao} de DU-E em PRODUÇÃO exige a segunda chave: a variável DUE_REGISTRO_HABILITADO=true no servidor. Em produção a DU-E é irreversível — teste antes no ambiente de validação, que precisa apenas da chave da empresa.`,
+    };
+  }
+  return null;
+}
+
+/** "Transmitida pelo AduanExp": temos o XML do registro, ou ela saiu daqui e ficou em dúvida e o operador
+ *  confirmou o número (resolver-duvida — os itens não mudam em EM_DUVIDA, então são os enviados). NUNCA
+ *  quando o número foi INFORMADO à mão (DU-E do despachante). Mesma regra no SQL e no carregarDue. */
+const SQL_TRANSMITIDA_AQUI = `(
+  (d.xml_enviado IS NOT NULL
+   OR EXISTS (SELECT 1 FROM due_eventos ev WHERE ev.due_id = d.id AND ev.evento = 'RESOLUCAO_DUVIDA_REGISTRADA'))
+  AND COALESCE(d.json_retorno->>'origem', '') <> 'INFORMADA_MANUALMENTE')`;
+const transmitidaAqui = (d: any, eventos: any[]) =>
+  (!!d.xml_enviado || eventos.some((e) => e.evento === 'RESOLUCAO_DUVIDA_REGISTRADA'))
+  && d.json_retorno?.origem !== 'INFORMADA_MANUALMENTE';
+
+/** Status que impedem retificar: ainda sem certeza do registro, ou morta. O Portal tem regras
+ *  próprias por situação (ex.: "apresentada para despacho" recusa) — essas ele mesmo explica. */
+const STATUS_SEM_RETIFICACAO = new Set(['RASCUNHO', 'REJEITADA', 'ERRO', 'REGISTRANDO', 'EM_DUVIDA', 'REGISTRADA_LOCAL_PENDENTE']);
+function motivoNaoRetifica(d: any): string | null {
+  if (!d.numero || !d.ruc) return 'Só DU-E registrada (com número e RUC) pode ser retificada. Se falta o RUC, use Consultar.';
+  // DU-E registrada FORA do AduanExp (despachante / "informar registro"): não temos a versão que está no
+  // Portal — os itens locais são o pacote antigo. Retificar daqui SOBRESCREVERIA o que o despachante
+  // declarou (inclusive correções que ele fez lá). Revisão adversarial 25/11/2026 (A2).
+  if (!d.transmitida_aqui) return 'Esta DU-E foi registrada fora do AduanExp (despachante ou Portal). Retifique no próprio Portal Único — o AduanExp não tem a versão enviada e sobrescreveria a declaração.';
+  if (String(d.status || '').startsWith('CANCELADA') || d.viva === false) return 'DU-E cancelada não pode ser retificada.';
+  if (STATUS_SEM_RETIFICACAO.has(String(d.status))) return `DU-E com status ${d.status} não pode ser retificada agora — use Consultar para sincronizar com o Portal.`;
+  return null;
+}
+
+/** Retificação: alterações salvas numa DU-E registrada ficam PENDENTES até a retificação ser enviada.
+ *  O estado sai dos eventos (ALTERACAO_PARA_RETIFICACAO × RETIFICACAO_ENVIADA) — sem coluna nova e
+ *  com quem alterou registrado. Comparar XML daria falso "pendente" em DU-E gerada por versão
+ *  anterior do gerador. */
+const EV_ALTERACAO = 'ALTERACAO_PARA_RETIFICACAO';
+const EV_RETIF_ENVIADA = 'RETIFICACAO_ENVIADA';
+const EV_RETIF_RECUSADA = 'RETIFICACAO_RECUSADA';
+function estadoRetificacao(d: any, eventos: any[]): { pode: boolean; motivo_bloqueio: string | null; pendente: boolean; ultima_enviada_em: string | null } {
+  // data_evento chega como Date (timestamptz) — compara por instante, nunca por texto.
+  const ultimo = (nome: string) => eventos.filter((e) => e.evento === nome)
+    .reduce<number | null>((m, e) => { const t = new Date(e.data_evento).getTime(); return m === null || t > m ? t : m; }, null);
+  const alterada = ultimo(EV_ALTERACAO);
+  const enviada = ultimo(EV_RETIF_ENVIADA);
+  const bloqueio = motivoNaoRetifica(d);
+  return {
+    pode: !bloqueio, motivo_bloqueio: bloqueio,
+    pendente: alterada !== null && (enviada === null || alterada > enviada),
+    ultima_enviada_em: enviada === null ? null : new Date(enviada).toISOString(),
+  };
+}
+
 async function montarCtx(db: TenantDB, d: { ambiente: string; declarante_cnpj: string | null }, cfg: any): Promise<SiscomexCtx> {
   const ambiente = (d.ambiente === 'producao' ? 'producao' : 'validacao') as AmbienteDue;
   const roleType = cfg?.role_type || 'IMPEXP';
@@ -908,31 +1028,9 @@ export async function registrarDue(req: Request, res: Response, next: NextFuncti
     const cfg = (await db.query(`SELECT ${CFG_DUE_COLS} FROM config_due WHERE singleton = true LIMIT 1`)).rows[0];
     // A transmissão usa d.ambiente (montarCtx) — o portão e o espelho TÊM de usar o mesmo, senão uma DU-E
     // criada em produção passaria só com a chave do tenant (config em validação) e iria ao Portal real.
-    const ambienteDue = String(d.ambiente || 'validacao');
-    const ambienteCfg = String(cfg?.ambiente || 'validacao');
-    const ehProducao = ambienteDue === 'producao';
-    if (!cfg?.registro_habilitado) {
-      res.status(409).json({
-        success: false, error: 'REGISTRO_TRAVADO',
-        message: 'Registro de DU-E desabilitado para esta empresa. Ligue "Registro habilitado" em Configurações → DU-E (exige perfil master).',
-      });
-      return;
-    }
-    if (ambienteDue !== ambienteCfg) {
-      const nome = (a: string) => (a === 'producao' ? 'PRODUÇÃO' : 'VALIDAÇÃO');
-      res.status(409).json({
-        success: false, error: 'AMBIENTE_DIVERGENTE',
-        message: `Esta DU-E foi criada para ${nome(ambienteDue)} e a configuração está em ${nome(ambienteCfg)}; recrie o rascunho ou volte a configuração (Configurações → DU-E).`,
-      });
-      return;
-    }
-    if (ehProducao && !env.DUE_REGISTRO_HABILITADO) {
-      res.status(409).json({
-        success: false, error: 'REGISTRO_TRAVADO',
-        message: 'Registro de DU-E em PRODUÇÃO exige a segunda chave: a variável DUE_REGISTRO_HABILITADO=true no servidor. Em produção a DU-E é irreversível — teste antes no ambiente de validação, que precisa apenas da chave da empresa.',
-      });
-      return;
-    }
+    const ehProducao = String(d.ambiente || 'validacao') === 'producao';
+    const trava = travaTransmissao(d, cfg, 'Registro');
+    if (trava) { res.status(409).json({ success: false, ...trava }); return; }
 
     // Monta XML e contexto ANTES do claim — falha de config/cert não deixa a DU-E em REGISTRANDO.
     const { input } = await montarXmlInput(db, id);
@@ -1084,98 +1182,152 @@ export async function aplicarConsultaDue(db: TenantDB, dueId: string, json: any)
   });
 }
 
-/** POST /api/due/:id/consultar — polling sob demanda no Portal (GET numero-da-due/{numero}). */
+/** Consulta a DU-E no Portal (GET numero-da-due/{numero}) e aplica o resultado — o MESMO caminho do
+ *  botão Consultar e da consulta automática (scripts/consultar-dues.ts, 25/11/2026). Lança
+ *  SiscomexError (falha do Portal) ou httpErr (sem número). Retorna 'numero_nao_encontrado' quando
+ *  uma REGISTRADA_LOCAL_PENDENTE não existe no Portal (rebaixada a EM_DUVIDA). */
+export async function sincronizarDue(db: TenantDB, id: string): Promise<'ok' | 'numero_nao_encontrado'> {
+  const d = (await db.query(`SELECT id, numero, ambiente, declarante_cnpj FROM due WHERE id = $1`, [id])).rows[0];
+  if (!d) throw httpErr(404, 'DU-E não encontrada.');
+  if (!d.numero) throw httpErr(409, 'DU-E ainda não registrada — não há número para consultar.');
+  const cfg = (await db.query(`SELECT ${CFG_DUE_COLS} FROM config_due WHERE singleton = true LIMIT 1`)).rows[0];
+  const ctx = await montarCtx(db, d, cfg);
+  let resposta;
+  try {
+    resposta = await chamar('GET', `/due/api/ext/due/numero-da-due/${encodeURIComponent(d.numero)}`, undefined, ctx);
+  } catch (e: any) {
+    // 404 numa REGISTRADA_LOCAL_PENDENTE = o número (informado na resolução manual) não existe no
+    // Portal → rebaixa a EM_DUVIDA limpando o número, devolvendo o caminho de resolução (não trava
+    // o processo). Uma REGISTRADA de verdade não é afetada (WHERE restringe ao status pendente).
+    if (e instanceof SiscomexError && e.status === 404) {
+      const dem = await db.query(
+        `UPDATE due SET status = 'EM_DUVIDA', numero = NULL,
+           motivo_rejeicao = 'Consulta não encontrou a DU-E no Portal (número inexistente?). Revertida para EM_DUVIDA — confira o número no Portal e reinforme em resolver-duvida.',
+           atualizado_em = now()
+         WHERE id = $1 AND status = 'REGISTRADA_LOCAL_PENDENTE' RETURNING id`, [id]);
+      if (dem.rowCount) return 'numero_nao_encontrado';
+    }
+    throw e;
+  }
+  await aplicarConsultaDue(db, id, resposta.json);
+  // Recuperação do caminho REGISTRADA_LOCAL_PENDENTE: consultar OK confirma que o Portal tem a DU-E
+  // → preenche o RUC (necessário p/ retificar), promove a REGISTRADA (se não veio evento posterior)
+  // e garante o espelho processos.numero_due (todas as NF-e da DU-E).
+  if (resposta.json?.ruc) await db.query(`UPDATE due SET ruc = COALESCE(ruc, $1) WHERE id = $2`, [resposta.json.ruc, id]);
+  await db.query(`UPDATE due SET status = 'REGISTRADA' WHERE id = $1 AND status = 'REGISTRADA_LOCAL_PENDENTE'`, [id]);
+  // ⚠️ Mesmo cuidado do registrarDue (21/08/2026): número de VALIDAÇÃO não entra em
+  // `processos.chave_due`. Este caminho é o de recuperação, e sem a guarda ele reabriria por
+  // trás exatamente o vazamento que o registro fechou — o Hub contaria como exportado e o MIC
+  // imprimiria uma DU-E de teste no campo 36.
+  // Usa `d.ambiente` (o ambiente em que a DU-E FOI registrada), não a config de agora: a
+  // configuração pode ter mudado depois, o fato não muda.
+  if (String(d.ambiente || 'validacao') === 'producao') {
+    // DU-E viva → espelha; morta (cancelada pelo Portal) → limpa o número que ela tinha posto no processo.
+    const viva = (await db.query(`SELECT viva FROM due WHERE id = $1`, [id])).rows[0]?.viva;
+    if (viva) await espelharNumeroDue(db, id, d.numero);
+    else await desespelharNumeroDue(db, id, d.numero);
+  }
+  return 'ok';
+}
+
+/** POST /api/due/:id/consultar — consulta sob demanda no Portal (botão "Consultar"). */
 export async function consultarDue(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const db = req.db!; const { id } = req.params;
-    const d = (await db.query(`SELECT id, numero, ambiente, declarante_cnpj FROM due WHERE id = $1`, [id])).rows[0];
-    if (!d) { res.status(404).json({ success: false, message: 'DU-E não encontrada.' }); return; }
-    if (!d.numero) { res.status(409).json({ success: false, message: 'DU-E ainda não registrada — não há número para consultar.' }); return; }
-    const cfg = (await db.query(`SELECT ${CFG_DUE_COLS} FROM config_due WHERE singleton = true LIMIT 1`)).rows[0];
-    const ctx = await montarCtx(db, d, cfg);
-    const resposta = await chamar('GET', `/due/api/ext/due/numero-da-due/${encodeURIComponent(d.numero)}`, undefined, ctx);
-    await aplicarConsultaDue(db, id, resposta.json);
-    // Recuperação do caminho REGISTRADA_LOCAL_PENDENTE: consultar OK confirma que o Portal tem a DU-E
-    // → preenche o RUC (necessário p/ retificar), promove a REGISTRADA (se não veio evento posterior)
-    // e garante o espelho processos.numero_due (todas as NF-e da DU-E).
-    if (resposta.json?.ruc) await db.query(`UPDATE due SET ruc = COALESCE(ruc, $1) WHERE id = $2`, [resposta.json.ruc, id]);
-    await db.query(`UPDATE due SET status = 'REGISTRADA' WHERE id = $1 AND status = 'REGISTRADA_LOCAL_PENDENTE'`, [id]);
-    // ⚠️ Mesmo cuidado do registrarDue (21/08/2026): número de VALIDAÇÃO não entra em
-    // `processos.chave_due`. Este caminho é o de recuperação, e sem a guarda ele reabriria por
-    // trás exatamente o vazamento que o registro fechou — o Hub contaria como exportado e o MIC
-    // imprimiria uma DU-E de teste no campo 36.
-    // Usa `d.ambiente` (o ambiente em que a DU-E FOI registrada), não a config de agora: a
-    // configuração pode ter mudado depois, o fato não muda.
-    if (String(d.ambiente || 'validacao') === 'producao') {
-      // DU-E viva → espelha; morta (cancelada pelo Portal) → limpa o número que ela tinha posto no processo.
-      const viva = (await db.query(`SELECT viva FROM due WHERE id = $1`, [id])).rows[0]?.viva;
-      if (viva) await espelharNumeroDue(db, id, d.numero);
-      else await desespelharNumeroDue(db, id, d.numero);
-    }
-    const out = await carregarDue(db, id);
-    res.json({ success: true, data: out });
-  } catch (e: any) {
-    if (e instanceof SiscomexError) {
-      // 404 numa REGISTRADA_LOCAL_PENDENTE = o número (informado na resolução manual) não existe no
-      // Portal → rebaixa a EM_DUVIDA limpando o número, devolvendo o caminho de resolução (não trava
-      // o processo). Uma REGISTRADA de verdade não é afetada (WHERE restringe ao status pendente).
-      if (e.status === 404) {
-        const dem = await req.db!.query(
-          `UPDATE due SET status = 'EM_DUVIDA', numero = NULL,
-             motivo_rejeicao = 'Consulta não encontrou a DU-E no Portal (número inexistente?). Revertida para EM_DUVIDA — confira o número no Portal e reinforme em resolver-duvida.',
-             atualizado_em = now()
-           WHERE id = $1 AND status = 'REGISTRADA_LOCAL_PENDENTE' RETURNING id`, [req.params.id]);
-        if (dem.rowCount) {
-          res.status(409).json({ success: false, error: 'NUMERO_NAO_ENCONTRADO', message: 'Número não encontrado no Portal — a DU-E voltou para "em dúvida". Confira o número no Portal e reinforme.' });
-          return;
-        }
-      }
-      res.status(502).json({ success: false, error: 'FALHA_CONSULTA', message: e.message });
+    const r = await sincronizarDue(req.db!, req.params.id);
+    if (r === 'numero_nao_encontrado') {
+      res.status(409).json({ success: false, error: 'NUMERO_NAO_ENCONTRADO', message: 'Número não encontrado no Portal — a DU-E voltou para "em dúvida". Confira o número no Portal e reinforme.' });
       return;
     }
+    res.json({ success: true, data: await carregarDue(req.db!, req.params.id) });
+  } catch (e: any) {
+    if (e instanceof SiscomexError) { res.status(502).json({ success: false, error: 'FALHA_CONSULTA', message: e.message }); return; }
     next(e);
   }
 }
 
-/** PUT /api/due/:id/retificar — regenera o XML COM <UCR> e PUT /due/api/ext/due/{numero}.
- *  Snapshot do registro (xml_enviado/json_retorno) permanece intocado; a retificação
- *  fica auditada em due_eventos (origem SISTEMA). */
+/** Motivo da retificação: o Portal exige texto "claro e assertivo, evitando textos genéricos"
+ *  (catálogo DUEX). Mínimo de 20 caracteres para barrar "correção"/"ajuste" soltos. */
+const MOTIVO_MIN = 20;
+const MOTIVO_MAX = 1000;
+
+/** PUT /api/due/:id/retificar — Body: { motivo }. Regenera o XML a partir dos itens ATUAIS (editados
+ *  em preparação de retificação) com <AdditionalInformation> DEF (motivo) + <UCR> (RUC) e faz
+ *  PUT /due/api/ext/due/{numero}. Mesma trava do registro (travaTransmissao). O snapshot do registro
+ *  (xml_enviado/json_retorno) fica intocado; cada tentativa é auditada em due_eventos (quem, motivo,
+ *  XML enviado e retorno). Aceita → RETIFICACAO_ENVIADA (fecha a pendência) e sincroniza com o
+ *  Portal; recusada → RETIFICACAO_RECUSADA com o motivo do Portal, pendência continua aberta. */
 export async function retificarDue(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const db = req.db!; const { id } = req.params;
-    const d = (await db.query(`SELECT * FROM due WHERE id = $1`, [id])).rows[0];
+    const motivo = String(req.body?.motivo ?? '').replace(/\s+/g, ' ').trim();
+    const quem = String((req.user as any)?.nome || (req.user as any)?.username || 'operador').slice(0, 100);
+    if (motivo.length < MOTIVO_MIN || motivo.length > MOTIVO_MAX) {
+      res.status(400).json({ success: false, error: 'MOTIVO_INVALIDO',
+        message: `Descreva o motivo da retificação com clareza (de ${MOTIVO_MIN} a ${MOTIVO_MAX} caracteres) — o Portal recusa motivo genérico. Ex.: "Correção do peso líquido dos itens 0003 e 0004 conforme romaneio de carga".` });
+      return;
+    }
+    const d = (await db.query(`SELECT d.*, ${SQL_TRANSMITIDA_AQUI} AS transmitida_aqui FROM due d WHERE d.id = $1`, [id])).rows[0];
     if (!d) { res.status(404).json({ success: false, message: 'DU-E não encontrada.' }); return; }
-    if (!d.numero || !d.ruc) {
-      res.status(409).json({ success: false, message: 'Só DU-E registrada (com número e RUC) pode ser retificada.' });
-      return;
-    }
+    const bloqueio = motivoNaoRetifica(d);
+    if (bloqueio) { res.status(409).json({ success: false, error: 'NAO_RETIFICAVEL', message: bloqueio }); return; }
     const cfg = (await db.query(`SELECT ${CFG_DUE_COLS} FROM config_due WHERE singleton = true LIMIT 1`)).rows[0];
-    // Retificação também transmite ao Portal → mesma trava dupla do registro (§1).
-    if (!cfg?.registro_habilitado || !env.DUE_REGISTRO_HABILITADO) {
-      res.status(409).json({ success: false, error: 'REGISTRO_TRAVADO', message: 'Retificação de DU-E TRAVADA — mesmas duas chaves do registro (config_due.registro_habilitado + DUE_REGISTRO_HABILITADO).' });
+    const trava = travaTransmissao(d, cfg, 'Retificação');
+    if (trava) { res.status(409).json({ success: false, ...trava }); return; }
+
+    const auditar = (q: Qr, evento: string, quando: Date | string, detalhe: string | null, payload: any) => q.query(`
+      INSERT INTO due_eventos (due_id, evento, motivo, informacoes_adicionais, responsavel, data_evento, origem, payload)
+      VALUES ($1, $2, $3, $4, $5, $6, 'SISTEMA', $7)
+      ON CONFLICT (due_id, evento, data_evento) DO NOTHING`,
+      [id, evento, motivo.slice(0, 150), detalhe, quem, quando, JSON.stringify(payload)]);
+
+    // Uma retificação por vez por DU-E (duas abas / dois operadores = dois PUTs ao Portal): trava
+    // consultiva DA TRANSAÇÃO, segurada durante o envio. /*NO LOAD BALANCE*/: o :12998 é pgpool com
+    // balanceamento — a trava tem de ser pedida SEMPRE ao primário, senão duas sessões não se enxergam.
+    type Fim = { tipo: 'ocupado' } | { tipo: 'recusada'; e: SiscomexError } | { tipo: 'incerta'; e: SiscomexError } | { tipo: 'ok' };
+    const fim: Fim = await db.transaction(async (c) => {
+      const lk = (await c.query(`/*NO LOAD BALANCE*/ SELECT pg_try_advisory_xact_lock(hashtext('due-retificacao'), hashtext($1::text)) AS ok`, [id])).rows[0]?.ok;
+      if (!lk) return { tipo: 'ocupado' };
+      // Instante em que o XML é montado: o evento de ENVIO leva ESTE carimbo. Alteração salva durante o
+      // PUT fica com horário posterior → a pendência continua aberta (não some junto com o envio).
+      const t0 = (await c.query(`/*NO LOAD BALANCE*/ SELECT clock_timestamp() AS t`)).rows[0].t;
+      const { input } = await montarXmlInput(db, id);
+      const xml = buildDueXml(input, { retificacao: true, motivo });
+      const ctx = await montarCtx(db, d, cfg);
+      try {
+        const resposta = await chamar('PUT', `/due/api/ext/due/${encodeURIComponent(d.numero)}`, xml, ctx);
+        await auditar(db, EV_RETIF_ENVIADA, t0, motivo, { xml_enviado: xml, retorno: resposta.json ?? resposta.body?.slice(0, 2000) ?? null });
+        return { tipo: 'ok' };
+      } catch (e: any) {
+        if (!(e instanceof SiscomexError)) throw e;
+        // 4xx = o Portal LEU e RECUSOU (negócio, estrutura, perfil): definitivo, auditado, não adianta
+        // reenviar igual. Só rede/5xx/408/429 (e status 0 = sem resposta) ficam como incertos.
+        const definitivo = e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+        if (definitivo) {
+          await auditar(db, EV_RETIF_RECUSADA, (await db.query(`/*NO LOAD BALANCE*/ SELECT clock_timestamp() AS t`)).rows[0].t, `Recusada pelo Portal (${e.status}): ${e.message}`.slice(0, 4000), { xml_enviado: xml, erro: e.bruto || e.message });
+          return { tipo: 'recusada', e };
+        }
+        return { tipo: 'incerta', e };
+      }
+    });
+
+    if (fim.tipo === 'ocupado') {
+      res.status(409).json({ success: false, error: 'RETIFICACAO_EM_ANDAMENTO', message: 'Já há uma retificação desta DU-E sendo enviada agora (outra aba ou outro usuário). Aguarde e use Consultar.' });
       return;
     }
-    const { input } = await montarXmlInput(db, id);
-    const xml = buildDueXml(input, { retificacao: true });
-    const ctx = await montarCtx(db, d, cfg);
-    let resposta;
-    try {
-      resposta = await chamar('PUT', `/due/api/ext/due/${encodeURIComponent(d.numero)}`, xml, ctx);
-    } catch (e: any) {
-      if (e instanceof SiscomexError && e.status === 422) {
-        res.status(422).json({ success: false, error: 'RETIFICACAO_REJEITADA', message: e.message });
-        return;
-      }
-      if (e instanceof SiscomexError) { res.status(502).json({ success: false, error: 'FALHA_TRANSMISSAO', message: e.message }); return; }
-      throw e;
+    if (fim.tipo === 'recusada') {
+      const dica = dicaAtributoFaltante(fim.e.message);
+      res.status(422).json({ success: false, error: 'RETIFICACAO_REJEITADA', message: `Recusada pelo Portal: ${fim.e.message}${dica ? ` — ${dica}` : ''}` });
+      return;
     }
-    await db.query(`
-      INSERT INTO due_eventos (due_id, evento, data_evento, origem, payload)
-      VALUES ($1,'RETIFICACAO_ENVIADA', now(),'SISTEMA',$2)
-      ON CONFLICT (due_id, evento, data_evento) DO NOTHING`,
-      [id, JSON.stringify({ xml_enviado: xml, retorno: resposta.json ?? resposta.body?.slice(0, 2000) ?? null })]);
+    if (fim.tipo === 'incerta') {
+      // Retificação reenvia o estado completo: repetir não duplica nada, mas a resposta é incerta.
+      res.status(502).json({ success: false, error: 'FALHA_TRANSMISSAO', message: `${fim.e.message} — não foi possível confirmar a retificação. Use Consultar e, se nada mudou, envie de novo.` });
+      return;
+    }
     await db.query(`UPDATE due SET atualizado_em = now() WHERE id = $1`, [id]);
-    res.json({ success: true, data: resposta.json ?? null });
+    // Traz a situação nova (a retificação pode ir para análise da RFB). Falha aqui não desfaz o envio.
+    try { await sincronizarDue(db, id); } catch (e: any) { console.warn(`[DUE] retificação ${d.numero} enviada; consulta pós-envio falhou: ${e?.message}`); }
+    res.json({ success: true, data: await carregarDue(db, id) });
   } catch (e) { next(e); }
 }
 

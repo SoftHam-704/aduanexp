@@ -110,6 +110,10 @@ export interface DueXmlInput {
 export interface DueXmlOpts {
   /** true = retificação (PUT): inclui <UCR> com o RUC. Registro (POST) NÃO leva UCR. */
   retificacao?: boolean;
+  /** Motivo da retificação (AdditionalInformation DEF) — OBRIGATÓRIO na retificação: sem ele o
+   *  Portal recusa ("Não foi informado o motivo da retificação…", catálogo DUEX). Exemplo oficial
+   *  "Retificar DUE com NFE pós ACD": logo após <DeclarationOffice>. */
+  motivo?: string;
 }
 
 /** Número no formato do Siscomex: ponto decimal, sem separador de milhar.
@@ -203,6 +207,10 @@ export function buildDueXml(dados: DueXmlInput, opts?: DueXmlOpts): string {
   if (opts?.retificacao && !dados.ruc) {
     throw new Error('Retificação de DU-E exige o RUC (dados.ruc) para o elemento <UCR>');
   }
+  const motivo = String(opts?.motivo ?? '').trim();
+  if (opts?.retificacao && !motivo) {
+    throw new Error('Retificação de DU-E exige o motivo (opts.motivo) para o <AdditionalInformation> DEF');
+  }
 
   const doc = create({ version: '1.0', encoding: 'UTF-8' });
   // Atributos na ordem exata do golden: ds primeiro, depois o xmlns default.
@@ -220,6 +228,13 @@ export function buildDueXml(dados: DueXmlInput, opts?: DueXmlOpts): string {
   const dwh = dof.ele('Warehouse');
   dwh.ele('ID').txt(dados.ulDespacho.recinto);
   dwh.ele('TypeCode').txt(dados.ulDespacho.tipoRecinto);
+
+  // Motivo da retificação (DEF) — só na retificação, logo após o local de despacho (exemplo oficial).
+  if (opts?.retificacao) {
+    const def = nfe.ele('AdditionalInformation');
+    def.ele('StatementDescription', { languageID: '' }).txt(motivo);
+    def.ele('StatementTypeCode').txt('DEF');
+  }
 
   // Forma de exportação (CUS)
   const cus = nfe.ele('AdditionalInformation');

@@ -5,7 +5,7 @@
 // consumo_entrada) e verifica os 5 aceites chamando os handlers reais.
 import { pool, createTenantDB, TenantDB } from '../../config/database';
 import { env } from '../../config/env';
-import { createDue, registrarDue, consultarDue, getDueXmlPreview, aplicarConsultaDue, listDue, getDue, crtsElegiveis, conflitoDeViva, espelharNumeroDue } from './due.controller';
+import { createDue, registrarDue, consultarDue, getDueXmlPreview, aplicarConsultaDue, listDue, getDue, crtsElegiveis, conflitoDeViva, espelharNumeroDue, updateDue, retificarDue } from './due.controller';
 
 const TENANT = 'softhamdev';
 // Chaves 44 fixas do cenário (fixture — dígitos quaisquer, só formato):
@@ -329,6 +329,54 @@ async function semear(db: TenantDB): Promise<{ procId: string; proc2Id: string; 
   const d5 = (await db.query(`SELECT status, situacao_siscomex, canal, data_averbacao FROM due WHERE id = $1`, [dueId])).rows[0];
   check('5b. upsert de eventos: 2 na 1ª aplicação, 2 após repetir (sem duplicar)', n1 === 2 && n2 === 2, `${n1}/${n2}`);
   check('5c. status ← último evento verbatim + situação/canal/data_averbacao', d5?.status === 'AVERBADA_SEM_DIVERGENCIA' && Number(d5?.situacao_siscomex) === 70 && d5?.canal === 'verde' && !!d5?.data_averbacao, JSON.stringify(d5));
+
+  // ── Aceite 6: retificação (25/11/2026) — editar DU-E registrada fica PENDENTE até o envio com motivo ──
+  const snapAntes = (await db.query(`SELECT xml_enviado FROM due WHERE id = $1`, [dueId])).rows[0]?.xml_enviado;
+  const itemR = (await db.query(`SELECT id, peso_liquido FROM due_itens WHERE due_id = $1 ORDER BY sequencia LIMIT 1`, [dueId])).rows[0];
+  const nAlt = async () => Number((await db.query(`SELECT count(*) c FROM due_eventos WHERE due_id = $1 AND evento = 'ALTERACAO_PARA_RETIFICACAO'`, [dueId])).rows[0].c);
+  const r6z = await call(updateDue, db, { params: { id: dueId }, body: { itens: [{ id: itemR.id, peso_liquido: itemR.peso_liquido }] } });
+  check('6a0. Salvar SEM mudança não abre pendência (nenhum evento de alteração)', r6z.statusCode === 200 && r6z.body?.data?.retificacao?.pendente === false && (await nAlt()) === 0, `status ${r6z.statusCode} alt=${await nAlt()}`);
+  const r6a = await call(updateDue, db, { params: { id: dueId }, body: { itens: [{ id: itemR.id, peso_liquido: '123.4567' }] } });
+  check('6a. DU-E registrada aceita edição para retificação e marca PENDENTE', r6a.statusCode === 200 && r6a.body?.data?.retificacao?.pendente === true && (await nAlt()) === 1,
+    `status ${r6a.statusCode} ${JSON.stringify(r6a.body?.data?.retificacao ?? r6a.body)}`);
+  await call(updateDue, db, { params: { id: dueId }, body: { itens: [{ id: itemR.id, peso_liquido: '123.4568' }] } });
+  check('6b. 2ª edição antes do envio NÃO duplica o evento de alteração', (await nAlt()) === 1, String(await nAlt()));
+  const r6c = await call(retificarDue, db, { params: { id: dueId }, body: { motivo: 'ajuste' } });
+  check('6c. motivo curto/genérico → 400 MOTIVO_INVALIDO', r6c.statusCode === 400 && r6c.body?.error === 'MOTIVO_INVALIDO', `status ${r6c.statusCode}`);
+  await db.query(`UPDATE config_due SET registro_habilitado = false WHERE singleton = true`);
+  const r6d = await call(retificarDue, db, { params: { id: dueId }, body: { motivo: 'Correção do peso líquido do item 0001 conforme romaneio' } });
+  check('6d. retificação sem a chave do tenant → 409 REGISTRO_TRAVADO (mesma trava do registro)', r6d.statusCode === 409 && r6d.body?.error === 'REGISTRO_TRAVADO', `status ${r6d.statusCode}: ${r6d.body?.message}`);
+  await db.query(`UPDATE config_due SET registro_habilitado = true WHERE singleton = true`);
+  const r6e = await call(retificarDue, db, { params: { id: dueId }, body: { motivo: 'Correção do peso líquido do item 0001 conforme romaneio' } });
+  const evE = (await db.query(`SELECT motivo, informacoes_adicionais, payload FROM due_eventos WHERE due_id = $1 AND evento = 'RETIFICACAO_ENVIADA' ORDER BY data_evento DESC LIMIT 1`, [dueId])).rows[0];
+  const xmlRet = String(evE?.payload?.xml_enviado || '').replace(/\n\s*/g, '');
+  check('6e. VALIDAÇÃO só com a chave do tenant (mock) → 200 e evento RETIFICACAO_ENVIADA com o motivo', r6e.statusCode === 200 && /romaneio/.test(evE?.informacoes_adicionais || ''), `status ${r6e.statusCode}: ${r6e.body?.message}`);
+  check('6f. XML da retificação leva DEF (motivo) + UCR (RUC) e o peso NOVO', /<StatementTypeCode>DEF<\/StatementTypeCode>/.test(xmlRet) && /<UCR><TraderAssignedReferenceID>/.test(xmlRet) && /123\.4568/.test(xmlRet), xmlRet.slice(0, 200));
+  const d6 = (await db.query(`SELECT xml_enviado FROM due WHERE id = $1`, [dueId])).rows[0];
+  const rG6 = await call(getDue, db, { params: { id: dueId } });
+  check('6g. após o envio: pendência fechada e snapshot do REGISTRO intocado', rG6.body?.data?.retificacao?.pendente === false && d6?.xml_enviado === snapAntes, JSON.stringify(rG6.body?.data?.retificacao));
+  await call(updateDue, db, { params: { id: dueId }, body: { itens: [{ id: itemR.id, peso_liquido: itemR.peso_liquido }] } });
+  const rG6b = await call(getDue, db, { params: { id: dueId } });
+  check('6h. nova edição depois do envio reabre a pendência', rG6b.body?.data?.retificacao?.pendente === true && (await nAlt()) === 2, JSON.stringify(rG6b.body?.data?.retificacao));
+  // DU-E registrada FORA do AduanExp (informada; sem xml_enviado): não edita nem retifica — sobrescreveria o despachante.
+  await db.query(`UPDATE due SET xml_enviado = NULL WHERE id = $1`, [dueId]);
+  const r6k = await call(updateDue, db, { params: { id: dueId }, body: { itens: [{ id: itemR.id, peso_liquido: '1.0000' }] } });
+  const r6l = await call(retificarDue, db, { params: { id: dueId }, body: { motivo: 'Correção do peso líquido do item 0001 conforme romaneio' } });
+  const rG6k = await call(getDue, db, { params: { id: dueId } });
+  check('6j. DU-E registrada fora do AduanExp: não edita, não retifica e a tela não oferece Retificar', r6k.statusCode === 409 && r6l.statusCode === 409 && r6l.body?.error === 'NAO_RETIFICAVEL' && rG6k.body?.data?.retificacao?.pode === false,
+    `${r6k.statusCode}/${r6l.statusCode}/${rG6k.body?.data?.retificacao?.pode}`);
+  // Mas a que SAIU DAQUI, ficou em dúvida e o operador confirmou o número (resolver-duvida) é nossa: pode retificar.
+  await db.query(`INSERT INTO due_eventos (due_id, evento, data_evento, origem) VALUES ($1, 'RESOLUCAO_DUVIDA_REGISTRADA', now(), 'SISTEMA')`, [dueId]);
+  const rG6j2 = await call(getDue, db, { params: { id: dueId } });
+  check('6j2. sem XML guardado mas transmitida daqui (resolução de dúvida) → pode retificar', rG6j2.body?.data?.retificacao?.pode === true, JSON.stringify(rG6j2.body?.data?.retificacao));
+  await db.query(`DELETE FROM due_eventos WHERE due_id = $1 AND evento = 'RESOLUCAO_DUVIDA_REGISTRADA'`, [dueId]);
+  await db.query(`UPDATE due SET xml_enviado = $2 WHERE id = $1`, [dueId, snapAntes]);
+  const stOrig = (await db.query(`SELECT status FROM due WHERE id = $1`, [dueId])).rows[0].status;
+  await db.query(`UPDATE due SET status = 'CANCELADA_PELO_EXPORTADOR' WHERE id = $1`, [dueId]);
+  const r6i = await call(updateDue, db, { params: { id: dueId }, body: { itens: [] } });
+  const r6j = await call(retificarDue, db, { params: { id: dueId }, body: { motivo: 'Correção do peso líquido do item 0001 conforme romaneio' } });
+  check('6i. DU-E cancelada: não edita nem retifica (409)', r6i.statusCode === 409 && r6j.statusCode === 409 && r6j.body?.error === 'NAO_RETIFICAVEL', `${r6i.statusCode}/${r6j.statusCode}`);
+  await db.query(`UPDATE due SET status = $2 WHERE id = $1`, [dueId, stOrig]);
 
   // Restaura a trava do tenant (o fixture continua no softhamdev p/ inspeção)
   await db.query(`UPDATE config_due SET registro_habilitado = false WHERE singleton = true`);
