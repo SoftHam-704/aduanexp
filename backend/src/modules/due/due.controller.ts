@@ -65,10 +65,13 @@ export async function listDue(req: Request, res: Response, next: NextFunction): 
              to_char(d.criado_em,'DD/MM/YYYY') AS criado_em, d.criado_em AS criado_em_iso,
              d.crt_id, crt.numero AS crt_numero, d.viva,
              COALESCE(NULLIF(n.qtd, 0), CASE WHEN d.processo_id IS NOT NULL THEN 1 ELSE 0 END) AS qtd_nfes,
-             x.processos AS processo, x.clientes AS cliente_nome
+             x.processos AS processo, x.clientes AS cliente_nome,
+             -- 25/11/2026 (identidade da DU-E): valor e averbação para os números do topo da lista.
+             d.moeda, v.valor, d.data_registro AS data_registro_iso, d.data_averbacao AS data_averbacao_iso
       FROM due d
       LEFT JOIN crt ON crt.id = d.crt_id
       LEFT JOIN LATERAL (SELECT count(*)::int AS qtd FROM due_nfes WHERE due_id = d.id) n ON true
+      LEFT JOIN LATERAL (SELECT COALESCE(sum(valor_condicao_venda), 0) AS valor FROM due_itens WHERE due_id = d.id) v ON true
       -- processos da DU-E: via due_nfes; DU-E legada sem vínculo cai no d.processo_id
       LEFT JOIN LATERAL (
         SELECT string_agg(p.numero::text, ', ' ORDER BY p.numero) AS processos,

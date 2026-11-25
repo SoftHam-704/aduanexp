@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
+import { SeloSituacao, situacao, ETAPAS_CAMINHO, Ambiente } from './dueVisual';
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
 // DU-E — WIZARD DE ETAPAS.
@@ -26,16 +27,19 @@ import { api } from '@/shared/lib/api';
 // "mostrar", nunca atrás de adivinhação.
 // ════════════════════════════════════════════════════════════════════════════════════════════
 
+// Identidade da DU-E (25/11/2026): os valores vêm dos tokens de ../due-raiz.css (a tela é sempre renderizada
+// dentro de `.due-raiz`). Cor é SINAL — teal = ok, âmbar = atenção, vermelho = risco — nunca enfeite.
 const G = {
-  hero: '#06243C', card: 'var(--ae-panel)', border: 'var(--ae-border)',
+  card: 'var(--ae-panel)', border: 'var(--ae-border)',
   text: 'var(--ae-text)', muted: 'var(--ae-text-subtle)', subtle: 'var(--ae-text-subtle)',
-  input: 'var(--ae-input-bg, rgba(2,15,28,.5))', mustard: '#FFD200', green: '#3DD797',
-  red: '#F2606B', orange: '#FF9F45',
-  accent: 'var(--ae-accent-bright)', accentSoft: 'var(--ae-accent-soft, rgba(25,182,130,.14))',
-  accentEdge: 'var(--ae-accent-edge, rgba(25,182,130,.32))',
-  hairline: 'var(--ae-hairline, rgba(174,191,206,.08))',
+  input: 'var(--ae-input-bg)', mustard: 'var(--due-aviso)', green: 'var(--due-ok)',
+  red: 'var(--due-risco)', orange: 'var(--due-aviso)',
+  accent: 'var(--due-ok)', accentSoft: 'var(--ae-accent-soft)',
+  accentEdge: 'var(--ae-accent-edge)',
+  hairline: 'var(--ae-hairline)', texto2: 'var(--due-texto-2)',
 };
-const mono = "'IBM Plex Mono',monospace";
+const mono = 'var(--due-f-tecnica)';
+const titulo = 'var(--due-f-titulo)';
 const Ico = ({ d, size = 16, color = 'currentColor' }: { d: string; size?: number; color?: string }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: d }} />
 );
@@ -58,10 +62,12 @@ const MOTIVO_MAX = 1000;
 /** Conta como o servidor conta (espaços repetidos viram um). */
 const tamMotivo = (m: string) => m.replace(/\s+/g, ' ').trim().length;
 
-const lbl: React.CSSProperties = { fontSize: 10, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.06em', color: G.muted, display: 'block', marginBottom: 4 };
-const inp: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '7px 9px', border: `1px solid ${G.border}`, borderRadius: 7, fontSize: 12.5, background: G.input, color: G.text, outline: 'none' };
-const btnPri: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, padding: '9px 16px', border: 'none', borderRadius: 8, fontSize: 13, fontWeight: 700, color: '#04231b', background: G.green, cursor: 'pointer' };
-const btnSec: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, padding: '8px 14px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 12.5, color: G.text, cursor: 'pointer', background: 'transparent' };
+const lbl: React.CSSProperties = { fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.06em', color: G.muted, display: 'block', marginBottom: 4 };
+const inp: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '7px 9px', border: `1px solid ${G.border}`, borderRadius: 9, fontSize: 13, background: G.input, color: G.text, outline: 'none' };
+// Botões em pílula. Ação = branco; transmitir ao Portal (ato que vale perante a Receita) = teal de marca.
+const btnPri: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 8, height: 36, padding: '0 16px', border: '1px solid #fff', borderRadius: 999, fontSize: 13, fontWeight: 600, color: 'var(--due-tinta)', background: '#fff', cursor: 'pointer', whiteSpace: 'nowrap' };
+const btnSec: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 8, height: 36, padding: '0 15px', border: '1px solid var(--due-contorno)', borderRadius: 999, fontSize: 13, fontWeight: 600, color: G.text, cursor: 'pointer', background: 'transparent', whiteSpace: 'nowrap' };
+const btnMarca: React.CSSProperties = { ...btnPri, background: 'var(--due-teal-marca)', borderColor: 'var(--due-teal-marca)', color: '#fff' };
 
 const n0 = (v: any) => Number(v || 0) > 0;
 const brl = (v: any) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -75,21 +81,8 @@ const ENQUADRAMENTOS = [
   { c: '80100', d: 'Exportação de mercadoria nacionalizada' },
 ];
 
-export function statusMeta(status: string): { label: string; bg: string; fg: string } {
-  const s = String(status || '').toUpperCase();
-  if (s === 'RASCUNHO') return { label: 'Rascunho', bg: 'rgba(174,191,206,.12)', fg: G.muted };
-  if (s === 'REGISTRADA') return { label: 'Registrada', bg: 'rgba(61,215,151,.14)', fg: G.green };
-  if (s === 'AVERBADA' || s.startsWith('AVERBADA')) return { label: 'Averbada', bg: 'rgba(61,215,151,.2)', fg: G.green };
-  if (s === 'REJEITADA') return { label: 'Rejeitada', bg: 'rgba(242,96,107,.14)', fg: G.red };
-  if (s === 'ERRO') return { label: 'Erro', bg: 'rgba(242,96,107,.14)', fg: G.red };
-  if (s === 'EM_DUVIDA') return { label: 'Situação indeterminada', bg: 'rgba(255,159,69,.14)', fg: G.orange };
-  if (s.startsWith('CANCELADA')) return { label: 'Cancelada', bg: 'rgba(174,191,206,.12)', fg: G.muted };
-  return { label: s || '—', bg: 'rgba(255,210,0,.14)', fg: G.mustard };
-}
-export const Badge = ({ status }: { status: string }) => {
-  const m = statusMeta(status);
-  return <span style={{ padding: '2px 9px', borderRadius: 99, background: m.bg, color: m.fg, fontSize: 10.5, fontWeight: 700, letterSpacing: '.03em' }}>{m.label}</span>;
-};
+/** Selo de situação: ver dueVisual.tsx (rótulo de gente + sinal). Mantido o nome para quem importava. */
+export const Badge = ({ status }: { status: string }) => <SeloSituacao status={status} />;
 
 /** Eventos gravados pelo próprio AduanExp (origem SISTEMA) — nome técnico → texto de gente. Os do
  *  Portal já chegam legíveis ("Registro", "Desembaraço"…) e passam direto. */
@@ -97,10 +90,12 @@ const EVENTO_SISTEMA: Record<string, { t: string; cor?: string }> = {
   ALTERACAO_PARA_RETIFICACAO: { t: 'Alterada no AduanExp — retificação ainda não enviada', cor: G.orange },
   RETIFICACAO_ENVIADA: { t: 'Retificação enviada ao Portal', cor: G.green },
   RETIFICACAO_RECUSADA: { t: 'Retificação recusada pelo Portal', cor: G.red },
+  RESOLUCAO_DUVIDA_REGISTRADA: { t: 'Número confirmado manualmente (situação indeterminada)', cor: G.orange },
+  RESOLUCAO_DUVIDA_NAO_REGISTRADA: { t: 'Confirmado que não foi registrada (situação indeterminada)', cor: G.orange },
 };
 
 export function EventosTimeline({ eventos }: { eventos: any[] }) {
-  if (!eventos?.length) return <div style={{ fontSize: 12, color: G.muted }}>Sem eventos ainda. A consulta automática roda toda madrugada; para ver agora, use <b>Consultar</b>.</div>;
+  if (!eventos?.length) return <div style={{ fontSize: 12, color: G.muted }}>Sem eventos ainda. O AduanExp consulta o Portal toda manhã às 06:30; para ver agora, use <b>Consultar</b>.</div>;
   // Mais recente no topo: é o que o operador procura primeiro.
   const lista = [...eventos].sort((a, b) => new Date(b.data_evento || b.data || 0).getTime() - new Date(a.data_evento || a.data || 0).getTime());
   return (
@@ -119,8 +114,8 @@ export function EventosTimeline({ eventos }: { eventos: any[] }) {
             </div>
             <div style={{ paddingBottom: 14, minWidth: 0 }}>
               <div style={{ fontSize: 12, color: G.text, fontWeight: 600 }}>{sis?.t || e.evento || e.situacao || '—'}</div>
-              {detalhe && <div style={{ fontSize: 11, color: G.muted, lineHeight: 1.45, marginTop: 2, wordBreak: 'break-word' }}>{detalhe}</div>}
-              <div style={{ fontSize: 10.5, color: G.muted }}>
+              {detalhe && <div style={{ fontSize: 12, color: G.muted, lineHeight: 1.45, marginTop: 2, wordBreak: 'break-word' }}>{detalhe}</div>}
+              <div style={{ fontSize: 12, color: G.muted }}>
                 {quando ? new Date(quando).toLocaleString('pt-BR') : ''}{e.responsavel ? ` · ${e.responsavel}` : ''}
               </div>
             </div>
@@ -249,8 +244,8 @@ export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) 
   if (loading || !d) {
     return (
       <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-        <div style={{ background: G.hero, padding: '18px 32px', display: 'flex', gap: 10 }}>
-          <button onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.25)' }}><Ico d={I.back} size={15} /> Voltar</button>
+        <div className="due-det-cab">
+          <button onClick={onClose} style={{ ...btnSec, color: '#fff' }}><Ico d={I.back} size={15} /> Voltar</button>
         </div>
         <div style={{ flex: 1, display: 'grid', placeItems: 'center', color: G.muted }}>{loading ? 'Carregando…' : 'DU-E não encontrada.'}</div>
       </div>
@@ -295,41 +290,38 @@ export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       {/* ── Cabeçalho ──────────────────────────────────────────────────────────── */}
-      <div style={{ background: G.hero, padding: '14px 32px', flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+      <div className="due-det-cab">
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-          <button onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.25)' }}><Ico d={I.back} size={15} /> Voltar</button>
+          <button onClick={onClose} style={{ ...btnSec, color: '#fff' }}><Ico d={I.back} size={15} /> Voltar</button>
           <div style={{ minWidth: 0 }}>
-            <h1 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: '#fff' }}>
-              {d.crt_numero ? `DU-E do CRT ${d.crt_numero}` : `DU-E do processo ${d.processo}`}
-              <span style={{ marginLeft: 10, fontSize: 12, fontWeight: 500, color: 'rgba(255,255,255,.55)' }}>{nfes.length} NF-e · processo{nfes.length === 1 ? '' : 's'} {d.processo}</span>
-              {d.numero && <span style={{ marginLeft: 10, fontFamily: mono, fontSize: 14, color: G.mustard }}>{d.numero}</span>}
+            <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#fff', fontFamily: titulo, display: 'flex', alignItems: 'baseline', gap: 10, whiteSpace: 'nowrap' }}>
+              {d.numero
+                ? <>DU-E <span style={{ fontFamily: mono, fontWeight: 500 }}>{d.numero}</span></>
+                : d.crt_numero ? <>DU-E do CRT <span style={{ fontFamily: mono, fontWeight: 500 }}>{d.crt_numero}</span></> : `DU-E do processo ${d.processo}`}
             </h1>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 3 }}>
-              <Badge status={d.status} />
-              {config && (
-                <span style={{
-                  padding: '2px 9px', borderRadius: 99, fontSize: 10.5, fontWeight: 700,
-                  background: config.ambiente === 'producao' ? 'rgba(242,96,107,.18)' : 'rgba(255,255,255,.12)',
-                  color: config.ambiente === 'producao' ? G.red : '#cfe',
-                }}>{config.ambiente === 'producao' ? 'PRODUÇÃO' : 'VALIDAÇÃO'}</span>
-              )}
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 4, fontSize: 12.5, color: 'var(--due-texto-3)', minWidth: 0 }}>
+              <SeloSituacao status={d.status} teste={d.ambiente !== 'producao' && !!d.numero} />
+              <Ambiente amb={d.ambiente || config?.ambiente} />
+              <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {d.numero && d.crt_numero ? `CRT ${d.crt_numero} · ` : ''}{nfes.length} NF-e · processo{nfes.length === 1 ? '' : 's'} {d.processo}{d.cliente_nome ? ` · ${d.cliente_nome}` : ''}
+              </span>
             </div>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 9 }}>
-          <button onClick={() => setShowXml(true)} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.25)' }}><Ico d={I.code} size={14} /> Ver XML</button>
-          {(registrada || retificando) && <button onClick={consultar} disabled={consultando || enviandoRetif} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.25)' }}><Ico d={I.sync} size={14} /> {consultando ? 'Consultando…' : 'Consultar'}</button>}
+          <button onClick={() => setShowXml(true)} style={{ ...btnSec, color: '#fff' }}><Ico d={I.code} size={14} /> Ver XML</button>
+          {(registrada || retificando) && <button onClick={consultar} disabled={consultando || enviandoRetif} style={{ ...btnSec, color: '#fff' }}><Ico d={I.sync} size={14} /> {consultando ? 'Consultando…' : 'Consultar'}</button>}
           {registrada && retif.pode && (
             <button onClick={() => { setRetificando(true); setPasso(2); setErr(''); setOkMsg(''); }}
               title="Corrigir a DU-E já registrada: altere os itens e envie com o motivo"
-              style={{ ...btnSec, color: G.mustard, borderColor: 'rgba(255,210,0,.45)' }}><Ico d={I.edit} size={14} color={G.mustard} /> Retificar</button>
+              style={{ ...btnSec, color: G.mustard, borderColor: 'color-mix(in srgb, var(--due-aviso) 55%, transparent)' }}><Ico d={I.edit} size={14} color={G.mustard} /> Retificar</button>
           )}
           {retificando && (
             <button onClick={() => { setRetificando(false); setMotivo(''); setPasso(1); load(); }}
               title="Sai da retificação. O que já foi salvo continua pendente; o que não foi salvo é descartado."
-              style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.25)' }}>Sair da retificação</button>
+              style={{ ...btnSec, color: '#fff' }}>Sair da retificação</button>
           )}
-          {editavel && <button onClick={salvar} disabled={saving || enviandoRetif} style={{ ...btnSec, background: 'rgba(255,255,255,.10)', color: '#fff', borderColor: 'rgba(255,255,255,.3)' }}><Ico d={I.save} size={14} /> {saving ? 'Salvando…' : 'Salvar'}</button>}
+          {editavel && <button onClick={salvar} disabled={saving || enviandoRetif} style={{ ...btnSec, color: '#fff' }}><Ico d={I.save} size={14} /> {saving ? 'Salvando…' : 'Salvar'}</button>}
         </div>
       </div>
 
@@ -350,7 +342,7 @@ export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) 
       {d.status === 'REJEITADA' && d.motivo_rejeicao && <Faixa tom="erro"><b>Rejeitada pelo Portal:</b> {d.motivo_rejeicao}</Faixa>}
 
       {d.status === 'EM_DUVIDA' && (
-        <div style={{ background: 'rgba(255,159,69,.10)', padding: '12px 32px', borderBottom: `1px solid ${G.border}`, flex: 'none' }}>
+        <div style={{ background: 'color-mix(in srgb, var(--due-aviso) 10%, var(--due-abismo))', padding: '12px 32px', borderBottom: `1px solid ${G.border}`, flex: 'none' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: G.orange, fontWeight: 700, fontSize: 12.5, marginBottom: 6 }}>
             <Ico d={I.alert} size={15} color={G.orange} /> Situação indeterminada — confirme no Portal Único antes de decidir
           </div>
@@ -378,24 +370,18 @@ export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) 
         <Acompanhamento d={d} nfes={nfes} itens={itens} />
       ) : (
         <>
-          {/* ── Stepper clicável ────────────────────────────────────────────────── */}
-          <div style={{ padding: '12px 32px', borderBottom: `1px solid ${G.border}`, display: 'flex', alignItems: 'center', gap: 0, flex: 'none' }}>
+          {/* ── Passos: pílulas numeradas, clicáveis. Estado por ÍCONE + cor, nunca só cor. ── */}
+          <div style={{ padding: '12px 32px', borderBottom: `1px solid ${G.border}`, display: 'flex', alignItems: 'center', gap: 8, flex: 'none' }}>
             {ETAPAS.map((e, i) => {
               const atual = e.n === passo;
-              const cor = e.ok ? G.accent : (atual ? G.mustard : G.muted);
               return (
-                <div key={e.n} style={{ display: 'flex', alignItems: 'center', flex: i < ETAPAS.length - 1 ? 1 : '0 0 auto', minWidth: 0 }}>
-                  <button onClick={() => setPasso(e.n)} style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'none', border: 'none', cursor: 'pointer', padding: 0, minWidth: 0 }}>
-                    {/* Estado por ÍCONE + cor, nunca só cor (daltonismo). */}
-                    <span style={{
-                      display: 'grid', placeItems: 'center', width: 24, height: 24, borderRadius: 99, flex: 'none',
-                      border: `2px solid ${cor}`, background: atual ? cor : 'transparent',
-                      color: atual ? '#04231b' : cor, fontSize: 11, fontWeight: 800,
-                    }}>{e.ok ? <Ico d={I.check} size={12} color={atual ? '#04231b' : cor} /> : e.n}</span>
-                    <span style={{ fontSize: 12.5, fontWeight: atual ? 700 : 500, color: atual ? G.text : cor, whiteSpace: 'nowrap' }}>{e.t}</span>
+                <Fragment key={e.n}>
+                  <button onClick={() => setPasso(e.n)} aria-current={atual ? 'step' : undefined}
+                    className={`due-passo ${atual ? 'due-passo--atual' : e.ok ? 'due-passo--feito' : ''}`}>
+                    <span className="due-passo__n">{e.ok && !atual ? '✓' : String(e.n).padStart(2, '0')}</span>{e.t}
                   </button>
-                  {i < ETAPAS.length - 1 && <span style={{ flex: 1, height: 2, margin: '0 12px', background: e.ok ? G.accentEdge : G.border, minWidth: 12, borderRadius: 2 }} />}
-                </div>
+                  {i < ETAPAS.length - 1 && <span className={`due-liga ${e.ok ? 'due-liga--feita' : ''}`} />}
+                </Fragment>
               );
             })}
           </div>
@@ -412,7 +398,7 @@ export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) 
           </div>
 
           {/* ── Rodapé: pendências de TODAS as etapas + navegação ───────────────── */}
-          <div style={{ flex: 'none', borderTop: `1px solid ${G.border}`, background: 'rgba(0,0,0,.14)', padding: '10px 32px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14 }}>
+          <div style={{ flex: 'none', borderTop: `1px solid ${G.border}`, background: '#061012', padding: '10px 32px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14 }}>
             <div style={{ minWidth: 0, fontSize: 12 }}>
               {pendentes.length === 0 ? (
                 <span style={{ color: G.accent }}>✓ Tudo conferido — {retificando ? <>clique em <b>Enviar retificação</b>.</> : <>vá para <b>Registrar</b>.</>}</span>
@@ -435,14 +421,14 @@ export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) 
               ) : retificando ? (
                 <button onClick={enviarRetificacao} disabled={travado || !tudoPronto || tamMotivo(motivo) < MOTIVO_MIN || enviandoRetif || saving}
                   title={travado ? 'Envio desabilitado em Configurações › DU-E' : undefined}
-                  style={{ ...btnPri, background: G.mustard, color: '#1E2D3D', opacity: (travado || !tudoPronto || tamMotivo(motivo) < MOTIVO_MIN) ? .45 : 1 }}>
-                  <Ico d={I.send} size={14} color="#1E2D3D" /> {enviandoRetif ? 'Enviando…' : 'Enviar retificação'}
+                  style={{ ...btnMarca, opacity: (travado || !tudoPronto || tamMotivo(motivo) < MOTIVO_MIN) ? .45 : 1 }}>
+                  <Ico d={I.send} size={14} color="#fff" /> {enviandoRetif ? 'Enviando…' : 'Enviar retificação'}
                 </button>
               ) : (
                 <button onClick={registrar} disabled={!podeRegistrar || travado || !tudoPronto || registrando}
                   title={travado ? 'Registro desabilitado em Configurações › DU-E' : undefined}
-                  style={{ ...btnPri, background: G.mustard, color: '#1E2D3D', opacity: (!podeRegistrar || travado || !tudoPronto) ? .45 : 1 }}>
-                  <Ico d={I.send} size={14} color="#1E2D3D" /> {registrando ? 'Transmitindo…' : 'Registrar no Portal'}
+                  style={{ ...btnMarca, opacity: (!podeRegistrar || travado || !tudoPronto) ? .45 : 1 }}>
+                  <Ico d={I.send} size={14} color="#fff" /> {registrando ? 'Transmitindo…' : 'Registrar no Portal'}
                 </button>
               )}
             </div>
@@ -483,7 +469,7 @@ function Passo1({ d, itens, nfes, notasDoItem }: any) {
             <Td>
               {notasDoItem(it.id).length === 0 ? <span style={{ color: G.subtle }}>—</span> :
                 notasDoItem(it.id).map((n: any) => (
-                  <div key={n.id} style={{ fontSize: 10, fontFamily: mono, color: G.muted, wordBreak: 'break-all' }}>
+                  <div key={n.id} style={{ fontSize: 12, fontFamily: mono, color: G.muted, wordBreak: 'break-all' }}>
                     …{String(n.chave || '').slice(25, 34)} · item {n.item_nota} · {q4(n.quantidade)}
                   </div>
                 ))}
@@ -517,19 +503,19 @@ function Passo2({ nfes, itens, editavel, setItemField, semPeso, dueId, onPesoDis
         s="Os valores já vieram da NF-e. Confira, e preencha o que estiver em vermelho." />
 
       {erroPeso && (
-        <div style={{ background: 'rgba(242,96,107,.12)', border: '1px solid rgba(242,96,107,.35)', borderRadius: 10, padding: '11px 15px', marginBottom: 14, fontSize: 12.5, color: G.text }}>
+        <div style={{ background: 'rgba(249,63,78,.12)', border: '1px solid rgba(249,63,78,.35)', borderRadius: 10, padding: '11px 15px', marginBottom: 14, fontSize: 12.5, color: G.text }}>
           ⚠ {erroPeso}
         </div>
       )}
       {resultado && (
-        <div style={{ background: 'rgba(61,215,151,.10)', border: `1px solid ${G.accentEdge}`, borderRadius: 10, padding: '11px 15px', marginBottom: 14, fontSize: 12.5, color: G.text, lineHeight: 1.5 }}>
+        <div style={{ background: 'rgba(46,212,190,.10)', border: `1px solid ${G.accentEdge}`, borderRadius: 10, padding: '11px 15px', marginBottom: 14, fontSize: 12.5, color: G.text, lineHeight: 1.5 }}>
           <b style={{ color: G.accent }}>✓ Peso preenchido</b> — {String(resultado.mensagem || '').replace(/\*\*/g, '')}
           {resultado.bate && <> A soma dos itens bate com <b>{q4(resultado.peso_processo)} kg</b> do processo.</>}
         </div>
       )}
 
       {semPeso.length > 0 && (
-        <div style={{ background: 'rgba(255,210,0,.10)', border: `1px solid rgba(255,210,0,.3)`, borderRadius: 10, padding: '13px 16px', marginBottom: 14, display: 'flex', gap: 12, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+        <div style={{ background: 'rgba(245,158,10,.10)', border: `1px solid rgba(245,158,10,.3)`, borderRadius: 10, padding: '13px 16px', marginBottom: 14, display: 'flex', gap: 12, alignItems: 'flex-start', flexWrap: 'wrap' }}>
           <Ico d={I.alert} size={15} color={G.mustard} />
           <div style={{ fontSize: 12.5, color: G.text, lineHeight: 1.55, flex: '1 1 420px', minWidth: 0 }}>
             <b style={{ color: G.mustard }}>{semPeso.length} de {itens.length} {semPeso.length === 1 ? 'item sem peso líquido' : 'itens sem peso líquido'}.</b>{' '}
@@ -600,7 +586,7 @@ function Passo3({ nfes, itens, editavel, setItemField, aplicarTodos, avancado, s
                   <input value={it._enq ?? ''} onChange={(e) => setItemField(it.id, '_enq', e.target.value)}
                     style={{ ...inp, fontFamily: mono, borderColor: vazio ? G.red : G.border }} placeholder="80000" />
                 ) : <span style={{ fontFamily: mono }}>{it._enq || '—'}</span>}
-                {conhecido && <div style={{ fontSize: 10, color: G.subtle, marginTop: 2 }}>{conhecido.d}</div>}
+                {conhecido && <div style={{ fontSize: 12, color: G.subtle, marginTop: 2 }}>{conhecido.d}</div>}
               </Td>
             </tr>
           );
@@ -619,9 +605,9 @@ function Passo3({ nfes, itens, editavel, setItemField, aplicarTodos, avancado, s
           </Nota>
           {itens.map((it: any) => (
             <div key={it.id} style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 8 }}>
-              <span style={{ fontFamily: mono, fontSize: 11, color: G.subtle, width: 90, flex: 'none' }}>item {it.sequencia}</span>
+              <span style={{ fontFamily: mono, fontSize: 12, color: G.subtle, width: 90, flex: 'none' }}>item {it.sequencia}</span>
               <input value={it._atr ?? ''} disabled={!editavel} onChange={(e) => setItemField(it.id, '_atr', e.target.value)}
-                style={{ ...inp, fontFamily: mono, fontSize: 11 }} placeholder="[]" />
+                style={{ ...inp, fontFamily: mono, fontSize: 12 }} placeholder="[]" />
             </div>
           ))}
         </>
@@ -640,8 +626,8 @@ function Passo4({ d, nfes, itens, config, travado, tudoPronto, pendentes, onIr }
       <Titulo t="Registrar no Portal Único" s="Confira o resumo. A transmissão é um ato irreversível." />
 
       <div style={{
-        background: producao ? 'rgba(242,96,107,.10)' : 'rgba(255,255,255,.04)',
-        border: `1px solid ${producao ? 'rgba(242,96,107,.4)' : G.border}`,
+        background: producao ? 'rgba(249,63,78,.10)' : 'rgba(255,255,255,.04)',
+        border: `1px solid ${producao ? 'rgba(249,63,78,.4)' : G.border}`,
         borderRadius: 12, padding: '14px 18px', marginBottom: 14,
       }}>
         <div style={{ fontSize: 12.5, fontWeight: 700, color: producao ? G.red : G.text, marginBottom: 4 }}>
@@ -665,7 +651,7 @@ function Passo4({ d, nfes, itens, config, travado, tudoPronto, pendentes, onIr }
       </div>
 
       {!tudoPronto && (
-        <div style={{ background: 'rgba(242,96,107,.10)', border: '1px solid rgba(242,96,107,.35)', borderRadius: 10, padding: '12px 16px', fontSize: 12.5, color: G.text }}>
+        <div style={{ background: 'rgba(249,63,78,.10)', border: '1px solid rgba(249,63,78,.35)', borderRadius: 10, padding: '12px 16px', fontSize: 12.5, color: G.text }}>
           <b style={{ color: G.red }}>Ainda não dá para registrar.</b>
           <ul style={{ margin: '6px 0 0', paddingLeft: 18, lineHeight: 1.7 }}>
             {pendentes.map((p: any) => (
@@ -677,7 +663,7 @@ function Passo4({ d, nfes, itens, config, travado, tudoPronto, pendentes, onIr }
         </div>
       )}
       {tudoPronto && travado && (
-        <div style={{ background: 'rgba(255,210,0,.10)', border: '1px solid rgba(255,210,0,.3)', borderRadius: 10, padding: '12px 16px', fontSize: 12.5, color: G.text }}>
+        <div style={{ background: 'rgba(245,158,10,.10)', border: '1px solid rgba(245,158,10,.3)', borderRadius: 10, padding: '12px 16px', fontSize: 12.5, color: G.text }}>
           <b style={{ color: G.mustard }}>Registro desabilitado.</b> Ligue “Registro habilitado” em
           <b> Configurações › DU-E</b> (exige perfil master).
           {config?.ambiente === 'producao' && ' Em produção também é preciso a segunda chave no servidor.'}
@@ -709,11 +695,11 @@ function Passo4Retificacao({ d, itens, config, travado, motivo, setMotivo }: any
         <Campo t="Ambiente" v={producao ? 'PRODUÇÃO' : 'VALIDAÇÃO'} />
       </div>
 
-      <label style={{ ...lbl, fontSize: 11 }}>Motivo da retificação (obrigatório)</label>
+      <label style={{ ...lbl, fontSize: 12 }}>Motivo da retificação (obrigatório)</label>
       <textarea value={motivo} maxLength={MOTIVO_MAX} rows={3} onChange={(e) => setMotivo(e.target.value)}
         placeholder="Ex.: Correção do peso líquido dos itens 0003 e 0004 conforme romaneio de carga."
-        style={{ ...inp, fontSize: 13, lineHeight: 1.5, resize: 'vertical', borderColor: n < MOTIVO_MIN ? 'rgba(255,210,0,.5)' : G.border }} />
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: n < MOTIVO_MIN ? G.mustard : G.muted, marginTop: 4, marginBottom: 14 }}>
+        style={{ ...inp, fontSize: 13, lineHeight: 1.5, resize: 'vertical', borderColor: n < MOTIVO_MIN ? 'rgba(245,158,10,.5)' : G.border }} />
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: n < MOTIVO_MIN ? G.mustard : G.muted, marginTop: 4, marginBottom: 14 }}>
         <span>{n < MOTIVO_MIN ? `Escreva pelo menos ${MOTIVO_MIN} caracteres, dizendo O QUE mudou e POR QUÊ. O Portal recusa motivo genérico ("ajuste", "correção").` : 'Motivo ok.'}</span>
         <span style={{ fontFamily: mono }}>{n}/{MOTIVO_MAX}</span>
       </div>
@@ -729,7 +715,7 @@ function Passo4Retificacao({ d, itens, config, travado, motivo, setMotivo }: any
         </ul>
       </div>
       {travado && (
-        <div style={{ marginTop: 12, background: 'rgba(255,210,0,.10)', border: '1px solid rgba(255,210,0,.3)', borderRadius: 10, padding: '12px 16px', fontSize: 12.5, color: G.text }}>
+        <div style={{ marginTop: 12, background: 'rgba(245,158,10,.10)', border: '1px solid rgba(245,158,10,.3)', borderRadius: 10, padding: '12px 16px', fontSize: 12.5, color: G.text }}>
           <b style={{ color: G.mustard }}>Envio desabilitado.</b> Ligue “Registro habilitado” em <b>Configurações › DU-E</b> (exige perfil master).
           {producao && ' Em produção também é preciso a segunda chave no servidor.'}
         </div>
@@ -738,19 +724,89 @@ function Passo4Retificacao({ d, itens, config, travado, motivo, setMotivo }: any
   );
 }
 
+const quando = (v: any) => (v ? new Date(v).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : null);
+const CANAL_TOM: Record<string, string> = { verde: G.green, amarelo: G.orange, laranja: G.orange, vermelho: G.red, cinza: G.red };
+
+/** Caminho até a averbação: Registrada → Carga apresentada → Desembaraço → Embarque → Averbada.
+ *  A etapa vem da SITUAÇÃO do Portal (dueVisual.situacao) e as datas, dos marcos gravados ou dos eventos.
+ *  Situação de problema/encerrada marca a etapa em que parou (vermelho), em vez de fingir que anda. */
+function Caminho({ d }: { d: any }) {
+  const s = situacao(d.status);
+  const evs: any[] = d.eventos || [];
+  const evento = (re: RegExp) => evs.find((e) => e.origem !== 'SISTEMA' && re.test(String(e.evento || '')))?.data_evento;
+  const datas = [
+    d.data_registro,
+    evento(/apresenta/i),
+    d.data_desembaraco || evento(/desembara|liberad/i),
+    evento(/embarq|completamente exportada/i),
+    d.data_averbacao,
+  ];
+  const feito = (i: number) => i + 1 <= s.etapa || !!datas[i];
+  const atual = ETAPAS_CAMINHO.findIndex((_, i) => !feito(i));
+  const parou = s.grupo === 'problema' || s.grupo === 'encerrada';
+  const consultado = quando(d.atualizado_em);
+  return (
+    <div className="due-cartao" style={{ padding: '14px 18px 16px', marginBottom: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 14 }}>
+        <div style={{ flex: 1, fontSize: 17, fontWeight: 600, fontFamily: titulo, color: '#fff' }}>Caminho até a averbação</div>
+        <span style={{ fontSize: 12.5, color: G.muted }}>
+          {d.ambiente !== 'producao' ? 'Ambiente de teste — a Receita não acompanha esta DU-E' : consultado ? `atualizado ${consultado}` : ''}
+        </span>
+      </div>
+      <div className="due-cadeia">
+        {ETAPAS_CAMINHO.map((nome, i) => {
+          const ok = feito(i);
+          const agora = !ok && i === atual;
+          const classe = ok ? 'due-elo--feito' : agora ? (parou ? 'due-elo--parou' : 'due-elo--agora') : '';
+          return (
+            <div key={nome} className={`due-elo ${classe}`}>
+              <span className="due-elo__bola">{ok ? '✓' : agora && parou ? '!' : String(i + 1).padStart(2, '0')}</span>
+              <span className="due-elo__nome">{nome}</span>
+              <span className="due-elo__quando">{ok ? (quando(datas[i]) || 'concluído') : agora ? (parou ? s.label : 'aguardando') : '—'}</span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 // ── Visão pós-registro ──────────────────────────────────────────────────────────────────────
 function Acompanhamento({ d, nfes, itens }: any) {
+  const valor = itens.reduce((a: number, it: any) => a + Number(it.valor_condicao_venda || 0), 0);
+  const peso = itens.reduce((a: number, it: any) => a + Number(it.peso_liquido || 0), 0);
+  const canal = String(d.canal || '').toLowerCase();
   return (
-    <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
-      <div style={{ flex: 1, minWidth: 0, overflowY: 'auto', padding: '18px 32px' }}>
-        <Titulo t="DU-E registrada" s="A partir daqui ela anda sozinha no Siscomex. O AduanExp consulta o Portal toda madrugada; para ver agora, use Consultar. Precisa corrigir algo? Use Retificar." />
-        <div style={{ display: 'flex', gap: 30, flexWrap: 'wrap', background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: '16px 20px', marginBottom: 14 }}>
-          <Campo t="Número da DU-E" v={d.numero || '—'} destaque />
-          <Campo t="RUC" v={d.ruc || '—'} />
-          <Campo t="Situação no Siscomex" v={d.situacao_siscomex || d.status} />
-          <Campo t="Canal" v={d.canal || '—'} />
-          <Campo t="Registrada em" v={d.data_registro ? new Date(d.data_registro).toLocaleString('pt-BR') : '—'} />
+    <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: 12, padding: '16px 32px 18px' }}>
+      <div style={{ flex: 1, minWidth: 0, overflowY: 'auto' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1.5fr repeat(4, minmax(0, 1fr))', gap: 10, marginBottom: 12 }}>
+          <div className="due-cartao due-kpi">
+            <div className="due-kpi__r">Número da DU-E</div>
+            <div className="due-kpi__v" style={{ fontFamily: mono, fontSize: 20, fontWeight: 500 }}>{d.numero || '—'}</div>
+            <div className="due-kpi__a" style={{ fontFamily: mono }} title={d.ruc || ''}>{d.ruc ? `RUC ${d.ruc}` : 'RUC ainda não recebido'}</div>
+          </div>
+          <div className="due-cartao due-kpi">
+            <div className="due-kpi__r">Canal</div>
+            <div className="due-kpi__v" style={{ fontSize: 22, color: CANAL_TOM[canal] || '#fff' }}>{canal ? canal[0].toUpperCase() + canal.slice(1) : '—'}</div>
+            <div className="due-kpi__a">{canal === 'verde' ? 'sem conferência' : canal ? 'com conferência' : 'ainda não definido'}</div>
+          </div>
+          <div className="due-cartao due-kpi">
+            <div className="due-kpi__r">Valor</div>
+            <div className="due-kpi__v" style={{ fontSize: 22 }}>{d.moeda || 'BRL'} {brl(valor)}</div>
+            <div className="due-kpi__a">{itens.length} {itens.length === 1 ? 'item' : 'itens'} · {nfes.length} NF-e</div>
+          </div>
+          <div className="due-cartao due-kpi">
+            <div className="due-kpi__r">Peso líquido</div>
+            <div className="due-kpi__v" style={{ fontSize: 22 }}>{Number(peso).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} kg</div>
+            <div className="due-kpi__a">soma dos itens</div>
+          </div>
+          <div className="due-cartao due-kpi">
+            <div className="due-kpi__r">Registrada</div>
+            <div className="due-kpi__v" style={{ fontSize: 22 }}>{d.data_registro ? new Date(d.data_registro).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '—'}</div>
+            <div className="due-kpi__a">{d.data_registro ? new Date(d.data_registro).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''}</div>
+          </div>
         </div>
+        <Caminho d={d} />
         <ListaNfes nfes={nfes} />
         <Tabela cabecalho={['Seq', 'NCM', 'Descrição', 'Peso líq.', 'Valor']} larguras={['8%', '14%', '44%', '16%', '18%']}>
           {porNota(itens, nfes, 5, (it: any) => (
@@ -763,12 +819,12 @@ function Acompanhamento({ d, nfes, itens }: any) {
           ))}
         </Tabela>
       </div>
-      <div style={{ width: 340, flex: 'none', borderLeft: `1px solid ${G.border}`, background: 'rgba(0,0,0,.12)', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-        <div style={{ padding: '12px 16px', borderBottom: `1px solid ${G.border}` }}>
-          <div style={{ fontSize: 12.5, fontWeight: 700, color: G.text }}>Acompanhamento (Siscomex)</div>
-          <div style={{ fontSize: 11, color: G.muted }}>Registrada → desembaraçada → averbada.</div>
+      <div className="due-cartao" style={{ width: 330, flex: 'none', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+        <div style={{ padding: '14px 16px 10px' }}>
+          <div style={{ fontSize: 17, fontWeight: 600, fontFamily: titulo, color: '#fff' }}>Histórico</div>
+          <div style={{ fontSize: 12.5, color: G.muted }}>Portal Único e AduanExp, mais recente no topo</div>
         </div>
-        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '14px 16px' }}>
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '6px 16px 14px' }}>
           <EventosTimeline eventos={d.eventos || []} />
         </div>
       </div>
@@ -791,8 +847,8 @@ function porNota(itens: any[], nfes: any[], cols: number, linha: (it: any) => Re
   return grupos.map((g) => (
     <Fragment key={g.chave || 'sem-nota'}>
       {multi && g.nfe && (
-        <tr style={{ background: 'rgba(255,255,255,.04)', borderBottom: `1px solid ${G.hairline}` }}>
-          <td colSpan={cols} style={{ padding: '7px 12px', fontSize: 11, fontFamily: mono, color: G.mustard }}>
+        <tr style={{ background: 'rgba(3,55,69,.45)', borderBottom: `1px solid ${G.hairline}` }}>
+          <td colSpan={cols} style={{ padding: '7px 12px', fontSize: 12, fontFamily: mono, color: G.texto2 }}>
             NF-e {g.nfe.nfe_numero} · processo {g.nfe.processo_numero}{g.nfe.cliente_nome ? ` · ${g.nfe.cliente_nome}` : ''} · {g.itens.length} {g.itens.length === 1 ? 'item' : 'itens'}
           </td>
         </tr>
@@ -805,12 +861,12 @@ function porNota(itens: any[], nfes: any[], cols: number, linha: (it: any) => Re
 /** NF-es de exportação da DU-E (1 por GoodsShipment) — só leitura. */
 const ListaNfes = ({ nfes }: { nfes: any[] }) => (
   <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: '10px 14px', marginBottom: 14, maxHeight: 150, overflowY: 'auto' }}>
-    <div style={{ fontSize: 9.5, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.05em', color: G.subtle, marginBottom: 5 }}>
+    <div style={{ fontSize: 12, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.05em', color: G.subtle, marginBottom: 5 }}>
       NF-e de exportação {nfes.length === 1 ? 'referenciada' : `desta DU-E (${nfes.length})`}
     </div>
-    {nfes.length === 0 && <div style={{ fontSize: 11.5, color: G.muted }}>—</div>}
+    {nfes.length === 0 && <div style={{ fontSize: 12, color: G.muted }}>—</div>}
     {nfes.map((n: any) => (
-      <div key={n.nfe_saida_id || n.processo_id} style={{ fontSize: 11, fontFamily: mono, color: G.text, wordBreak: 'break-all', lineHeight: 1.7 }}>
+      <div key={n.nfe_saida_id || n.processo_id} style={{ fontSize: 12, fontFamily: mono, color: G.text, wordBreak: 'break-all', lineHeight: 1.7 }}>
         <b>NF-e {n.nfe_numero ?? '—'}</b> · processo {n.processo_numero} · <span style={{ color: G.muted }}>{n.chave_acesso || 'sem chave'}</span>
       </div>
     ))}
@@ -820,35 +876,35 @@ const ListaNfes = ({ nfes }: { nfes: any[] }) => (
 // ── Peças ───────────────────────────────────────────────────────────────────────────────────
 const Titulo = ({ t, s }: { t: string; s: string }) => (
   <div style={{ marginBottom: 14 }}>
-    <div style={{ fontSize: 15, fontWeight: 700, color: G.text }}>{t}</div>
-    <div style={{ fontSize: 12, color: G.muted, marginTop: 2, lineHeight: 1.5 }}>{s}</div>
+    <div style={{ fontSize: 18, fontWeight: 600, color: '#fff', fontFamily: titulo }}>{t}</div>
+    <div style={{ fontSize: 13, color: G.muted, marginTop: 2, lineHeight: 1.5 }}>{s}</div>
   </div>
 );
 const Campo = ({ t, v, destaque }: { t: string; v: any; destaque?: boolean }) => (
   <div>
-    <div style={{ fontSize: 9.5, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.05em', color: G.subtle }}>{t}</div>
-    <div style={{ fontSize: destaque ? 16 : 13.5, fontWeight: destaque ? 800 : 700, color: destaque ? G.green : G.text, fontFamily: destaque ? mono : undefined }}>{v ?? '—'}</div>
+    <div style={{ fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.06em', color: G.subtle }}>{t}</div>
+    <div style={{ fontSize: destaque ? 20 : 15, fontWeight: destaque ? 500 : 600, color: '#fff', fontFamily: destaque ? titulo : undefined, marginTop: 2 }}>{v ?? '—'}</div>
   </div>
 );
 const Nota = ({ children }: { children: React.ReactNode }) => (
-  <div style={{ display: 'flex', gap: 9, marginTop: 12, fontSize: 11.5, color: G.muted, lineHeight: 1.55 }}>
+  <div style={{ display: 'flex', gap: 9, marginTop: 12, fontSize: 12, color: G.muted, lineHeight: 1.55 }}>
     <Ico d={I.info} size={14} color={G.subtle} /><div>{children}</div>
   </div>
 );
 const FAIXA = {
-  erro: { bg: 'rgba(242,96,107,.12)', borda: 'rgba(242,96,107,.3)', ico: '⚠' },
-  aviso: { bg: 'rgba(255,210,0,.10)', borda: 'rgba(255,210,0,.3)', ico: '✎' },
-  ok: { bg: 'rgba(61,215,151,.12)', borda: 'rgba(61,215,151,.3)', ico: '✓' },
+  erro: { bg: 'color-mix(in srgb, var(--due-risco) 10%, var(--due-abismo))', borda: 'color-mix(in srgb, var(--due-risco) 30%, transparent)', ico: '⚠' },
+  aviso: { bg: 'color-mix(in srgb, var(--due-aviso) 10%, var(--due-abismo))', borda: 'color-mix(in srgb, var(--due-aviso) 30%, transparent)', ico: '✎' },
+  ok: { bg: 'color-mix(in srgb, var(--due-ok) 10%, var(--due-abismo))', borda: 'color-mix(in srgb, var(--due-ok) 30%, transparent)', ico: '✓' },
 } as const;
 const Faixa = ({ tom, children }: { tom: keyof typeof FAIXA; children: React.ReactNode }) => (
   <div style={{ background: FAIXA[tom].bg, color: G.text, padding: '9px 32px', fontSize: 12.5, lineHeight: 1.5, flex: 'none', borderBottom: `1px solid ${FAIXA[tom].borda}` }}>{FAIXA[tom].ico} {children}</div>
 );
 const Tabela = ({ cabecalho, larguras, children }: { cabecalho: string[]; larguras: string[]; children: React.ReactNode }) => (
-  <div style={{ border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', background: G.card }}>
+  <div className="due-cartao" style={{ overflow: 'hidden' }}>
     <table style={{ width: '100%', borderCollapse: 'collapse' }}>
       <thead><tr style={{ borderBottom: `1px solid ${G.border}` }}>
         {cabecalho.map((c, i) => (
-          <th key={c} style={{ width: larguras[i], textAlign: i >= 3 ? 'right' : 'left', padding: '9px 12px', fontSize: 9, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.05em', color: G.subtle, fontWeight: 500 }}>{c}</th>
+          <th key={c} style={{ width: larguras[i], textAlign: i >= 3 ? 'right' : 'left', padding: '9px 12px', fontSize: 12, textTransform: 'uppercase', letterSpacing: '.06em', color: G.subtle, fontWeight: 600 }}>{c}</th>
         ))}
       </tr></thead>
       <tbody>{children}</tbody>
@@ -856,7 +912,7 @@ const Tabela = ({ cabecalho, larguras, children }: { cabecalho: string[]; largur
   </div>
 );
 const Td = ({ children, al, mono: m }: { children: React.ReactNode; al?: 'right'; mono?: boolean }) => (
-  <td style={{ padding: '8px 12px', fontSize: 12, color: G.text, textAlign: al || 'left', fontFamily: m ? mono : undefined, verticalAlign: 'top' }}>{children}</td>
+  <td style={{ padding: '9px 12px', fontSize: 13, color: G.text, textAlign: al || 'left', fontFamily: m ? mono : undefined, verticalAlign: 'top' }}>{children}</td>
 );
 
 /** Célula numérica: mostra VALOR quando está certo, vira campo vermelho quando falta.
@@ -872,7 +928,7 @@ function CelulaNum({ v, dec, editavel, onChange }: { v: any; dec: number; editav
         style={{
           ...inp, textAlign: 'right', fontFamily: mono,
           borderColor: falta ? G.red : 'transparent',
-          background: falta ? 'rgba(242,96,107,.10)' : 'transparent',
+          background: falta ? 'rgba(249,63,78,.10)' : 'transparent',
         }} />
     </td>
   );
@@ -893,7 +949,7 @@ function XmlModal({ dueId, retificacao, motivo, onClose }: { dueId: string; reti
         <span style={{ fontSize: 13, fontWeight: 700 }}>{retificacao ? 'XML da RETIFICAÇÃO' : 'XML da DU-E'} · prévia (não transmite)</span>
         <button onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.3)' }}>Fechar</button>
       </div>
-      <pre style={{ flex: 1, minHeight: 0, overflow: 'auto', background: '#0b1622', color: '#cfe', padding: 16, borderRadius: 8, fontSize: 11, fontFamily: mono, margin: 0 }}>
+      <pre style={{ flex: 1, minHeight: 0, overflow: 'auto', background: '#0b1622', color: '#cfe', padding: 16, borderRadius: 8, fontSize: 12, fontFamily: mono, margin: 0 }}>
         {erro || xml || 'Gerando…'}
       </pre>
     </div>

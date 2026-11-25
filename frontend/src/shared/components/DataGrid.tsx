@@ -20,7 +20,10 @@ export interface GridCol<T = any> {
   noTruncate?: boolean;
 }
 
-const mono = "'IBM Plex Mono',monospace";
+// Pontos de troca por variável (25/11/2026 — identidade da DU-E): quem envolve o grid pode trocar a fonte
+// técnica e o rótulo do cabeçalho. Sem a variável, fica exatamente como sempre foi.
+const mono = "var(--ae-grid-tech, 'IBM Plex Mono', monospace)";
+const thFont = "var(--ae-grid-th-font, 'IBM Plex Mono', monospace)";
 
 export function DataGrid<T = any>({ columns, rows, rowKey, actions, actionsWidth = 110, loading, emptyText = 'Nenhum registro.', maxHeight, fill, footer, onRowClick, selectedKey }: {
   columns: GridCol<T>[];
@@ -90,7 +93,7 @@ export function DataGrid<T = any>({ columns, rows, rowKey, actions, actionsWidth
               return (
                 <th key={col.key} style={{ padding: 0, borderBottom: `1px solid ${border}`, borderRight: `1px solid var(--ae-grid, rgba(174,191,206,.07))`, position: 'relative', width: widths[col.key] ? widths[col.key] : col.width, ...thSticky }}>
                   <div onClick={sortable ? () => toggleSort(col.key) : undefined} title={sortable ? 'Ordenar' : undefined}
-                    style={{ display: 'flex', alignItems: 'center', justifyContent: col.align === 'right' ? 'flex-end' : 'flex-start', gap: 5, padding: '11px 14px', cursor: sortable ? 'pointer' : 'default', userSelect: 'none', fontFamily: mono, fontSize: 9.5, textTransform: 'uppercase', letterSpacing: '.08em', color: on ? 'var(--ae-text)' : subtle }}>
+                    style={{ display: 'flex', alignItems: 'center', justifyContent: col.align === 'right' ? 'flex-end' : 'flex-start', gap: 5, padding: '11px 14px', cursor: sortable ? 'pointer' : 'default', userSelect: 'none', fontFamily: thFont, fontSize: 'var(--ae-grid-th-size, 9.5px)', fontWeight: 'var(--ae-grid-th-weight, 400)' as any, textTransform: 'uppercase', letterSpacing: 'var(--ae-grid-th-ls, .08em)', color: on ? 'var(--ae-text)' : subtle }}>
                     {col.label}{sortable && <span style={{ color: accent, fontSize: 10, width: 8 }}>{on ? (sort!.dir === 'asc' ? '▲' : '▼') : ''}</span>}
                   </div>
                   <span onMouseDown={(e) => startResize(col.key, e)} title="Ajustar largura"

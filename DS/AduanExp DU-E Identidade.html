@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DU-E · Identidade</title>
+<!-- PROTÓTIPO (25/11/2026). Fontes do protótipo: Satoshi local (arquivo oficial, ITF FFL) + Inter/JetBrains Mono do Google
+     SÓ aqui — na implementação, Inter e JetBrains Mono entram por pacote (fontsource), nunca do Google. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+@font-face { font-family: "DUE Titulo"; font-weight: 300 900; font-display: swap;
+  src: url("../frontend/public/fonts/satoshi/Satoshi-Variable.woff2") format("woff2"); }
+
+/* ═════════ IDENTIDADE DA DU-E — tudo escopado em .due-raiz ═════════
+   Linguagem: quadro petróleo/teal sobre abismo (mesma família do Financeiro do RepOne).
+   Regras do BI: sinal ≠ decoração (teal = ok, âmbar = atenção, vermelho = risco), piso 12px,
+   números com largura igual, efeitos estáticos (nada se move sozinho). */
+.due-raiz {
+  --abismo: #041113; --abismo-2: #081818; --cartao: #0c1214; --cartao-2: #0f1a1d;
+  --petroleo: #033745; --petroleo-2: #194955; --teal-marca: #017d97; --teal-vivo: #248ca3;
+  --nevoa: #5b969c; --borda: #2a3a3c; --fio: #485858; --contorno: #a9bcbc;
+  --texto: #eaf3f3; --texto-2: #b4c8c8; --texto-3: #8fa9a9; --papel: #f8f8f8;
+  /* sinais (BI): por elemento, nunca moldura */
+  --ok: #2ed4be; --aviso: #f59e0a; --risco: #f93f4e;
+  --raio: 14px; --pilula: 999px; --ease: cubic-bezier(.2,.8,.2,1);
+  --f-titulo: "DUE Titulo", "Inter", system-ui, sans-serif;
+  --f-texto: "Inter", system-ui, sans-serif;
+  --f-tecnica: "JetBrains Mono", ui-monospace, monospace;
+  background: var(--abismo); color: var(--texto); font: 400 13px/1.5 var(--f-texto);
+  font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #000; padding: 28px; display: flex; flex-direction: column; gap: 28px; align-items: center; }
+.rotulo-frame { font: 600 12px var(--f-texto, Inter); color: #8fa9a9; letter-spacing: .14em; text-transform: uppercase; width: 1366px; }
+.frame { width: 1366px; height: 768px; overflow: hidden; border-radius: 10px; display: flex; flex-direction: column; border: 1px solid #1b2729; position: relative; }
+
+/* ── barra do app (fica como está no AduanExp; aqui só um resumo) ── */
+.app-top { height: 49px; flex: none; display: flex; align-items: center; gap: 22px; padding: 0 22px; background: #06131a; border-bottom: 1px solid #12242a; font: 600 12px var(--f-texto); letter-spacing: .08em; color: #9fb6bd; }
+.app-top b { color: #fff; font: 800 15px var(--f-titulo); letter-spacing: .02em; }
+.app-top .on { color: #fff; }
+
+/* ── HERO: fios, "+", grade de pontos — estático ── */
+.hero { position: relative; flex: none; padding: 22px 32px 18px; overflow: hidden;
+  background: radial-gradient(120% 140% at 85% 0%, #194955 0%, #033745 34%, #041113 78%); border-bottom: 1px solid var(--borda); }
+.hero .fios { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 1; pointer-events: none; }
+.hero .pontos { position: absolute; right: 0; top: 0; width: 46%; height: 100%; pointer-events: none; opacity: .35;
+  background-image: radial-gradient(circle, #b4c8c8 1px, transparent 1.4px); background-size: 12px 12px;
+  -webkit-mask-image: linear-gradient(225deg, #000 0%, transparent 70%); mask-image: linear-gradient(225deg, #000 0%, transparent 70%); }
+.hero .mais { position: absolute; width: 22px; height: 22px; pointer-events: none; }
+.hero .mais::before, .hero .mais::after { content: ""; position: absolute; background: rgba(234,243,243,.75); }
+.hero .mais::before { left: 50%; top: 0; width: 1px; height: 100%; } .hero .mais::after { top: 50%; left: 0; height: 1px; width: 100%; }
+.hero-in { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
+.sobretitulo { font: 600 12px var(--f-texto); letter-spacing: .28em; text-transform: uppercase; color: var(--texto-3); }
+.titulo-hero { margin: 4px 0 2px; font: 700 40px/1 var(--f-titulo); letter-spacing: -.015em; color: #fff; display: flex; align-items: baseline; gap: 14px; white-space: nowrap; }
+.titulo-hero span { font: 400 22px/1 var(--f-titulo); color: var(--texto-2); letter-spacing: 0; }
+.sub-hero { font-size: 13px; color: var(--texto-2); max-width: 560px; }
+.traco { width: 34px; height: 2px; background: #fff; margin-top: 12px; opacity: .85; }
+
+/* ── pílulas (filtro de situação e selos) ── */
+.pilulas { display: flex; gap: 8px; flex-wrap: wrap; }
+.pil { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 14px; border-radius: var(--pilula);
+  border: 1px solid var(--contorno); color: var(--texto); font: 600 12.5px var(--f-texto); background: transparent; white-space: nowrap; }
+.pil .n { font: 600 12.5px var(--f-texto); color: var(--texto-2); }
+.pil .pt { width: 7px; height: 7px; border-radius: 99px; background: currentColor; }
+.pil.ativa { background: #fff; color: #07242c; border-color: #fff; }
+.pil.ativa .n { color: #2c4a50; }
+.pil.escura { background: var(--abismo); border-color: var(--abismo); }
+.pil.marca { background: var(--teal-marca); border-color: var(--teal-marca); color: #fff; }
+
+/* ── botões ── */
+.btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: var(--pilula); font: 600 13px var(--f-texto); cursor: pointer; white-space: nowrap; }
+.btn-acao { background: #fff; color: #07242c; border: 1px solid #fff; }
+.btn-marca { background: var(--teal-marca); color: #fff; border: 1px solid var(--teal-marca); }
+.btn-sec { background: transparent; color: var(--texto); border: 1px solid var(--contorno); }
+.btn-fantasma { background: transparent; color: var(--texto-2); border: 1px solid transparent; }
+.btn svg { width: 15px; height: 15px; }
+
+/* ── cartões ── */
+.cartao { background: linear-gradient(180deg, color-mix(in srgb, var(--teal-vivo) 7%, var(--cartao)) 0%, var(--cartao) 62%);
+  border: 1px solid var(--borda); border-radius: var(--raio); }
+.cab { display: flex; align-items: flex-start; gap: 10px; padding: 12px 16px 8px; }
+.cab h3 { margin: 0; font: 600 17px/1.25 var(--f-titulo); color: var(--texto); }
+.cab p { margin: 2px 0 0; font-size: 12.5px; color: var(--texto-3); }
+.info { width: 22px; height: 22px; border-radius: 99px; border: 1px solid var(--fio); display: grid; place-items: center; font: 600 12px var(--f-texto); color: var(--texto-3); flex: none; }
+
+/* ── KPIs ── */
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.kpi { padding: 12px 16px; }
+.kpi .r { font: 600 12px var(--f-texto); letter-spacing: .06em; text-transform: uppercase; color: var(--texto-3); display: flex; align-items: center; gap: 7px; }
+.kpi .v { font: 500 30px/1.1 var(--f-titulo); color: #fff; margin-top: 6px; letter-spacing: -.01em; }
+.kpi .a { font-size: 12.5px; color: var(--texto-3); margin-top: 2px; }
+.pt { width: 8px; height: 8px; border-radius: 99px; display: inline-block; flex: none; }
+
+/* ── tabela ── */
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font: 600 12px var(--f-texto); letter-spacing: .06em; text-transform: uppercase; color: var(--texto-3); padding: 9px 14px; border-bottom: 1px solid var(--borda); white-space: nowrap; }
+td { padding: 10px 14px; border-bottom: 1px solid rgba(42,58,60,.6); font-size: 13px; color: var(--texto); white-space: nowrap; }
+tr:hover td { background: rgba(36,140,163,.06); }
+.tec { font-family: var(--f-tecnica); font-size: 12.5px; letter-spacing: -.01em; }
+.dir { text-align: right; }
+.fraco { color: var(--texto-3); }
+.situ { display: inline-flex; align-items: center; gap: 7px; height: 24px; padding: 0 10px 0 9px; border-radius: 99px; font: 600 12px var(--f-texto); border: 1px solid; white-space: nowrap; }
+.situ.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.situ.aviso { color: var(--aviso); border-color: color-mix(in srgb, var(--aviso) 40%, transparent); background: color-mix(in srgb, var(--aviso) 12%, transparent); }
+.situ.risco { color: var(--risco); border-color: color-mix(in srgb, var(--risco) 40%, transparent); background: color-mix(in srgb, var(--risco) 12%, transparent); }
+.situ.neutra { color: var(--texto-2); border-color: var(--fio); }
+.amb { font: 600 12px var(--f-texto); letter-spacing: .06em; }
+.amb.prod { color: #fff; } .amb.val { color: var(--texto-3); }
+
+/* ── assistente ── */
+.det-cab { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 32px; border-bottom: 1px solid var(--borda);
+  background: linear-gradient(90deg, #033745 0%, #041113 70%); }
+.det-tit { font: 700 20px/1.1 var(--f-titulo); color: #fff; }
+.det-tit .tec { font-size: 15px; color: var(--texto-2); margin-left: 10px; font-weight: 500; }
+.det-sub { font-size: 12.5px; color: var(--texto-3); margin-top: 3px; display: flex; gap: 10px; align-items: center; }
+.passos { display: flex; gap: 8px; padding: 12px 32px; border-bottom: 1px solid var(--borda); flex: none; align-items: center; }
+.passo { display: inline-flex; align-items: center; gap: 9px; height: 34px; padding: 0 16px 0 6px; border-radius: 99px; border: 1px solid var(--fio); color: var(--texto-2); font: 600 13px var(--f-texto); }
+.passo .num { width: 24px; height: 24px; border-radius: 99px; display: grid; place-items: center; font: 700 12px var(--f-titulo); border: 1px solid var(--fio); color: var(--texto-2); }
+.passo.feito { border-color: color-mix(in srgb, var(--ok) 45%, transparent); color: var(--texto); }
+.passo.feito .num { background: var(--ok); border-color: var(--ok); color: #04231b; }
+.passo.atual { background: #fff; color: #07242c; border-color: #fff; }
+.passo.atual .num { background: #07242c; color: #fff; border-color: #07242c; }
+.liga { flex: 1; height: 1px; background: var(--fio); min-width: 18px; }
+.corpo { flex: 1; min-height: 0; padding: 18px 32px; display: flex; flex-direction: column; gap: 12px; }
+.aviso-box { display: flex; gap: 12px; align-items: center; padding: 12px 16px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--aviso) 38%, transparent);
+  background: color-mix(in srgb, var(--aviso) 10%, var(--cartao)); font-size: 13px; color: var(--texto); }
+.aviso-box b { color: var(--aviso); }
+.campo-falta { display: inline-block; min-width: 110px; padding: 5px 9px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--risco) 60%, transparent);
+  background: color-mix(in srgb, var(--risco) 10%, transparent); color: var(--texto-3); text-align: right; font-family: var(--f-tecnica); font-size: 12.5px; }
+.grupo-nota td { background: rgba(3,55,69,.45); color: var(--texto-2); font: 600 12px var(--f-tecnica); letter-spacing: .02em; padding: 7px 14px; }
+.rodape { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 11px 32px; border-top: 1px solid var(--borda); background: #061012; }
+.rodape .falta { font-size: 12.5px; color: var(--texto-3); }
+.rodape .falta a { color: var(--aviso); text-decoration: underline; text-underline-offset: 3px; }
+
+/* ── acompanhamento ── */
+.faixa { flex: none; padding: 10px 32px; font-size: 13px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid; }
+.faixa.aviso { background: color-mix(in srgb, var(--aviso) 10%, var(--abismo)); border-color: color-mix(in srgb, var(--aviso) 30%, transparent); }
+.faixa.aviso b { color: var(--aviso); }
+.faixa a { color: #fff; text-decoration: underline; text-underline-offset: 3px; font-weight: 600; }
+.resumo { display: grid; grid-template-columns: 1.4fr repeat(4, 1fr); gap: 10px; }
+.resumo .kpi .v { font-size: 22px; }
+.resumo .kpi .v.tec { font: 500 20px/1.2 var(--f-tecnica); }
+.linha-tempo { display: flex; flex-direction: column; }
+.ev { display: flex; gap: 12px; }
+.ev .eixo { display: flex; flex-direction: column; align-items: center; flex: none; width: 12px; }
+.ev .eixo .pt { margin-top: 5px; }
+.ev .eixo .vara { flex: 1; width: 1px; background: var(--fio); }
+.ev .t { font: 600 13px var(--f-texto); color: var(--texto); }
+.ev .d { font-size: 12.5px; color: var(--texto-3); }
+.ev .q { font-size: 12px; color: var(--texto-3); margin: 1px 0 14px; }
+.cadeia { display: flex; align-items: center; gap: 0; margin-top: 4px; }
+.elo { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 1; position: relative; }
+.elo .bola { width: 30px; height: 30px; border-radius: 99px; display: grid; place-items: center; border: 1px solid var(--fio); color: var(--texto-3); font: 700 12px var(--f-titulo); background: var(--cartao); position: relative; z-index: 1; }
+.elo.feito .bola { background: var(--ok); border-color: var(--ok); color: #04231b; }
+.elo.agora .bola { background: #fff; border-color: #fff; color: #07242c; }
+.elo .nome { font: 600 12.5px var(--f-texto); color: var(--texto-2); }
+.elo .quando { font-size: 12px; color: var(--texto-3); }
+.elo:not(:last-child)::after { content: ""; position: absolute; top: 15px; left: 50%; width: 100%; height: 1px; background: var(--fio); }
+.elo.feito:not(:last-child)::after { background: color-mix(in srgb, var(--ok) 55%, transparent); }
+</style>
+</head>
+<body class="due-raiz">
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="fio" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#b4c8c8" stop-opacity="0"/><stop offset=".45" stop-color="#d9e7e7" stop-opacity=".55"/><stop offset="1" stop-color="#5b969c" stop-opacity="0"/>
+    </linearGradient>
+    <symbol id="fios" viewBox="0 0 1366 220" preserveAspectRatio="none">
+      <g fill="none" stroke="url(#fio)" stroke-width="1.1">
+        <path d="M-20 170 C 260 60, 520 210, 820 110 S 1250 30, 1390 90"/>
+        <path d="M-20 176 C 270 70, 530 214, 830 118 S 1250 40, 1390 98" stroke-opacity=".8"/>
+        <path d="M-20 182 C 280 82, 540 218, 840 126 S 1250 52, 1390 108" stroke-opacity=".6"/>
+        <path d="M-20 188 C 290 96, 552 222, 852 134 S 1250 64, 1390 118" stroke-opacity=".45"/>
+        <path d="M-20 194 C 300 110, 566 226, 866 142 S 1250 76, 1390 128" stroke-opacity=".3"/>
+        <path d="M-20 140 C 300 40, 600 160, 900 60 S 1250 0, 1390 40" stroke-opacity=".35"/>
+        <path d="M-20 146 C 310 50, 610 168, 910 70 S 1250 10, 1390 50" stroke-opacity=".25"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+<!-- ═══════════════════════════ TELA 1 — LISTA ═══════════════════════════ -->
+<div class="rotulo-frame">1 · Lista das DU-Es — 1366 × 768</div>
+<div class="frame">
+  <div class="app-top"><b>AduanExp</b><span>CADASTROS</span><span class="on">EXPORTAÇÃO</span><span>FISCAL</span><span>FINANCEIRO</span><span>RELATÓRIOS</span><span>UTILITÁRIOS</span></div>
+
+  <div class="hero">
+    <svg class="fios"><use href="#fios"/></svg>
+    <div class="pontos"></div>
+    <span class="mais" style="right:46px;top:18px"></span>
+    <div class="hero-in">
+      <div>
+        <div class="sobretitulo">Exportação · Portal Único Siscomex</div>
+        <h1 class="titulo-hero">DU-E <span>Declaração Única de Exportação</span></h1>
+        <div class="sub-hero">Do CRT à averbação, sem abrir o Siscomex. Uma DU-E por CRT, com todas as NF-e de exportação dele.</div>
+        
+      </div>
+      <button class="btn btn-acao" style="margin-bottom:4px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Nova DU-E</button>
+    </div>
+    <div class="hero-in" style="margin-top:14px;align-items:center">
+        <div class="pilulas">
+          <span class="pil ativa">Todas <span class="n">14</span></span>
+          <span class="pil"><span class="pt" style="color:var(--texto-3)"></span>Rascunho <span class="n">2</span></span>
+          <span class="pil"><span class="pt" style="color:var(--aviso)"></span>Aguardando averbação <span class="n">3</span></span>
+          <span class="pil"><span class="pt" style="color:var(--ok)"></span>Averbadas <span class="n">8</span></span>
+          <span class="pil"><span class="pt" style="color:var(--risco)"></span>Rejeitadas <span class="n">1</span></span>
+        </div>
+        <span style="font-size:12.5px;color:var(--texto-3)">Portal consultado hoje às 03:30</span>
+    </div>
+  </div>
+
+  <div class="corpo" style="padding-top:14px">
+    <div class="kpis">
+      <div class="cartao kpi"><div class="r"><span class="pt" style="background:var(--aviso)"></span>Aguardando averbação</div><div class="v">3</div><div class="a">a mais antiga registrada há 6 dias</div></div>
+      <div class="cartao kpi"><div class="r"><span class="pt" style="background:var(--ok)"></span>Averbadas no mês</div><div class="v">8</div><div class="a">fecham o fim específico das compras</div></div>
+      <div class="cartao kpi"><div class="r">Valor exportado no mês</div><div class="v">US$ 412.870</div><div class="a">soma das DU-Es registradas</div></div>
+      <div class="cartao kpi"><div class="r">CRTs sem DU-E</div><div class="v">4</div><div class="a">com NF-e autorizada, prontos para criar</div></div>
+    </div>
+
+    <div class="cartao" style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">
+      <div class="cab">
+        <div style="flex:1"><h3>Declarações</h3><p>Clique numa linha para abrir. A consulta ao Portal roda toda madrugada.</p></div>
+        <span class="pil" style="height:26px">Produção</span><span class="info">i</span>
+      </div>
+      <table>
+        <thead><tr><th>CRT</th><th class="dir">NF-e</th><th>Processos</th><th>Importador</th><th>Nº DU-E</th><th>Ambiente</th><th>Situação</th><th class="dir">Valor</th><th>Registro</th></tr></thead>
+        <tbody>
+          <tr><td class="tec">BR630004188</td><td class="dir tec">6</td><td class="tec fraco">17742–17747</td><td>Importadora del Este S.A.</td><td class="tec fraco">—</td><td><span class="amb prod">PRODUÇÃO</span></td><td><span class="situ neutra">Rascunho</span></td><td class="dir tec">US$ 61.204,00</td><td class="fraco">—</td></tr>
+          <tr><td class="tec">BR630004171</td><td class="dir tec">10</td><td class="tec fraco">17720–17729</td><td>Distribuidora Paraná Ltda.</td><td class="tec">26BR0021901455</td><td><span class="amb prod">PRODUÇÃO</span></td><td><span class="situ aviso"><span class="pt" style="background:currentColor"></span>Registrada</span></td><td class="dir tec">US$ 117.122,75</td><td class="tec fraco">24/11 16:02</td></tr>
+          <tr><td class="tec">BR630004165</td><td class="dir tec">4</td><td class="tec fraco">17702–17705</td><td>Importadora del Este S.A.</td><td class="tec">26BR0021788310</td><td><span class="amb prod">PRODUÇÃO</span></td><td><span class="situ aviso"><span class="pt" style="background:currentColor"></span>Desembaraçada</span></td><td class="dir tec">US$ 38.650,10</td><td class="tec fraco">21/11 10:47</td></tr>
+          <tr><td class="tec">BR630004150</td><td class="dir tec">8</td><td class="tec fraco">17684–17691</td><td>Comercial Guaraní S.R.L.</td><td class="tec">26BR0021478668</td><td><span class="amb prod">PRODUÇÃO</span></td><td><span class="situ ok"><span class="pt" style="background:currentColor"></span>Averbada</span></td><td class="dir tec">US$ 54.008,40</td><td class="tec fraco">17/11 09:15</td></tr>
+          <tr><td class="tec">BR630004142</td><td class="dir tec">5</td><td class="tec fraco">17670–17674</td><td>Distribuidora Paraná Ltda.</td><td class="tec">26BR0021194171</td><td><span class="amb prod">PRODUÇÃO</span></td><td><span class="situ ok"><span class="pt" style="background:currentColor"></span>Averbada</span></td><td class="dir tec">US$ 47.310,00</td><td class="tec fraco">14/11 14:31</td></tr>
+          <tr><td class="tec">BR630004139</td><td class="dir tec">3</td><td class="tec fraco">17662–17664</td><td>Comercial Guaraní S.R.L.</td><td class="tec fraco">—</td><td><span class="amb prod">PRODUÇÃO</span></td><td><span class="situ risco"><span class="pt" style="background:currentColor"></span>Rejeitada</span></td><td class="dir tec">US$ 22.945,60</td><td class="fraco">—</td></tr>
+          <tr><td class="tec">BR630004123</td><td class="dir tec">10</td><td class="tec fraco">17685–17694</td><td>Distribuidora Paraná Ltda.</td><td class="tec">26BR0000032954</td><td><span class="amb val">VALIDAÇÃO</span></td><td><span class="situ neutra">Registrada · teste</span></td><td class="dir tec">US$ 117.122,75</td><td class="tec fraco">24/11 16:02</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════ TELA 2 — ASSISTENTE ═══════════════════════════ -->
+<div class="rotulo-frame">2 · Assistente — passo 2, valores e pesos — 1366 × 768</div>
+<div class="frame">
+  <div class="app-top"><b>AduanExp</b><span>CADASTROS</span><span class="on">EXPORTAÇÃO</span><span>FISCAL</span><span>FINANCEIRO</span><span>RELATÓRIOS</span><span>UTILITÁRIOS</span></div>
+  <div class="det-cab">
+    <div style="display:flex;align-items:center;gap:14px">
+      <button class="btn btn-sec" style="height:32px">← Voltar</button>
+      <div>
+        <div class="det-tit">DU-E do CRT <span class="tec" style="color:#fff;font-size:20px;margin:0">BR630004188</span></div>
+        <div class="det-sub"><span class="situ neutra" style="height:22px">Rascunho</span><span class="amb prod">PRODUÇÃO</span><span>6 NF-e · processos 17742–17747 · Importadora del Este S.A.</span></div>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px"><button class="btn btn-fantasma">&lt;/&gt; Ver XML</button><button class="btn btn-sec">Salvar</button></div>
+  </div>
+  <div class="passos">
+    <span class="passo feito"><span class="num">✓</span>Conferir a carga</span><span class="liga"></span>
+    <span class="passo atual"><span class="num">02</span>Valores e pesos</span><span class="liga"></span>
+    <span class="passo feito"><span class="num">✓</span>Classificação</span><span class="liga"></span>
+    <span class="passo"><span class="num">04</span>Registrar</span>
+  </div>
+  <div class="corpo">
+    <div>
+      <div style="font:600 18px/1.2 var(--f-titulo);color:#fff">Valores e pesos</div>
+      <div style="font-size:13px;color:var(--texto-3);margin-top:2px">Os valores vieram da NF-e. Confira e preencha só o que está marcado.</div>
+    </div>
+    <div class="aviso-box">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f59e0a" stroke-width="2" stroke-linecap="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
+      <div style="flex:1"><b>3 de 24 itens sem peso líquido.</b> O peso existe no processo (aba Volumes): é o que vai no MIC e que a aduana pesa. Distribuir preserva quem já tem peso e rateia o restante pelo valor.</div>
+      <button class="btn btn-marca">Usar o peso do processo</button>
+    </div>
+    <div class="cartao" style="flex:1;min-height:0;overflow:hidden">
+      <table>
+        <thead><tr><th style="width:6%">Seq</th><th style="width:11%">NCM</th><th>Descrição</th><th class="dir">Valor no embarque</th><th class="dir">Valor cond. venda</th><th class="dir">Peso líquido (kg)</th><th class="dir">Qtd. estatística</th></tr></thead>
+        <tbody>
+          <tr class="grupo-nota"><td colspan="7">NF-e 17742 · processo 17742 · 4 itens</td></tr>
+          <tr><td class="tec">0001</td><td class="tec">7308.30.00</td><td>Porta de aço galvanizado 0,80 × 2,10</td><td class="dir tec">8.420,00</td><td class="dir tec">8.420,00</td><td class="dir tec">1.284,5000</td><td class="dir tec">1.284,5000</td></tr>
+          <tr><td class="tec">0002</td><td class="tec">7308.30.00</td><td>Janela basculante de aço 1,00 × 0,60</td><td class="dir tec">3.115,20</td><td class="dir tec">3.115,20</td><td class="dir"><span class="campo-falta">0,0000</span></td><td class="dir tec">412,0000</td></tr>
+          <tr><td class="tec">0003</td><td class="tec">8481.80.99</td><td>Registro de gaveta 3/4"</td><td class="dir tec">1.904,00</td><td class="dir tec">1.904,00</td><td class="dir tec">96,3000</td><td class="dir tec">96,3000</td></tr>
+          <tr><td class="tec">0004</td><td class="tec">3926.90.90</td><td>Conexão plástica PVC 25 mm</td><td class="dir tec">742,80</td><td class="dir tec">742,80</td><td class="dir tec">58,1200</td><td class="dir tec">58,1200</td></tr>
+          <tr class="grupo-nota"><td colspan="7">NF-e 17743 · processo 17743 · 5 itens</td></tr>
+          <tr><td class="tec">0005</td><td class="tec">4418.21.00</td><td>Porta de madeira lisa 0,70 × 2,10</td><td class="dir tec">6.010,00</td><td class="dir tec">6.010,00</td><td class="dir"><span class="campo-falta">0,0000</span></td><td class="dir tec">920,0000</td></tr>
+          <tr><td class="tec">0006</td><td class="tec">9603.40.90</td><td>Pincel 2" cerda gris</td><td class="dir tec">1.188,00</td><td class="dir tec">1.188,00</td><td class="dir tec">44,0000</td><td class="dir tec">44,0000</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="rodape">
+    <div class="falta">Falta: <a>3 itens sem peso líquido</a></div>
+    <div style="display:flex;gap:8px"><button class="btn btn-sec">← Voltar</button><button class="btn btn-acao">Avançar →</button></div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════ TELA 3 — ACOMPANHAMENTO ═══════════════════════════ -->
+<div class="rotulo-frame">3 · Acompanhamento — registrada, com retificação pendente — 1366 × 768</div>
+<div class="frame">
+  <div class="app-top"><b>AduanExp</b><span>CADASTROS</span><span class="on">EXPORTAÇÃO</span><span>FISCAL</span><span>FINANCEIRO</span><span>RELATÓRIOS</span><span>UTILITÁRIOS</span></div>
+  <div class="det-cab">
+    <div style="display:flex;align-items:center;gap:14px">
+      <button class="btn btn-sec" style="height:32px">← Voltar</button>
+      <div>
+        <div class="det-tit">DU-E <span class="tec" style="color:#fff;font-size:20px;margin:0">26BR0021901455</span></div>
+        <div class="det-sub"><span class="situ aviso" style="height:22px"><span class="pt" style="background:currentColor"></span>Registrada</span><span class="amb prod">PRODUÇÃO</span><span>CRT BR630004171 · 10 NF-e · Distribuidora Paraná Ltda.</span></div>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px"><button class="btn btn-fantasma">&lt;/&gt; Ver XML</button><button class="btn btn-sec">↻ Consultar</button><button class="btn btn-sec" style="border-color:var(--aviso);color:var(--aviso)">✎ Retificar</button></div>
+  </div>
+  <div class="faixa aviso"><b>Há alterações salvas que ainda não foram enviadas ao Portal.</b> O Portal continua com a versão anterior. <a>Continuar a retificação</a></div>
+
+  <div class="corpo" style="flex-direction:row;gap:12px">
+    <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:12px">
+      <div class="resumo">
+        <div class="cartao kpi"><div class="r">Número da DU-E</div><div class="v tec">26BR0021901455</div><div class="a tec" style="font-size:12px">RUC 6BR01524628200000000000000000015490</div></div>
+        <div class="cartao kpi"><div class="r">Canal</div><div class="v" style="color:var(--ok)">Verde</div><div class="a">sem conferência</div></div>
+        <div class="cartao kpi"><div class="r">Valor</div><div class="v">US$ 117.122</div><div class="a">51 itens</div></div>
+        <div class="cartao kpi"><div class="r">Peso líquido</div><div class="v">55.356 kg</div><div class="a">conferido</div></div>
+        <div class="cartao kpi"><div class="r">Registrada</div><div class="v">24/11</div><div class="a">16:02 · Jonas</div></div>
+      </div>
+      <div class="cartao" style="padding:14px 18px 16px">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><div style="flex:1;font:600 17px var(--f-titulo)">Caminho até a averbação</div><span class="fraco" style="font-size:12.5px">consultado hoje às 03:30</span><span class="info">i</span></div>
+        <div class="cadeia">
+          <div class="elo feito"><span class="bola">✓</span><span class="nome">Registrada</span><span class="quando">24/11 16:02</span></div>
+          <div class="elo feito"><span class="bola">✓</span><span class="nome">Carga apresentada</span><span class="quando">25/11 08:41</span></div>
+          <div class="elo agora"><span class="bola">03</span><span class="nome">Desembaraço</span><span class="quando">aguardando</span></div>
+          <div class="elo"><span class="bola">04</span><span class="nome">Embarque</span><span class="quando">—</span></div>
+          <div class="elo"><span class="bola">05</span><span class="nome">Averbada</span><span class="quando">—</span></div>
+        </div>
+      </div>
+      <div class="cartao" style="flex:1;min-height:0;overflow:hidden">
+        <table>
+          <thead><tr><th>Seq</th><th>NCM</th><th>Descrição</th><th class="dir">Peso líq.</th><th class="dir">Valor</th></tr></thead>
+          <tbody>
+            <tr class="grupo-nota"><td colspan="5">NF-e 17720 · processo 17720 · 6 itens</td></tr>
+            <tr><td class="tec">0001</td><td class="tec">7308.30.00</td><td>Porta de aço galvanizado 0,80 × 2,10</td><td class="dir tec">2.140,0000</td><td class="dir tec">14.010,00</td></tr>
+            <tr><td class="tec">0002</td><td class="tec">8481.80.99</td><td>Registro de gaveta 3/4"</td><td class="dir tec">118,4000</td><td class="dir tec">2.380,00</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="cartao" style="width:330px;flex:none;padding:14px 16px;display:flex;flex-direction:column">
+      <div style="font:600 17px var(--f-titulo);margin-bottom:2px">Histórico</div>
+      <div class="fraco" style="font-size:12.5px;margin-bottom:14px">Portal Único e AduanExp, mais recente no topo</div>
+      <div class="linha-tempo">
+        <div class="ev"><div class="eixo"><span class="pt" style="background:var(--aviso)"></span><span class="vara"></span></div><div><div class="t">Alterada no AduanExp — retificação não enviada</div><div class="d">Peso do item 0014 corrigido</div><div class="q">25/11 09:12 · Hamilton</div></div></div>
+        <div class="ev"><div class="eixo"><span class="pt" style="background:var(--ok)"></span><span class="vara"></span></div><div><div class="t">Carga apresentada para despacho</div><div class="q">25/11 08:41 · Siscomex</div></div></div>
+        <div class="ev"><div class="eixo"><span class="pt" style="background:var(--texto-2)"></span><span class="vara"></span></div><div><div class="t">Registro</div><div class="d">Canal verde</div><div class="q">24/11 16:02 · Jonas</div></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

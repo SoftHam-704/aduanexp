@@ -1,53 +1,34 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/shared/lib/api';
-import { DueDetail, Badge, statusMeta } from '../components/DueWizard';
+import { DueDetail } from '../components/DueWizard';
+import { SeloSituacao, situacao, FundoHero, Ambiente } from '../components/dueVisual';
 import { DataGrid } from '@/shared/components/DataGrid';
 
-// DU-E (Declaração Única de Exportação — Siscomex Portal Único). Fase F do blueprint
-// (docs/DUE_BLUEPRINT.md §6). Espelha o visual/padrão de frontend/src/modules/mic e crt:
-// mesmos tokens G/lbl/inp/btn*, estado lista×detalhe (editing/selectedId null=lista),
+// DU-E (Declaração Única de Exportação — Siscomex Portal Único). Lista × detalhe (selectedId null = lista);
 // modais e subcomponentes SEMPRE no escopo do módulo (nunca definidos dentro do render).
+// Identidade visual própria desde 25/11/2026: tudo sob `.due-raiz` (../due-raiz.css, protótipo aprovado em
+// DS/AduanExp DU-E Identidade.html). Cor é SINAL: teal = averbada, âmbar = em andamento/atenção, vermelho = recusa.
 
 const G = {
-  hero: '#06243C', card: 'var(--ae-panel)', border: 'var(--ae-border)',
-  text: 'var(--ae-text)', muted: 'var(--ae-text-subtle)', panelSolid: 'var(--ae-panel-solid, #06243c)',
-  input: 'var(--ae-input-bg, rgba(2,15,28,.5))', mustard: '#FFD200', green: '#3DD797', red: '#F2606B', orange: '#FF9F45',
-  accent: 'var(--ae-accent-bright)', accentSoft: 'var(--ae-accent-soft, rgba(25,182,130,.14))', accentEdge: 'var(--ae-accent-edge, rgba(25,182,130,.32))',
+  card: 'var(--ae-panel)', border: 'var(--ae-border)', text: 'var(--ae-text)', muted: 'var(--ae-text-subtle)',
+  panelSolid: 'var(--due-cartao)', input: 'var(--ae-input-bg)',
+  aviso: 'var(--due-aviso)', ok: 'var(--due-ok)', risco: 'var(--due-risco)', texto2: 'var(--due-texto-2)',
 };
-const mono = "'IBM Plex Mono',monospace";
-const GRID_BG = `url("data:image/svg+xml,%3Csvg width='40' height='40' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0v40M40 0v40M0 0h40M0 40h40' stroke='%23ffffff' stroke-width='0.4' stroke-opacity='0.06'/%3E%3C/svg%3E")`;
+const mono = 'var(--due-f-tecnica)';
 const Ico = ({ d, size = 16, color = 'currentColor' }: { d: string; size?: number; color?: string }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: d }} />
 );
 const I = {
-  doc: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>',
   trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/>',
-  back: '<path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/>',
-  send: '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/>',
-  refresh: '<path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"/><path d="M20.49 15a9 9 0 0 1-14.85 3.36L1 14"/>',
-  alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
 };
-const fmtBRL = (v: any) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
-const fmtDate = (v: any) => { if (!v) return '—'; const d = new Date(v); return isNaN(d.getTime()) ? String(v) : d.toLocaleString('pt-BR'); };
-const lbl: React.CSSProperties = { fontSize: 10, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.06em', color: G.muted, display: 'block', marginBottom: 4 };
-const inp: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '8px 10px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 12.5, background: G.input, color: G.text, outline: 'none' };
-const btnPri: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, padding: '9px 16px', border: 'none', borderRadius: 8, fontSize: 13, fontWeight: 700, color: '#04231b', background: G.green, cursor: 'pointer' };
-const btnSec: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, padding: '9px 14px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 12.5, color: G.text, cursor: 'pointer', background: 'transparent' };
-const Sec = ({ t }: { t: string }) => <div style={{ gridColumn: '1/-1', fontSize: 10.5, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.08em', color: G.accent, borderBottom: `1px solid ${G.border}`, paddingBottom: 5, marginTop: 6 }}>{t}</div>;
-
-// Input numérico com máscara pt-BR (acumula dígitos da direita; valor = number) — mesmo padrão do MIC/CRT.
-function NumMask({ value, onChange, dec = 2, disabled }: { value: any; onChange: (n: number | '') => void; dec?: number; disabled?: boolean }) {
-  const fmt = (n: any) => (n == null || n === '' ? '' : Number(n).toLocaleString('pt-BR', { minimumFractionDigits: dec, maximumFractionDigits: dec }));
-  return (
-    <input value={fmt(value)} inputMode="numeric" disabled={disabled}
-      onChange={(e) => { const dig = e.target.value.replace(/\D/g, ''); onChange(dig === '' ? '' : Number(dig) / Math.pow(10, dec)); }}
-      style={{ ...inp, fontFamily: mono, textAlign: 'right', opacity: disabled ? .7 : 1 }} />
-  );
-}
-
+const lbl: React.CSSProperties = { fontSize: 12, fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase', color: G.muted, display: 'block', marginBottom: 4 };
+const inp: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '8px 10px', border: `1px solid ${G.border}`, borderRadius: 10, fontSize: 13, background: G.input, color: G.text, outline: 'none', marginTop: 4 };
+/** Janela (modal) na identidade: cartão escuro, borda fina, raio generoso. */
+const janela: React.CSSProperties = { background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 14 };
+const scrim: React.CSSProperties = { position: 'fixed', inset: 0, background: 'rgb(0 8 9 / .62)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 };
 
 // Traz de volta o número da DU-E que o despachante (ou o exportador) registrou FORA do sistema.
 // Só vai para o Hub e o MIC se for de PRODUÇÃO — o checkbox é explícito e desligado por padrão,
@@ -63,24 +44,69 @@ function InformarRegistroModal({ alvo, onClose, onSaved }: { alvo: { id: string;
     catch (e: any) { setErr(e?.response?.data?.message || 'Erro ao salvar.'); } finally { setSv(false); }
   }
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div style={{ background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 12, width: 480, padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <div style={scrim}>
+      <div style={{ ...janela, width: 500, padding: 22, display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div>
-          <div style={{ fontSize: 14, fontWeight: 700, color: '#fff' }}>Informar DU-E registrada — {alvo.processo}</div>
-          <div style={{ fontSize: 11.5, color: 'rgba(255,255,255,.55)', marginTop: 4 }}>Use quando o despachante (ou você) registrou a DU-E direto no Portal Único. O número volta para o sistema.</div>
+          <div className="due-titulo" style={{ fontSize: 18, fontWeight: 700, color: '#fff' }}>Informar DU-E registrada — {alvo.processo}</div>
+          <div style={{ fontSize: 12.5, color: G.muted, marginTop: 4, lineHeight: 1.5 }}>Use quando o despachante (ou você) registrou a DU-E direto no Portal Único. O número volta para o sistema.</div>
         </div>
-        {err && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 12.5 }}>⚠ {err}</div>}
+        {err && <div style={{ background: 'color-mix(in srgb, var(--due-risco) 12%, transparent)', color: G.risco, padding: '8px 12px', borderRadius: 10, fontSize: 13 }}>⚠ {err}</div>}
         <label style={lbl}>Número da DU-E<input value={numero} onChange={(e) => setNumero(e.target.value.toUpperCase())} placeholder="26BR0014042272" maxLength={20} style={{ ...inp, fontFamily: mono }} autoFocus /></label>
         <label style={lbl}>Data do registro (opcional)<input type="date" value={data} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setData(e.target.value)} style={inp} /></label>
-        <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 12.5, color: G.text, cursor: 'pointer' }}>
-          <input type="checkbox" checked={producao} onChange={(e) => setProducao(e.target.checked)} style={{ marginTop: 3 }} />
+        <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, color: G.text, cursor: 'pointer', lineHeight: 1.5 }}>
+          <input type="checkbox" checked={producao} onChange={(e) => setProducao(e.target.checked)} style={{ marginTop: 4 }} />
           <span>Registrada no Portal de <b>PRODUÇÃO</b> (não é treinamento/validação). Só assim o número vai para o Hub, o checklist e o campo 36 do MIC.</span>
         </label>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-          <button onClick={onClose} style={btnSec}>Cancelar</button>
-          <button onClick={salvar} disabled={sv || !numero.trim()} style={{ ...btnPri, background: G.mustard, color: '#1E2D3D', opacity: sv || !numero.trim() ? .5 : 1 }}>{sv ? 'Salvando…' : 'Salvar'}</button>
+          <button onClick={onClose} className="due-btn due-btn--sec">Cancelar</button>
+          <button onClick={salvar} disabled={sv || !numero.trim()} className="due-btn due-btn--acao">{sv ? 'Salvando…' : 'Salvar'}</button>
         </div>
       </div>
+    </div>
+  );
+}
+
+type Filtro = 'todas' | 'rascunho' | 'andamento' | 'averbada' | 'problema';
+const FILTROS: { k: Filtro; t: string; cor?: string }[] = [
+  { k: 'todas', t: 'Todas' },
+  { k: 'rascunho', t: 'Rascunho', cor: 'var(--due-texto-3)' },
+  { k: 'andamento', t: 'Aguardando averbação', cor: 'var(--due-aviso)' },
+  { k: 'averbada', t: 'Averbadas', cor: 'var(--due-ok)' },
+  { k: 'problema', t: 'Com problema', cor: 'var(--due-risco)' },
+];
+const grupoDe = (d: any): Filtro => {
+  const g = situacao(d.status).grupo;
+  return g === 'encerrada' ? 'rascunho' : g;   // cancelada conta junto do que não anda (não é "problema")
+};
+const mesmoMes = (iso: any, ref = new Date()) => { if (!iso) return false; const x = new Date(iso); return x.getFullYear() === ref.getFullYear() && x.getMonth() === ref.getMonth(); };
+const diasDesde = (iso: any) => (iso ? Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86400000)) : null);
+
+/** Os quatro números do topo: só DU-E de PRODUÇÃO conta (validação é teste e não vale perante a Receita). */
+function Numeros({ rows, crtsSemDue }: { rows: any[]; crtsSemDue: number | null }) {
+  const prod = rows.filter((d) => d.ambiente === 'producao');
+  const andando = prod.filter((d) => situacao(d.status).grupo === 'andamento');
+  const maisAntiga = andando.reduce<string | null>((m, d) => (d.data_registro_iso && (!m || d.data_registro_iso < m) ? d.data_registro_iso : m), null);
+  const averbadasMes = prod.filter((d) => situacao(d.status).grupo === 'averbada' && mesmoMes(d.data_averbacao_iso)).length;
+  // Valor do mês por moeda (a DU-E é na moeda do processo; sem moeda = BRL). Mostra a maior e avisa se há outras.
+  const porMoeda = new Map<string, number>();
+  for (const d of prod) if (d.numero && mesmoMes(d.data_registro_iso)) porMoeda.set(d.moeda || 'BRL', (porMoeda.get(d.moeda || 'BRL') || 0) + Number(d.valor || 0));
+  const moedas = [...porMoeda.entries()].sort((a, b) => b[1] - a[1]);
+  const dias = diasDesde(maisAntiga);
+  const kpis = [
+    { r: 'Aguardando averbação', cor: 'var(--due-aviso)', v: String(andando.length), a: andando.length ? `a mais antiga registrada há ${dias} dia${dias === 1 ? '' : 's'}` : 'nenhuma DU-E em andamento' },
+    { r: 'Averbadas no mês', cor: 'var(--due-ok)', v: String(averbadasMes), a: 'fecham o fim específico das compras' },
+    { r: 'Valor registrado no mês', v: moedas.length ? fmtValor(moedas[0][1], moedas[0][0]) : '—', a: moedas.length > 1 ? `+ ${moedas.length - 1} outra${moedas.length > 2 ? 's' : ''} moeda${moedas.length > 2 ? 's' : ''}` : 'soma das DU-Es registradas' },
+    { r: 'CRTs sem DU-E', v: crtsSemDue == null ? '—' : String(crtsSemDue), a: 'com NF-e autorizada, prontos para criar' },
+  ];
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 10, flex: 'none' }}>
+      {kpis.map((k, i) => (
+        <div key={k.r} className="due-cartao due-kpi due-sobe" style={{ animationDelay: `${i * 40}ms` }}>
+          <div className="due-kpi__r">{k.cor && <span className="due-ponto" style={{ color: k.cor, width: 8, height: 8 }} />}{k.r}</div>
+          <div className="due-kpi__v" title={k.v}>{k.v}</div>
+          <div className="due-kpi__a">{k.a}</div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -91,9 +117,24 @@ export function DuePage() {
   const [selectedId, setSelectedId] = useState<string | null>(null); // null = lista
   const [showNovo, setShowNovo] = useState(false);
   const [informando, setInformando] = useState<{ id: string; processo: string } | null>(null);
+  const [filtro, setFiltro] = useState<Filtro>('todas');
+  const [crtsSemDue, setCrtsSemDue] = useState<number | null>(null);
 
-  function load() { setLoading(true); api.get('/due').then((r) => setRows(r.data.data || [])).catch(() => setRows([])).finally(() => setLoading(false)); }
+  function load() {
+    setLoading(true);
+    api.get('/due').then((r) => setRows(r.data.data || [])).catch(() => setRows([])).finally(() => setLoading(false));
+    api.get('/due/crts-elegiveis')
+      .then((r) => setCrtsSemDue((r.data.data || []).filter((g: any) => g.crt_id && g.qtd_nfes > 0 && g.compativel).length))
+      .catch(() => setCrtsSemDue(null));
+  }
   useEffect(() => { load(); }, []);
+
+  const contagem = useMemo(() => {
+    const c: Record<Filtro, number> = { todas: rows.length, rascunho: 0, andamento: 0, averbada: 0, problema: 0 };
+    for (const d of rows) c[grupoDe(d)]++;
+    return c;
+  }, [rows]);
+  const visiveis = filtro === 'todas' ? rows : rows.filter((d) => grupoDe(d) === filtro);
 
   // Pacote de dados (planilha CSV na ordem das telas do Portal) p/ quem registra a DU-E.
   // Não transmite nada ao Siscomex.
@@ -112,45 +153,65 @@ export function DuePage() {
     try { await api.delete(`/due/${id}`); load(); } catch (e: any) { alert(e?.response?.data?.message || 'Erro ao excluir.'); }
   }
 
-  if (selectedId) return <DueDetail id={selectedId} onClose={() => { setSelectedId(null); load(); }} />;
+  if (selectedId) {
+    return (
+      <div className="due-raiz" style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+        <DueDetail id={selectedId} onClose={() => { setSelectedId(null); load(); }} />
+      </div>
+    );
+  }
 
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '24px 32px 20px', position: 'relative', overflow: 'hidden', flex: 'none' }}>
-        <div style={{ position: 'absolute', top: -40, right: -40, width: 160, height: 160, borderRadius: '50%', background: `radial-gradient(circle, ${G.mustard}20 0%, transparent 70%)` }} />
-        <div style={{ maxWidth: 1480, margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Ico d={I.doc} size={22} color={G.mustard} />
-            <div><h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#fff' }}>Declaração Única de Exportação (DU-E)</h1>
-              <p style={{ margin: 0, fontSize: 12, color: 'rgba(255,255,255,.5)' }}>Registro direto no Portal Único Siscomex · 1 DU-E por CRT = N NF-e de exportação</p></div>
+    <div className="due-raiz" style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <div className="due-hero" style={{ padding: '22px 32px 16px' }}>
+        <FundoHero />
+        <div style={{ maxWidth: 1480, margin: '0 auto', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 20 }}>
+          <div style={{ minWidth: 0 }}>
+            <div className="due-sobretitulo">Exportação · Portal Único Siscomex</div>
+            <h1 className="due-titulo-hero">DU-E <span>Declaração Única de Exportação</span></h1>
+            <div style={{ fontSize: 13, color: 'var(--due-texto-2)' }}>Do CRT à averbação, sem abrir o Siscomex. Uma DU-E por CRT, com todas as NF-e de exportação dele.</div>
           </div>
-          <button onClick={() => setShowNovo(true)} style={{ ...btnPri, background: G.mustard, color: '#1E2D3D' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Nova DU-E</button>
+          <button onClick={() => setShowNovo(true)} className="due-btn due-btn--acao" style={{ flex: 'none' }}><Ico d={I.plus} size={15} /> Nova DU-E</button>
+        </div>
+        <div style={{ maxWidth: 1480, margin: '14px auto 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }} role="group" aria-label="Filtrar por situação">
+            {FILTROS.map((f) => (
+              <button key={f.k} className="due-pil" aria-pressed={filtro === f.k} onClick={() => setFiltro(f.k)}>
+                {f.cor && <span className="due-ponto" style={{ color: f.cor }} />}{f.t} <span className="due-n">{contagem[f.k]}</span>
+              </button>
+            ))}
+          </div>
+          <span style={{ fontSize: 12.5, color: 'var(--due-texto-3)' }}>O Portal é consultado toda manhã às 06:30 · para ver agora, abra a DU-E e use Consultar</span>
         </div>
       </div>
-      <div style={{ maxWidth: 1480, margin: '16px auto 0', padding: '0 32px 24px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex' }}>
-        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+
+      <div style={{ maxWidth: 1480, margin: '14px auto 0', padding: '0 32px 20px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <Numeros rows={rows} crtsSemDue={crtsSemDue} />
+        <div className="due-cartao" style={{ overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <DataGrid
-            rows={rows} loading={loading} rowKey={(d: any) => d.id} fill onRowClick={(d: any) => setSelectedId(d.id)}
-            emptyText="Nenhuma DU-E. Clique em “Nova DU-E” para criar um rascunho a partir de um CRT com NF-e 7501 autorizadas."
+            rows={visiveis} loading={loading} rowKey={(d: any) => d.id} fill onRowClick={(d: any) => setSelectedId(d.id)}
+            emptyText={filtro === 'todas'
+              ? 'Nenhuma DU-E ainda. Clique em “Nova DU-E” para criar um rascunho a partir de um CRT com NF-e 7501 autorizadas.'
+              : 'Nenhuma DU-E nesta situação.'}
             columns={[
-              { key: 'crt_numero', label: 'CRT', width: 130, mono: true, render: (d: any) => <span style={{ fontWeight: 700, color: G.text }}>{d.crt_numero || '—'}</span> },
-              { key: 'qtd_nfes', label: 'NF-e', width: 70, mono: true, render: (d: any) => d.qtd_nfes },
-              { key: 'processo', label: 'Processo(s)', width: 150, mono: true, render: (d: any) => d.processo || '—' },
-              { key: 'cliente_nome', label: 'Cliente', render: (d: any) => d.cliente_nome || '—' },
-              { key: 'numero', label: 'Nº DU-E', width: 150, mono: true, render: (d: any) => d.numero || '—' },
-              { key: 'ruc', label: 'RUC', width: 190, mono: true, render: (d: any) => d.ruc || '—' },
-              { key: 'ambiente', label: 'Ambiente', width: 100, render: (d: any) => d.ambiente === 'producao' ? 'Produção' : 'Validação' },
-              { key: 'status', label: 'Status', width: 190, sortValue: (d: any) => d.status, render: (d: any) => <Badge status={d.status} /> },
-              { key: 'data_registro', label: 'Data registro', width: 130, sortValue: (d: any) => d.criado_em_iso, render: (d: any) => d.data_registro || '—' },
+              { key: 'crt_numero', label: 'CRT', width: 130, mono: true, render: (d: any) => <span style={{ color: G.text }}>{d.crt_numero || '—'}</span> },
+              { key: 'qtd_nfes', label: 'NF-e', width: 70, mono: true, align: 'right', render: (d: any) => d.qtd_nfes },
+              { key: 'processo', label: 'Processos', width: 150, mono: true, render: (d: any) => d.processo || '—' },
+              { key: 'cliente_nome', label: 'Importador', render: (d: any) => <span style={{ color: G.text }}>{d.cliente_nome || '—'}</span> },
+              { key: 'numero', label: 'Nº DU-E', width: 160, mono: true, render: (d: any) => d.numero ? <span style={{ color: G.text }}>{d.numero}</span> : '—' },
+              { key: 'ambiente', label: 'Ambiente', width: 110, render: (d: any) => <Ambiente amb={d.ambiente} /> },
+              { key: 'status', label: 'Situação', width: 230, sortValue: (d: any) => situacao(d.status).label, render: (d: any) => <SeloSituacao status={d.status} teste={d.ambiente !== 'producao' && !!d.numero} /> },
+              { key: 'valor', label: 'Valor', width: 150, mono: true, align: 'right', sortValue: (d: any) => Number(d.valor || 0), render: (d: any) => fmtValor(d.valor, d.moeda || 'BRL') },
+              { key: 'data_registro', label: 'Registro', width: 110, mono: true, sortValue: (d: any) => d.data_registro_iso || '', render: (d: any) => d.data_registro || '—' },
             ]}
             actionsWidth={120}
             actions={(d: any) => (
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
                 {!d.numero && ['RASCUNHO', 'REJEITADA', 'ERRO'].includes(d.status) && (
-                  <button onClick={(e) => { e.stopPropagation(); setInformando({ id: d.id, processo: d.crt_numero ? `CRT ${d.crt_numero}` : `processo ${d.processo}` }); }} title="Informar DU-E registrada (pelo despachante ou direto no Portal)" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.green, padding: 4 }}><Ico d={I.check} size={14} /></button>
+                  <button className="due-icone" onClick={(e) => { e.stopPropagation(); setInformando({ id: d.id, processo: d.crt_numero ? `CRT ${d.crt_numero}` : `processo ${d.processo}` }); }} title="Informar DU-E registrada (pelo despachante ou direto no Portal)" style={{ color: G.ok }}><Ico d={I.check} size={15} /></button>
                 )}
-                <button onClick={(e) => { e.stopPropagation(); baixarPacote(d.id, d.crt_numero ? `CRT_${d.crt_numero}` : `processo_${d.processo}`); }} title="Baixar pacote de dados (planilha para quem registra a DU-E)" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.mustard, padding: 4 }}><Ico d={I.download} size={14} /></button>
-                <button onClick={(e) => { e.stopPropagation(); excluir(d.id, d.numero, d.crt_numero ? `do CRT ${d.crt_numero}` : `do processo ${d.processo}`); }} title="Excluir" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.red, padding: 4 }}><Ico d={I.trash} size={14} /></button>
+                <button className="due-icone" onClick={(e) => { e.stopPropagation(); baixarPacote(d.id, d.crt_numero ? `CRT_${d.crt_numero}` : `processo_${d.processo}`); }} title="Baixar pacote de dados (planilha para quem registra a DU-E)" style={{ color: G.texto2 }}><Ico d={I.download} size={15} /></button>
+                <button className="due-icone" onClick={(e) => { e.stopPropagation(); excluir(d.id, d.numero, d.crt_numero ? `do CRT ${d.crt_numero}` : `do processo ${d.processo}`); }} title="Excluir" style={{ color: G.risco }}><Ico d={I.trash} size={15} /></button>
               </div>
             )}
           />
@@ -211,16 +272,16 @@ function NovaDueModal({ onClose, onCreated, onLote }: { onClose: () => void; onC
   }
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div style={{ background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 12, width: 760, maxWidth: '100%', maxHeight: '82vh', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+    <div style={scrim}>
+      <div style={{ ...janela, width: 780, maxWidth: '100%', maxHeight: '82vh', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         <div style={{ padding: '14px 20px', borderBottom: `1px solid ${G.border}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flex: 'none' }}>
           <div>
-            <div style={{ fontSize: 14, fontWeight: 700, color: '#fff' }}>Nova DU-E — escolha o CRT</div>
-            <div style={{ fontSize: 11, color: 'rgba(255,255,255,.5)' }}>Uma DU-E leva todas as NF-e 7501 autorizadas do CRT. Quem já tem DU-E aparece marcado — clique para abrir.</div>
+            <div className="due-titulo" style={{ fontSize: 18, fontWeight: 700, color: '#fff' }}>Nova DU-E — escolha o CRT</div>
+            <div style={{ fontSize: 12, color: 'var(--due-texto-3)' }}>Uma DU-E leva todas as NF-e 7501 autorizadas do CRT. Quem já tem DU-E aparece marcado — clique para abrir.</div>
           </div>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#fff', padding: 4 }}><Ico d={I.x} size={17} /></button>
+          <button onClick={onClose} className="due-icone" aria-label="Fechar" style={{ color: '#fff' }}><Ico d={I.x} size={17} /></button>
         </div>
-        {err && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '8px 20px', fontSize: 12.5, flex: 'none' }}>⚠ {err}</div>}
+        {err && <div style={{ background: 'color-mix(in srgb, var(--due-risco) 12%, transparent)', color: G.risco, padding: '8px 20px', fontSize: 12.5, flex: 'none' }}>⚠ {err}</div>}
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
           {loading && <div style={{ padding: 24, textAlign: 'center', color: G.muted, fontSize: 12.5 }}>Carregando…</div>}
           {!loading && grupos.length === 0 && <div style={{ padding: 24, textAlign: 'center', color: G.muted, fontSize: 12.5 }}>Nenhuma NF-e elegível — emita a NF-e 7501 de exportação primeiro.</div>}
@@ -234,7 +295,7 @@ function NovaDueModal({ onClose, onCreated, onLote }: { onClose: () => void; onC
             const podeMarcar = g.qtd_nfes > 0 && g.compativel;
             return (
               <div key={g.key}
-                style={{ display: 'flex', width: '100%', alignItems: 'center', gap: 10, padding: '11px 20px', borderBottom: `1px solid var(--ae-hairline, rgba(174,191,206,.08))`, background: marcado ? 'rgba(255,210,0,.07)' : 'transparent', opacity: bloqueado ? .6 : 1 }}>
+                style={{ display: 'flex', width: '100%', alignItems: 'center', gap: 10, padding: '11px 20px', borderBottom: `1px solid var(--ae-hairline, rgba(174,191,206,.08))`, background: marcado ? 'rgba(36,140,163,.12)' : 'transparent', opacity: bloqueado ? .6 : 1 }}>
                 {podeMarcar
                   ? <input type="checkbox" checked={marcado} disabled={!!lote} onChange={() => toggle(g.key)} style={{ flex: 'none', cursor: 'pointer' }} />
                   : <span style={{ width: 14, flex: 'none' }} />}
@@ -244,25 +305,25 @@ function NovaDueModal({ onClose, onCreated, onLote }: { onClose: () => void; onC
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: 12.5, fontWeight: 600, color: '#fff', fontFamily: mono }}>
                       {g.crt_numero ? `CRT ${g.crt_numero}` : `NF-e ${g.nfes[0]?.nfe_numero ?? ''} · sem CRT`}
-                      {g.qtd_nfes > 0 && <span style={{ color: G.mustard, fontWeight: 700 }}> · {g.qtd_nfes} NF-e</span>}
-                      {g.qtd_nfes > 0 && <span style={{ color: 'rgba(255,255,255,.45)', fontWeight: 400 }}> · {fmtValor(g.valor_total, g.moeda)}</span>}
+                      {g.qtd_nfes > 0 && <span style={{ color: G.texto2, fontWeight: 700 }}> · {g.qtd_nfes} NF-e</span>}
+                      {g.qtd_nfes > 0 && <span style={{ color: 'var(--due-texto-3)', fontWeight: 400 }}> · {fmtValor(g.valor_total, g.moeda)}</span>}
                     </div>
-                    <div style={{ fontSize: 10.5, color: 'rgba(255,255,255,.45)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <div style={{ fontSize: 12, color: 'var(--due-texto-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {g.qtd_nfes > 0
                         ? `Processo${g.processos.length === 1 ? '' : 's'} ${g.processos.join(', ')} · ${g.importadores.join(' / ') || 'sem importador'}${g.pais_nome ? ` · ${g.pais_nome}` : ''}`
                         : 'Todas as NF-e deste CRT já estão em DU-E'}
                     </div>
-                    {bloqueado && <div style={{ fontSize: 10.5, color: G.red, marginTop: 2 }}>⚠ {g.motivo}</div>}
-                    {g.qtd_nfes > 0 && viva && <div style={{ fontSize: 10.5, color: G.mustard, marginTop: 2 }}>Este CRT já tem outra DU-E ({String(viva.status).replace(/_/g, ' ')}) — esta leva só as NF-e restantes.</div>}
+                    {bloqueado && <div style={{ fontSize: 12, color: G.risco, marginTop: 2 }}>⚠ {g.motivo}</div>}
+                    {g.qtd_nfes > 0 && viva && <div style={{ fontSize: 12, color: G.aviso, marginTop: 2 }}>Este CRT já tem outra DU-E ({String(viva.status).replace(/_/g, ' ')}) — esta leva só as NF-e restantes.</div>}
                   </div>
                   {soViva ? (
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flex: 'none' }}>
-                        <span style={{ fontFamily: mono, fontSize: 9.5, fontWeight: 700, padding: '3px 8px', borderRadius: 99, background: 'rgba(255,210,0,.16)', color: G.mustard, whiteSpace: 'nowrap' }}>
+                        <span className="due-situ due-situ--aviso">
                           JÁ TEM · {String(viva.status || '').replace(/_/g, ' ')}{viva.qtd_nfes ? ` · ${viva.qtd_nfes} NF-e` : ''}
                         </span>
-                        <span style={{ fontSize: 11, color: G.mustard, whiteSpace: 'nowrap' }}>abrir ›</span>
+                        <span style={{ fontSize: 12.5, color: '#fff', fontWeight: 600, whiteSpace: 'nowrap' }}>abrir ›</span>
                       </span>
-                    ) : podeMarcar ? <span style={{ fontSize: 10.5, color: 'rgba(255,255,255,.35)', whiteSpace: 'nowrap' }}>{marcado ? 'marcado' : 'marcar'}</span> : null}
+                    ) : podeMarcar ? <span style={{ fontSize: 12, color: 'var(--due-texto-3)', whiteSpace: 'nowrap' }}>{marcado ? 'marcado' : 'marcar'}</span> : null}
                 </button>
               </div>
             );
@@ -271,18 +332,16 @@ function NovaDueModal({ onClose, onCreated, onLote }: { onClose: () => void; onC
         {/* Barra de ação do lote — fica FORA da área rolável, sempre visível. */}
         {livres.length > 0 && (
           <div style={{ padding: '10px 20px', borderTop: `1px solid ${G.border}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flex: 'none' }}>
-            <button onClick={marcarTodos} disabled={!!lote}
-              style={{ background: 'none', border: `1px solid ${G.border}`, borderRadius: 7, color: '#fff', fontSize: 11.5, padding: '6px 11px', cursor: 'pointer' }}>
+            <button onClick={marcarTodos} disabled={!!lote} className="due-btn due-btn--sec due-btn--compacto">
               {sel.size === livres.length ? 'Desmarcar todos' : `Marcar todos (${livres.length})`}
             </button>
             {lote ? (
-              <span style={{ fontSize: 12, color: G.mustard, fontFamily: mono }}>
+              <span style={{ fontSize: 12.5, color: G.aviso, fontFamily: mono }}>
                 Criando {lote.feitos}/{lote.total}…{lote.erros.length ? ` · ${lote.erros.length} com erro` : ''}
               </span>
             ) : (
-              <button onClick={criarLote} disabled={!sel.size}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 7, background: sel.size ? G.mustard : 'transparent', color: sel.size ? '#1E2D3D' : 'rgba(255,255,255,.35)', border: sel.size ? 'none' : `1px solid ${G.border}`, borderRadius: 8, padding: '8px 16px', fontSize: 12.5, fontWeight: 700, cursor: sel.size ? 'pointer' : 'not-allowed' }}>
-                <Ico d={I.plus} size={14} color={sel.size ? '#1E2D3D' : 'rgba(255,255,255,.35)'} />
+              <button onClick={criarLote} disabled={!sel.size} className="due-btn due-btn--acao">
+                <Ico d={I.plus} size={14} />
                 Criar {sel.size || ''} DU-E{sel.size === 1 ? '' : 's'}
               </button>
             )}

@@ -1,0 +1,221 @@
+/*
+ * IDENTIDADE DA DU-E (Hamilton, 25/11/2026).
+ *
+ * TUDO aqui mora sob `.due-raiz`: nenhuma regra solta, nenhuma variável em :root. Fora da rotina da DU-E
+ * nada muda. Dentro dela, os tokens `--ae-*` do app são REDEFINIDOS, então os componentes compartilhados
+ * (DataGrid, etc.) herdam a identidade sem serem tocados.
+ *
+ * Linguagem: quadro petróleo/teal sobre abismo (mesma família do Financeiro do RepOne) — fios, marca "+",
+ * grade de pontos, pílulas, cartão de borda fina e raio generoso. Só a LINGUAGEM; nenhum logotipo de terceiros.
+ * Regras herdadas do BI do RepOne (DS/REFERENCIA-IDENTIDADE-BI-REPONE.md):
+ *   · cor é SINAL, não decoração: teal = ok/averbada, âmbar = atenção/aguardando, vermelho = risco/recusa;
+ *     sinal entra por elemento (ponto, selo, número), nunca como moldura; selo sempre com texto (nunca só cor);
+ *   · piso de 12px; números com largura igual (tabular); dado técnico (chave, NCM, RUC, nº) em fonte técnica;
+ *   · efeitos estáticos — nada se move sozinho; prefers-reduced-motion respeitado.
+ * Protótipo aprovado: DS/AduanExp DU-E Identidade.html.
+ *
+ * Fontes DENTRO do pacote (nunca do Google em tempo de execução):
+ *   · títulos: Satoshi (ITF Free Font License 2.0 — uso comercial e auto-hospedagem permitidos; PROIBIDO
+ *     alterar o arquivo). public/fonts/satoshi/ guarda o woff2 OFICIAL e a licença, como vieram do fontshare.com.
+ *   · texto e números: Inter (fontsource); dado técnico: JetBrains Mono (fontsource).
+ */
+@import "@fontsource-variable/inter/index.css";
+@import "@fontsource-variable/jetbrains-mono/index.css";
+
+@font-face {
+  font-family: "DUE Titulo";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 900;
+  src: url(/fonts/satoshi/Satoshi-Variable.woff2) format("woff2");
+}
+
+@keyframes due-sobe { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+.due-raiz {
+  /* ── paleta (pixels do quadro; os escuros carregam uma pitada de teal, nunca neutro puro) ── */
+  --due-abismo: #041113;
+  --due-abismo-2: #081818;
+  --due-cartao: #0c1214;
+  --due-cartao-2: #0f1a1d;
+  --due-petroleo: #033745;
+  --due-petroleo-2: #194955;
+  --due-teal-marca: #017d97;
+  --due-teal-vivo: #248ca3;
+  --due-nevoa: #5b969c;
+  --due-borda: #2a3a3c;
+  --due-fio: #485858;
+  --due-contorno: #a9bcbc;
+  --due-texto: #eaf3f3;
+  --due-texto-2: #b4c8c8;
+  --due-texto-3: #8fa9a9;
+  --due-tinta: #07242c;          /* texto sobre branco */
+  /* ── sinais ── */
+  --due-ok: #2ed4be;
+  --due-aviso: #f59e0a;
+  --due-risco: #f93f4e;
+  /* ── forma, movimento, letra ── */
+  --due-raio: 14px;
+  --due-pilula: 999px;
+  --due-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --due-f-titulo: "DUE Titulo", "Inter Variable", system-ui, sans-serif;
+  --due-f-texto: "Inter Variable", system-ui, sans-serif;
+  --due-f-tecnica: "JetBrains Mono Variable", ui-monospace, monospace;
+
+  /* ── tokens do app redefinidos (componentes compartilhados herdam) ── */
+  --ae-panel: var(--due-cartao);
+  --ae-panel-solid: var(--due-cartao);
+  --ae-surface: var(--due-cartao-2);
+  --ae-border: var(--due-borda);
+  --ae-hairline: rgba(42, 58, 60, 0.6);
+  --ae-grid: rgba(42, 58, 60, 0.45);
+  --ae-hover: rgba(36, 140, 163, 0.06);
+  --ae-input-bg: #0a1517;
+  --ae-text: var(--due-texto);
+  --ae-fg: var(--due-texto);
+  --ae-text-muted: var(--due-texto-2);
+  --ae-muted: var(--due-texto-2);
+  --ae-text-subtle: var(--due-texto-3);
+  --ae-subtle: var(--due-texto-3);
+  --ae-accent: var(--due-ok);
+  --ae-accent-bright: var(--due-ok);
+  --ae-accent-soft: rgba(46, 212, 190, 0.12);
+  --ae-accent-edge: rgba(46, 212, 190, 0.4);
+  --ae-grid-tech: var(--due-f-tecnica);
+  --ae-grid-th-font: var(--due-f-texto);
+  --ae-grid-th-size: 12px;
+  --ae-grid-th-weight: 600;
+  --ae-grid-th-ls: 0.06em;
+
+  background: var(--due-abismo);
+  color: var(--due-texto);
+  font-family: var(--due-f-texto);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  color-scheme: dark;
+}
+
+/* ───────────── hero: fios, "+", grade de pontos (estáticos) ───────────── */
+.due-raiz .due-hero {
+  position: relative;
+  overflow: hidden;
+  flex: none;
+  background: radial-gradient(120% 140% at 85% 0%, var(--due-petroleo-2) 0%, var(--due-petroleo) 34%, var(--due-abismo) 78%);
+  border-bottom: 1px solid var(--due-borda);
+}
+.due-raiz .due-hero > * { position: relative; }
+.due-raiz .due-hero > .due-fios,
+.due-raiz .due-hero > .due-pontos,
+.due-raiz .due-hero > .due-mais { position: absolute; pointer-events: none; }
+.due-raiz .due-fios { inset: 0; width: 100%; height: 100%; }
+.due-raiz .due-pontos {
+  right: 0; top: 0; width: 46%; height: 100%; opacity: 0.35;
+  background-image: radial-gradient(circle, var(--due-texto-2) 1px, transparent 1.4px);
+  background-size: 12px 12px;
+  -webkit-mask-image: linear-gradient(225deg, #000 0%, transparent 70%);
+  mask-image: linear-gradient(225deg, #000 0%, transparent 70%);
+}
+.due-raiz .due-mais { width: 22px; height: 22px; }
+.due-raiz .due-mais::before, .due-raiz .due-mais::after { content: ""; position: absolute; background: rgba(234, 243, 243, 0.75); }
+.due-raiz .due-mais::before { left: 50%; top: 0; width: 1px; height: 100%; }
+.due-raiz .due-mais::after { top: 50%; left: 0; height: 1px; width: 100%; }
+
+.due-raiz .due-sobretitulo { font: 600 12px var(--due-f-texto); letter-spacing: 0.28em; text-transform: uppercase; color: var(--due-texto-3); }
+.due-raiz .due-titulo-hero { margin: 4px 0 2px; font: 700 38px/1 var(--due-f-titulo); letter-spacing: -0.015em; color: #fff; display: flex; align-items: baseline; gap: 14px; white-space: nowrap; }
+.due-raiz .due-titulo-hero span { font: 400 21px/1 var(--due-f-titulo); color: var(--due-texto-2); letter-spacing: 0; }
+.due-raiz .due-titulo { font-family: var(--due-f-titulo); }
+
+/* cabeçalho do detalhe (DU-E aberta) */
+.due-raiz .due-det-cab {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 14px 32px; border-bottom: 1px solid var(--due-borda);
+  background: linear-gradient(90deg, var(--due-petroleo) 0%, var(--due-abismo) 70%);
+}
+
+/* ───────────── pílulas ───────────── */
+.due-raiz .due-pil {
+  display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 14px;
+  border-radius: var(--due-pilula); border: 1px solid var(--due-contorno); background: transparent;
+  color: var(--due-texto); font: 600 12.5px var(--due-f-texto); white-space: nowrap; cursor: pointer;
+  transition: transform 0.2s var(--due-ease), background-color 0.2s var(--due-ease);
+}
+.due-raiz .due-pil:hover { transform: translateY(-1px); }
+.due-raiz .due-pil .due-n { color: var(--due-texto-2); }
+.due-raiz .due-pil[aria-pressed="true"] { background: #fff; border-color: #fff; color: var(--due-tinta); }
+.due-raiz .due-pil[aria-pressed="true"] .due-n { color: #2c4a50; }
+.due-raiz .due-ponto { width: 7px; height: 7px; border-radius: 99px; background: currentColor; display: inline-block; flex: none; }
+
+/* ───────────── botões (pílula) ───────────── */
+.due-raiz .due-btn {
+  display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px;
+  border-radius: var(--due-pilula); font: 600 13px var(--due-f-texto); white-space: nowrap; cursor: pointer;
+  border: 1px solid transparent; transition: transform 0.2s var(--due-ease), opacity 0.2s var(--due-ease);
+}
+.due-raiz .due-btn:hover:not(:disabled) { transform: translateY(-1px); }
+.due-raiz .due-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.due-raiz .due-btn--acao { background: #fff; color: var(--due-tinta); border-color: #fff; }
+.due-raiz .due-btn--marca { background: var(--due-teal-marca); color: #fff; border-color: var(--due-teal-marca); }
+.due-raiz .due-btn--sec { background: transparent; color: var(--due-texto); border-color: var(--due-contorno); }
+.due-raiz .due-btn--aviso { background: transparent; color: var(--due-aviso); border-color: color-mix(in srgb, var(--due-aviso) 55%, transparent); }
+.due-raiz .due-btn--fantasma { background: transparent; color: var(--due-texto-2); }
+.due-raiz .due-btn--compacto { height: 30px; padding: 0 12px; font-size: 12.5px; }
+.due-raiz .due-icone { background: none; border: none; cursor: pointer; padding: 5px; border-radius: 8px; display: inline-grid; place-items: center; }
+.due-raiz .due-icone:hover { background: rgba(255, 255, 255, 0.06); }
+
+/* ───────────── cartões ───────────── */
+.due-raiz .due-cartao {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--due-teal-vivo) 7%, var(--due-cartao)) 0%, var(--due-cartao) 62%);
+  border: 1px solid var(--due-borda);
+  border-radius: var(--due-raio);
+}
+.due-raiz .due-sobe { animation: due-sobe 320ms var(--due-ease) both; }
+.due-raiz .due-kpi { padding: 12px 16px; min-width: 0; }
+.due-raiz .due-kpi__r { font: 600 12px var(--due-f-texto); letter-spacing: 0.06em; text-transform: uppercase; color: var(--due-texto-3); display: flex; align-items: center; gap: 7px; }
+.due-raiz .due-kpi__v { font: 500 28px/1.1 var(--due-f-titulo); color: #fff; margin-top: 6px; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.due-raiz .due-kpi__a { font-size: 12.5px; color: var(--due-texto-3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ───────────── selo de situação (sinal + texto) ───────────── */
+.due-raiz .due-situ {
+  display: inline-flex; align-items: center; gap: 7px; height: 24px; padding: 0 10px 0 9px; border-radius: 99px;
+  font: 600 12px var(--due-f-texto); border: 1px solid; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+}
+.due-raiz .due-situ--ok { color: var(--due-ok); border-color: color-mix(in srgb, var(--due-ok) 40%, transparent); background: color-mix(in srgb, var(--due-ok) 12%, transparent); }
+.due-raiz .due-situ--aviso { color: var(--due-aviso); border-color: color-mix(in srgb, var(--due-aviso) 40%, transparent); background: color-mix(in srgb, var(--due-aviso) 12%, transparent); }
+.due-raiz .due-situ--risco { color: var(--due-risco); border-color: color-mix(in srgb, var(--due-risco) 40%, transparent); background: color-mix(in srgb, var(--due-risco) 12%, transparent); }
+.due-raiz .due-situ--neutra { color: var(--due-texto-2); border-color: var(--due-fio); }
+.due-raiz .due-amb { font: 600 12px var(--due-f-texto); letter-spacing: 0.06em; }
+.due-raiz .due-amb--prod { color: #fff; }
+.due-raiz .due-amb--val { color: var(--due-texto-3); }
+
+/* ───────────── passos do assistente (pílulas numeradas) ───────────── */
+.due-raiz .due-passo {
+  display: inline-flex; align-items: center; gap: 9px; height: 34px; padding: 0 16px 0 5px; border-radius: 99px;
+  border: 1px solid var(--due-fio); background: transparent; color: var(--due-texto-2); font: 600 13px var(--due-f-texto);
+  cursor: pointer; white-space: nowrap;
+}
+.due-raiz .due-passo__n { width: 24px; height: 24px; border-radius: 99px; display: grid; place-items: center; font: 700 12px var(--due-f-titulo); border: 1px solid var(--due-fio); color: var(--due-texto-2); }
+.due-raiz .due-passo--feito { border-color: color-mix(in srgb, var(--due-ok) 45%, transparent); color: var(--due-texto); }
+.due-raiz .due-passo--feito .due-passo__n { background: var(--due-ok); border-color: var(--due-ok); color: #04231b; }
+.due-raiz .due-passo--atual { background: #fff; color: var(--due-tinta); border-color: #fff; }
+.due-raiz .due-passo--atual .due-passo__n { background: var(--due-tinta); color: #fff; border-color: var(--due-tinta); }
+.due-raiz .due-liga { flex: 1; height: 1px; background: var(--due-fio); min-width: 14px; }
+.due-raiz .due-liga--feita { background: color-mix(in srgb, var(--due-ok) 50%, transparent); }
+
+/* ───────────── caminho até a averbação ───────────── */
+.due-raiz .due-cadeia { display: flex; align-items: flex-start; }
+.due-raiz .due-elo { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 1; position: relative; text-align: center; }
+.due-raiz .due-elo__bola { width: 30px; height: 30px; border-radius: 99px; display: grid; place-items: center; border: 1px solid var(--due-fio); color: var(--due-texto-3); font: 700 12px var(--due-f-titulo); background: var(--due-cartao); position: relative; z-index: 1; }
+.due-raiz .due-elo--feito .due-elo__bola { background: var(--due-ok); border-color: var(--due-ok); color: #04231b; }
+.due-raiz .due-elo--agora .due-elo__bola { background: #fff; border-color: #fff; color: var(--due-tinta); }
+.due-raiz .due-elo--parou .due-elo__bola { background: var(--due-risco); border-color: var(--due-risco); color: #fff; }
+.due-raiz .due-elo__nome { font: 600 12.5px var(--due-f-texto); color: var(--due-texto-2); }
+.due-raiz .due-elo__quando { font-size: 12px; color: var(--due-texto-3); }
+.due-raiz .due-elo:not(:last-child)::after { content: ""; position: absolute; top: 15px; left: 50%; width: 100%; height: 1px; background: var(--due-fio); }
+.due-raiz .due-elo--feito:not(:last-child)::after { background: color-mix(in srgb, var(--due-ok) 55%, transparent); }
+
+/* ───────────── acessibilidade e movimento ───────────── */
+.due-raiz :focus-visible { outline: 2px solid var(--due-nevoa); outline-offset: 2px; border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) {
+  .due-raiz *, .due-raiz *::before, .due-raiz *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}
