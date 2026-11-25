@@ -485,6 +485,76 @@ function Passo1({ d, itens, nfes, notasDoItem }: any) {
   );
 }
 
+// ── Ajuda de conferência do peso (SÓ INFORMA — nunca altera peso) ─────────────────────────────
+// O João remaneja peso entre itens à mão para o valor por quilo não chamar a atenção do fiscal, e
+// pediu que o sistema NÃO distribua sozinho. Aqui só mostramos: R$/kg por item (âmbar quando passa
+// de LIMITE_RSKG vezes a média da DU-E — sinal RELATIVO nosso, não regra da Receita) e o total dos
+// itens contra o peso dos processos, com a diferença. Escopo de módulo.
+const LIMITE_RSKG = 3;
+const rsKg = (it: any) => { const p = Number(it.peso_liquido || 0); return p > 0 ? Number(it.valor_local_embarque || 0) / p : null; };
+const mediaRsKg = (itens: any[]) => {
+  const v = itens.reduce((a, it) => a + Number(it.valor_local_embarque || 0), 0);
+  const p = itens.reduce((a, it) => a + Number(it.peso_liquido || 0), 0);
+  return p > 0 ? v / p : null;
+};
+
+function CelulaRsKg({ it, media }: { it: any; media: number | null }) {
+  const r = rsKg(it);
+  const alto = r !== null && media !== null && media > 0 && r > media * LIMITE_RSKG;
+  return (
+    <Td al="right" mono>
+      {r === null ? <span style={{ color: G.subtle }}>—</span> : (
+        <span title={alto ? `${(r / (media as number)).toFixed(1).replace('.', ',')}× a média da DU-E (R$ ${brl(media)}/kg) — o fiscal pode estranhar` : `Média da DU-E: R$ ${brl(media)}/kg`}
+          style={{ color: alto ? G.mustard : undefined, fontWeight: alto ? 700 : undefined }}>
+          {alto ? '▲ ' : ''}{brl(r)}
+        </span>
+      )}
+    </Td>
+  );
+}
+
+function ResumoPesos({ itens, nfes }: { itens: any[]; nfes: any[] }) {
+  const soma = itens.reduce((a, it) => a + Number(it.peso_liquido || 0), 0);
+  const ref = nfes.reduce((a, n) => a + Number(n.peso_processo || 0), 0);
+  const temRef = nfes.length > 0 && nfes.every((n) => Number(n.peso_processo || 0) > 0);
+  const dif = soma - ref;
+  const fecha = Math.abs(dif) < 0.001;
+  const media = mediaRsKg(itens);
+  const altos = itens.filter((it) => { const r = rsKg(it); return r !== null && media !== null && r > media * LIMITE_RSKG; });
+  const cor = fecha ? G.accent : G.mustard;
+  return (
+    <div className="id-cartao" style={{ padding: '12px 16px', marginBottom: 12 }}>
+      <div style={{ display: 'flex', gap: 28, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        <div><div style={{ fontSize: 12, color: G.subtle, textTransform: 'uppercase', letterSpacing: '.06em', fontWeight: 600 }}>Soma dos itens</div>
+          <div style={{ fontFamily: mono, fontSize: 17, fontWeight: 700 }}>{q4(soma)} kg</div></div>
+        {temRef && (
+          <>
+            <div><div style={{ fontSize: 12, color: G.subtle, textTransform: 'uppercase', letterSpacing: '.06em', fontWeight: 600 }}>Peso dos processos</div>
+              <div style={{ fontFamily: mono, fontSize: 17, fontWeight: 700 }}>{q4(ref)} kg</div></div>
+            <div><div style={{ fontSize: 12, color: G.subtle, textTransform: 'uppercase', letterSpacing: '.06em', fontWeight: 600 }}>Diferença</div>
+              <div style={{ fontFamily: mono, fontSize: 17, fontWeight: 700, color: cor }}>
+                {fecha ? '✓ fecha' : `${dif > 0 ? 'sobram' : 'faltam'} ${q4(Math.abs(dif))} kg`}
+              </div></div>
+          </>
+        )}
+        {media !== null && (
+          <div><div style={{ fontSize: 12, color: G.subtle, textTransform: 'uppercase', letterSpacing: '.06em', fontWeight: 600 }}>Média da DU-E</div>
+            <div style={{ fontFamily: mono, fontSize: 17, fontWeight: 700 }}>R$ {brl(media)}/kg</div></div>
+        )}
+      </div>
+      {!temRef && <div style={{ fontSize: 12, color: G.subtle, marginTop: 8 }}>Sem o peso dos volumes do processo cadastrado, não há total de referência para comparar.</div>}
+      {altos.length > 0 && (
+        <div style={{ fontSize: 12.5, color: G.mustard, marginTop: 8, lineHeight: 1.5 }}>
+          ▲ {altos.length === 1 ? `Item ${altos[0].sequencia} está` : `Itens ${altos.map((i) => i.sequencia).join(', ')} estão`} com R$/kg acima de {LIMITE_RSKG}× a média — o fiscal pode estranhar.
+        </div>
+      )}
+      <div style={{ fontSize: 12, color: G.subtle, marginTop: 8, lineHeight: 1.5 }}>
+        Só conferência: o sistema <b>não altera pesos</b> — o ajuste entre itens é seu. O total dos itens deve fechar com o peso dos processos; o aviso de R$/kg é uma comparação com a média desta DU-E, não uma regra da Receita.
+      </div>
+    </div>
+  );
+}
+
 // ── ETAPA 2 — só o que precisa de atenção vira campo ────────────────────────────────────────
 function Passo2({ nfes, itens, editavel, setItemField, semPeso, dueId, onPesoDistribuido }: any) {
   const [distribuindo, setDistribuindo] = useState(false);
@@ -536,15 +606,17 @@ function Passo2({ nfes, itens, editavel, setItemField, semPeso, dueId, onPesoDis
           )}
         </div>
       )}
-      <Tabela cabecalho={['Seq', 'Descrição', 'Valor no embarque', 'Valor cond. venda', 'Peso líquido (kg)', 'Qtd. estatística']}
-        larguras={['6%', '28%', '17%', '17%', '16%', '16%']}>
-        {porNota(itens, nfes, 6, (it: any) => (
+      <ResumoPesos itens={itens} nfes={nfes} />
+      <Tabela cabecalho={['Seq', 'Descrição', 'Valor no embarque', 'Valor cond. venda', 'Peso líquido (kg)', 'R$/kg', 'Qtd. estatística']}
+        larguras={['5%', '25%', '15%', '15%', '15%', '10%', '15%']}>
+        {porNota(itens, nfes, 7, (it: any) => (
           <tr key={it.id} style={{ borderBottom: `1px solid ${G.hairline}` }}>
             <Td mono>{it.sequencia}</Td>
             <Td>{it.descricao_complementar || '—'}</Td>
             <CelulaNum v={it.valor_local_embarque} dec={2} editavel={editavel} onChange={(v: any) => setItemField(it.id, 'valor_local_embarque', v)} />
             <CelulaNum v={it.valor_condicao_venda} dec={2} editavel={editavel} onChange={(v: any) => setItemField(it.id, 'valor_condicao_venda', v)} />
             <CelulaNum v={it.peso_liquido} dec={4} editavel={editavel} onChange={(v: any) => setItemField(it.id, 'peso_liquido', v)} />
+            <CelulaRsKg it={it} media={mediaRsKg(itens)} />
             <CelulaNum v={it.quantidade_estatistica} dec={4} editavel={editavel} onChange={(v: any) => setItemField(it.id, 'quantidade_estatistica', v)} />
           </tr>
         ))}

@@ -371,7 +371,8 @@ export async function crtsElegiveis(req: Request, res: Response, next: NextFunct
 async function nfesDaDue(db: Qr, d: any): Promise<any[]> {
   const rows = (await db.query(`
     SELECT dn.nfe_saida_id, dn.processo_id, dn.viva, ns.numero AS nfe_numero, ns.chave_acesso,
-           p.numero AS processo_numero, p.incoterm_id, p.tipo_exportacao, p.total_nota, c.razao_social AS cliente_nome
+           p.numero AS processo_numero, p.incoterm_id, p.tipo_exportacao, p.total_nota, c.razao_social AS cliente_nome,
+           (SELECT SUM(v.peso_liquido) FROM processo_volumes v WHERE v.processo_id = p.id) AS peso_processo
       FROM due_nfes dn
       JOIN nfes_saida ns ON ns.id = dn.nfe_saida_id
       JOIN processos p ON p.id = dn.processo_id
@@ -381,7 +382,8 @@ async function nfesDaDue(db: Qr, d: any): Promise<any[]> {
   if (rows.length || !d.processo_id) return rows;
   return (await db.query(`
     SELECT ns.id AS nfe_saida_id, p.id AS processo_id, $3::boolean AS viva, ns.numero AS nfe_numero, ns.chave_acesso,
-           p.numero AS processo_numero, p.incoterm_id, p.tipo_exportacao, p.total_nota, c.razao_social AS cliente_nome
+           p.numero AS processo_numero, p.incoterm_id, p.tipo_exportacao, p.total_nota, c.razao_social AS cliente_nome,
+           (SELECT SUM(v.peso_liquido) FROM processo_volumes v WHERE v.processo_id = p.id) AS peso_processo
       FROM processos p
       LEFT JOIN clientes c ON c.id = p.cliente_id
       LEFT JOIN LATERAL (
