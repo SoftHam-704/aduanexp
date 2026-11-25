@@ -1727,12 +1727,12 @@ export function ProcessosHubPage() {
   return (
     <div className="id-raiz" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       {/* Hero — identidade nova: fios, grade de pontos e "+" (estáticos). Mesmos controles de sempre. */}
-      <div className="id-hero" style={{ padding: '20px 28px' }}>
+      <div className="id-hero" style={{ padding: '16px 28px' }}>
         <FundoHero />
-        <div style={{ maxWidth: 1560, margin: '0 auto', display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
+        <div style={{ maxWidth: 1560, margin: '0 auto', display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
           <div style={{ minWidth: 0 }}>
-            <div className="id-sobretitulo">Exportação · Memorando → Processo</div>
-            <h1 style={{ margin: '4px 0 0', fontSize: 28, fontWeight: 700, color: '#fff', fontFamily: titulo, letterSpacing: '-.01em', whiteSpace: 'nowrap' }}>Processos <span style={{ fontWeight: 400, fontSize: 18, color: 'var(--id-texto-2)' }}>de Exportação</span></h1>
+            <div className="id-sobretitulo" style={{ letterSpacing: '.16em' }}>Memorando → Processo</div>
+            <h1 style={{ margin: '2px 0 0', fontSize: 26, fontWeight: 700, color: '#fff', fontFamily: titulo, letterSpacing: '-.01em', whiteSpace: 'nowrap' }}>Processos <span style={{ fontWeight: 400, fontSize: 18, color: 'var(--id-texto-2)' }}>de Exportação</span></h1>
           </div>
           {/* Exercício stepper */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 2, marginLeft: 8, border: '1px solid var(--id-contorno)', borderRadius: 999, padding: 2 }}>
@@ -1821,7 +1821,7 @@ export function ProcessosHubPage() {
                 <DataGrid
                   rows={procs} loading={loadingP} rowKey={(p: any) => p.id} actionsWidth={56} fill emptyText="Sem processos neste memorando."
                   columns={[
-                    { key: 'numero', label: 'Nº Processo', width: 108, mono: true },
+                    { key: 'numero', label: 'Nº Processo', width: 128, mono: true },
                     { key: 'cliente_nome', label: 'Cliente (importador)', render: (p: any) => <span style={{ fontWeight: 600, color: G.text }}>{p.cliente_nome || '—'}</span> },
                     { key: 'numero_nota', label: 'Nº NF-e', width: 100, mono: true, sortValue: (p: any) => p.nfe_numero ?? p.numero_nota, render: (p: any) => {
                       const n = p.nfe_numero ?? p.numero_nota;
@@ -1985,8 +1985,8 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
   return (
     <>
     <div className="id-cartao" style={{ overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-      <div style={{ padding: 20, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}>
+      <div style={{ padding: '14px 16px', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
           <div>
             <div className="id-sobretitulo">Processo</div>
             <div style={{ fontSize: 22, fontWeight: 700, color: '#fff', fontFamily: titulo }}>Nº <span style={{ fontFamily: mono, fontWeight: 500 }}>{proc.numero}</span> · {proc.cliente_nome}</div>
@@ -1998,7 +1998,7 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
         </div>
 
         {/* Dados do processo: superfície MARCA (o "quem é" do processo — neutro de destaque). */}
-        <div className="id-cartao id-sup-marca" style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 12, marginBottom: 14, padding: '12px 16px' }}>
+        <div className="id-cartao id-sup-marca" style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: '8px 12px', marginBottom: 10, padding: '9px 14px' }}>
           {info('Corredor', proc.corredor_nome)}
           {info('Modal', proc.modal)}
           {info('Incoterm', proc.incoterm)}
@@ -2013,7 +2013,7 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
 
         {/* Checklist do corredor — documentos que ESTE corredor exige p/ a carga sair do país */}
         {/* Documentos exigidos: superfície PAPEL (atenção — o que falta para a carga sair do país). */}
-        <div className="id-cartao id-sup-papel" style={{ padding: '12px 16px 10px', marginBottom: 14 }}>
+        <div className="id-cartao id-sup-papel" style={{ padding: '9px 14px', marginBottom: 10 }}>
         <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, marginBottom: 4 }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: G.text, textTransform: 'uppercase', letterSpacing: '.06em' }}>Documentos exigidos {proc.corredor_nome ? `· ${proc.corredor_nome}` : ''}</div>
           {checklist.length > 0 && <div style={{ fontSize: 12, color: G.subtle }}>Obrigatórios prontos: <b style={{ color: feitosObr === totalObr && totalObr > 0 ? G.green : G.mustard }}>{feitosObr}/{totalObr}</b></div>}
@@ -2021,14 +2021,14 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
         <div style={{ fontSize: 12, color: G.subtle, marginBottom: 9 }}>
           <span style={{ color: G.green }}>● pronto</span> &nbsp; ○ pendente &nbsp; <span style={{ color: G.mustard }}>*</span> obrigatório &nbsp;·&nbsp; passe o mouse p/ ver o que é cada documento
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 6 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(172px, 1fr))', gap: 6 }}>
           {checklist.length === 0 && <div style={{ fontSize: 12, color: G.subtle }}>Defina um corredor no processo para gerar a lista de documentos.</div>}
           {checklist.map((d: any) => {
             const st = docInfo(d.codigo); const feito = !!st?.feito; const auto = !!st?.auto;
             const tip = `${d.nome} — ${DOC_PARA_QUE[d.codigo] || ''}`;
             const iconBtn: React.CSSProperties = { background: 'none', border: 'none', cursor: 'pointer', padding: 2, display: 'grid', placeItems: 'center' };
             return (
-              <div key={d.codigo} title={tip} style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '7px 9px', border: `1px solid ${feito ? 'color-mix(in srgb, var(--id-ok) 45%, transparent)' : G.border}`, borderRadius: 10, background: feito ? 'color-mix(in srgb, var(--id-ok) 10%, transparent)' : '#fff' }}>
+              <div key={d.codigo} title={tip} style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '5px 8px', border: `1px solid ${feito ? 'color-mix(in srgb, var(--id-ok) 45%, transparent)' : G.border}`, borderRadius: 10, background: feito ? 'color-mix(in srgb, var(--id-ok) 10%, transparent)' : '#fff' }}>
                 <span style={{ width: 17, height: 17, borderRadius: 99, flexShrink: 0, display: 'grid', placeItems: 'center', background: feito ? G.green : 'transparent', border: feito ? 'none' : `1.5px solid ${d.obrigatorio ? G.mustard : G.border}`, color: '#fff' }}>{feito ? <Ico d={I.check} size={11} color="#fff" /> : ''}</span>
                 <div style={{ minWidth: 0, flex: 1, lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   <span style={{ fontSize: 12, fontWeight: 700, color: G.text }}>{d.sigla}</span>{d.obrigatorio && <span style={{ color: G.mustard, marginLeft: 2 }}>*</span>}
@@ -2044,7 +2044,7 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
                     <button title="Remover marcação" onClick={() => desmarcar(d.codigo, d.sigla)} style={{ ...iconBtn, color: G.red }}><Ico d={I.x} size={14} /></button>
                   </div>
                 ) : (
-                  <button title="Marcar como pronto" onClick={() => setMarcarDoc({ ...d, status: st })} style={{ background: 'none', border: '1px solid var(--id-contorno)', color: G.text, cursor: 'pointer', fontSize: 12, fontWeight: 600, padding: '2px 9px', borderRadius: 99, flexShrink: 0 }}>Marcar</button>
+                  <button title="Marcar como pronto" onClick={() => setMarcarDoc({ ...d, status: st })} style={{ background: 'none', border: '1px solid var(--id-contorno)', color: G.text, cursor: 'pointer', fontSize: 12, fontWeight: 600, padding: '1px 8px', borderRadius: 99, flexShrink: 0 }}>Marcar</button>
                 )}
               </div>
             );
@@ -2053,7 +2053,7 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
         </div>
 
         {/* Linha NF-e → DU-E → averbada: superfície MEIO-TOM (narrativa do processo). */}
-        <div className="id-cartao id-sup-meiotom" style={{ display: 'flex', alignItems: 'center', gap: 0, marginBottom: 14, padding: '10px 16px' }}>
+        <div className="id-cartao id-sup-meiotom" style={{ display: 'flex', alignItems: 'center', gap: 0, marginBottom: 10, padding: '7px 14px' }}>
           {steps.map((s, i) => (
             <div key={s.k} style={{ display: 'flex', alignItems: 'center', flex: i < steps.length - 1 ? 1 : '0 0 auto' }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 600, color: s.done ? G.green : G.subtle, whiteSpace: 'nowrap' }}>
@@ -2088,7 +2088,7 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
             <button onClick={() => setVincular(true)} disabled={bloqueadoFiscal} title={bloqueadoFiscal ? tituloBloqueado : undefined} style={{ ...btnSec, padding: '6px 12px', opacity: bloqueadoFiscal ? .5 : 1, cursor: bloqueadoFiscal ? 'not-allowed' : 'pointer' }}><Ico d={I.plus} size={13} /> Vincular do estoque</button>
           </div>
         </div>
-        <div style={{ border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', marginBottom: 14, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        <div style={{ border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', marginBottom: 10, flex: 1, minHeight: 120, display: 'flex', flexDirection: 'column' }}>
           <DataGrid rows={proc.itens || []} rowKey={(i: any) => i.id} actionsWidth={72} fill emptyText="Sem itens ainda — clique em “Vincular do estoque”."
             columns={[
               { key: 'codigo_fabrica', label: 'Código', width: 96, mono: true },
@@ -2119,8 +2119,8 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
         </div>
 
         {/* Ações / impressões */}
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span style={{ fontSize: 12, fontWeight: 600, color: G.subtle, textTransform: 'uppercase', letterSpacing: '.06em', marginRight: 4 }}>Documentos:</span>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <span style={{ fontSize: 12, fontWeight: 600, color: G.subtle, textTransform: 'uppercase', letterSpacing: '.06em', marginRight: 2 }}>Documentos:</span>
           {([
             { label: 'Carta', icon: I.file, onClick: () => setCarta(true) },
             { label: 'Espelho NF-e', icon: I.eye, onClick: () => setEspelho(true) },
@@ -2129,14 +2129,14 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
             { label: 'Fatura Pallets', icon: I.file, onClick: () => setDocProc('pallets') },
             { label: 'Memos/Data', icon: I.file, onClick: () => alert('Memos/Data: em breve') },
           ] as const).map((d) => (
-            <button key={d.label} onClick={d.onClick} style={{ ...btnSec, padding: '8px 14px', minWidth: 132, justifyContent: 'center' }}><Ico d={d.icon} size={13} /> {d.label}</button>
+            <button key={d.label} onClick={d.onClick} style={{ ...btnSec, padding: '5px 11px', fontSize: 12.5 }}><Ico d={d.icon} size={13} /> {d.label}</button>
           ))}
           {/* DANFE junto das outras impressões: depois de autorizar, o operador tinha de sair da
               rotina e achar a nota em Fiscal → NF-e (UAT 05/08/2026). A rota resolve a nota pelo
               processo, então o botão vale a qualquer momento — não só logo após emitir. */}
           {docInfo('NFE_EXPORT')?.feito && (
             <button onClick={() => abrirDanfeProcesso(proc.id)} title="DANFE gerado pela ACBr (uma unidade por item)"
-              style={{ ...btnSec, padding: '8px 14px', minWidth: 132, justifyContent: 'center' }}>
+              style={{ ...btnSec, padding: '5px 11px', fontSize: 12.5 }}>
               <Ico d={I.file} size={13} /> DANFE (ACBr)
             </button>
           )}
@@ -2146,14 +2146,14 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
               não estiver validado contra nota real em todos os casos. */}
           {docInfo('NFE_EXPORT')?.feito && (
             <button onClick={() => setDanfeProprio(true)} title="DANFE com as duas unidades (comercial e tributável) nas colunas UNID / QTDE / VALOR UNITÁRIO"
-              style={{ ...btnSec, padding: '8px 14px', minWidth: 132, justifyContent: 'center' }}>
+              style={{ ...btnSec, padding: '5px 11px', fontSize: 12.5 }}>
               <Ico d={I.file} size={13} /> DANFE 2 UNID.
             </button>
           )}
-          <button onClick={onReload} style={{ ...btnSec, marginLeft: 'auto', padding: '8px 14px' }}>Atualizar</button>
+          <button onClick={onReload} style={{ ...btnSec, marginLeft: 'auto', padding: '5px 11px', fontSize: 12.5 }}>Atualizar</button>
           {/* UAT 2026-08-01/#7: só o rótulo mudou — "Finalizar Processo" soava destrutivo/irreversível
               e o dono não o achava por causa disso. Mesmo title, cor, posição, ícone e comportamento. */}
-          <button onClick={() => setEditar(true)} title="Concluir a fase final (transporte, DU-E/CRT, volumes) e emitir a NF-e" style={{ ...btnPri, padding: '9px 18px' }}><Ico d={I.check} size={15} /> Dados do processo / Emitir NF-e</button>
+          <button onClick={() => setEditar(true)} title="Concluir a fase final (transporte, DU-E/CRT, volumes) e emitir a NF-e" style={{ ...btnPri, padding: '7px 16px' }}><Ico d={I.check} size={15} /> Dados do processo / Emitir NF-e</button>
         </div>
       </div>
     </div>
