@@ -748,11 +748,12 @@ function Caminho({ d }: { d: any }) {
   const consultado = quando(d.atualizado_em);
   return (
     <div className="id-cartao id-sup-meiotom" style={{ padding: '14px 18px 16px', marginBottom: 12 }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 14 }}>
-        <div style={{ flex: 1, fontSize: 17, fontWeight: 600, fontFamily: titulo, color: 'var(--id-forte)' }}>Caminho até a averbação</div>
-        <span style={{ fontSize: 12.5, color: G.muted }}>
-          {d.ambiente !== 'producao' ? 'Ambiente de teste — a Receita não acompanha esta DU-E' : consultado ? `atualizado ${consultado}` : ''}
-        </span>
+      {/* Texto à ESQUERDA: o canto superior direito é dos pontos do meio-tom — texto ali disputa com a textura. */}
+      <div style={{ marginBottom: 14 }}>
+        <div style={{ fontSize: 17, fontWeight: 600, fontFamily: titulo, color: 'var(--id-forte)' }}>Caminho até a averbação</div>
+        <div style={{ fontSize: 12.5, color: G.muted, marginTop: 2 }}>
+          {d.ambiente !== 'producao' ? 'Ambiente de teste — a Receita não acompanha esta DU-E' : consultado ? `Atualizado ${consultado}` : 'O Portal é consultado toda manhã às 06:30'}
+        </div>
       </div>
       <div className="id-cadeia">
         {ETAPAS_CAMINHO.map((nome, i) => {
