@@ -339,7 +339,7 @@ export function PainelBIView({ periodo, setPeriodo, op, bi, carregando, erro, on
           <div className="hub-grade-2">
         <section className="id-cartao id-sup-papel" style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column' }}>
             <Titulo t="Prazo do fim específico" sub={`saldo em estoque por faixa · pior caso ${prazo.dias_primario ?? 90} dias (primário/semi-elaborado)`}
-              acao={<button type="button" className="id-btn id-btn--sec id-btn--compacto" onClick={() => irPara('/exportacao/mapa-entradas')}>Mapa de Entradas ›</button>} />
+              acao={<button type="button" className="id-btn id-btn--sec id-btn--compacto" onClick={() => irPara('/exportacao/mapa-entradas?foco=vencidas')}>Mapa de Entradas ›</button>} />
             {totFaixas <= 0 ? <div style={{ color: 'var(--id-texto-3)', fontSize: 13 }}>Nenhuma nota com saldo em aberto — nada correndo contra o prazo.</div> : (
               <div className="hub-prazo">
                 {/* Barra segmentada: parte-de-todo com ≤ 4 faixas ordenadas, gap de 2px entre segmentos. */}

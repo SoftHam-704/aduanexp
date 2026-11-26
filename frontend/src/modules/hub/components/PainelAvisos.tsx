@@ -47,13 +47,13 @@ export function montarAvisos(args: {
   if (Number(venc?.valor) > 0) {
     const maisAntigo = (prazo.proximas || []).filter((n: any) => n.dias < 0).reduce((m: number, n: any) => Math.max(m, -n.dias), 0);
     out.push({
-      id: 'vencido', tom: 'risco', tipo: 'Prazo · vencido', link: 'Ver no Mapa de Entradas', aoClicar: () => irPara('/exportacao/mapa-entradas'),
+      id: 'vencido', tom: 'risco', tipo: 'Prazo · vencido', link: 'Ver no Mapa de Entradas', aoClicar: () => irPara('/exportacao/mapa-entradas?foco=vencidas'),
       texto: <><b>{compacto(venc.valor)}</b> em {num(venc.notas)} {Number(venc.notas) === 1 ? 'nota' : 'notas'} já passaram do prazo do fim específico (pior caso de {prazo.dias_primario ?? 90} dias){maisAntigo ? <>; a mais antiga venceu há <b>{num(maisAntigo)} dias</b></> : null}.</>,
     });
   }
   if (Number(crit?.valor) > 0) {
     out.push({
-      id: 'critico', tom: 'aviso', tipo: 'Prazo · até 30 dias', link: 'Ver no Mapa de Entradas', aoClicar: () => irPara('/exportacao/mapa-entradas'),
+      id: 'critico', tom: 'aviso', tipo: 'Prazo · até 30 dias', link: 'Ver no Mapa de Entradas', aoClicar: () => irPara('/exportacao/mapa-entradas?foco=ate30'),
       texto: <><b>{num(crit.notas)}</b> {Number(crit.notas) === 1 ? 'nota vence' : 'notas vencem'} em até 30 dias ({compacto(crit.valor)}).</>,
     });
   }

@@ -11,7 +11,7 @@ Dar o saldo de cada nota de entrada em reais, com a situação (em estoque, parc
 - Título da página: **Mapa de Entradas × Saídas**. Subtítulo: *O que entrou, o que já saiu em exportação ou venda interna e o que continua em estoque — nota a nota.*
 - Pelo **Hub** (primeira opção do menu lateral): o cartão **Prazo do fim específico** tem o botão **Mapa de Entradas ›**; e o trilho **Avisos do dia** traz os avisos **Prazo · vencido** e **Prazo · até 30 dias** com o link **Ver no Mapa de Entradas ›**.
 
-## Como o Hub leva até o Mapa (e a pegadinha)
+## Como o Hub leva até o Mapa
 No **Hub**, o cartão **Prazo do fim específico** mostra o **saldo em estoque por faixa**, na hipótese do **pior caso (90 dias)**:
 
 | Faixa | Significa (dias que **faltam** para vencer, a partir da emissão da nota) |
@@ -23,7 +23,7 @@ No **Hub**, o cartão **Prazo do fim específico** mostra o **saldo em estoque p
 
 Cada faixa mostra o valor e o número de notas. Abaixo, **Notas que vencem primeiro** lista até 5 notas (`Nd atrás` ou `em Nd`, nº da NF, fornecedor e valor). Um texto no rodapé do cartão declara a hipótese: *"Dias na hipótese de 90; manufaturado tem 180. Quem classifica o produto é o contador."*
 
-⚠️ **Pegadinha:** o clique do Hub **apenas abre o Mapa** — ele **não leva o filtro junto**. O Mapa abre no período **Últimos 90 dias** (pela data de emissão). Uma nota que **já venceu na hipótese de 90 dias** foi emitida **há mais de 90 dias** — ou seja, **fica fora** desse período padrão. Para ver as vencidas, escolha **Este ano** ou ajuste **De/Até** para trás.
+💡 **O Hub já leva o filtro (desde 26/11/2026).** O botão **Mapa de Entradas ›** do cartão e o link do aviso **"Prazo · vencido"** abrem o Mapa em **Todo o histórico**, com **"Só com saldo há mais de 90 dias"** marcado e uma faixa amarela *"Aberto pelo painel…"*; o aviso **"Prazo · até 30 dias"** abre com **60 dias** (as já vencidas e as que vencem em até 30). Isso existe porque uma nota vencida na hipótese de 90 dias foi emitida **há mais de 90 dias** e ficaria fora do período padrão. Para voltar ao mapa normal, clique em **Ver o mapa normal** na faixa.
 
 ## Antes de começar
 - As notas aparecem aqui quando foram **importadas em NF-e Compra** (com itens). Nota sem itens importados aparece como **Sem itens**.
@@ -31,7 +31,7 @@ Cada faixa mostra o valor e o número de notas. Abaixo, **Notas que vencem prime
 
 ## Passo a passo
 1. Abra **Exportação › Mapa de Entradas**.
-2. Escolha o **Período** pelos atalhos **Este mês**, **Mês passado**, **Últimos 90 dias** (padrão) ou **Este ano** — ou digite as datas em **De** e **Até**. A data inicial não pode ser depois da final (*"Escolha as duas datas. A data inicial não pode ser depois da final."*). O período filtra pela **data de emissão da nota de entrada**.
+2. Escolha o **Período** pelos atalhos **Este mês**, **Mês passado**, **Últimos 90 dias** (padrão), **Este ano** ou **Todo o histórico** — ou digite as datas em **De** e **Até**. A data inicial não pode ser depois da final (*"Escolha as duas datas. A data inicial não pode ser depois da final."*). O período filtra pela **data de emissão da nota de entrada**.
 3. (Opcional) Escolha um **Fornecedor** na lista; o padrão é **Todos**.
 4. Leia a **frase de leitura** logo abaixo dos filtros, por exemplo: *"12 notas de entrada (R$ … em custo de itens): R$ … já exportado (x%), R$ … vendido no mercado interno e R$ … ainda em estoque. N notas com saldo há mais de 90 dias."*
 5. Use os botões de **situação** (com contador) para filtrar: **Todas**, **Em estoque**, **Parcial**, **Exportada**, **Baixada**.
@@ -88,7 +88,7 @@ O código também registra que a **contagem** difere por tributo (IPI conta da *
 | O que aparece | O que fazer |
 |---|---|
 | *Nenhuma nota de entrada no período escolhido.* | Amplie o período ou tire o fornecedor. |
-| Vim do aviso "vencido" e não vejo a nota | O Mapa abre em **Últimos 90 dias**. Escolha **Este ano** ou volte o **De**. |
+| Vim do aviso "vencido" e não vejo a nota | Pelo aviso do painel o Mapa abre em **Todo o histórico** com o filtro de saldo antigo; se você saiu do foco (**Ver o mapa normal**) ou abriu o Mapa pelo menu, o período volta a ser **Últimos 90 dias** — escolha **Todo o histórico**. |
 | *O período tem mais de 3.000 notas e a tela traz só as primeiras. Escolha um fornecedor ou um período menor.* | Reduza o período ou filtre por fornecedor. |
 | Nota aparece como **Sem itens** | A nota não teve itens importados. Veja em NF-e Compra. |
 | *Não foi possível carregar os itens.* | Feche e clique de novo na linha; se persistir, avise o suporte. |
@@ -97,7 +97,7 @@ O código também registra que a **contagem** difere por tributo (IPI conta da *
 
 ---
 
-**Nível de evidência: `E2`** — confirmado no código-fonte (`MapaEntradasPage.tsx`, `mapa-entradas.controller.ts`, `HubBIPage.tsx`, `PainelAvisos.tsx`, `processos.controller.ts`); ainda não dirigido na tela ao vivo neste capítulo.
+**Nível de evidência: `E2`** (atualizado em 26/11/2026, depois da correção do link do painel) — confirmado no código-fonte (`MapaEntradasPage.tsx`, `mapa-entradas.controller.ts`, `HubBIPage.tsx`, `PainelAvisos.tsx`, `processos.controller.ts`); ainda não dirigido na tela ao vivo neste capítulo.
 
 ---
 

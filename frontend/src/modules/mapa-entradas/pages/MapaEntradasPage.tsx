@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
 
@@ -24,15 +25,16 @@ const dBR = (iso?: string | null) => (iso ? iso.split('-').reverse().join('/') :
 const p2 = (n: number) => String(n).padStart(2, '0');
 const iso = (d: Date) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
 
-type Periodo = 'este-mes' | 'mes-passado' | '90-dias' | 'este-ano';
+type Periodo = 'este-mes' | 'mes-passado' | '90-dias' | 'este-ano' | 'tudo';
 const PERIODOS: { id: Periodo; rotulo: string }[] = [
   { id: 'este-mes', rotulo: 'Este mês' }, { id: 'mes-passado', rotulo: 'Mês passado' },
-  { id: '90-dias', rotulo: 'Últimos 90 dias' }, { id: 'este-ano', rotulo: 'Este ano' },
+  { id: '90-dias', rotulo: 'Últimos 90 dias' }, { id: 'este-ano', rotulo: 'Este ano' }, { id: 'tudo', rotulo: 'Todo o histórico' },
 ];
 function intervalo(id: Periodo): { de: string; ate: string } {
   const h = new Date();
   if (id === 'este-mes') return { de: iso(new Date(h.getFullYear(), h.getMonth(), 1)), ate: iso(h) };
   if (id === 'mes-passado') return { de: iso(new Date(h.getFullYear(), h.getMonth() - 1, 1)), ate: iso(new Date(h.getFullYear(), h.getMonth(), 0)) };
+  if (id === 'tudo') return { de: '2000-01-01', ate: iso(h) };
   if (id === '90-dias') { const d = new Date(h); d.setDate(d.getDate() - 89); return { de: iso(d), ate: iso(h) }; }
   return { de: iso(new Date(h.getFullYear(), 0, 1)), ate: iso(h) };
 }
@@ -115,10 +117,24 @@ function ItensDaNota({ nota, onFechar }: { nota: any; onFechar: () => void }) {
   );
 }
 
+/**
+ * `?foco=` — o painel inicial leva para cá pelo que acabou de AVISAR. Antes o link abria o período padrão
+ * (últimos 90 dias), e nota vencida por prazo foi emitida há MAIS de 90 dias: ficava fora da tela. Agora:
+ *   · vencidas → todo o histórico, só notas com saldo há mais de 90 dias (a hipótese do pior caso)
+ *   · ate30    → todo o histórico, só saldo há mais de 60 dias (já vencidas + as que vencem em até 30 dias)
+ */
+const FOCOS: Record<string, { limite: number; texto: string }> = {
+  vencidas: { limite: 90, texto: 'notas com saldo há mais de 90 dias (prazo do fim específico vencido, na hipótese de 90 dias)' },
+  ate30: { limite: 60, texto: 'notas com saldo há mais de 60 dias (já vencidas ou que vencem em até 30 dias, na hipótese de 90 dias)' },
+};
+
 export function MapaEntradasPage() {
-  const [periodo, setPeriodo] = useState<Periodo | null>('90-dias');
-  const [de, setDe] = useState(() => intervalo('90-dias').de);
-  const [ate, setAte] = useState(() => intervalo('90-dias').ate);
+  const [params, setParams] = useSearchParams();
+  const focoIni = FOCOS[params.get('foco') || ''] || null;
+  const [foco, setFoco] = useState<{ limite: number; texto: string } | null>(focoIni);
+  const [periodo, setPeriodo] = useState<Periodo | null>(focoIni ? 'tudo' : '90-dias');
+  const [de, setDe] = useState(() => intervalo(focoIni ? 'tudo' : '90-dias').de);
+  const [ate, setAte] = useState(() => intervalo(focoIni ? 'tudo' : '90-dias').ate);
   const [fornecedor, setFornecedor] = useState('');
   const [fornecedores, setFornecedores] = useState<any[]>([]);
   const [linhas, setLinhas] = useState<any[]>([]);
@@ -126,8 +142,8 @@ export function MapaEntradasPage() {
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState('');
   const [sit, setSit] = useState<'TODAS' | Sit>('TODAS');
-  const [soAntigas, setSoAntigas] = useState(false);
-  const [limiteDias, setLimiteDias] = useState(90);
+  const [soAntigas, setSoAntigas] = useState(!!focoIni);
+  const [limiteDias, setLimiteDias] = useState(focoIni?.limite ?? 90);
   const [termo, setTermo] = useState('');
   const [sel, setSel] = useState<any>(null);
   const [exportando, setExportando] = useState(false);
@@ -146,6 +162,12 @@ export function MapaEntradasPage() {
     return () => clearTimeout(t);
   }, [de, ate, fornecedor, periodoValido]);
 
+  /** Sai do foco do painel e volta ao mapa normal (últimos 90 dias, sem filtro de saldo antigo). */
+  function sairDoFoco() {
+    setFoco(null); setSoAntigas(false); setLimiteDias(90);
+    const i = intervalo('90-dias'); setPeriodo('90-dias'); setDe(i.de); setAte(i.ate);
+    setParams({}, { replace: true });
+  }
   function escolher(id: Periodo) { const i = intervalo(id); setPeriodo(id); setDe(i.de); setAte(i.ate); }
 
   const resumo = useMemo(() => {
@@ -207,6 +229,12 @@ export function MapaEntradasPage() {
         <div role="alert" style={{ flex: 1, display: 'grid', placeItems: 'center', color: G.red, fontSize: 13.5 }}>{erro}</div>
       ) : (
         <>
+          {foco && (
+            <div role="status" style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '8px 32px', background: 'rgba(245,158,10,.10)', borderBottom: `1px solid ${G.border}`, fontSize: 13, color: G.text, lineHeight: 1.45 }}>
+              <span>Aberto pelo painel: mostrando <b>todo o histórico</b>, só {foco.texto}.</span>
+              <button type="button" onClick={sairDoFoco} style={{ ...chip(false), marginLeft: 'auto' }}>Ver o mapa normal</button>
+            </div>
+          )}
           <div style={{ flex: 'none', padding: '9px 32px', background: 'rgba(25,182,130,.07)', borderBottom: `1px solid ${G.border}`, fontSize: 13.5, color: G.text, lineHeight: 1.45 }}>
             {loading ? 'Montando o mapa…' : leitura}
           </div>
