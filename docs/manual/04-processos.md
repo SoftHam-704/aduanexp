@@ -37,7 +37,7 @@ Os itens saem das notas de compra que já estão no sistema:
 2. Escolha o **fornecedor** — o seletor mostra o **CNPJ** junto do nome.
 3. Marque os itens das notas dele e informe a quantidade que vai neste processo.
 
-⚠️ **O CNPJ no seletor não é enfeite.** Uma mesma indústria costuma ter várias filiais com nome idêntico (Saint-Gobain, por exemplo). Vincular a filial errada corrompe o chaveamento e a prova de fim específico lá na frente — e o erro só aparece meses depois, na conferência da SEFAZ.
+⚠️ **O CNPJ no seletor não é enfeite.** Uma mesma indústria costuma ter várias filiais com nome idêntico. Vincular a filial errada corrompe o chaveamento e a prova de fim específico lá na frente — e o erro só aparece meses depois, na conferência da SEFAZ.
 
 💡 O botão **Importar XML** continua existindo para o caso raro da nota chegar no meio da montagem. O caminho normal é **Vincular do estoque**, porque os XMLs já foram importados em **Compras**.
 
