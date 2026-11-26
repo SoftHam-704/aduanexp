@@ -3,6 +3,8 @@ import '@/shared/styles/identidade.css';
 import { useNavigate } from 'react-router-dom';
 import { api } from '@/shared/lib/api';
 import { useNetworkMap, HubPage } from './HubPage';
+import { OeaModal, useAvisoOea } from '../components/AvisoOea';
+import { PainelAvisos, montarAvisos } from '../components/PainelAvisos';
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════
 // PAINEL BI (18/11/2026) — revisão integral do Hub com a skill consultor-bi + dataviz.
@@ -76,15 +78,37 @@ const HUB_ID_CSS = `
 .id-hub .hub-tit{ font: 700 16px/1.2 var(--id-f-titulo); color: var(--id-forte); letter-spacing: -0.005em; }
 .id-hub .hub-sub{ font-size: 12.5px; color: var(--id-texto-3); margin-top: 3px; line-height: 1.4; }
 .id-hub .hub-rot{ font: 600 12px var(--id-f-texto); letter-spacing: 0.06em; text-transform: uppercase; color: var(--id-texto-3); }
+.id-hub .hub-corpo{ max-width: 1480px; margin: 0 auto; padding: 16px 28px 36px; display: grid; grid-template-columns: minmax(0, 1fr) clamp(250px, 21vw, 310px); gap: 16px; align-items: start; }
+.id-hub .hub-col{ min-width: 0; display: flex; flex-direction: column; gap: 14px; container-type: inline-size; container-name: hubcol; }
+.id-hub .hub-trilho{ position: sticky; top: 12px; display: flex; flex-direction: column; overflow: hidden; max-height: calc(100vh - 150px); min-height: 360px; }
+.id-hub .hub-trilho__cab{ padding: 16px 16px 14px; border-bottom: 1px solid var(--id-borda); }
+.id-hub .hub-trilho__nome{ font: 700 24px/1 var(--id-f-titulo); color: var(--id-forte); letter-spacing: -0.01em; }
+.id-hub .hub-trilho__sub{ font-size: 12.5px; color: var(--id-texto-3); margin-top: 6px; line-height: 1.5; }
+.id-hub .hub-trilho__lista{ display: grid; gap: 8px; align-content: start; padding: 12px; overflow: auto; min-height: 0; flex: 1; }
+.id-hub .hub-aviso{ padding: 12px 13px; border: 1px solid var(--id-borda); border-radius: 12px; background: rgba(255,255,255,0.02); }
+.id-hub .hub-aviso p{ margin: 8px 0 0; font-size: 13px; line-height: 1.5; color: var(--id-texto-2); }
+.id-hub .hub-aviso p b{ color: var(--id-forte); }
+.id-hub .hub-aviso__link{ margin-top: 8px; padding: 0; background: none; border: none; cursor: pointer; font: 600 12.5px var(--id-f-texto); color: var(--id-nevoa); }
+.id-hub .hub-aviso__link:hover{ text-decoration: underline; }
+.id-hub .hub-trilho__rodape{ padding: 11px 16px; border-top: 1px solid var(--id-borda); font-size: 12px; color: var(--id-texto-3); display: grid; gap: 2px; }
+.id-hub .hub-trilho__rodape b{ font: 600 12px var(--id-f-tecnica); color: var(--id-texto-2); letter-spacing: 0.06em; }
 .id-hub .hub-grade-kpi{ display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+@container hubcol (max-width: 980px){
+  .id-hub .hub-grade-kpi{ grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .id-hub .hub-grade-kpi > :nth-child(-n+3){ grid-column: span 2; }
+  .id-hub .hub-grade-kpi > :nth-child(n+4){ grid-column: span 3; }
+}
+@container hubcol (max-width: 760px){
+  .id-hub .hub-grade-2, .id-hub .hub-grade-3, .id-hub .hub-grade-4{ grid-template-columns: minmax(0, 1fr); }
+}
 .id-hub .hub-grade-2{ display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 14px; align-items: stretch; }
 .id-hub .hub-prazo{ flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 16px; }
 .id-hub .hub-prazo__notas{ border-top: 1px solid var(--id-borda); padding-top: 12px; }
 .id-hub .hub-grade-3{ display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); gap: 14px; }
 .id-hub .hub-grade-4{ display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 14px; }
-@media (max-width: 1100px){
-  .id-hub .hub-grade-kpi{ grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .id-hub .hub-grade-2, .id-hub .hub-grade-3, .id-hub .hub-grade-4{ grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 1000px){
+  .id-hub .hub-corpo{ grid-template-columns: minmax(0, 1fr); }
+  .id-hub .hub-trilho{ position: static; max-height: none; }
 }
 `;
 
@@ -246,9 +270,15 @@ export function PainelBIView({ periodo, setPeriodo, op, bi, carregando, erro, on
   const motivos: any[] = bi?.motivos_rejeicao || [];
   // Marca nunca leva risco/atenção: limpa → marca; qualquer rejeição ou venda interna → papel.
   const emissaoLimpa = motivos.length === 0 && !(A && A.interno > 0);
+  const oea = useAvisoOea();
+  const avisos = useMemo(
+    () => montarAvisos({ op, bi, irPara, oea: { visivel: !oea.oculto, abrir: oea.abrir } }),
+    [op, bi, irPara, oea.oculto], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const leituraEm = useMemo(() => (bi?.gerado_em ? new Date(bi.gerado_em) : null), [bi?.gerado_em]);
 
   return (
-    <div className="id-raiz id-hub" style={{ minHeight: '100%', flex: 'none' }}>
+    <div className="id-raiz id-hub" style={{ minHeight: '100%', flex: 'none', marginBottom: -38, paddingBottom: 38 }}>
       <style>{HUB_ID_CSS}</style>
 
       {/* ── HERO: título, período e o mapa de rotas (decisão do dono, 18/11 — fica) ── */}
@@ -278,7 +308,8 @@ export function PainelBIView({ periodo, setPeriodo, op, bi, carregando, erro, on
         </div>
       </header>
 
-      <main style={{ maxWidth: 1480, margin: '0 auto', padding: '16px 28px 36px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div className="hub-corpo">
+      <main className="hub-col">
         {erro && <div className="id-cartao id-sup-papel" style={{ padding: 14, color: 'var(--id-risco)' }}>{erro}</div>}
 
         {/* ── 1. O PERÍODO: 5 indicadores (Exportado em MARCA = o destaque positivo) ── */}
@@ -452,6 +483,13 @@ export function PainelBIView({ periodo, setPeriodo, op, bi, carregando, erro, on
           </section>
         </div>
       </main>
+
+      {/* ── TRILHO DA DIREITA: avisos do dia (molde do 4Graf) — OEA primeiro, depois o que a operação está dizendo ── */}
+      <PainelAvisos avisos={avisos} carregando={carregando} erro={erro} leituraEm={leituraEm}
+        onDispensar={(id) => { if (id === 'oea') oea.dispensar(); }} />
+      </div>
+
+      <OeaModal aberto={oea.aberto} aoFechar={oea.fechar} aoDispensar={oea.dispensar} />
     </div>
   );
 }
