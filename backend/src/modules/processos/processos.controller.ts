@@ -562,6 +562,9 @@ export async function listProcessos(req: Request, res: Response, next: NextFunct
                 JOIN mic m ON m.id = mn.mic_id AND m.ativo = true WHERE ns.processo_id = p.id) AS mic_numeros,
              (SELECT string_agg(DISTINCT c.numero::text, ', ') FROM nfes_saida ns JOIN mic_nfes_saida mn ON mn.nfe_saida_id = ns.id
                 JOIN mic m ON m.id = mn.mic_id AND m.ativo = true JOIN crt c ON c.id = m.crt_id AND c.ativo = true WHERE ns.processo_id = p.id) AS crt_numeros,
+             -- DU-E e Fatura: mesma regra do checklist do detalhe (DU-E = nº registrado ou chave; Fatura = documento marcado).
+             COALESCE(NULLIF(p.numero_due,''), NULLIF(p.chave_due,'')) AS due_ref,
+             EXISTS (SELECT 1 FROM processo_documentos pd WHERE pd.processo_id = p.id AND pd.tipo_documento_codigo = 'FATURA_AGREGADA') AS fatura_marcada,
              -- D-02/A-01: mesmo predicado de processoTemNfeAtiva; coberto pelo índice único
              -- parcial idx_nfes_saida_processo_ativo (barato, sem scan).
              EXISTS (SELECT 1 FROM nfes_saida ns2 WHERE ns2.processo_id = p.id AND ns2.tipo='EXPORTACAO' AND ns2.status IN ('AUTORIZADA','PROCESSANDO')) AS bloqueado_fiscal

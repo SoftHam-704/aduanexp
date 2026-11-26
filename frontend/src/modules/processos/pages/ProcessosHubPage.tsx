@@ -1937,9 +1937,11 @@ export function ProcessosHubPage() {
                       if (!n) return '—';
                       return <span style={{ color: p.nfe_numero ? G.green : G.muted, fontWeight: p.nfe_numero ? 700 : 400 }}>{n}{p.nfe_numero ? ' ✓' : ''}</span>;
                     } },
-                    { key: 'marcas', label: 'Documentos', width: 212, sortValue: (p: any) => (p.nfe_status === 'AUTORIZADA' ? 1 : 0) + (p.mic_numeros ? 1 : 0) + (p.crt_numeros ? 1 : 0), render: (p: any) => (
+                    { key: 'marcas', label: 'Documentos', width: 340, sortValue: (p: any) => (p.nfe_status === 'AUTORIZADA' ? 1 : 0) + (p.fatura_marcada ? 1 : 0) + (p.due_ref ? 1 : 0) + (p.mic_numeros ? 1 : 0) + (p.crt_numeros ? 1 : 0), render: (p: any) => (
                       <span style={{ display: 'inline-flex', gap: 5 }}>
                         <MarcaDoc sigla="NF-e" estado={p.nfe_status === 'AUTORIZADA' ? 'ok' : p.nfe_status === 'PROCESSANDO' ? 'curso' : 'falta'} dica={p.nfe_status === 'AUTORIZADA' ? 'NF-e de exportação autorizada' : p.nfe_status === 'PROCESSANDO' ? 'NF-e transmitindo à SEFAZ' : 'NF-e de exportação ainda não emitida'} />
+                        <MarcaDoc sigla="Fatura" estado={p.fatura_marcada ? 'ok' : 'falta'} dica={p.fatura_marcada ? 'Fatura comercial marcada como pronta' : 'Fatura comercial ainda não marcada'} />
+                        <MarcaDoc sigla="DU-E" estado={p.due_ref ? 'ok' : 'falta'} dica={p.due_ref ? `DU-E ${p.due_ref}` : 'Sem DU-E registrada'} />
                         <MarcaDoc sigla="MIC" estado={p.mic_numeros ? 'ok' : 'falta'} dica={p.mic_numeros ? `MIC ${p.mic_numeros}` : 'Sem MIC'} />
                         <MarcaDoc sigla="CRT" estado={p.crt_numeros ? 'ok' : 'falta'} dica={p.crt_numeros ? `CRT ${p.crt_numeros}` : 'Sem CRT'} />
                       </span>) },
