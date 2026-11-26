@@ -130,8 +130,8 @@ export function CentroCustoPage() {
   const emUso = items.filter((c) => c.em_uso > 0).length;
 
   return (
-    <div style={{ minHeight: '100%' }}>
-      <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '26px 32px 48px', position: 'relative', overflow: 'hidden' }}>
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '26px 32px 48px', position: 'relative', overflow: 'hidden', flex: 'none' }}>
         <div style={{ position: 'absolute', top: -40, right: -40, width: 160, height: 160, borderRadius: '50%', background: `radial-gradient(circle, ${G.mustard}20 0%, transparent 70%)`, pointerEvents: 'none' }} />
         <div style={{ margin: '0 0', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -148,7 +148,7 @@ export function CentroCustoPage() {
         </div>
       </div>
 
-      <div style={{ margin: '-26px 0 0', padding: '0 32px', position: 'relative', zIndex: 1 }}>
+      <div style={{ margin: '-26px 0 0', padding: '0 32px', position: 'relative', zIndex: 1, flex: 'none' }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 14 }}>
           {[{ label: 'Centros ativos', value: ativos, color: G.green },
             { label: 'Em uso em contas', value: emUso, color: G.mustard },
@@ -161,15 +161,15 @@ export function CentroCustoPage() {
         </div>
       </div>
 
-      <div style={{ margin: '0 0', padding: '20px 32px 32px' }}>
-        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 10, padding: '12px 16px', marginBottom: 14 }}>
+      <div style={{ padding: '20px 32px 24px', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 10, padding: '12px 16px', marginBottom: 14, flex: 'none' }}>
           <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por código ou descrição…"
             style={{ width: '100%', boxSizing: 'border-box', padding: '8px 11px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 13, background: G.input, color: G.text, outline: 'none' }} />
         </div>
 
-        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 10, overflow: 'hidden' }}>
+        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 10, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <DataGrid
-            rows={filtrados} loading={loading} rowKey={(c: any) => c.id} actionsWidth={96}
+            rows={filtrados} loading={loading} rowKey={(c: any) => c.id} fill actionsWidth={96}
             emptyText="Nenhum centro de custo. Clique em “Novo Centro” para começar."
             columns={[
               { key: 'codigo', label: 'Código', width: 140, mono: true, render: (c: any) => c.codigo || '—' },

@@ -17,6 +17,8 @@ const PROP_TIPO = [
 export class VeiculoModule extends CrudModule {
   endpoint = 'cadastros/veiculos';
   title = 'Veículos';
+  descricao = 'Cavalos, reboques e semirreboques que montam o caminhão do MIC.';
+  heroImg = 'veiculos.webp';
   singular = 'Veículo';
 
   fields: CrudField[] = [

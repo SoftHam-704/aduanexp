@@ -4,6 +4,8 @@ import type { CrudField, CrudColumn } from '@/shared/crud/CrudModule';
 export class MotoristaModule extends CrudModule {
   endpoint = 'cadastros/motoristas';
   title = 'Motoristas';
+  descricao = 'Condutores do MIC — titular e en-lastre.';
+  heroImg = 'motoristas.webp';
   singular = 'Motorista';
 
   fields: CrudField[] = [

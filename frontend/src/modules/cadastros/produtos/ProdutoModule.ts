@@ -16,6 +16,8 @@ const ORIGEM = [
 export class ProdutoModule extends CrudModule {
   endpoint = 'cadastros/produtos';
   title = 'Produtos';
+  descricao = 'O que entra pelas notas de compra e sai na NF-e de exportação.';
+  heroImg = 'produtos.webp';
   singular = 'Produto';
 
   fields: CrudField[] = [

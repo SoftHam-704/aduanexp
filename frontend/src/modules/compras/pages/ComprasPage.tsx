@@ -181,8 +181,8 @@ export function ComprasPage() {
     finally { setBusy(''); }
   }
   return (
-    <div style={{ minHeight: '100%' }}>
-      <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '26px 32px 48px', position: 'relative', overflow: 'hidden' }}>
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '26px 32px 48px', position: 'relative', overflow: 'hidden', flex: 'none' }}>
         <div style={{ position: 'absolute', top: -40, right: -40, width: 160, height: 160, borderRadius: '50%', background: `radial-gradient(circle, ${G.mustard}20 0%, transparent 70%)`, pointerEvents: 'none' }} />
         <div style={{ margin: '0 0', display: 'flex', alignItems: 'center', gap: 10 }}>
           <Ico d={I.box} size={22} color={G.mustard} />
@@ -191,7 +191,7 @@ export function ComprasPage() {
       </div>
 
       {/* importar */}
-      <div style={{ margin: '-26px 0 0', padding: '0 32px', position: 'relative', zIndex: 1 }}>
+      <div style={{ margin: '-26px 0 0', padding: '0 32px', position: 'relative', zIndex: 1, flex: 'none' }}>
         <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 18 }}>
           <div style={{ display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
             <input ref={fileRef} type="file" accept=".xml,text/xml,application/xml" style={{ display: 'none' }} onChange={(e) => onFile(e.target.files?.[0])} />
@@ -219,7 +219,7 @@ export function ComprasPage() {
       </div>
 
       {/* busca/filtro */}
-      <div style={{ margin: '20px 0 0', padding: '0 32px', display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+      <div style={{ margin: '20px 0 0', padding: '0 32px', display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap', flex: 'none' }}>
         <div style={{ position: 'relative', flex: '1 1 280px', maxWidth: 420 }}>
           <div style={lbl}>Buscar</div>
           <span style={{ position: 'absolute', left: 10, top: 30, color: G.muted, display: 'flex' }}><Ico d={I.search} size={14} /></span>
@@ -234,10 +234,10 @@ export function ComprasPage() {
       </div>
 
       {/* lista */}
-      <div style={{ margin: '0 0', padding: '14px 32px 32px' }}>
-        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden' }}>
+      <div style={{ padding: '14px 32px 24px', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <DataGrid
-            rows={rows} loading={loading} rowKey={(n: any) => n.id} actionsWidth={96}
+            rows={rows} loading={loading} rowKey={(n: any) => n.id} fill actionsWidth={96}
             emptyText={q || dataDe || dataAte ? 'Nenhuma nota encontrada com esse filtro.' : 'Nenhuma nota de entrada. Importe o primeiro XML acima.'}
             columns={[
               { key: 'data_emissao', label: 'Emissão', render: (n: any) => dBR(n.data_emissao) },

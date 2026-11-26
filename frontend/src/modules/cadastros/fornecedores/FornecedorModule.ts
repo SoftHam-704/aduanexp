@@ -4,6 +4,8 @@ import type { CrudField, CrudColumn } from '@/shared/crud/CrudModule';
 export class FornecedorModule extends CrudModule {
   endpoint = 'cadastros/fornecedores';
   title = 'Fornecedores';
+  descricao = 'Indústrias das notas de entrada — a origem do estoque que vai para fora.';
+  heroImg = 'fornecedores.webp';
   singular = 'Fornecedor';
 
   fields: CrudField[] = [

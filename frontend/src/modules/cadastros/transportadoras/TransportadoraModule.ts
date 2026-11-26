@@ -4,6 +4,8 @@ import type { CrudField, CrudColumn } from '@/shared/crud/CrudModule';
 export class TransportadoraModule extends CrudModule {
   endpoint = 'cadastros/transportadoras';
   title = 'Transportadoras';
+  descricao = 'Quem leva a carga até a fronteira — consta no MIC e no CRT.';
+  heroImg = 'transportadoras.webp';
   singular = 'Transportadora';
 
   fields: CrudField[] = [

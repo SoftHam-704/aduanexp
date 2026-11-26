@@ -17,6 +17,8 @@ const NIVEL_LABEL: Record<string, string> = { OPERADOR: 'Operador', GERENCIA: 'G
 export class UsuarioModule extends CrudModule {
   endpoint = 'cadastros/usuarios';
   title = 'Usuários';
+  descricao = 'Quem acessa o sistema e com qual papel.';
+  heroImg = 'usuarios.webp';
   singular = 'Usuário';
 
   fields: CrudField[] = [

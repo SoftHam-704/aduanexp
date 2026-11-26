@@ -10,11 +10,13 @@ const C = {
   accentSoft: 'var(--ae-accent-soft, rgba(25,182,130,.14))', accentEdge: 'var(--ae-accent-edge, rgba(25,182,130,.32))',
   input: 'var(--ae-input-bg, rgba(2,15,28,.5))', warn: 'var(--ae-warning)', elev: 'rgba(255,255,255,0.05)',
 };
+const GRID_BG = `url("data:image/svg+xml,%3Csvg width='40' height='40' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0v40M40 0v40M0 0h40M0 40h40' stroke='%23ffffff' stroke-width='0.4' stroke-opacity='0.06'/%3E%3C/svg%3E")`;
 const isFilled = (v: any) => (typeof v === 'boolean' ? v : v != null && v !== '');
 
 export function CrudPage({ module }: { module: CrudModule }) {
   const [rows, setRows] = useState<any[]>([]);
   const [q, setQ] = useState('');
+  const [situacao, setSituacao] = useState<'todos' | 'ativo' | 'inativo'>('todos');
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState<Record<string, any> | null>(null);
   const [saving, setSaving] = useState(false);
@@ -158,10 +160,15 @@ export function CrudPage({ module }: { module: CrudModule }) {
   }, [module.columns, rows]);
   const larguraCol = (k: string): number | undefined => widths[k] ?? ((estimada[k] ?? 999) <= 170 ? estimada[k] : undefined);
 
+  const temSituacao = module.fields.some((f) => f.name === 'ativo');
+  const visiveis = useMemo(
+    () => (situacao === 'todos' ? rows : rows.filter((r) => (situacao === 'ativo' ? r.ativo !== false : r.ativo === false))),
+    [rows, situacao],
+  );
   const sortedRows = useMemo(() => {
-    if (!sort) return rows;
+    if (!sort) return visiveis;
     const { key, dir } = sort, m = dir === 'asc' ? 1 : -1;
-    return [...rows].sort((a, b) => {
+    return [...visiveis].sort((a, b) => {
       const av = a[key], bv = b[key];
       if (av == null || av === '') return 1;
       if (bv == null || bv === '') return -1;
@@ -169,7 +176,7 @@ export function CrudPage({ module }: { module: CrudModule }) {
       if (!isNaN(na) && !isNaN(nb) && String(av).trim() !== '' && String(bv).trim() !== '') return (na - nb) * m;
       return String(av).localeCompare(String(bv), 'pt-BR', { numeric: true, sensitivity: 'base' }) * m;
     });
-  }, [rows, sort]);
+  }, [visiveis, sort]);
 
   const labelCss: React.CSSProperties = { fontFamily: mono, fontSize: 10, textTransform: 'uppercase', letterSpacing: '.07em', color: C.subtle, display: 'block', marginBottom: 6 };
   const inputCss: React.CSSProperties = { width: '100%', boxSizing: 'border-box', background: C.input, border: `1px solid ${C.border}`, borderRadius: 9, color: C.text, fontSize: 12.5, padding: '9px 11px', outline: 'none' };
@@ -252,22 +259,51 @@ export function CrudPage({ module }: { module: CrudModule }) {
   const fieldsOf = (sec: string) => module.fields.filter((f) => (f.section || 'Dados') === sec && isVisible(f));
 
   return (
-    <div style={{ padding: '22px 28px', color: C.text }}>
-      {/* Toolbar */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, marginBottom: 16 }}>
-        <div>
-          <div style={{ fontSize: 18, fontWeight: 600 }}>{module.title}</div>
-          <div style={{ fontSize: 11, color: C.subtle, marginTop: 2 }}>{rows.length} registro(s)</div>
-        </div>
-        <div style={{ display: 'flex', gap: 10 }}>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar…" style={{ ...inputCss, width: 240 }} />
-          <button onClick={() => openForm(module.emptyForm())} style={btnPrimary}>+ Novo {module.singular}</button>
+    // 26/11/2026 — padrão do dono: cabeçalho FIXO no topo (mesmo hero do MIC/CRT) e só o grid rola, com a
+    // linha de títulos das colunas presa (sticky). Antes a página inteira rolava e o cabeçalho sumia.
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0, color: C.text }}>
+      {/* Cabeçalho — padrão RepOne v2 (Cadastro de Clientes): foto escura + degradê, sobretítulo, título grande,
+          frase curta e o botão de novo à direita. Sem foto no módulo = fundo navy quadriculado. */}
+      <div style={{ position: 'relative', overflow: 'hidden', flex: 'none', background: '#06243C', backgroundImage: module.heroImg ? undefined : GRID_BG, borderBottom: '1px solid rgba(255,255,255,.1)' }}>
+        {module.heroImg && <img src={`/cadastros-hero/${module.heroImg}`} alt="" aria-hidden style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center' }} />}
+        <div aria-hidden style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(6,36,60,.96) 0%, rgba(6,36,60,.7) 46%, rgba(6,36,60,.28) 100%)' }} />
+        <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 14, padding: '22px 28px 16px' }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontFamily: mono, fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.16em', color: 'rgba(255,255,255,.65)' }}>
+              <span aria-hidden style={{ width: 4, height: 4, borderRadius: 2, background: '#FFD200' }} />Cadastros
+            </div>
+            <h1 style={{ margin: '2px 0 0', fontSize: 32, fontWeight: 600, lineHeight: 1.05, letterSpacing: '-.02em', color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{module.title}</h1>
+            {module.descricao && <p style={{ margin: '5px 0 0', fontSize: 13, color: 'rgba(255,255,255,.75)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{module.descricao}</p>}
+          </div>
+          <button onClick={() => openForm(module.emptyForm())} style={{ ...btnPrimary, flex: 'none', height: 40, padding: '0 18px', fontSize: 13.5, background: '#FFD200', color: '#1E2D3D', whiteSpace: 'nowrap', boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}>+ Novo {module.singular}</button>
         </div>
       </div>
 
-      {/* Tabela */}
-      <div style={{ border: `1px solid ${C.border}`, borderRadius: 14, overflow: 'hidden', background: 'var(--ae-panel)' }}>
-        <div style={{ overflowX: 'auto' }}>
+      {/* Barra de busca e filtros */}
+      <div style={{ flex: 'none', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, padding: '10px 28px', borderBottom: `1px solid ${C.border}`, background: 'var(--ae-panel)' }}>
+        <div style={{ position: 'relative', flex: '1 1 260px', minWidth: 200 }}>
+          <svg aria-hidden width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: C.subtle }}><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></svg>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Buscar em ${module.title.toLowerCase()}…`} aria-label="Buscar" style={{ ...inputCss, paddingLeft: 34, height: 36 }} />
+        </div>
+        <span style={{ flex: 'none', fontFamily: mono, fontSize: 12, color: C.muted, border: `1px solid ${C.border}`, borderRadius: 7, padding: '3px 9px', fontVariantNumeric: 'tabular-nums' }}>
+          {loading ? 'carregando…' : `${visiveis.length} registro${visiveis.length === 1 ? '' : 's'}`}
+        </span>
+        {temSituacao && (
+          <div role="tablist" aria-label="Filtrar por situação" style={{ flex: 'none', display: 'flex', gap: 3, padding: 3, border: `1px solid ${C.border}`, borderRadius: 8 }}>
+            {(['todos', 'ativo', 'inativo'] as const).map((s) => (
+              <button key={s} role="tab" aria-selected={situacao === s} onClick={() => setSituacao(s)}
+                style={{ border: 'none', cursor: 'pointer', borderRadius: 6, padding: '5px 12px', fontSize: 12, fontWeight: 600, textTransform: 'capitalize', background: situacao === s ? 'rgba(255,255,255,.12)' : 'transparent', color: situacao === s ? C.text : C.muted }}>
+                {s}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Tabela — só ela rola */}
+      <div style={{ padding: '14px 28px 24px', flex: 1, minHeight: 0, display: 'flex' }}>
+      <div style={{ border: `1px solid ${C.border}`, borderRadius: 14, overflow: 'hidden', background: 'var(--ae-panel)', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        <div style={{ overflow: 'auto', flex: 1, minHeight: 0 }}>
           {/* 26/11/2026: largura mínima por coluna (160 px, ou a que o usuário arrastou) + ações — com muitas colunas a
               tabela rola na horizontal em vez de espremer todas até cortar o texto (mesma regra do DataGrid). */}
           <table style={{ width: '100%', minWidth: module.columns.reduce((t: number, c: any) => t + (larguraCol(c.key) ?? 180), 0) + 172, borderCollapse: 'collapse', fontSize: 12.5, tableLayout: 'fixed' }}>
@@ -276,7 +312,7 @@ export function CrudPage({ module }: { module: CrudModule }) {
                 {module.columns.map((col) => {
                   const on = sort?.key === col.key;
                   return (
-                    <th key={col.key} style={{ padding: 0, borderBottom: `1px solid ${C.border}`, borderRight: `1px solid var(--ae-grid, rgba(174,191,206,.07))`, position: 'relative', width: larguraCol(col.key) }}>
+                    <th key={col.key} style={{ padding: 0, borderBottom: `1px solid ${C.border}`, borderRight: `1px solid var(--ae-grid, rgba(174,191,206,.07))`, position: 'sticky', top: 0, zIndex: 1, background: C.panel, width: larguraCol(col.key) }}>
                       <div onClick={() => toggleSort(col.key)} title="Ordenar"
                         style={{ display: 'flex', alignItems: 'center', justifyContent: col.align === 'right' ? 'flex-end' : 'flex-start', gap: 5, padding: '11px 14px', cursor: 'pointer', userSelect: 'none', fontFamily: mono, fontSize: 9.5, textTransform: 'uppercase', letterSpacing: '.08em', color: on ? C.text : C.subtle }}>
                         {col.label}<span style={{ color: C.accentBright, fontSize: 10, width: 8 }}>{on ? (sort!.dir === 'asc' ? '▲' : '▼') : ''}</span>
@@ -288,7 +324,7 @@ export function CrudPage({ module }: { module: CrudModule }) {
                     </th>
                   );
                 })}
-                <th style={{ borderBottom: `1px solid ${C.border}`, width: 172 }} />
+                <th style={{ borderBottom: `1px solid ${C.border}`, width: 172, position: 'sticky', top: 0, zIndex: 1, background: C.panel }} />
               </tr>
             </thead>
             <tbody>
@@ -310,6 +346,7 @@ export function CrudPage({ module }: { module: CrudModule }) {
             </tbody>
           </table>
         </div>
+      </div>
       </div>
 
       {/* ── Editor ── */}

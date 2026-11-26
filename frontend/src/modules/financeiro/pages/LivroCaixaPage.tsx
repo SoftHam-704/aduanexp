@@ -154,8 +154,8 @@ export function LivroCaixaPage() {
   );
 
   return (
-    <div style={{ minHeight: '100%' }}>
-      <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '26px 32px 48px', position: 'relative', overflow: 'hidden' }}>
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '26px 32px 48px', position: 'relative', overflow: 'hidden', flex: 'none' }}>
         <div style={{ position: 'absolute', top: -40, right: -40, width: 160, height: 160, borderRadius: '50%', background: `radial-gradient(circle, ${G.mustard}20 0%, transparent 70%)`, pointerEvents: 'none' }} />
         <div style={{ margin: '0 0', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -170,7 +170,7 @@ export function LivroCaixaPage() {
       </div>
 
       {/* contas */}
-      <div style={{ margin: '-26px 0 0', padding: '0 32px', position: 'relative', zIndex: 1 }}>
+      <div style={{ margin: '-26px 0 0', padding: '0 32px', position: 'relative', zIndex: 1, flex: 'none' }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 12 }}>
           {contas.map((c) => (
             <button key={c.id} onClick={() => setSel(c.id)} style={{ textAlign: 'left', cursor: 'pointer', background: G.card, border: `1px solid ${sel === c.id ? G.green : G.border}`, borderLeft: `4px solid ${sel === c.id ? G.green : G.border}`, borderRadius: 10, padding: '14px 16px' }}>
@@ -185,8 +185,8 @@ export function LivroCaixaPage() {
 
       {/* extrato */}
       {contaSel && (
-        <div style={{ margin: '0 0', padding: '20px 32px 32px' }}>
-          <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 14 }}>
+        <div style={{ padding: '20px 32px 24px', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 14, flex: 'none' }}>
             <span style={{ fontSize: 15, fontWeight: 700, color: G.text }}>{contaSel.conta_nome}</span>
             <span style={lbl}>de</span><input type="date" value={de} onChange={(e) => setDe(e.target.value)} style={{ ...inp, marginTop: 0, width: 'auto' }} />
             <span style={lbl}>até</span><input type="date" value={ate} onChange={(e) => setAte(e.target.value)} style={{ ...inp, marginTop: 0, width: 'auto' }} />
@@ -194,7 +194,7 @@ export function LivroCaixaPage() {
           </div>
 
           {extrato && (
-            <div style={{ display: 'flex', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 12, marginBottom: 14, flexWrap: 'wrap', flex: 'none' }}>
               {kpi('Saldo anterior', extrato.saldo_anterior, G.text)}
               {kpi('Entradas', extrato.total_entradas, G.green)}
               {kpi('Saídas', extrato.total_saidas, G.red)}
@@ -202,9 +202,9 @@ export function LivroCaixaPage() {
             </div>
           )}
 
-          <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 10, overflow: 'hidden' }}>
+          <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 10, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
             <DataGrid
-              rows={extrato?.lancamentos || []} rowKey={(l: any) => l.id} actionsWidth={56} emptyText="Sem lançamentos no período."
+              rows={extrato?.lancamentos || []} rowKey={(l: any) => l.id} fill actionsWidth={56} emptyText="Sem lançamentos no período."
               columns={[
                 { key: 'data', label: 'Data', render: (l: any) => dBR(l.data) },
                 { key: 'historico', label: 'Histórico', render: (l: any) => <>{l.historico}{l.origem !== 'MA' && <span style={{ fontSize: 9.5, marginLeft: 6, padding: '1px 5px', borderRadius: 4, background: G.accentSoft, color: G.muted }}>{l.origem}</span>}</> },

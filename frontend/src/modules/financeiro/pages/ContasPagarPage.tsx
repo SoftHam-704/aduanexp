@@ -360,8 +360,8 @@ export function ContasPagarPage() {
   const fInp: React.CSSProperties = { padding: '8px 11px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 13, background: G.input, color: G.text, outline: 'none' };
 
   return (
-    <div style={{ minHeight: '100%' }}>
-      <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '26px 32px 48px', position: 'relative', overflow: 'hidden' }}>
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '26px 32px 48px', position: 'relative', overflow: 'hidden', flex: 'none' }}>
         <div style={{ position: 'absolute', top: -40, right: -40, width: 160, height: 160, borderRadius: '50%', background: `radial-gradient(circle, ${G.red}22 0%, transparent 70%)`, pointerEvents: 'none' }} />
         <div style={{ margin: '0 0', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -377,7 +377,7 @@ export function ContasPagarPage() {
         </div>
       </div>
 
-      <div style={{ margin: '-26px 0 0', padding: '0 32px', position: 'relative', zIndex: 1 }}>
+      <div style={{ margin: '-26px 0 0', padding: '0 32px', position: 'relative', zIndex: 1, flex: 'none' }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 14 }}>
           {[{ label: 'Total em aberto', value: fmtBRL(totalAberto), color: G.red }, { label: 'Vencido', value: fmtBRL(vencido), color: G.mustard }, { label: 'Contas listadas', value: String(rows.length), color: G.green }].map(({ label, value, color }) => (
             <div key={label} style={{ background: G.card, border: `1px solid ${G.border}`, borderLeft: `4px solid ${color}`, borderRadius: 10, padding: '14px 18px' }}>
@@ -387,8 +387,8 @@ export function ContasPagarPage() {
         </div>
       </div>
 
-      <div style={{ margin: '0 0', padding: '20px 32px 32px' }}>
-        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 10, padding: '12px 16px', marginBottom: 14, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+      <div style={{ padding: '20px 32px 24px', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 10, padding: '12px 16px', marginBottom: 14, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', flex: 'none' }}>
           {/* A busca vem primeiro: é por ela que o operador chega numa duplicata específica.
               Procura em descrição, número do documento e nome do fornecedor. */}
           <div style={{ position: 'relative', flex: '1 1 260px', minWidth: 220 }}>
@@ -410,8 +410,8 @@ export function ContasPagarPage() {
           {(di || df || fStatus || busca) && <button onClick={() => { setDi(''); setDf(''); setFStatus(''); setBusca(''); }} style={{ ...btnSec, padding: '6px 12px', fontSize: 12 }}>Limpar</button>}
         </div>
 
-        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 10, overflow: 'hidden' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', borderBottom: `1px solid ${G.border}`, flexWrap: 'wrap' }}>
+        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 10, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', borderBottom: `1px solid ${G.border}`, flexWrap: 'wrap', flex: 'none' }}>
             <button onClick={selecionarListadas} disabled={!rows.length} style={{ ...btnSec, padding: '5px 11px', fontSize: 12 }}>Selecionar todas as listadas</button>
             {sel.size > 0 && <button onClick={() => setSel(new Set())} style={{ ...btnSec, padding: '5px 11px', fontSize: 12 }}>Limpar seleção</button>}
             <span style={{ fontSize: 12, color: G.muted }}>{sel.size ? `${sel.size} selecionada(s)` : 'Marque as contas na primeira coluna para excluir em lote (contas já pagas não podem ser marcadas).'}</span>
@@ -423,7 +423,7 @@ export function ContasPagarPage() {
             )}
           </div>
           <DataGrid
-            rows={rows} loading={loading} rowKey={(c: any) => c.id} actionsWidth={150} emptyText="Nenhuma conta a pagar."
+            rows={rows} loading={loading} rowKey={(c: any) => c.id} fill actionsWidth={150} emptyText="Nenhuma conta a pagar."
             columns={[
               { key: 'sel', label: '', width: 38, render: (c: any) => (
                 <input type="checkbox" checked={sel.has(c.id)} disabled={!selecionavel(c)}

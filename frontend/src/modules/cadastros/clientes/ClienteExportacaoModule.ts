@@ -4,6 +4,8 @@ import type { CrudField, CrudColumn } from '@/shared/crud/CrudModule';
 export class ClienteExportacaoModule extends CrudModule {
   endpoint = 'cadastros/clientes';
   title = 'Clientes (Exportação)';
+  descricao = 'Importadores lá fora — quem recebe a mercadoria e consta no CRT e na fatura.';
+  heroImg = 'clientes-exportacao.webp';
   singular = 'Cliente';
 
   fields: CrudField[] = [
