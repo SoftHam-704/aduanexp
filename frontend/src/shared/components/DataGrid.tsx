@@ -84,7 +84,30 @@ export function DataGrid<T = any>({ columns, rows, rowKey, actions, actionsWidth
   // Agora a tabela tem LARGURA MÍNIMA = colunas fixas + um piso legível por coluna flexível + ações; se a área for
   // menor, o grid rola na horizontal (a coluna de ações segue fixa à direita) em vez de cortar.
   const MIN_FLEX = 180;
-  const larguraMinima = columns.reduce((t, c) => t + (widths[c.key] ?? c.width ?? MIN_FLEX), 0) + (actions ? actionsWidth : 0);
+  // Coluna SEM largura definida: estima pelo CONTEÚDO (texto cru de até 300 linhas + o rótulo). Antes todas as
+  // colunas sem largura dividiam o espaço por igual — a data ficava com 300 px e o fornecedor cortado. Agora:
+  // conteúdo curto (≤ 170 px: datas, números, siglas) ganha largura FIXA do tamanho dele; conteúdo longo
+  // (nome, descrição) continua flexível e divide o que sobrar. Coluna com `width` explícito não muda.
+  const estimada = useMemo(() => {
+    const est: Record<string, number> = {};
+    const amostra = rows.slice(0, 300);
+    for (const c of columns) {
+      if (c.width) continue;
+      let max = c.label.length * 1.15 + 2;   // rótulo em maiúsculas e espaçado ocupa mais
+      for (const r of amostra) {
+        const v = c.sortValue ? c.sortValue(r) : (r as any)[c.key];
+        if (v == null) continue;
+        const t = String(v);
+        const n = /^\d{4}-\d{2}-\d{2}/.test(t) ? 10 : t.length;   // data ISO sai como dd/mm/aaaa
+        if (n > max) max = n;
+      }
+      est[c.key] = Math.min(480, Math.max(64, Math.round((max + 4) * 7.2 + 28)));   // +4: "R$ ", separadores
+    }
+    return est;
+  }, [columns, rows]);
+  const curta = (c: GridCol<T>) => !c.width && (estimada[c.key] ?? 999) <= 170;
+  const larguraDe = (c: GridCol<T>): number | undefined => widths[c.key] ?? c.width ?? (curta(c) ? estimada[c.key] : undefined);
+  const larguraMinima = columns.reduce((t, c) => t + (larguraDe(c) ?? Math.max(MIN_FLEX, Math.min(estimada[c.key] ?? MIN_FLEX, 260))), 0) + (actions ? actionsWidth : 0);
   const wrapStyle: CSSProperties = fill
     ? { overflowX: 'auto', overflowY: 'auto', flex: 1, minHeight: 0 }
     : { overflowX: 'auto', overflowY: sticky ? 'auto' : undefined, maxHeight };
@@ -97,7 +120,7 @@ export function DataGrid<T = any>({ columns, rows, rowKey, actions, actionsWidth
             {columns.map((col) => {
               const on = sort?.key === col.key; const sortable = col.sortable !== false;
               return (
-                <th key={col.key} style={{ padding: 0, borderBottom: `1px solid ${border}`, borderRight: `1px solid var(--ae-grid, rgba(174,191,206,.07))`, position: 'relative', width: widths[col.key] ? widths[col.key] : col.width, ...thSticky }}>
+                <th key={col.key} style={{ padding: 0, borderBottom: `1px solid ${border}`, borderRight: `1px solid var(--ae-grid, rgba(174,191,206,.07))`, position: 'relative', width: larguraDe(col), ...thSticky }}>
                   <div onClick={sortable ? () => toggleSort(col.key) : undefined} title={sortable ? 'Ordenar' : undefined}
                     style={{ display: 'flex', alignItems: 'center', justifyContent: col.align === 'right' ? 'flex-end' : 'flex-start', gap: 5, padding: '11px 14px', cursor: sortable ? 'pointer' : 'default', userSelect: 'none', fontFamily: thFont, fontSize: 'var(--ae-grid-th-size, 9.5px)', fontWeight: 'var(--ae-grid-th-weight, 400)' as any, textTransform: 'uppercase', letterSpacing: 'var(--ae-grid-th-ls, .08em)', color: on ? 'var(--ae-text)' : subtle }}>
                     {col.label}{sortable && <span style={{ color: accent, fontSize: 10, width: 8 }}>{on ? (sort!.dir === 'asc' ? '▲' : '▼') : ''}</span>}
