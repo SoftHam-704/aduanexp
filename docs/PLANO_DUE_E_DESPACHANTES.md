@@ -1,0 +1,104 @@
+# Plano de trabalho — DU-E (acompanhamento) e o nicho de despachantes
+
+> **Criado em 26/11/2026.** Origem: o levantamento do FazComex (`docs/concorrencia/FAZCOMEX_LEVANTAMENTO_2026-11-26.md`)
+> e a **auditoria adversarial do Fable** sobre ele, que o reprovou como base de decisão para um módulo de despachante.
+> Ordem = **importância**. Não se pula etapa: cada item diz o que o libera.
+> Atualize o campo **Situação** e o **Registro** no fim do arquivo a cada passo.
+
+## Como ler
+- **Situação:** ⬜ a fazer · 🟨 em andamento · ✅ feito · ⏸️ congelado · ❌ descartado
+- **Quem decide:** itens marcados **[DONO]** só andam com o OK do Hamilton.
+- **Evidência:** `E0` hipótese · `E2` lido no código / documentação oficial · `E3` testado · `E4` em produção real.
+
+---
+
+## 0. Decisões pendentes do dono (antes de qualquer outra coisa)
+
+| # | Decisão | Por que agora | Situação |
+|---|---|---|---|
+| D1 | **[DONO]** O documento do levantamento fica no repositório? (ler antes os **termos de uso do FazComex** pela conta legítima) | O acesso foi feito com a conta de um cliente (Colorado); se houver violação, recai sobre ele. Os commits `cd98d08` e `c33aac5` estão só na máquina local — dá para decidir **antes** do push e do `sync-repo`. | ⬜ |
+| D2 | **[DONO]** Autorizar 1–2 consultas de **leitura** ao Portal Único com a credencial da Colorado em **produção** (item 2.1) | É o único jeito de validar a rotina de acompanhamento com dado real. | ⬜ |
+| D3 | **[DONO]** Não repetir sessão no FazComex com conta de cliente | Regra para o futuro. | ⬜ |
+
+---
+
+## 1. Prioridade máxima — 1ª DU-E de produção registrada pelo AduanExp e a cobrança
+
+**Por quê:** é o objetivo do dono desde 24/11 e a decisão de 22/08 ("prioridade é quilometragem, não feature"). Hoje há **zero** DU-E de produção registrada pelo sistema; a cobrança do serviço depende da primeira. Nada abaixo passa na frente disto.
+
+| # | Passo | Critério de pronto | Situação |
+|---|---|---|---|
+| 1.1 | João registra a 1ª DU-E pelo AduanExp (Colorado, que tem os 17/17 atributos) e mostra a Amarildo/Rubens | DU-E com número de produção gravada na tabela `due` do tenant `colorado` | ⬜ (aguarda o João) |
+| 1.2 | **[DONO]** Cobrar o serviço depois da demonstração | — | ⬜ |
+| 1.3 | Cosmos e Aquidaban: chave de acesso + atributos | Mesmo critério do 1.1 por tenant | ⬜ |
+
+Memórias relacionadas: `due_cobranca_demonstracao`, `due_pesquisa_2026-11-24`, `feedback_due_peso_manual` (João remaneja peso à mão — **sem** distribuição automática).
+
+---
+
+## 2. Correções no acompanhamento da DU-E (defeitos reais, confirmados no código)
+
+**Por quê:** o acompanhamento até a averbação **já existe** (cron `backend/scripts/consultar-dues.ts`, eventos/canal/averbação em `due.controller.ts`, tela com "Caminho até a averbação"). Mas ele nunca rodou com dado real do Portal e tem 3 defeitos. Quando a 1ª DU-E real existir (item 1), estes defeitos aparecem na frente do cliente.
+
+| # | Passo | Evidência | Critério de pronto | Situação |
+|---|---|---|---|---|
+| 2.1 | **Validar com JSON real:** buscar a consulta de uma DU-E já averbada da Colorado (ex.: 26BR002119417-1, que tem 10 NF-es nossas) e passá-la por `aplicarConsultaDue` no `softhamdev`. Trocar o payload fictício de `due.check.ts` pelo real (sem dados pessoais). | `E2` — o check usa `situacao: 70`, `canal: 'verde'` e eventos com nome de enum; o Portal devolve texto | Check verde com o JSON real; divergências listadas e corrigidas | ⬜ (depende de **D2**) |
+| 2.2 | **Datas de desembaraço e averbação:** usar `dataDaAverbacao` do Portal em vez da data do último evento; corrigir o casamento de "desembaraçada" | `E2` — `due.controller.ts:1203-1215` | Datas iguais às do Portal na DU-E de teste | ⬜ |
+| 2.3 | **Sessão e trava de 60 s por pessoa, não por CNPJ:** a chave PF age por pessoa; hoje a chave da sessão é `cnpj:ambiente:credencial` e a trava/limite são por empresa. Mesma pessoa em dois tenants → o 2º leva PLAT-ER2033 e o cron pula a empresa inteira | `E2` — `siscomex.client.ts:56,61,173`; `consultar-dues.ts:32,62` | Cron agrupa por credencial; teste com 2 tenants e a mesma chave passa | ⬜ |
+| 2.4 | **Exigência depois da averbação:** o cron exclui `AVERBADA%`; uma exigência fiscal posterior nunca aparece | `E2` — `consultar-dues.ts:76` | Averbadas recentes (ex.: até 30 dias) seguem sendo consultadas com frequência menor | ⬜ |
+
+---
+
+## 3. Ganhos para os clientes atuais (têm base no código)
+
+| # | Passo | Evidência | Situação |
+|---|---|---|---|
+| 3.1 | **Descobrir DU-E registrada fora** (pelo FazComex, por exemplo) a partir da chave da NF-e que **nós** emitimos: `GET /ext/due?nota-fiscal={chave}`. Reaproveitar `createDue` e o "informar registro". Na DU-E adotada, mostrar os itens/pesos do `json_consulta` (os que o João registrou), não os calculados por nós (`DueWizard.tsx` soma os itens locais). | `E2` — endpoint no `duex.swagger.json`; não existe no código hoje | ⬜ |
+| 3.2 | **Alertas:** ler `exigenciaAtiva`, `bloqueio` e `impedidoDeEmbarque`, que já chegam no `json_consulta` e ninguém usa | `E2` | ⬜ |
+| 3.3 | **Webhook `duex-historico`** (aviso do Portal quando a DU-E muda), reduzindo consultas. Requisitos: HTTPS na 443, resposta em até 3,5 s; o corpo traz só tipo/data/número/RUC (a consulta continua necessária); **não** cobre manifestação/entrega de carga (isso é CCT). Já previsto: `DUE_BLUEPRINT.md`, `db/due_fase3_tenant.sql` (`origem` aceita 'WEBHOOK') | `E2` — docs.portalunico.siscomex.gov.br/pages/webhooks e /pages/duex_eventos | ⬜ |
+| 3.4 | Consulta ao **CCT** (estoque por NF-e, documentos de transporte por RUC com placa) — conversa com MIC e chaveamento | `E2` parcial — endpoints existem; **perfil de acesso não verificado** | ⬜ (pesquisar antes) |
+
+---
+
+## 4. Validação de mercado — despachantes (sem código)
+
+**Por quê:** o levantamento observou uma conta de **exportador**, não de despachante. Nenhum despachante foi ouvido. Sem isto, a "metade 2" seria desenhada a partir de telas nunca vistas em uso.
+
+| # | Pergunta / ação | Situação |
+|---|---|---|
+| 4.1 | **Quem é o João comercialmente?** Funcionário da Colorado ou despachante independente? Atende quantos exportadores? Tem conta própria no FazComex? Quanto paga? O que mais o irrita lá? (o "tipo Despachante" visto é só um campo de cadastro dentro da conta da Colorado) | ⬜ **[DONO]** |
+| 4.2 | Conversar com **2–3 despachantes** do corredor Ponta Porã / Corumbá / Bioceânica | ⬜ **[DONO]** |
+| 4.3 | Pela via pública (site, material comercial): preço atual do FazComex e se algum plano faz **MIC/CRT** (base da nossa vantagem) | ⬜ |
+| 4.4 | Pesquisar quantos despachantes atuam no corredor de MS | ⬜ |
+| 4.5 | Pesquisar a regra de credenciamento/representação do despachante (IN RFB 1.984/2020) | ⬜ |
+
+---
+
+## 5. Congelado até o item 4 responder — "metade 2" (produto para despachante)
+
+| # | Tema | Riscos já conhecidos | Situação |
+|---|---|---|---|
+| 5.1 | **Vários exportadores no mesmo login** | Duas opções a comparar em **war game** (arquiteto + DBA): (a) trocar de tenant no login — barato, preserva o isolamento; (b) vários emitentes num tenant — mexe em ~74 usos de `singleton` em 16 arquivos e fere a regra 1 do `CLAUDE.md`. Em ambas, a credencial do Portal é da **pessoa**, não do exportador (ver 2.3) | ⏸️ |
+| 5.2 | **Custódia da chave PF do despachante** | Ela age por todos os CNPJs que ele representa, inclusive quem não é cliente da SoftHam | ⏸️ |
+| 5.3 | **DU-E avulsa** (NF-e emitida por outro sistema) | Contradiz a decisão de 22/08 (vender o sistema inteiro, a vantagem é a cadeia); ali se compete com o FazComex no terreno dele | ⏸️ |
+| 5.4 | **Financeiro do despachante** (serviços, numerário, despesas) | Formulários do concorrente não foram vistos; reaproveitaria o módulo financeiro | ⏸️ |
+| 5.5 | **Conflito de canal** | Registrar a DU-E no AduanExp tira trabalho de quem hoje registra pelo FazComex; se o despachante virar cliente, a Colorado existiria em dois lugares sem fonte de verdade definida | ⏸️ |
+
+---
+
+## 6. Descartados (com o motivo, para não voltar à mesa)
+
+| Item | Motivo |
+|---|---|
+| Catálogo de produtos com conversão para unidade estatística | Não resolve o remanejo de peso do João (campos diferentes); a qtd. estatística já sai do qTrib da nossa NF-e 7501. É problema de quem recebe NF-e de ERP alheio. |
+| "Relatório de Recepção de Carga" | Não foi visto (PDF não aberto); sem base para especificar. |
+| Dossiê / anexação com assinatura eletrônica | A API de anexação aceita DU-E, mas "registrar dossiê" só está descrito para DI/LI/RE/DT, e a API diz que a partir da 1ª release de 2026 os anexos não serão mais assinados. Reavaliar só se um cliente pedir. |
+| "Consulta de DU-E de terceiros" automática | Só pelo Acesso Público, com captcha — "não sendo possível automatizar" (FAQ 3.22/3.41). |
+
+---
+
+## Registro
+
+| Data | O quê |
+|---|---|
+| 26/11/2026 | Plano criado a partir do levantamento do FazComex e da auditoria do Fable. Defeitos 2.2–2.4 conferidos no código no mesmo dia. |

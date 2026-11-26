@@ -1,5 +1,11 @@
 # FazComex — levantamento tela a tela (26/11/2026)
 
+> ⚠️ **Revisado e REPROVADO como base de decisão (auditoria do Fable, 26/11/2026).** Correções principais:
+> (1) a §7 diz que o AduanExp "registra e para" — **falso**: acompanhamento até a averbação já existe no código;
+> (2) o aviso de eventos do Portal já estava pesquisado no repositório; (3) o catálogo com conversão **não** resolve o
+> remanejo de peso do João; (4) a conta observada é de **exportador**, não de despachante — não serve de evidência do nicho
+> nem de preço. O que fazer está em **`docs/PLANO_DUE_E_DESPACHANTES.md`**.
+
 > **Como foi feito:** somente leitura, com a sessão do despachante da Colorado, no **ambiente de Produção** do
 > FazComex (app2.fazcomex.com.br, v2.88.532). Regra combinada com o dono: abrir e ler qualquer tela; **nunca**
 > Salvar / Transmitir / Registrar / Retificar / Excluir / Sincronizar / Duplicar / "Preencher com IA" / Adicionar.
