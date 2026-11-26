@@ -114,7 +114,7 @@ Use quando o **caminhão quebrou** e outro assume a carga.
 1. Ícone **Trocar veículo**, janela **“Trocar veículo”**.
 2. Escolha o **Veículo que assume a carga** (a lista não mostra o veículo atual) e a **UF onde parou** e o **Município onde parou**.
 3. Clique em **Encerrar e abrir rascunho**.
-4. O sistema **encerra** o manifesto atual (no município em que o caminhão parou) e cria um **RASCUNHO novo**, com a mesma carga, condutores e documentos e **só o veículo trocado**, já com o próximo número da sequência. A mensagem confirma: *“MDF-e X/Y encerrado. Rascunho Z/W criado com o veículo … — confira e transmita.”*
+4. O sistema monta o **RASCUNHO novo** — com a mesma carga, condutores e documentos e **só o veículo trocado**, já com o próximo número da sequência — e **encerra** o manifesto atual (no município em que o caminhão parou). Se o encerramento for recusado, o rascunho novo é **descartado** e nada fica pela metade. A mensagem confirma: *“MDF-e X/Y encerrado. Rascunho Z/W criado com o veículo … — confira e transmita.”*
 5. **Você confere o rascunho e transmite** (como qualquer MDF-e). O sistema **não transmite sozinho**.
 
 > ⚠️ **O encerramento do manifesto atual é irreversível**, e acontece no passo 4 — antes de você ver o rascunho. Se o veículo ou o município estiverem errados, o manifesto antigo já foi encerrado. Confira antes de clicar.
@@ -133,6 +133,7 @@ Disponíveis para MDF-e **Autorizado** e **Encerrado** (o **Cancelado** também 
 - **Município do emitente sem código IBGE** — corrija em Configurações › Dados gerais; sem isso a SEFAZ rejeita.
 - **Chave com dígito verificador errado** (ao incluir documento) — confira a chave copiada.
 - **Trocar veículo** — o encerramento do manifesto atual não tem volta.
+- **"A SEFAZ ACEITOU o evento… NÃO repita a operação"** — o evento (encerrar, incluir condutor ou documento) **valeu na SEFAZ**, mas o sistema não conseguiu gravá-lo aqui depois de 3 tentativas (o banco ficou indisponível). **Não repita:** use **Consultar** para sincronizar a situação e avise o suporte. Na troca de veículo, o rascunho novo **fica mantido** nesse caso. Se a SEFAZ disser que o manifesto **já está encerrado**, o sistema confere e sincroniza sozinho.
 - **Número duplicado** — se já existe MDF-e com a mesma série e número, a criação é recusada; ajuste a numeração nas configurações de transporte.
 - **Editar manifesto já transmitido** — não dá: só Rascunho e Rejeitado são editáveis; para mudar algo no meio da viagem use os eventos acima, ou cancele e emita outro.
 

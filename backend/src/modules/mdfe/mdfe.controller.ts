@@ -515,7 +515,34 @@ export async function cancelarMdfeCtrl(req: Request, res: Response, next: NextFu
 }
 
 /** Erro de regra de negócio com o status HTTP que a tela deve receber. */
-class ErroMdfe extends Error { constructor(public http: number, msg: string) { super(msg); } }
+class ErroMdfe extends Error {
+  /** `sefazAceitou`: o evento JÁ vale na SEFAZ; o que falhou foi só o registro aqui. Muda o que se faz depois. */
+  constructor(public http: number, msg: string, public sefazAceitou = false) { super(msg); }
+}
+
+/**
+ * Grava no banco DEPOIS de a SEFAZ já ter aceitado um evento (encerramento, condutor, documento).
+ * É o ponto frágil dessas rotinas: a SEFAZ não tem "desfazer", então uma falha de banco logo depois (o pool
+ * compartilhado já saturou em produção) deixaria os dois lados divergentes. Por isso: (1) tenta 3 vezes com
+ * pausa — a transação anterior foi desfeita, repetir é seguro; (2) se ainda falhar, registra o órfão no log do
+ * servidor e devolve uma mensagem que diz o que aconteceu e MANDA NÃO REPETIR o evento.
+ */
+async function gravarAposSefaz<T>(rotulo: string, ctx: Record<string, unknown>, fn: () => Promise<T>): Promise<T> {
+  let ultimo: any;
+  for (let i = 1; i <= 3; i++) {
+    try { return await fn(); } catch (e) { ultimo = e; if (i < 3) await sleep(300 * i); }
+  }
+  console.error('[MDFE-EVENTO-ORFAO]', rotulo, JSON.stringify(ctx), ultimo?.message);
+  throw new ErroMdfe(500, `A SEFAZ ACEITOU o evento (${rotulo}), mas o sistema não conseguiu gravá-lo aqui. NÃO repita a operação: use "Consultar" para sincronizar a situação e avise o suporte.`, true);
+}
+
+/** A SEFAZ já tem o manifesto como ENCERRADO? (uma tentativa anterior pode ter encerrado lá e falhado ao gravar aqui). */
+async function jaEncerradoNaSefaz(amb: Ambiente, acbrId: string): Promise<boolean> {
+  try {
+    const cons: any = await acbrConsultar(amb, acbrId);
+    return String(cons?.status || '').trim().toLowerCase() === 'encerrado';
+  } catch { return false; }
+}
 
 /**
  * Encerra o MDF-e na SEFAZ e grava o evento. Compartilhado entre "Encerrar" e "Trocar veículo".
@@ -535,12 +562,20 @@ async function encerrarNaSefaz(db: any, id: string, municipioIdRaw: unknown): Pr
   // Nomes exatos do DTO `TMdfePedidoEncerramento`. Chutei `municipio` e a ACBr devolveu
   // `InvalidJsonProperty` (07/08/2026) — é `codigo_municipio`, e a data do encerramento é
   // obrigatória. Conferido no MeuDFe, que encerra MDF-e em produção.
-  const r = await acbrEncerrar(amb, acbrId, {
-    codigo_municipio: String(cid.codigo_ibge),
-    uf: cid.uf || m.uf_fim,
-    data_encerramento: new Date().toISOString().slice(0, 10),
-  });
-  await db.transaction(async (c: any) => {
+  let r: any;
+  try {
+    r = await acbrEncerrar(amb, acbrId, {
+      codigo_municipio: String(cid.codigo_ibge),
+      uf: cid.uf || m.uf_fim,
+      data_encerramento: new Date().toISOString().slice(0, 10),
+    });
+  } catch (e) {
+    // Se a SEFAZ JÁ encerrou (tentativa anterior que só falhou ao gravar aqui), a consulta confirma e a gente
+    // sincroniza em vez de recusar: o manifesto está mesmo encerrado, só o banco não sabia.
+    if (e instanceof AcbrError && await jaEncerradoNaSefaz(amb, acbrId)) r = { reconciliado: true, aviso: e.message };
+    else throw e;
+  }
+  await gravarAposSefaz('encerramento', { id, protocolo: r?.protocolo ?? null }, () => db.transaction(async (c: any) => {
     await c.query(
       `UPDATE mdfe SET status='ENCERRADO', encerrado_em=now(), encerrado_municipio_id=$1, atualizado_em=now() WHERE id=$2`,
       [municipioId, id]);
@@ -548,7 +583,7 @@ async function encerrarNaSefaz(db: any, id: string, municipioIdRaw: unknown): Pr
       `INSERT INTO mdfe_eventos (mdfe_id, evento, protocolo, codigo_status, resposta)
        VALUES ($1,'ENCERRAMENTO',$2,$3,$4)`,
       [id, r?.protocolo || null, Number(r?.codigo_status || 0) || null, JSON.stringify(r)]);
-  });
+  }));
 }
 
 /** Converte erro de negócio / ACBr em resposta HTTP; o resto segue para o errorHandler. */
@@ -609,13 +644,13 @@ export async function incluirCondutorCtrl(req: Request, res: Response, next: Nex
     const r: any = await acbrIncluirCondutor(amb, acbrId, { cpf_condutor: cpf, nome_condutor: nome });
     const recusa = eventoRecusado(r);
     if (recusa) throw new ErroMdfe(422, recusa);
-    await db.transaction(async (c: any) => {
+    await gravarAposSefaz('inclusão de condutor', { id, protocolo: r?.protocolo ?? null }, () => db.transaction(async (c: any) => {
       await c.query(`INSERT INTO mdfe_condutores (mdfe_id, motorista_id, nome, cpf) VALUES ($1,$2,$3,$4)`, [id, motoristaId, nome, cpf]);
       await c.query(
         `INSERT INTO mdfe_eventos (mdfe_id, evento, sequencia, protocolo, codigo_status, resposta)
          VALUES ($1,'INCLUSAO_CONDUTOR',(SELECT COALESCE(MAX(sequencia),0)+1 FROM mdfe_eventos WHERE mdfe_id=$1 AND evento='INCLUSAO_CONDUTOR'),$2,$3,$4)`,
         [id, r?.protocolo || null, Number(r?.codigo_status || 0) || null, JSON.stringify(r)]);
-    });
+    }));
     res.json({ success: true, message: `Condutor ${nome} incluído no manifesto.` });
   } catch (e) { responderErro(e, res, next); }
 }
@@ -654,7 +689,7 @@ export async function incluirDocumentoCtrl(req: Request, res: Response, next: Ne
     });
     const recusa = eventoRecusado(r);
     if (recusa) throw new ErroMdfe(422, recusa);
-    await db.transaction(async (c: any) => {
+    await gravarAposSefaz('inclusão de documento', { id, protocolo: r?.protocolo ?? null }, () => db.transaction(async (c: any) => {
       for (const chave of chaves) {
         // Se a nota é nossa, guarda o vínculo; se é de terceiro, fica só a chave.
         const nf = (await c.query(`SELECT id FROM nfes_saida WHERE chave_acesso = $1 LIMIT 1`, [chave])).rows[0];
@@ -666,7 +701,7 @@ export async function incluirDocumentoCtrl(req: Request, res: Response, next: Ne
         `INSERT INTO mdfe_eventos (mdfe_id, evento, sequencia, protocolo, codigo_status, resposta)
          VALUES ($1,'INCLUSAO_DFE',(SELECT COALESCE(MAX(sequencia),0)+1 FROM mdfe_eventos WHERE mdfe_id=$1 AND evento='INCLUSAO_DFE'),$2,$3,$4)`,
         [id, r?.protocolo || null, Number(r?.codigo_status || 0) || null, JSON.stringify(r)]);
-    });
+    }));
     res.json({ success: true, message: `${chaves.length} documento(s) incluído(s) no manifesto.` });
   } catch (e) { responderErro(e, res, next); }
 }
@@ -688,10 +723,10 @@ export async function trocarVeiculoCtrl(req: Request, res: Response, next: NextF
     if (orig.status !== 'AUTORIZADO') throw new ErroMdfe(409, `Só MDF-e AUTORIZADO pode ter o veículo trocado (este está ${orig.status}).`);
     if (String(orig.veiculo_id) === String(veiculoId)) throw new ErroMdfe(400, 'Este já é o veículo do manifesto.');
 
-    // 1) a viagem daquele caminhão terminou de fato ali → encerra (pede o município do ponto).
-    await encerrarNaSefaz(db, id, b.municipio_id);
-
-    // 2) rascunho novo com TUDO do anterior, só o veículo muda — é a mesma carga noutro caminhão.
+    // ORDEM (corrigida em 26/11/2026): primeiro o que se DESFAZ — o rascunho novo, que é só uma linha no banco —,
+    // depois o que NÃO se desfaz — encerrar o manifesto na SEFAZ. Antes era o contrário: se a criação do rascunho
+    // falhasse depois do encerramento, o manifesto antigo ficava encerrado e sem substituto.
+    // 1) rascunho novo com TUDO do anterior, só o veículo muda — é a mesma carga noutro caminhão.
     const novo = await db.transaction(async (c: any) => {
       const n = (await c.query(
         `SELECT serie, proximo_numero FROM numeracao_fiscal WHERE tipo_documento_codigo='MDFE' ORDER BY serie LIMIT 1`)).rows[0];
@@ -713,6 +748,23 @@ export async function trocarVeiculoCtrl(req: Request, res: Response, next: NextF
                       WHERE tipo_documento_codigo='MDFE' AND proximo_numero <= $2`, [numero + 1, numero]);
       return ins;
     });
+
+    // 2) a viagem daquele caminhão terminou de fato ali → encerra na SEFAZ (pede o município do ponto).
+    try {
+      await encerrarNaSefaz(db, id, b.municipio_id);
+    } catch (e) {
+      if (e instanceof ErroMdfe && e.sefazAceitou) {
+        // O manifesto antigo JÁ está encerrado na SEFAZ — o rascunho novo é a continuação e fica.
+        throw new ErroMdfe(500, `${e.message} O rascunho novo (${novo.serie}/${novo.numero}) foi mantido.`, true);
+      }
+      // O encerramento não aconteceu: o rascunho não serve a ninguém. Descarta e devolve o número, se ninguém o tomou.
+      try {
+        await db.query(`DELETE FROM mdfe WHERE id = $1 AND status = 'RASCUNHO'`, [novo.id]);
+        await db.query(`UPDATE numeracao_fiscal SET proximo_numero = $1, atualizado_em = now()
+                         WHERE tipo_documento_codigo='MDFE' AND proximo_numero = $2`, [novo.numero, Number(novo.numero) + 1]);
+      } catch (limpeza: any) { console.error('[MDFE-TROCA-VEICULO] falha ao descartar o rascunho', novo.id, limpeza?.message); }
+      throw e;
+    }
     res.status(201).json({ success: true, data: novo, message: `MDF-e ${orig.serie}/${orig.numero} encerrado. Rascunho ${novo.serie}/${novo.numero} criado com o veículo ${v.placa} — confira e transmita.` });
   } catch (e) { responderErro(e, res, next); }
 }
