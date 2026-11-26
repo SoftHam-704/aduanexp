@@ -14,6 +14,7 @@
  * PucomexReturn fake p/ dev/testes de ponta a ponta sem tocar no Portal.
  */
 import https from 'node:https';
+import crypto from 'node:crypto';
 
 export type AmbienteDue = 'validacao' | 'producao';
 
@@ -52,8 +53,13 @@ export interface SiscomexCtx {
   roleType: string; // interveniente privado: 'IMPEXP'
 }
 
-/** `cnpjs`: empresas (tenants) que usaram esta sessão — para invalidar pelo CNPJ ao trocar a credencial. */
-interface Sessao { jwt: string; csrf: string; expiraEm: number; agent: https.Agent | undefined; cnpjs: Set<string> }
+/** `cnpjs`: empresas (tenants) que usaram esta sessão — para invalidar pelo CNPJ ao trocar a credencial.
+ *  `prova`: HMAC do segredo que AUTENTICOU a sessão (revisão 26/11/2026, achado 2) — outra empresa só reaproveita
+ *  a sessão da pessoa se tiver o MESMO segredo, não basta conhecer o Client-Id. O segredo em si nunca é guardado. */
+interface Sessao { jwt: string; csrf: string; expiraEm: number; agent: https.Agent | undefined; cnpjs: Set<string>; prova: string }
+/** Chave do HMAC: aleatória por processo (só compara segredos dentro desta execução; nada é persistido). */
+const CHAVE_PROVA = crypto.randomBytes(32);
+const provaDe = (ctx: SiscomexCtx): string => crypto.createHmac('sha256', CHAVE_PROVA).update(ctx.chave?.clientSecret ? `chave:${ctx.chave.clientSecret}` : 'cert').digest('hex');
 const sessoes = new Map<string, Sessao>(); // key = chaveDaCredencial(ctx) — ver lá
 // O Portal exige ≥ 60 s entre autenticações do mesmo usuário (PLAT-ER2033, desde 24/08/2025).
 // Guardamos a última TENTATIVA por credencial para recusar localmente, com mensagem clara, em vez
@@ -221,7 +227,7 @@ export async function autenticar(
   opts: { ignorarIntervalo?: boolean } = {},
 ): Promise<Sessao> {
   if (mockAtivo()) {
-    const fake: Sessao = { jwt: 'mock-jwt', csrf: 'mock-csrf', expiraEm: Date.now() + 3_600_000, agent: undefined, cnpjs: new Set([ctx.cnpj]) };
+    const fake: Sessao = { jwt: 'mock-jwt', csrf: 'mock-csrf', expiraEm: Date.now() + 3_600_000, agent: undefined, cnpjs: new Set([ctx.cnpj]), prova: provaDe(ctx) };
     sessoes.set(chaveSessao(ctx), fake);
     return fake;
   }
@@ -270,6 +276,7 @@ export async function autenticar(
     expiraEm: exp && !Number.isNaN(Number(exp)) ? Number(exp) : Date.now() + 55 * 60_000,
     agent,
     cnpjs: new Set([ctx.cnpj]),
+    prova: provaDe(ctx),
   };
   sessoes.set(chaveSessao(ctx), sessao);
   return sessao;
@@ -305,7 +312,8 @@ export async function chamar(
   }
   const url = `${BASES[ctx.ambiente]}${path}`;
   let sessao = sessoes.get(chaveSessao(ctx));
-  if (!sessao || sessao.expiraEm - Date.now() <= 60_000) sessao = await autenticar(ctx, transport);
+  // Sessão da pessoa só é reaproveitada com o MESMO segredo; segredo diferente → autentica (e o Portal decide).
+  if (!sessao || sessao.expiraEm - Date.now() <= 60_000 || sessao.prova !== provaDe(ctx)) sessao = await autenticar(ctx, transport);
   sessao.cnpjs.add(ctx.cnpj); // outra empresa da mesma pessoa reaproveitando a sessão
 
   let res = await executar(sessao, metodo, url, body, transport);

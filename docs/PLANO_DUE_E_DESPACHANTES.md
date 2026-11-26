@@ -110,3 +110,30 @@ Memórias relacionadas: `due_cobranca_demonstracao`, `due_pesquisa_2026-11-24`, 
 | 26/11/2026 | 3.4 pesquisado (sem chamar o Portal). A manifestação por veículo e as entregas **já chegam** nos eventos da consulta da DU-E; o CCT acrescentaria impedimento de embarque, saldo por NF-e e situação do MIC — se o perfil IMPEXP tiver acesso (não documentado). |
 | 26/11/2026 | **D2 estendido pelo dono: 3 GETs de leitura no CCT** (due-ruc, estoque por NF-e, MIC). Todos HTTP 200 — perfil IMPEXP tem acesso. Detalhes em `docs/due/CCT_PESQUISA_2026-11-26.md`. |
 | 26/11/2026 | **Situação do MIC no Portal** feita no código (só leitura, sob demanda): botão na lista do MIC → consulta o CCT e mostra situação, RUT, transportador, condutor e placas, apontando divergência de cavalo, reboque/semi, condutor titular e CNPJ do transportador. `mic-portal.check.ts` 11 ✓ (forma real); conferido com o MIC real BR630004123 × resposta real: encontrado, "Concluído", 0 divergências. Sem coluna nova no banco (guardar o resultado / cron fica para depois, com o DBA). Não publicado. |
+
+---
+
+## 7. Achados da revisão adversarial (Fable, 26/11/2026) — veredito: **pode publicar**
+
+Corrigidos antes do deploy:
+- ✅ **A1** "Procurar no Portal" pré-preenchia o campo manual com número recusado (várias / divergente) → não preenche mais; sucesso mostra a mensagem antes de fechar (A13).
+- ✅ **A2** sessão compartilhada reaproveitada só pelo Client-Id → agora exige o mesmo segredo (HMAC por processo); teste novo.
+- ✅ **A5** MIC: condutor comparado só com o CPF → compara com documento do MIC + CPF + RG/cédula do cadastro; aceita o caminhão substituto; a tela lista o que **não** foi comparado. Conferido com o MIC real: o documento do condutor agora é comparado e confere.
+- ✅ **A11** coluna Alerta estourava a lista em 1203 px → o sinal ⚠ foi para dentro da coluna Nº DU-E.
+- ✅ **A12** janela "Informar" sem rolagem → rola por dentro.
+
+Abertos (nenhum bloqueia; ordem de importância):
+| # | Achado | Quando importa |
+|---|---|---|
+| A3 | "Pessoa" = Client-Id, não CPF: a mesma pessoa com uma chave por empresa volta a esbarrar na trava de 60 s; o cron trata PLAT-ER2033 como credencial recusada | quando a mesma pessoa tiver chave em 2+ tenants — trava/orçamento por `chave_cpf_titular`; PLAT-ER2033 = esperar 60 s |
+| A4 | Lógica do cron por pessoa nunca executada (ensaio pula antes dela) | antes de 2 tenants com chave — extrair para função pura com teste |
+| A6 | Alerta congelado depois que o cron para de consultar (averbada > 30 dias, cancelada, > 120 dias) | manter na fila enquanto houver alerta no `json_consulta` |
+| A7 | Empresa sem consulta por ordem alfabética quando a 1ª consome o orçamento da pessoa | volume maior |
+| A8 | Procurar: resposta fora do formato vira "não encontrada" (mensagem enganosa); formato do `href` ainda não visto ao vivo | 1º uso real — separar "vazia" de "não reconhecida" e logar |
+| A9 | "Não encontrada" não diz em que ambiente procurou | tenant em validação |
+| A10 | `aplicarConsultaDue` fora da transação da adoção (500 enganoso, sem corromper) | raro |
+| A14 | Averbada com `data_averbacao` NULL reconsultada até 120 dias | inofensivo |
+| A15 | Falha de rede vira 500 sem log (MIC portal / procurar) | diagnóstico |
+| A16 | Testes que provam menos que o nome (8e sem ambiente/espelho; rollback; reserva por nome de evento) | reforço de teste |
+| A17 | Cabeçalho do cron desatualizado; `--validacao` cortado pelo orçamento de produção | cosmético |
+

@@ -46,9 +46,10 @@ function InformarRegistroModal({ alvo, onClose, onSaved }: { alvo: { id: string;
     try {
       const r = await api.post(`/due/${alvo.id}/procurar-no-portal`);
       const res = r.data?.data?.resultado;
-      if (res === 'adotada') { onSaved(); return; }
-      if (res === 'varias' && r.data?.data?.numeros?.[0]) setNumero(String(r.data.data.numeros[0]));
-      if (res === 'divergente' && r.data?.data?.numero) setNumero(String(r.data.data.numero));
+      // Revisão de 26/11/2026 (achado 1): NUNCA pré-preencher o campo manual com um número que o sistema
+      // acabou de recusar (várias = pode ser a DU-E cancelada; divergente = NF-e diferentes) — um clique em
+      // Salvar levaria o número errado ao processo e ao campo 36 do MIC. O operador digita o que conferir no Portal.
+      if (res === 'adotada') { setAchado({ ok: true, texto: r.data?.message || 'DU-E trazida do Portal.' }); setTimeout(onSaved, 1600); return; }
       setAchado({ ok: false, texto: r.data?.message || 'Nada foi trazido.' });
     } catch (e: any) { setErr(e?.response?.data?.message || 'Erro ao procurar no Portal.'); } finally { setProcurando(false); }
   }
@@ -59,7 +60,7 @@ function InformarRegistroModal({ alvo, onClose, onSaved }: { alvo: { id: string;
   }
   return (
     <div style={scrim}>
-      <div style={{ ...janela, width: 500, padding: 22, display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div style={{ ...janela, width: 500, maxWidth: '100%', maxHeight: '100%', overflowY: 'auto', padding: 22, display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div>
           <div className="id-titulo" style={{ fontSize: 18, fontWeight: 700, color: '#fff' }}>Informar DU-E registrada — {alvo.processo}</div>
           <div style={{ fontSize: 12.5, color: G.muted, marginTop: 4, lineHeight: 1.5 }}>Use quando o despachante (ou você) registrou a DU-E direto no Portal Único. O número volta para o sistema.</div>
@@ -222,13 +223,20 @@ export function DuePage() {
               { key: 'qtd_nfes', label: 'NF-e', width: 80, mono: true, align: 'right', render: (d: any) => d.qtd_nfes },
               { key: 'processo', label: 'Processos', width: 104, mono: true, render: (d: any) => d.processo || '—' },
               { key: 'cliente_nome', label: 'Importador', render: (d: any) => <span style={{ color: G.text }}>{d.cliente_nome || '—'}</span> },
-              { key: 'numero', label: 'Nº DU-E', width: 140, mono: true, render: (d: any) => d.numero ? <span style={{ color: G.text }}>{d.numero}</span> : '—' },
-              // 26/11/2026 (plano 3.2): o que o Portal sinaliza na consulta — sinal + texto, nunca só cor.
-              { key: 'alertas', label: 'Alerta', width: 150, sortValue: (d: any) => (d.alerta_impedido ? 3 : 0) + (d.alerta_bloqueio ? 2 : 0) + (d.alerta_exigencia ? 1 : 0),
-                render: (d: any) => d.alerta_impedido ? <span className="id-situ id-situ--risco"><span className="id-ponto" />Impedida</span>
-                  : d.alerta_bloqueio ? <span className="id-situ id-situ--risco"><span className="id-ponto" />Bloqueio</span>
-                  : d.alerta_exigencia ? <span className="id-situ id-situ--aviso"><span className="id-ponto" />Exigência</span>
-                  : <span style={{ color: G.muted }}>—</span> },
+              // Alerta do Portal (plano 3.2) DENTRO da coluna Nº DU-E: uma coluna própria estourava a lista na tela de
+              // 1203 px (revisão 26/11/2026, achado 11). Sinal + texto curto; o detalhe está na faixa do acompanhamento.
+              { key: 'numero', label: 'Nº DU-E', width: 150, mono: true,
+                sortValue: (d: any) => `${d.alerta_impedido ? 3 : d.alerta_bloqueio ? 2 : d.alerta_exigencia ? 1 : 0}${d.numero || ''}`,
+                render: (d: any) => {
+                  const al = d.alerta_impedido ? { t: 'Impedida de embarque', c: 'var(--id-risco)' } : d.alerta_bloqueio ? { t: 'Bloqueio no Portal', c: 'var(--id-risco)' }
+                    : d.alerta_exigencia ? { t: 'Exigência fiscal ativa', c: 'var(--id-aviso)' } : null;
+                  return (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <span style={{ color: G.text }}>{d.numero || '—'}</span>
+                      {al && <span title={al.t} aria-label={`Alerta: ${al.t}`} style={{ color: al.c, fontWeight: 700, fontFamily: 'inherit' }}>⚠</span>}
+                    </span>
+                  );
+                } },
               { key: 'ambiente', label: 'Ambiente', width: 100, render: (d: any) => <Ambiente amb={d.ambiente} compacto /> },
               { key: 'status', label: 'Situação', width: 196, sortValue: (d: any) => situacao(d.status).label, render: (d: any) => <SeloSituacao status={d.status} teste={d.ambiente !== 'producao' && !!d.numero} semSufixo /> },   // neutro em validação; "teste" já está na coluna Ambiente
               { key: 'valor', label: 'Valor', width: 132, mono: true, align: 'right', sortValue: (d: any) => Number(d.valor || 0), render: (d: any) => fmtValor(d.valor, d.moeda || 'BRL') },

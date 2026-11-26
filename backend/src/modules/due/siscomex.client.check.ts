@@ -179,6 +179,16 @@ async function main(): Promise<void> {
   try { await chamar('GET', '/due/api/ext/due', undefined, empA, t6d.transport); } catch (e) { erro6d = e; }
   check('invalidar pelo CNPJ de quem usou derruba a sessão compartilhada; a trava de 60 s da pessoa segue (429 local)', erro6d instanceof SiscomexError && erro6d.status === 429, erro6d instanceof Error ? erro6d.message : String(erro6d));
 
+  // Revisão 26/11/2026 (achado 2): conhecer o Client-Id NÃO basta para usar a sessão da pessoa — precisa do mesmo segredo.
+  limparSessoes();
+  const t6e = criarTransporte();
+  await chamar('GET', '/due/api/ext/due', undefined, empA, t6e.transport);
+  const empIntrusa: SiscomexCtx = { ...empB, chave: { clientId: 'client-joao', clientSecret: 'segredo-ERRADO' } };
+  let erro6e: unknown = null; let resp6e: any = null;
+  try { resp6e = await chamar('GET', '/due/api/ext/due', undefined, empIntrusa, t6e.transport); } catch (e) { erro6e = e; }
+  check('mesmo Client-Id com segredo DIFERENTE não reaproveita a sessão (tem de autenticar — aqui, barrado pela trava de 60 s)',
+    resp6e === null && erro6e instanceof SiscomexError && erro6e.status === 429, `resp=${JSON.stringify(resp6e?.json)} erro=${erro6e instanceof Error ? erro6e.message : String(erro6e)}`);
+
   console.log(falhas === 0 ? '\nTODOS OS CENÁRIOS OK' : `\n${falhas} FALHA(S)`);
   process.exit(falhas === 0 ? 0 : 1);
 }

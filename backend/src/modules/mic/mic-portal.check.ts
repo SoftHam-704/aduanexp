@@ -5,7 +5,7 @@
  * A resposta usada tem a FORMA REAL devolvida pelo Portal em 26/11/2026 (consulta do MIC de uma viagem da
  * Colorado, produção), com número, placas, condutor e CNPJ trocados por valores fictícios.
  */
-import { caminhoConsultaMic, compararMic, interpretarRespostaMic, NossoMic } from './mic-portal';
+import { caminhoConsultaMic, compararMic, interpretarRespostaMic, naoComparados, NossoMic } from './mic-portal';
 
 let falhas = 0;
 function check(nome: string, cond: boolean, detalhe = ''): void {
@@ -34,7 +34,7 @@ const respostaReal = {
 
 const nosso: NossoMic = {
   numero: 'BR000000123', data: '2026-11-19', cavalo: 'aaa-1a11', reboques: ['BBB2B22'],
-  condutorDocumento: '1.234.567', transportadorCnpj: '11.222.333/0001-81',
+  condutorDocumentos: ['1.234.567'], transportadorCnpj: '11.222.333/0001-81',
 };
 
 console.log('1) caminho da consulta');
@@ -53,12 +53,21 @@ const dCavalo = compararMic({ ...nosso, cavalo: 'ZZZ9Z99' }, respostaReal.docume
 check('placa do cavalo diferente → 1 divergência', dCavalo.length === 1 && dCavalo[0].campo === 'Placa do cavalo' && dCavalo[0].portal === 'AAA1A11', JSON.stringify(dCavalo));
 const dReb = compararMic({ ...nosso, reboques: [] }, respostaReal.documentosTransporte[0]);
 check('reboque no Portal e não aqui → divergência', dReb.length === 1 && dReb[0].campo.startsWith('Reboque') && dReb[0].aqui === '—', JSON.stringify(dReb));
-const dCond = compararMic({ ...nosso, condutorDocumento: '7654321' }, respostaReal.documentosTransporte[0]);
+const dCond = compararMic({ ...nosso, condutorDocumentos: ['7654321'] }, respostaReal.documentosTransporte[0]);
 check('condutor diferente → divergência', dCond.length === 1 && dCond[0].campo === 'Documento do condutor', JSON.stringify(dCond));
 const dTr = compararMic({ ...nosso, transportadorCnpj: '99888777000166' }, respostaReal.documentosTransporte[0]);
 check('transportador diferente → divergência', dTr.length === 1 && dTr[0].campo === 'CNPJ do transportador', JSON.stringify(dTr));
-const dVazio = compararMic({ ...nosso, cavalo: null, condutorDocumento: null, transportadorCnpj: null, reboques: ['BBB2B22'] }, respostaReal.documentosTransporte[0]);
+const dVazio = compararMic({ ...nosso, cavalo: null, condutorDocumentos: [], transportadorCnpj: null, reboques: ['BBB2B22'] }, respostaReal.documentosTransporte[0]);
 check('dado que falta AQUI não vira divergência inventada (só o que dá para comparar)', dVazio.length === 0, JSON.stringify(dVazio));
+const nc = naoComparados({ ...nosso, cavalo: null, condutorDocumentos: [], transportadorCnpj: null, reboques: ['BBB2B22'] }, respostaReal.documentosTransporte[0]);
+check('…e a tela é avisada do que NÃO foi comparado (não diz "tudo confere")', nc.join() === 'placa do cavalo,documento do condutor,CNPJ do transportador', nc.join());
+check('tudo preenchido → nada fica sem comparar', naoComparados(nosso, respostaReal.documentosTransporte[0]).length === 0);
+
+console.log('3b) revisão 26/11/2026 — achado 5');
+const dCpfECedula = compararMic({ ...nosso, condutorDocumentos: ['123.456.789-01', '1.234.567'] }, respostaReal.documentosTransporte[0]);
+check('MIC com CPF e cadastro com a cédula: Portal com a cédula NÃO acusa divergência', dCpfECedula.length === 0, JSON.stringify(dCpfECedula));
+const dSubst = compararMic({ ...nosso, cavalo: 'ZZZ9Z99', substituto: 'AAA1A11' }, respostaReal.documentosTransporte[0]);
+check('viagem saiu com o caminhão SUBSTITUTO: não acusa a placa do cavalo', dSubst.length === 0, JSON.stringify(dSubst));
 
 console.log('4) MIC que o Portal não tem');
 const nao = interpretarRespostaMic(nosso, { documentosTransporte: [], mensagens: [{ codigo: 'CCTR-ER0000', mensagem: 'Documento não encontrado.' }] });

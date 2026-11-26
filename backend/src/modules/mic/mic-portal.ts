@@ -28,8 +28,11 @@ export interface NossoMic {
   numero: string;
   data: string | null;               // YYYY-MM-DD
   cavalo: string | null;
+  substituto?: string | null;        // caminhão substituto (a viagem pode ter saído com ele)
   reboques: string[];                // reboque + semi
-  condutorDocumento: string | null;  // titular
+  /** Documentos conhecidos do condutor titular: o do MIC + CPF e RG/cédula do cadastro (revisão 26/11, achado 5).
+   *  O Portal costuma trazer a cédula (motorista paraguaio), e o MIC guarda o CPF — comparar só um dava falso alarme. */
+  condutorDocumentos: string[];
   transportadorCnpj: string | null;
 }
 export interface Divergencia { campo: string; aqui: string; portal: string }
@@ -39,15 +42,27 @@ export function compararMic(nosso: NossoMic, doc: any): Divergencia[] {
   const d: Divergencia[] = [];
   const v = doc?.veiculoRodoviario || {};
   const pCavalo = placa(v?.veiculo?.placa);
-  if (nosso.cavalo && pCavalo && placa(nosso.cavalo) !== pCavalo) d.push({ campo: 'Placa do cavalo', aqui: placa(nosso.cavalo), portal: pCavalo });
+  const cavalosAqui = [nosso.cavalo, nosso.substituto].map(placa).filter(Boolean);
+  if (cavalosAqui.length && pCavalo && !cavalosAqui.includes(pCavalo)) d.push({ campo: 'Placa do cavalo', aqui: cavalosAqui.join(' ou '), portal: pCavalo });
   const rPortal = (Array.isArray(v?.reboques) ? v.reboques : []).map((r: any) => placa(r?.placa)).filter(Boolean).sort();
   const rAqui = nosso.reboques.map(placa).filter(Boolean).sort();
   if ((rAqui.length || rPortal.length) && rAqui.join(',') !== rPortal.join(',')) d.push({ campo: 'Reboque / semirreboque', aqui: rAqui.join(', ') || '—', portal: rPortal.join(', ') || '—' });
   const dPortal = docu(v?.veiculo?.documentoCondutor);
-  if (nosso.condutorDocumento && dPortal && docu(nosso.condutorDocumento) !== dPortal) d.push({ campo: 'Documento do condutor', aqui: docu(nosso.condutorDocumento), portal: dPortal });
+  const docsAqui = [...new Set(nosso.condutorDocumentos.map(docu).filter(Boolean))];
+  if (docsAqui.length && dPortal && !docsAqui.includes(dPortal)) d.push({ campo: 'Documento do condutor', aqui: docsAqui.join(' / '), portal: dPortal });
   const tPortal = cnpj(doc?.cpfCnpjTransportador);
   if (nosso.transportadorCnpj && tPortal && cnpj(nosso.transportadorCnpj) !== tPortal) d.push({ campo: 'CNPJ do transportador', aqui: cnpj(nosso.transportadorCnpj), portal: tPortal });
   return d;
+}
+
+/** O que NÃO deu para comparar porque falta aqui (ou no Portal) — a tela diz isso em vez de "tudo confere". */
+export function naoComparados(nosso: NossoMic, doc: any): string[] {
+  const v = doc?.veiculoRodoviario || {};
+  const n: string[] = [];
+  if (![nosso.cavalo, nosso.substituto].some((x) => placa(x)) || !placa(v?.veiculo?.placa)) n.push('placa do cavalo');
+  if (!nosso.condutorDocumentos.some((x) => docu(x)) || !docu(v?.veiculo?.documentoCondutor)) n.push('documento do condutor');
+  if (!cnpj(nosso.transportadorCnpj) || !cnpj(doc?.cpfCnpjTransportador)) n.push('CNPJ do transportador');
+  return n;
 }
 
 /** Caminho da consulta: `documentos` = "NUMERO,DD-MM-AAAA" (formato da spec cct-ext.json; data do exemplo oficial). */
@@ -59,7 +74,7 @@ export function caminhoConsultaMic(numero: string, dataIso: string): string {
 export type ResultadoMicPortal =
   | { encontrado: false; mensagens: string[] }
   | { encontrado: true; situacao: string; rut: string | null; dataEmissao: string | null; transportadorCnpj: string | null;
-      condutor: string | null; cavalo: string | null; reboques: string[]; divergencias: Divergencia[]; mensagens: string[] };
+      condutor: string | null; cavalo: string | null; reboques: string[]; divergencias: Divergencia[]; nao_comparados: string[]; mensagens: string[] };
 
 async function carregarNosso(db: TenantDB, id: string): Promise<NossoMic | null> {
   const m = (await db.query(`
@@ -67,13 +82,17 @@ async function carregarNosso(db: TenantDB, id: string): Promise<NossoMic | null>
       FROM mic m LEFT JOIN transportadoras tr ON tr.id = m.transportadora_id WHERE m.id = $1`, [id])).rows[0];
   if (!m) return null;
   const vs = (await db.query(`SELECT papel, placa FROM mic_veiculos WHERE mic_id = $1`, [id])).rows;
-  const ms = (await db.query(`SELECT papel, documento FROM mic_motoristas WHERE mic_id = $1`, [id])).rows;
+  const ms = (await db.query(`
+    SELECT mm.papel, mm.documento, mo.cpf AS cad_cpf, mo.rg_cedula AS cad_rg
+      FROM mic_motoristas mm LEFT JOIN motoristas mo ON mo.id = mm.motorista_id WHERE mm.mic_id = $1`, [id])).rows;
+  const tit = ms.find((x: any) => x.papel === 'titular');
   return {
     numero: String(m.numero || '').trim(),
     data: m.data || null,
     cavalo: vs.find((v: any) => v.papel === 'cavalo')?.placa || null,
+    substituto: vs.find((v: any) => v.papel === 'substituto')?.placa || null,
     reboques: vs.filter((v: any) => v.papel === 'reboque' || v.papel === 'semi').map((v: any) => v.placa).filter(Boolean),
-    condutorDocumento: ms.find((x: any) => x.papel === 'titular')?.documento || null,
+    condutorDocumentos: tit ? [tit.documento, tit.cad_cpf, tit.cad_rg].filter(Boolean) : [],
     transportadorCnpj: m.tr_cnpj || null,
   };
 }
@@ -111,6 +130,7 @@ export function interpretarRespostaMic(nosso: NossoMic, resposta: any): Resultad
     cavalo: placa(v?.veiculo?.placa) || null,
     reboques: (Array.isArray(v?.reboques) ? v.reboques : []).map((x: any) => placa(x?.placa)).filter(Boolean),
     divergencias: compararMic(nosso, doc),
+    nao_comparados: naoComparados(nosso, doc),
     mensagens,
   };
 }

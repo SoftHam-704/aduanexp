@@ -120,7 +120,10 @@ function MicPortalModal({ mic, onClose }: { mic: { id: string; numero: string };
             {linha('Reboque / semi', (d.reboques || []).join(', '))}
           </div>
           {d.divergencias.length === 0 ? (
-            <div style={{ fontSize: 13, color: G.green }}>✓ Placas, condutor e transportador conferem com este MIC (o que está preenchido aqui).</div>
+            <div style={{ fontSize: 13, color: G.green, lineHeight: 1.5 }}>
+              ✓ {(d.nao_comparados || []).length ? 'O que deu para comparar confere com este MIC.' : 'Placas, condutor e transportador conferem com este MIC.'}
+              {(d.nao_comparados || []).length > 0 && <div style={{ color: G.mustard, fontSize: 12.5 }}>Não comparado (falta neste MIC ou no Portal): {d.nao_comparados.join(', ')}.</div>}
+            </div>
           ) : (
             <div style={{ border: `1px solid ${G.mustard}`, borderRadius: 10, padding: '10px 12px' }}>
               <div style={{ fontSize: 13, fontWeight: 700, color: G.mustard, marginBottom: 6 }}>⚠ O Portal tem dados diferentes deste MIC</div>
