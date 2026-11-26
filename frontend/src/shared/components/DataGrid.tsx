@@ -76,9 +76,9 @@ export function DataGrid<T = any>({ columns, rows, rowKey, actions, actionsWidth
   const border = 'var(--ae-border)', subtle = 'var(--ae-text-subtle)', muted = 'var(--ae-text-muted)', accent = 'var(--ae-accent-bright)';
   const colSpan = columns.length + (actions ? 1 : 0);
   const sticky = maxHeight != null || fill;
-  const thSticky = sticky ? { position: 'sticky' as const, top: 0, zIndex: 1, background: 'var(--ae-panel-solid, #06243c)' } : {};
+  const thSticky = sticky ? { position: 'sticky' as const, top: 0, zIndex: 1, background: 'var(--ae-head-solid, #062238)' } : {};
   const footerMap = footer ? footer(rows) : null;
-  const tdFoot: CSSProperties = { position: 'sticky', bottom: 0, zIndex: 1, background: 'var(--ae-panel-solid, #06243c)', borderTop: `1px solid ${border}`, padding: '9px 14px', fontFamily: mono, fontWeight: 700, color: 'var(--ae-text)', whiteSpace: 'nowrap' };
+  const tdFoot: CSSProperties = { position: 'sticky', bottom: 0, zIndex: 1, background: 'var(--ae-head-solid, #062238)', borderTop: `1px solid ${border}`, padding: '9px 14px', fontFamily: mono, fontWeight: 700, color: 'var(--ae-text)', whiteSpace: 'nowrap' };
   // 26/11/2026 — colunas truncadas: a tabela é `table-layout: fixed` a 100%; quando a soma das colunas de largura
   // fixa passava da largura disponível, a coluna FLEXÍVEL (nome do cliente/importador) era espremida até sumir.
   // Agora a tabela tem LARGURA MÍNIMA = colunas fixas + um piso legível por coluna flexível + ações; se a área for
@@ -136,7 +136,7 @@ export function DataGrid<T = any>({ columns, rows, rowKey, actions, actionsWidth
                 acrescentar colunas (Peso br./Peso lq.), o grid passou a rolar na horizontal e o
                 botão de excluir saiu do campo visível — o dono ficou preso achando que ele não
                 existia. Ação nunca pode depender de rolagem. */}
-            {actions && <th style={{ borderBottom: `1px solid ${border}`, width: actionsWidth, ...thSticky, position: 'sticky', right: 0, zIndex: 2, background: 'var(--ae-panel-solid, #06243c)' }} />}
+            {actions && <th style={{ borderBottom: `1px solid ${border}`, width: actionsWidth, ...thSticky, position: 'sticky', right: 0, zIndex: 2, background: 'var(--ae-head-solid, #062238)' }} />}
           </tr>
         </thead>
         <tbody>
@@ -157,7 +157,7 @@ export function DataGrid<T = any>({ columns, rows, rowKey, actions, actionsWidth
                 </td>
                 );
               })}
-              {actions && <td style={{ padding: '8px 14px', textAlign: 'right', whiteSpace: 'nowrap', position: 'sticky', right: 0, zIndex: 1, background: 'var(--ae-panel-solid, #06243c)' }}>{actions(row)}</td>}
+              {actions && <td style={{ padding: '8px 14px', textAlign: 'right', whiteSpace: 'nowrap', position: 'sticky', right: 0, zIndex: 1, background: 'var(--ae-head-solid, #062238)' }}>{actions(row)}</td>}
             </tr>
             );
           })}

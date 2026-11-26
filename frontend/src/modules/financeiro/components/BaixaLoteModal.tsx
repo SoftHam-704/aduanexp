@@ -23,7 +23,7 @@ const primeiroDiaMes = () => { const d = new Date(); return new Date(d.getFullYe
 
 const fInp: React.CSSProperties = { padding: '7px 10px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 13, background: G.input, color: G.text, outline: 'none' };
 const btn: React.CSSProperties = { padding: '9px 16px', border: 'none', borderRadius: 8, fontWeight: 700, fontSize: 13, cursor: 'pointer' };
-const th: React.CSSProperties = { padding: '8px 10px', textAlign: 'left', color: G.muted, fontSize: 10.5, textTransform: 'uppercase', letterSpacing: '.05em', borderBottom: `1px solid ${G.border}`, position: 'sticky', top: 0, background: G.panelSolid, zIndex: 1 };
+const th: React.CSSProperties = { padding: '8px 10px', textAlign: 'left', color: G.muted, fontSize: 10.5, textTransform: 'uppercase', letterSpacing: '.05em', borderBottom: `1px solid ${G.border}`, position: 'sticky', top: 0, background: 'var(--ae-head-solid, #062238)', zIndex: 1 };
 const td: React.CSSProperties = { padding: '7px 10px', color: G.text, fontSize: 12.5, borderBottom: `1px solid var(--ae-hairline, rgba(174,191,206,.08))` };
 
 export function BaixaLoteModal({ onClose, onFeito }: { onClose: () => void; onFeito: () => void }) {

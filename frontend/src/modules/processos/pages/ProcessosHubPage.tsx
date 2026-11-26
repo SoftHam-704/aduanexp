@@ -2031,7 +2031,7 @@ function FilaEmissaoModal({ onClose }: { onClose: () => void }) {
       )}
       {!loading && rows.length > 0 && (
         <div style={{ maxHeight: '60vh', overflowY: 'auto', border: `1px solid ${G.border}`, borderRadius: 10 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr 1.4fr 140px 110px', gap: 8, padding: '8px 12px', borderBottom: `1px solid ${G.border}`, fontSize: 12, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.05em', color: G.subtle, position: 'sticky', top: 0, background: G.panelSolid }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr 1.4fr 140px 110px', gap: 8, padding: '8px 12px', borderBottom: `1px solid ${G.border}`, fontSize: 12, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.05em', color: G.subtle, position: 'sticky', top: 0, background: 'var(--ae-head-solid, #062238)' }}>
             <span>Processo</span><span>Fornecedor</span><span>Cliente</span><span>Nº Nota</span><span></span>
           </div>
           {rows.map((r, idx) => (

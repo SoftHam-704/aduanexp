@@ -79,6 +79,7 @@
   /* ── tokens do app redefinidos (componentes compartilhados herdam) ── */
   --ae-panel: var(--id-cartao);
   --ae-panel-solid: var(--id-cartao);
+  --ae-head-solid: var(--id-cartao);
   --ae-surface: var(--id-cartao-2);
   --ae-border: var(--id-borda);
   --ae-hairline: rgba(42, 58, 60, 0.6);

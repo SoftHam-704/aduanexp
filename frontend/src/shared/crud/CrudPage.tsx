@@ -312,7 +312,7 @@ export function CrudPage({ module }: { module: CrudModule }) {
                 {module.columns.map((col) => {
                   const on = sort?.key === col.key;
                   return (
-                    <th key={col.key} style={{ padding: 0, borderBottom: `1px solid ${C.border}`, borderRight: `1px solid var(--ae-grid, rgba(174,191,206,.07))`, position: 'sticky', top: 0, zIndex: 1, background: C.panel, width: larguraCol(col.key) }}>
+                    <th key={col.key} style={{ padding: 0, borderBottom: `1px solid ${C.border}`, borderRight: `1px solid var(--ae-grid, rgba(174,191,206,.07))`, position: 'sticky', top: 0, zIndex: 1, background: 'var(--ae-head-solid, #062238)', width: larguraCol(col.key) }}>
                       <div onClick={() => toggleSort(col.key)} title="Ordenar"
                         style={{ display: 'flex', alignItems: 'center', justifyContent: col.align === 'right' ? 'flex-end' : 'flex-start', gap: 5, padding: '11px 14px', cursor: 'pointer', userSelect: 'none', fontFamily: mono, fontSize: 9.5, textTransform: 'uppercase', letterSpacing: '.08em', color: on ? C.text : C.subtle }}>
                         {col.label}<span style={{ color: C.accentBright, fontSize: 10, width: 8 }}>{on ? (sort!.dir === 'asc' ? '▲' : '▼') : ''}</span>
@@ -324,7 +324,7 @@ export function CrudPage({ module }: { module: CrudModule }) {
                     </th>
                   );
                 })}
-                <th style={{ borderBottom: `1px solid ${C.border}`, width: 172, position: 'sticky', top: 0, zIndex: 1, background: C.panel }} />
+                <th style={{ borderBottom: `1px solid ${C.border}`, width: 172, position: 'sticky', top: 0, zIndex: 1, background: 'var(--ae-head-solid, #062238)' }} />
               </tr>
             </thead>
             <tbody>
