@@ -13,7 +13,7 @@ Menu **Exportação › Fatura Agregada**.
 4. Clique em **Processar (somatória)** — o sistema soma volumes, pesos, valor e junta marcas/espécies.
 5. Confira e clique em **Salvar Fatura**.
 
-⚠️ **Atenção:** em fatura nova aparecem **só os processos que ainda não têm Fatura Comercial**. Abrindo uma fatura já gravada, a lista mostra **apenas os processos dela**. Ao salvar, o número é gravado no campo "Fatura Comercial" de cada processo.
+⚠️ **Atenção:** em fatura nova aparecem **só os processos que ainda não estão em nenhuma Fatura Agregada**. Quem já tem um número de fatura **digitado à mão** no processo **continua aparecendo**, marcado com o aviso **nº anotado: …** — o texto digitado não esconde o processo. Abrindo uma fatura já gravada, a lista mostra **apenas os processos dela**. Ao salvar, o número é gravado no campo "Fatura Comercial" de cada processo.
 
 ## A numeração da fatura
 
@@ -21,7 +21,9 @@ A sequência é **própria de cada ano e volta ao 1 na virada** — a fatura seg
 
 ⚠️ O número é editável. Se você digitar algo fora do padrão `NN/AAAA`, a sugestão automática ignora aquele registro em vez de travar — mas o próximo número pode sair diferente do esperado.
 
-💡 As **marcas** e **espécies** vêm do campo correspondente na aba **Volumes** de cada processo.
+💡 O total **Marcas** e **Espécies** vem do campo correspondente na aba **Volumes** de cada processo. Já a **marca de cada linha** da Fatura Comercial vem da **nota de entrada** (e do cadastro do fornecedor).
+
+💡 O formulário tem o campo **Prazo de pagamento** (ex.: `AL CONTADO`, `30 DÍAS`). Quando preenchido, ele sai no fim da Fatura Comercial, na faixa **INCOTERM / PLAZO DE PAGO** (só aparece o que tiver valor).
 
 ⚠️ **A fatura é o último documento do fluxo.** A ordem real é `processo → NF-e 7501 → MIC → CRT → fatura`. Preencher o número da fatura antes disso é antecipação — na NF-e ele nem aparece.
 
@@ -29,7 +31,7 @@ A sequência é **própria de cada ano e volta ao 1 na virada** — a fatura seg
 
 Cada linha da Fatura Comercial usa a medida **comercial** do item: **quantidade, unidade e preço unitário do que foi vendido** (peças, caixas, m²). Por isso `quantidade × preço unitário` **fecha exatamente** com o total da linha.
 
-O **peso** não entra na linha — ele aparece nos totais (**Peso bruto total** e **Peso líq. total**), que é onde a aduana o procura.
+A coluna **Validade** existe na impressão, mas sai **em branco**. O **peso** não entra na linha — ele aparece nos totais (**Peso bruto total** e **Peso líq. total**), que é onde a aduana o procura.
 
 > 💡 O mesmo item costuma ter duas medidas (ex.: `100 PEC` comercial e `129 KG` tributável). A fatura é documento de **venda**, então mostra a comercial. A NF-e carrega as duas.
 
@@ -40,7 +42,7 @@ Na lista, cada fatura tem três botões:
 
 | Botão | O que é |
 |---|---|
-| **Imprimir Fatura** 🖨️ | A **Fatura Comercial** — documento com cabeçalho da exportadora, remetente/destinatário, itens **agrupados por NCM** (com subtotais), totais, valor por extenso e assinatura |
+| **Imprimir Fatura** 🖨️ | A **Fatura Comercial** — documento com cabeçalho da exportadora, remetente/destinatário, itens **agrupados por NCM** (com subtotais; colunas Quant, Und, Lote, Validade, Produto, Marca, Vl. Unit. e Total), totais, faixa INCOTERM / PLAZO DE PAGO, valor por extenso e assinatura |
 | **P.List** 📋 | O **Pack List** — lista corrida de todos os itens com **código de barras**, NCM, lote e preço; rodapé com quantidades, marcas e pesos |
 | **Remision** 🌐 | O **remito paraguaio** — é o **mesmo Pack List**, com o valor por extenso em **inglês** |
 

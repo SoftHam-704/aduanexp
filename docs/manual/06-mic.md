@@ -10,7 +10,7 @@ Menu **Exportação › MIC**.
 
 ## Passo a passo — criar um MIC
 1. Clique em **Novo MIC**.
-2. O número já vem preenchido (Cód. AANT + sequência de 5 dígitos, ex.: `BR000003910`).
+2. O número já vem preenchido (Cód. AANT + sequência, sempre com **11 caracteres** no total, ex.: `BR000003910`).
 3. Preencha o cabeçalho: data, transportadora, veículo (cavalo/reboque/semi/substituto), motorista(s), moeda.
 4. No painel **NF-es autorizadas · selecione a carga**, marque as notas que vão neste caminhão.
 5. Clique em **Preencher dados das notas** — o sistema soma pesos, volumes e valores.
@@ -27,7 +27,7 @@ Menu **Exportação › MIC**.
 
 ## A numeração do MIC
 
-O número tem duas partes: o **Cód. AANT** da empresa (fixo, cadastrado em Configurações) e uma **sequência de 5 dígitos**.
+O número tem duas partes: o **Cód. AANT** da empresa (fixo, cadastrado em Configurações) e uma **sequência**. O número inteiro tem sempre **11 caracteres**, então a sequência ocupa o que sobra do prefixo AANT: um prefixo de 6 caracteres deixa **5 dígitos**; um de 5 caracteres deixa **6 dígitos**. Sem Cód. AANT cadastrado, a sequência usa 5 dígitos.
 
 A sequência fica em **Configurações › Transporte**, no campo **Próximo nº do MIC**. Ao gravar um MIC, o contador **avança sozinho** — você só mexe nele para retomar uma numeração antiga.
 
@@ -86,8 +86,7 @@ FAT. COM: 57/2026
 **RG / Cédula** do cadastro do motorista: ela ocupa a linha do RG e o CPF fica vazio, que é
 exatamente o que a aduana espera ver.
 
-💡 **A DU-E** vem do campo **DU-E nº** dentro do próprio MIC (aba do formulário). Enquanto a DU-E
-não é registrada pelo módulo próprio, é ali que você digita o número — e ele sai no campo 36.
+💡 **A DU-E** sai do **processo**: o campo 36 usa primeiro o número da DU-E (ou a chave da DU-E) dos **processos das NF-es deste MIC** — o que a DU-E de produção grava sozinha. Só se nenhum processo tiver DU-E é que vale o campo **DU-E nº (digitado · sai no campo 36 do MIC)**, dentro do próprio formulário do MIC, onde você pode digitar o número à mão.
 
 ## Verso do MIC (página 2)
 É **texto fixo** e sai sozinho na impressão, mas vale saber o que ele é, porque a fiscalização

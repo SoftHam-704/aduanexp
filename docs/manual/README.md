@@ -18,7 +18,14 @@ Guia prático do AduanExp, o sistema de exportação aduaneira da SoftHam. Escri
 9. [Financeiro](09-financeiro.md) — contas a pagar/receber, livro caixa
 10. [Configurações e E-mail](10-config-email.md) — empresa, certificado, numeração, envio de documentos
 11. [Chaveamento de Notas](11-chaveamento.md) — a prova de fim específico apresentada à SEFAZ
-12. [DU-E](12-due.md) — Declaração Única de Exportação: registro no Siscomex e averbação de embarque
+12. [DU-E](12-due.md) — Declaração Única de Exportação: registro no Siscomex, retificação e averbação
+13. [MDF-e](13-mdfe.md) — manifesto do trecho brasileiro: encerrar, incluir condutor/documento, trocar veículo
+14. [Devolução](14-devolucao.md) — NF-e de devolução de compra
+15. [Factura Proforma](15-proforma.md) — proposta comercial avulsa e leitura do orçamento por IA (Magic Load)
+16. [Mapa de Entradas](16-mapa-entradas.md) — saldo das notas de compra e o prazo do fim específico
+17. [Relatórios](17-relatorios.md) — os cinco relatórios do menu Relatórios
+18. [Envio ao Contador](18-envio-contador.md) — mandar os XMLs do período ao contador
+19. [Auditoria Trib.](19-auditoria-trib.md) — conferência do que foi gravado × o que foi transmitido
 
 ## Como este manual funciona
 
@@ -45,6 +52,6 @@ Isso existe porque este manual **alimenta a IRIS** e vira **vídeo publicado**: 
 
 **`E2`** — Primeiros passos, Cadastros, Compras, Financeiro e Configurações seguem escritos a partir do código. **As impressões do MIC e do CRT** também: existem em código e têm especificação campo a campo em `docs/IMPRESSAO_MIC_CRT.md`, mas não foram vistas na tela.
 
-**Ainda não escrito:** o capítulo da **DU-E** (o backend está pronto e travado, sem tela).
+**Revisado em 26/11/2026:** os capítulos 01 a 12 foram conferidos contra o código de 26/11 e corrigidos onde estavam defasados (login, painel inicial, **menu lateral**, numeração da NF-e, MIC/DU-E, Fatura, Financeiro, Configurações). O capítulo 12 (DU-E) foi reescrito (uma DU-E por CRT, credencial por chave de acesso, retificação, LPCO). Os capítulos **13 a 19** são novos desta data — MDF-e, Devolução, Proforma, Mapa de Entradas, Relatórios, Envio ao Contador e Auditoria Trib. Tudo o que foi escrito ou reescrito em 26/11 é **`E2`** (lido no código, não dirigido ao vivo): o manual diz isso no rodapé de cada capítulo.
 
-> Documento vivo — cresce conforme novos módulos entram no ar. Última atualização: **03/08/2026**.
+> Documento vivo — cresce conforme novos módulos entram no ar. Última atualização: **26/11/2026**.

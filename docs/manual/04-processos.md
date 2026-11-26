@@ -3,18 +3,20 @@
 ## O que é
 O **processo** é o coração do AduanExp — é cada operação de exportação. Ele nasce dentro de um **Memorando** (o processo-mãe, que agrupa processos de um mesmo contexto) e reúne tudo: o importador, a rota, os itens, os pesos, os valores e os documentos gerados (NF-e, MIC, CRT, fatura, DU-E).
 
-> 💡 **O número do processo é o mesmo número da NF-e de exportação.**
+> 💡 **Na primeira emissão, a NF-e normalmente sai com o número do processo** — mas isso não é regra fixa: o campo **Nº Nota Export.** permite fixar outro número à mão, e na reemissão o número vem da sequência fiscal (veja *A numeração*, no final deste capítulo). Na lista, **Nº Processo** e **Nº NF-e** são colunas separadas.
 
 ## Como chegar
-Menu **Exportação › Processos** (Hub de Processos).
+Menu lateral **Exportação › Processos** (rota `/exportacao/processos`). Título da tela: **Processos de Exportação** (sobretítulo *Memorando → Processo*).
 
-## A tela (Hub de Processos)
+## A tela
+No topo ficam: o **seletor de ano** (setas ao lado do ano), a **busca** (fornecedor, referência, nº do processo ou nº da NF-e), os chips de resumo **Memorandos**, **Processos**, **Exportado** (valor) e **Peso**, o botão **Fila de Emissão** e o botão **Novo Memorando**.
+
 Funciona como **mãe e filho**:
 - À esquerda/encima, os **Memorandos**.
 - Ao selecionar um memorando, aparecem os **Processos** dele.
 - Ao abrir um processo, você vê os detalhes e os documentos ligados a ele.
 
-`[print: Hub de Processos — memorando e processos]`
+`[print: Processos de Exportação — memorando e processos]`
 
 ## Campos principais do processo
 | Campo | O que é |
@@ -25,7 +27,7 @@ Funciona como **mãe e filho**:
 | **Itens** | Os produtos: quantidade, peso, valor (origem da NF-e) |
 | **Volumes** | Quantidade de volumes, **espécie** e **marca** (alimentam a Fatura e o MIC) |
 | **Totais** | Valor dos produtos e da nota |
-| **Aba DUE/CRT** | Registro de exportação, chave da DU-E, nº da fatura, MIC e CRT |
+| **Aba DUE / CRT** | **DU-E nº**, **DU-E (chave de acesso)**, **MIC nº**, **CRT nº**, **Fatura comercial nº** e **Declaração de despacho** |
 
 ⚠️ **Atenção ao corredor:** ele define o **checklist de documentos**. Rodoviário (Ponta Porã/Corumbá) usa **MIC/CRT**; rota fluvial usa **Conhecimento Aquaviário**.
 
@@ -45,10 +47,13 @@ Os itens saem das notas de compra que já estão no sistema:
 
 Cada processo mostra a faixa **Documentos exigidos**, derivada do **corredor**, com um contador de obrigatórios prontos.
 
-- **NF-e, DU-E, MIC e CRT** marcam **sozinhos** quando o documento existe no sistema — você não clica em "Marcar".
+- **NF-e, DU-E, MIC e CRT** marcam **sozinhos** — você não clica em "Marcar". A NF-e marca quando está autorizada; MIC e CRT, quando o documento existe no sistema. A **DU-E** só marca se o processo tiver o **DU-E nº** (gravado automaticamente apenas por uma DU-E registrada em **produção**) ou a **DU-E (chave de acesso)** digitada na aba DUE / CRT. DU-E em rascunho ou registrada só em **validação** **não** marca o item.
 - Os demais (Fatura, Packing, Certificado de Origem) são marcados à mão, porque são providenciados fora.
 
 ⚠️ **NF-e em `PROCESSANDO` não marca como pronta** — o checklist mostra *"transmitindo à SEFAZ…"*. Só a **autorizada** conta.
+
+## O modal "Processo Nº X · dados e emissão"
+Abre pelo botão **Dados do processo / Emitir NF-e**. As seções ficam em **abas na lateral esquerda** do modal: **Cabeçalho** (campos em grade: nº da nota, corredor, modal, tipo de exportação, regime, Incoterm, país destino, aduanas), **Transportador**, **DUE / CRT**, **Volumes** e **Dados adicionais**. O selo no topo indica *NF-e pendente* ou *NF-e emitida*.
 
 ## O fluxo a partir do processo
 Com o processo montado, a jornada segue assim:
@@ -58,9 +63,11 @@ Com o processo montado, a jornada segue assim:
 3. Agrupar MICs num **CRT** (capítulo [CRT](07-crt.md)).
 4. Consolidar processos numa **Fatura Comercial** (capítulo [Fatura](08-fatura.md)).
 5. Montar o **Chaveamento** para a SEFAZ (capítulo [Chaveamento](11-chaveamento.md)).
-6. Registrar a **DU-E** no Siscomex *(em implementação)*.
+6. Registrar a **DU-E** no Siscomex (capítulo [DU-E](12-due.md) — o módulo está no ar e trabalha **por CRT**).
 
-💡 Os campos **MIC**, **CRT** e **Fatura Comercial** da aba DUE/CRT são preenchidos **automaticamente** quando você finaliza esses documentos — você não digita à mão.
+💡 Os campos **MIC nº**, **CRT nº** e **Fatura comercial nº** da aba DUE / CRT são preenchidos **automaticamente** quando você finaliza esses documentos — você não digita à mão.
+
+⚠️ Na linha do tempo do processo, a etapa **Averbada** aparece sempre como não concluída: o processo **não** mostra a averbação.
 
 ## A regra que faz o resultado acontecer
 
@@ -68,7 +75,19 @@ Com o processo montado, a jornada segue assim:
 
 > 💡 **É por isso que os itens são livres até ali.** O exportador dimensiona a carga pelo que cabe no caminhão — o que não coube fica em estoque para o próximo processo.
 
-**O número do processo é único** e não se repete. Como ele **é** o número da NF-e, um número repetido significaria duas notas com a mesma identidade.
+**O número do processo é único** e não se repete (*"Já existe um processo com este número."*).
+
+## A numeração da NF-e
+- **Primeira emissão:** se o campo **Nº Nota Export.** (aba **Cabeçalho**) estiver vazio, o sistema tenta o número do processo — o campo mostra apenas uma *sugestão*. Se outro processo emitir antes, o número real pode ser outro; a nota nunca sai com número repetido.
+- **Número fixado à mão:** preenchendo **Nº Nota Export.**, esse número tem prioridade.
+- **Reemissão** (por exemplo, após cancelamento): o número anterior já está queimado na SEFAZ; se o campo estiver vazio, o número vem da **sequência fiscal** (Configurações › NF-e). Se preferir, digite o próximo número livre no campo.
+- **Duplicidade na SEFAZ (204/539):** o sistema avança sozinho para o próximo número livre e tenta de novo, **até 5 tentativas**. O número que a nota levou fica gravado no processo.
+
+## A Fila de Emissão
+Botão **Fila de Emissão**, no topo da tela. Abre a janela **Fila de Emissão · todos os fornecedores**, que lista os **processos prontos para emitir** de todos os memorandos (sem precisar trocar de fornecedor a cada nota), com as colunas **Processo**, **Fornecedor**, **Cliente** e **Nº Nota**.
+1. Digite o **Nº Nota** de cada processo (o campo mostra *sugestão: nº do processo*); ao sair do campo, o número é salvo.
+2. Clique em **Espelho** para conferir a nota e emitir.
+3. Ao fechar o espelho a lista recarrega: o processo que já emitiu sai da fila. Sem pendências, aparece *"Nenhum processo pendente de emissão agora."*
 
 ---
 
@@ -77,3 +96,5 @@ Com o processo montado, a jornada segue assim:
 ---
 
 ⬅️ Anterior: [Compras](03-compras.md)  ·  ➡️ Próximo: [NF-e de Exportação](05-nfe-7501.md)
+
+> **Atualização de 26/11/2026:** as partes reescritas nesta data (numeração da NF-e, Fila de Emissão, modal de dados com abas na lateral, botões da tela de NF-e) são **`E2`** — lidas no código, não dirigidas ao vivo. O nível do rodapé acima vale para o que já era do capítulo em agosto.
