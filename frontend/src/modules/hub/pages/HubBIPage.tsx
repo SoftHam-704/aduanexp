@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '@/shared/lib/api';
 import { useNetworkMap, HubPage } from './HubPage';
 import { OeaModal, useAvisoOea } from '../components/AvisoOea';
-import { PainelAvisos, montarAvisos } from '../components/PainelAvisos';
+import { PainelAvisos, montarAvisos, useAvisoCct } from '../components/PainelAvisos';
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════
 // PAINEL BI (18/11/2026) — revisão integral do Hub com a skill consultor-bi + dataviz.
@@ -271,9 +271,10 @@ export function PainelBIView({ periodo, setPeriodo, op, bi, carregando, erro, on
   // Marca nunca leva risco/atenção: limpa → marca; qualquer rejeição ou venda interna → papel.
   const emissaoLimpa = motivos.length === 0 && !(A && A.interno > 0);
   const oea = useAvisoOea();
+  const cct = useAvisoCct();
   const avisos = useMemo(
-    () => montarAvisos({ op, bi, irPara, oea: { visivel: !oea.oculto, abrir: oea.abrir } }),
-    [op, bi, irPara, oea.oculto], // eslint-disable-line react-hooks/exhaustive-deps
+    () => montarAvisos({ op, bi, irPara, oea: { visivel: !oea.oculto, abrir: oea.abrir }, cct: { visivel: !cct.oculto } }),
+    [op, bi, irPara, oea.oculto, cct.oculto], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const leituraEm = useMemo(() => (bi?.gerado_em ? new Date(bi.gerado_em) : null), [bi?.gerado_em]);
 
@@ -486,7 +487,7 @@ export function PainelBIView({ periodo, setPeriodo, op, bi, carregando, erro, on
 
       {/* ── TRILHO DA DIREITA: avisos do dia (molde do 4Graf) — OEA primeiro, depois o que a operação está dizendo ── */}
       <PainelAvisos avisos={avisos} carregando={carregando} erro={erro} leituraEm={leituraEm}
-        onDispensar={(id) => { if (id === 'oea') oea.dispensar(); }} />
+        onDispensar={(id) => { if (id === 'oea') oea.dispensar(); if (id === 'cct') cct.dispensar(); }} />
       </div>
 
       <OeaModal aberto={oea.aberto} aoFechar={oea.fechar} aoDispensar={oea.dispensar} />

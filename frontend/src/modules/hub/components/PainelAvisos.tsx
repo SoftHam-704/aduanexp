@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import '@/shared/styles/identidade.css';
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
@@ -25,9 +26,9 @@ const compacto = (v: any) => {
 
 /** Monta os avisos a partir do que o painel já carregou. Função pura: dá para testar com dados de mentira. */
 export function montarAvisos(args: {
-  op: any; bi: any; irPara: (rota: string) => void; oea?: { visivel: boolean; abrir: () => void };
+  op: any; bi: any; irPara: (rota: string) => void; oea?: { visivel: boolean; abrir: () => void }; cct?: { visivel: boolean };
 }): Aviso[] {
-  const { op, bi, irPara, oea } = args;
+  const { op, bi, irPara, oea, cct } = args;
   const out: Aviso[] = [];
   const A = bi?.atual;
   const prazo = op?.prazo || {};
@@ -39,6 +40,14 @@ export function montarAvisos(args: {
     out.push({
       id: 'oea', tom: 'info', tipo: 'Certificação OEA · novo', dispensavel: true, aoClicar: oea.abrir, link: 'Saiba mais e prazos',
       texto: <>Certificação da <b>Receita Federal</b> para quem exporta com conformidade — com uma modalidade mais enxuta para <b>comercial exportadora</b>. Veja o que é e os prazos.</>,
+    });
+  }
+
+  // 1b) Novidade: manifestação de carga no CCT (publicada em 26/11/2026, pedido do dono) — logo abaixo da OEA.
+  if (cct?.visivel) {
+    out.push({
+      id: 'cct', tom: 'info', tipo: 'Novo no AduanExp · CCT', dispensavel: true, aoClicar: () => irPara('/exportacao/cct'), link: 'Abrir o CCT',
+      texto: <>A <b>manifestação de carga do MIC no CCT</b> (Portal Único) agora sai daqui, em nome da transportadora — sem digitar tudo de novo no Portal. O sistema confere os dados antes e não deixa manifestar o mesmo caminhão duas vezes.</>,
     });
   }
 
@@ -94,11 +103,20 @@ export function montarAvisos(args: {
   }
 
   // 7) Nada urgente — só quando os dados chegaram e não há aviso de operação
-  const operacionais = out.filter((a) => a.id !== 'oea');
+  const operacionais = out.filter((a) => a.id !== 'oea' && a.id !== 'cct');
   if (op && bi && operacionais.length === 0) {
     out.push({ id: 'ok', tom: 'ok', tipo: 'Operação', texto: <>Nada urgente: nenhuma nota vencida, nenhum processo travado e nenhuma rejeição no período.</> });
   }
   return out;
+}
+
+/** Novidade dispensável: some para sempre neste navegador quando o usuário fecha (localStorage; sem
+ *  armazenamento, some só nesta sessão). */
+const CHAVE_CCT = 'aduanexp.aviso.cct.dispensado';
+export function useAvisoCct() {
+  const [oculto, setOculto] = useState<boolean>(() => { try { return !!localStorage.getItem(CHAVE_CCT); } catch { return false; } });
+  const dispensar = () => { try { localStorage.setItem(CHAVE_CCT, String(Date.now())); } catch { /* idem */ } setOculto(true); };
+  return { oculto, dispensar };
 }
 
 export function PainelAvisos({ avisos, carregando, erro, leituraEm, onDispensar }: {
