@@ -248,7 +248,7 @@ export function PainelBIView({ periodo, setPeriodo, op, bi, carregando, erro, on
   const emissaoLimpa = motivos.length === 0 && !(A && A.interno > 0);
 
   return (
-    <div className="id-raiz id-hub" style={{ minHeight: '100%' }}>
+    <div className="id-raiz id-hub" style={{ minHeight: '100%', flex: 'none' }}>
       <style>{HUB_ID_CSS}</style>
 
       {/* ── HERO: título, período e o mapa de rotas (decisão do dono, 18/11 — fica) ── */}
