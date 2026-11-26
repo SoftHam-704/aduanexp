@@ -61,6 +61,8 @@
   --id-texto-2: #b4c8c8;
   --id-texto-3: #8fa9a9;
   --id-tinta: #07242c;          /* texto sobre branco */
+  --id-campo: #142226;          /* fundo de campo de formulário: um degrau ACIMA do cartão, para o campo aparecer */
+  --id-campo-borda: #44595d;    /* borda do campo (contraste de componente ≥ 3:1 contra o cartão) */
   --id-forte: #ffffff;          /* número/título de destaque dentro de cartão */
   /* ── sinais ── */
   --id-ok: #2ed4be;
@@ -255,6 +257,14 @@
 .id-raiz .id-elo__quando { font-size: 12px; color: var(--id-texto-3); }
 .id-raiz .id-elo:not(:last-child)::after { content: ""; position: absolute; top: 15px; left: 50%; width: 100%; height: 1px; background: var(--id-fio); }
 .id-raiz .id-elo--feito:not(:last-child)::after { background: color-mix(in srgb, var(--id-ok) 55%, transparent); }
+
+/* ───────────── formulários: placeholder legível e foco visível (26/11/2026, modal de dados do processo) ───────────── */
+.id-raiz input::placeholder, .id-raiz textarea::placeholder { color: var(--id-texto-3); opacity: 0.9; }
+.id-raiz input:focus, .id-raiz select:focus, .id-raiz textarea:focus {
+  border-color: var(--id-nevoa) !important;
+  box-shadow: 0 0 0 3px rgba(91, 150, 156, 0.28);
+}
+.id-raiz input:disabled, .id-raiz select:disabled, .id-raiz textarea:disabled { cursor: not-allowed; }
 
 /* ───────────── acessibilidade e movimento ───────────── */
 .id-raiz :focus-visible { outline: 2px solid var(--id-nevoa); outline-offset: 2px; border-radius: 6px; }

@@ -46,6 +46,22 @@ const fmtCnpj = (v?: string | null) => { const d = String(v || '').replace(/\D/g
 
 const inp: React.CSSProperties = { display: 'block', width: '100%', marginTop: 4, padding: '8px 10px', border: `1px solid ${G.border}`, borderRadius: 10, fontSize: 13, background: G.input, color: G.text, outline: 'none', boxSizing: 'border-box' };
 const lbl: React.CSSProperties = { fontSize: 12, color: G.subtle, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.06em' };
+// ── Formulário do modal de dados do processo (26/11/2026) — mais legível ─────────────────────────────
+// Rótulo em frase (não VERSALETE de 12px), 13px, cor `texto-2`; campo de 40px, 14px, um degrau acima do
+// cartão (token `--id-campo`) com borda de contraste. Só o ProcessoEditModal usa (sombreia `lbl`/`inp`).
+const rotForm: React.CSSProperties = { display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--id-texto-2)' };
+const campoForm: React.CSSProperties = { display: 'block', width: '100%', marginTop: 6, height: 40, padding: '0 12px', border: '1px solid var(--id-campo-borda)', borderRadius: 10, fontSize: 14, background: 'var(--id-campo)', color: 'var(--id-forte)', outline: 'none', boxSizing: 'border-box' };
+/** Grupo de campos com título — escopo de módulo (nunca dentro do render). */
+function Secao({ t, children }: { t: string; children: React.ReactNode }) {
+  return (
+    <section style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, font: '700 12.5px var(--id-f-texto)', letterSpacing: '.1em', textTransform: 'uppercase', color: 'var(--id-nevoa)' }}>
+        {t}<span style={{ flex: 1, height: 1, background: 'var(--id-borda)' }} />
+      </div>
+      {children}
+    </section>
+  );
+}
 // Botões em pílula. Ação principal = branco; transmitir à SEFAZ (ato fiscal) = teal de marca.
 const btnSec: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 15px', border: '1px solid var(--id-contorno)', borderRadius: 999, fontSize: 13, fontWeight: 600, color: G.text, cursor: 'pointer', background: 'transparent', whiteSpace: 'nowrap' };
 
@@ -71,10 +87,10 @@ type Opt = { value?: any; id?: any; codigo?: string; label?: string; nome?: stri
 function Modal({ title, onClose, children, width = 460 }: { title: string; onClose: () => void; children: React.ReactNode; width?: number }) {
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgb(0 8 9 / .62)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, overflowY: 'auto' }}>
-      <div style={{ background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 14, padding: 24, width, maxWidth: '100%', margin: 'auto', boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-          <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: G.text, fontFamily: titulo }}>{title}</h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted }}><Ico d={I.x} size={18} /></button>
+      <div role="dialog" aria-modal="true" aria-label={title} style={{ background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 16, padding: '22px 26px 24px', width, maxWidth: '100%', margin: 'auto', boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18, paddingBottom: 14, borderBottom: `1px solid ${G.border}` }}>
+          <h3 style={{ margin: 0, fontSize: 21, fontWeight: 700, color: 'var(--id-forte)', fontFamily: titulo, letterSpacing: '-.01em' }}>{title}</h3>
+          <button className="id-icone" onClick={onClose} aria-label="Fechar" style={{ color: G.muted, padding: 8 }}><Ico d={I.x} size={20} /></button>
         </div>
         {children}
       </div>
@@ -357,6 +373,7 @@ function VincularEstoqueModal({ processoId, onClose, onSaved }: { processoId: st
 }
 
 function ProcessoEditModal({ proc, onClose, onSaved }: { proc: any; onClose: () => void; onSaved: () => void }) {
+  const lbl = rotForm; const inp = campoForm;   // formulário legível — vale só dentro deste modal
   const [tab, setTab] = useState<'cab' | 'transp' | 'due' | 'vol' | 'obs'>('cab');
   const [clientes, setClientes] = useState<any[]>([]); const [corredores, setCorredores] = useState<any[]>([]); const [incoterms, setIncoterms] = useState<any[]>([]);
   const [transportadoras, setTransportadoras] = useState<any[]>([]); const [veiculos, setVeiculos] = useState<any[]>([]); const [paises, setPaises] = useState<any[]>([]);
@@ -471,14 +488,14 @@ function ProcessoEditModal({ proc, onClose, onSaved }: { proc: any; onClose: () 
   }
 
   const TabBtn = ({ id, label }: { id: typeof tab; label: string }) => (
-    <button onClick={() => setTab(id)} style={{ padding: '8px 14px', border: 'none', borderBottom: `2px solid ${tab === id ? G.accent : 'transparent'}`, background: 'none', cursor: 'pointer', fontSize: 12.5, fontWeight: tab === id ? 700 : 500, color: tab === id ? G.accentBright : G.muted }}>{label}</button>
+    <button onClick={() => setTab(id)} style={{ padding: '11px 16px', border: 'none', borderBottom: `3px solid ${tab === id ? 'var(--id-teal-vivo)' : 'transparent'}`, marginBottom: -1, background: 'none', cursor: 'pointer', fontSize: 14, fontWeight: tab === id ? 700 : 500, color: tab === id ? G.accentBright : G.muted }}>{label}</button>
   );
 
   // UAT 2026-08-01: título alinhado ao rótulo do botão. "Finalizar Processo" sugeria ação
   // irreversível — o dono não encontrou esta tela justamente por isso, sendo que é aqui que
   // se editam desconto/frete/transporte/volumes e se emite a NF-e.
   return (
-    <Modal title={`Processo Nº ${proc.numero} · dados e emissão`} onClose={onClose} width={720}>
+    <Modal title={`Processo Nº ${proc.numero} · dados e emissão`} onClose={onClose} width={800}>
       {err && <div style={{ background: 'rgba(249,63,78,.14)', color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 12 }}>{err}</div>}
       <div style={{ display: 'flex', gap: 2, borderBottom: `1px solid ${G.border}`, marginBottom: 16, flexWrap: 'wrap' }}>
         <TabBtn id="cab" label="Cabeçalho" /><TabBtn id="transp" label="Transportador" /><TabBtn id="due" label="DUE / CRT" /><TabBtn id="vol" label="Volumes" /><TabBtn id="obs" label="Dados adicionais" />
@@ -486,8 +503,9 @@ function ProcessoEditModal({ proc, onClose, onSaved }: { proc: any; onClose: () 
 
       <div style={{ minHeight: 220 }}>
         {tab === 'cab' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1.6fr 1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+            <Secao t="Operação">
+            <div style={{ display: 'grid', gridTemplateColumns: '2.3fr 1fr 1fr', gap: 14 }}>
               <label style={lbl}>Importador (cliente)<select value={f.cliente_id} onChange={(e) => set('cliente_id', e.target.value)} style={inp}><option value="">—</option>{clientes.map((o: any) => <option key={o.id} value={o.id}>{o.razao_social || o.nome}</option>)}</select></label>
               <label style={lbl}>Data<input type="date" value={f.data} onChange={(e) => set('data', e.target.value)} style={inp} /></label>
               {/* 14/08/2026 — este campo mandava no nº da NF-e (`numero_nota || numero`) mas nascia
@@ -511,20 +529,25 @@ function ProcessoEditModal({ proc, onClose, onSaved }: { proc: any; onClose: () 
                   title={`Vazio = tenta o nº do processo (${proc.numero}) na hora de emitir — mas se outro processo emitir antes, o número real pode ser outro; a nota nunca sai com número repetido. Reemitindo após cancelamento? Digite aqui o próximo nº livre — o cancelado fica queimado.`} />
               </label>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 14 }}>
               <label style={lbl}>Corredor logístico<select value={f.corredor_codigo} onChange={(e) => onCorredor(e.target.value)} style={inp}><option value="">—</option>{corredores.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
               <label style={lbl}>Modal<select value={f.modal} onChange={(e) => set('modal', e.target.value)} style={inp}><option value="">—</option><option value="RODOVIARIO">Rodoviário</option><option value="FLUVIAL">Fluvial</option><option value="MULTIMODAL">Multimodal</option></select></label>
             </div>
             <label style={lbl}>Tipo de exportação<select value={f.tipo_exportacao || 'INDIRETA'} onChange={(e) => set('tipo_exportacao', e.target.value)} disabled={!!proc.bloqueado_fiscal} title={proc.bloqueado_fiscal ? 'Há NF-e ativa: o CFOP já foi transmitido. Cancele a NF-e para trocar.' : undefined} style={inp}><option value="INDIRETA">Indireta — CFOP 7501 (fim específico, NF-e do fabricante)</option><option value="DIRETA">Direta — CFOP 7102 (mercadoria adquirida de terceiros)</option></select></label>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+            </Secao>
+            <Secao t="Condições da venda">
+            <div style={{ display: 'grid', gridTemplateColumns: '1.9fr 1fr 1.1fr', gap: 14 }}>
               <label style={lbl}>Incoterm<select value={f.incoterm_id} onChange={(e) => set('incoterm_id', e.target.value)} style={inp}><option value="">—</option>{incoterms.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
               <label style={lbl}>Regime<select value={f.regime} onChange={(e) => set('regime', e.target.value)} style={inp}><option value="DEFINITIVA">Definitiva</option><option value="FICTA">Ficta</option><option value="DRAWBACK">Drawback</option><option value="TRANSITO">Trânsito</option></select></label>
               {paises.length > 0 && <label style={lbl}>País destino<select value={f.pais_destino_id} onChange={(e) => set('pais_destino_id', e.target.value)} style={inp}><option value="">—</option>{paises.map((o: any) => <option key={o.value ?? o.id} value={o.value ?? o.id}>{o.label ?? o.nome_pt ?? o.nome}</option>)}</select></label>}
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            </Secao>
+            <Secao t="Aduanas">
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
               <label style={lbl}>Aduana despacho<input value={f.aduana_despacho} onChange={(e) => set('aduana_despacho', e.target.value)} style={inp} /></label>
               <label style={lbl}>Aduana saída<input value={f.aduana_saida} onChange={(e) => set('aduana_saida', e.target.value)} style={inp} /></label>
             </div>
+            </Secao>
           </div>
         )}
         {tab === 'transp' && (
@@ -624,20 +647,20 @@ function ProcessoEditModal({ proc, onClose, onSaved }: { proc: any; onClose: () 
             </div>
             <textarea value={f.observacoes} onChange={(e) => set('observacoes', e.target.value)} rows={9}
               title={'Sai em INFORMAÇÕES COMPLEMENTARES da NF-e — é o bloco que a aduana lê. “Atualizar dados” monta o texto com as notas referenciadas (chave/nº/data), fornecedor/CNPJ, se é parte ou totalidade da nota e o CRT. Você pode editar depois.'}
-              style={{ ...inp, resize: 'vertical', fontFamily: mono, fontSize: 12, lineHeight: 1.5 }} />
+              style={{ ...inp, height: 'auto', padding: '10px 12px', resize: 'vertical', fontFamily: mono, fontSize: 13, lineHeight: 1.55 }} />
           </div>
         )}
       </div>
 
       {/* Rodapé: totais com desconto */}
-      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12, marginTop: 16, paddingTop: 14, borderTop: `1px solid ${G.border}`, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 14, marginTop: 20, padding: '14px 16px 16px', border: `1px solid ${G.border}`, borderRadius: 12, background: 'var(--id-cartao-2)', flexWrap: 'wrap' }}>
         <label style={{ ...lbl, flex: '1 1 110px' }}>Produtos<input value={fmtBRL(produtos)} disabled style={{ ...inp, fontFamily: mono, opacity: .8 }} /></label>
         <label style={{ ...lbl, flex: '0 0 80px' }}>Desc. (%)<input type="number" step="any" value={pct} onChange={(e) => onPct(Number(e.target.value))} style={{ ...inp, fontFamily: mono }} /></label>
         <label style={{ ...lbl, flex: '0 0 120px' }}>Desc. (R$)<input type="number" step="any" value={desc} onChange={(e) => onDesc(Number(e.target.value))} style={{ ...inp, fontFamily: mono }} /></label>
         <label style={{ ...lbl, flex: '0 0 120px' }}>Outras desp.<input type="number" step="any" value={outras} onChange={(e) => setOutras(Number(e.target.value))} style={{ ...inp, fontFamily: mono }} /></label>
-        <div style={{ flex: '1 1 130px', textAlign: 'right' }}>
-          <div style={{ fontSize: 12, color: G.subtle, textTransform: 'uppercase', letterSpacing: '.06em' }}>Total</div>
-          <div style={{ fontFamily: mono, fontSize: 19, fontWeight: 700, color: G.accentBright }}>{fmtBRL(totalNota)}</div>
+        <div style={{ flex: '1 1 auto', marginLeft: 'auto', minWidth: 190, textAlign: 'right' }}>
+          <div style={{ fontSize: 13, color: 'var(--id-texto-2)', fontWeight: 600 }}>Total da nota</div>
+          <div style={{ fontFamily: titulo, fontSize: 30, fontWeight: 700, lineHeight: 1.1, color: G.accentBright, letterSpacing: '-.01em' }}>{fmtBRL(totalNota)}</div>
         </div>
       </div>
 
