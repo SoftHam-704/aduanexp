@@ -190,7 +190,7 @@ export function DuePage() {
     <div className="id-raiz" style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       <div className="id-hero" style={{ padding: '22px 32px 16px' }}>
         <FundoHero />
-        <div style={{ maxWidth: 1480, margin: '0 auto', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 20 }}>
+        <div style={{ margin: '0 0', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 20 }}>
           <div style={{ minWidth: 0 }}>
             <div className="id-sobretitulo">Exportação · Portal Único Siscomex</div>
             <h1 className="id-titulo-hero">DU-E <span>Declaração Única de Exportação</span></h1>
@@ -198,7 +198,7 @@ export function DuePage() {
           </div>
           <button onClick={() => setShowNovo(true)} className="id-btn id-btn--acao" style={{ flex: 'none' }}><Ico d={I.plus} size={15} /> Nova DU-E</button>
         </div>
-        <div style={{ maxWidth: 1480, margin: '14px auto 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <div style={{ margin: '14px 0 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }} role="group" aria-label="Filtrar por situação">
             {FILTROS.map((f) => (
               <button key={f.k} className="id-pil" aria-pressed={filtro === f.k} onClick={() => setFiltro(f.k)}>
@@ -210,7 +210,7 @@ export function DuePage() {
         </div>
       </div>
 
-      <div style={{ maxWidth: 1480, margin: '14px auto 0', padding: '0 32px 20px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ margin: '14px 0 0', padding: '0 32px 20px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
         <Numeros rows={rows} crtsSemDue={crtsSemDue} />
         <div className="id-cartao" style={{ overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <DataGrid

@@ -97,7 +97,7 @@ export function EnvioContadorPage() {
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '24px 32px 20px', position: 'relative', overflow: 'hidden', flex: 'none' }}>
         <div style={{ position: 'absolute', top: -40, right: -40, width: 160, height: 160, borderRadius: '50%', background: `radial-gradient(circle, ${G.mustard}20 0%, transparent 70%)` }} />
-        <div style={{ maxWidth: 1200, margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+        <div style={{ margin: '0 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Ico d={I.mail} size={22} color={G.mustard} />
             <div><h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#fff' }}>Envio de XML ao Contador</h1>
@@ -107,7 +107,7 @@ export function EnvioContadorPage() {
         </div>
       </div>
 
-      <div style={{ maxWidth: 1200, margin: '0 auto', padding: '18px 32px 32px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 16, overflow: 'auto' }}>
+      <div style={{ margin: '0 0', padding: '18px 32px 32px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 16, overflow: 'auto' }}>
         {/* Filtro de período */}
         <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 16, display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <div><span style={lbl}>De</span><input type="date" value={dataDe} onChange={(e) => setDataDe(e.target.value)} style={inp} /></div>

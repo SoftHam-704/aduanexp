@@ -134,7 +134,7 @@ export function MdfePage() {
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '24px 32px 20px', position: 'relative', overflow: 'hidden', flex: 'none' }}>
-        <div style={{ maxWidth: 1480, margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+        <div style={{ margin: '0 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Ico d={I.truck} size={22} color={G.mustard} />
             <div>
@@ -146,7 +146,7 @@ export function MdfePage() {
         </div>
       </div>
 
-      <div style={{ maxWidth: 1480, margin: '16px auto 0', padding: '0 32px 24px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ margin: '16px 0 0', padding: '0 28px 24px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
         {msg && (
           <div style={{ padding: '10px 14px', borderRadius: 8, fontSize: 12.5, lineHeight: 1.5, background: msg.tipo === 'ok' ? 'rgba(61,215,151,.12)' : 'rgba(242,96,107,.12)', color: msg.tipo === 'ok' ? G.green : G.red, border: `1px solid ${msg.tipo === 'ok' ? 'rgba(61,215,151,.3)' : 'rgba(242,96,107,.3)'}` }}>
             {msg.texto}
@@ -503,7 +503,7 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '20px 32px', flex: 'none' }}>
-        <div style={{ maxWidth: 1480, margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ margin: '0 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Ico d={I.truck} size={20} color={G.mustard} />
             <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#fff' }}>
@@ -518,7 +518,7 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
       </div>
 
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '16px 32px 32px' }}>
-        <div style={{ maxWidth: 1480, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ margin: '0 0', display: 'flex', flexDirection: 'column', gap: 14 }}>
           {err && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '9px 13px', borderRadius: 8, fontSize: 12.5 }}>{err}</div>}
 
           {/* Cabeçalho */}

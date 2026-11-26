@@ -252,7 +252,7 @@ export function RelatoriosPage() {
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       <div style={{ background: G.hero, padding: '20px 32px 16px', flex: 'none' }}>
-        <div style={{ maxWidth: 1480, margin: '0 auto', display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div style={{ margin: '0 0', display: 'flex', alignItems: 'center', gap: 10 }}>
           <Ico d={I.doc} size={22} color={G.mustard} />
           <div>
             <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#fff' }}>Relatórios de Exportação</h1>

@@ -262,7 +262,7 @@ export function FiscalNfePage() {
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '24px 32px 20px', position: 'relative', overflow: 'hidden', flex: 'none' }}>
         <div style={{ position: 'absolute', top: -40, right: -40, width: 160, height: 160, borderRadius: '50%', background: `radial-gradient(circle, ${G.mustard}20 0%, transparent 70%)`, pointerEvents: 'none' }} />
-        <div style={{ maxWidth: 1480, margin: '0 auto', display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div style={{ margin: '0 0', display: 'flex', alignItems: 'center', gap: 10 }}>
           <Ico d={I.doc} size={22} color={G.mustard} />
           <div>
             <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#fff' }}>Notas Fiscais Emitidas</h1>
@@ -272,7 +272,7 @@ export function FiscalNfePage() {
       </div>
 
       {/* filtros */}
-      <div style={{ maxWidth: 1480, margin: '0 auto', padding: '14px 32px 0', width: '100%', boxSizing: 'border-box', flex: 'none' }}>
+      <div style={{ margin: '0 0', padding: '14px 32px 0', width: '100%', boxSizing: 'border-box', flex: 'none' }}>
         <div style={{ display: 'flex', gap: 14, alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <div><div style={lbl}>Operação</div>
             <select value={operacao} onChange={(e) => setOperacao(e.target.value)} style={inp}>
@@ -303,7 +303,7 @@ export function FiscalNfePage() {
       </div>
 
       {/* lista */}
-      <div style={{ maxWidth: 1480, margin: '14px auto 0', padding: '0 32px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex' }}>
+      <div style={{ margin: '14px 0 0', padding: '0 32px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex' }}>
         <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <DataGrid
             rows={rows} loading={loading} rowKey={(n: any) => n.id} fill
@@ -324,7 +324,7 @@ export function FiscalNfePage() {
 
       {/* barra de ações — TODOS os botões do mesmo tamanho */}
       <div style={{ flex: 'none', borderTop: `1px solid ${G.border}`, background: 'rgba(0,0,0,.18)' }}>
-        <div style={{ maxWidth: 1480, margin: '0 auto', padding: '12px 32px', display: 'flex', alignItems: 'center', gap: 14 }}>
+        <div style={{ margin: '0 0', padding: '12px 32px', display: 'flex', alignItems: 'center', gap: 14 }}>
           <div style={{ fontSize: 11, color: G.muted, width: 150, flex: 'none' }}>
             {sel ? <>Selecionada:<br /><b style={{ color: G.text, fontFamily: mono }}>NF-e {sel.numero}</b></> : 'Selecione uma NF-e na lista'}
           </div>

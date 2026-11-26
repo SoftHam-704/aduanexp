@@ -357,7 +357,7 @@ export function ContasPagarPage() {
     <div style={{ minHeight: '100%' }}>
       <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '26px 32px 48px', position: 'relative', overflow: 'hidden' }}>
         <div style={{ position: 'absolute', top: -40, right: -40, width: 160, height: 160, borderRadius: '50%', background: `radial-gradient(circle, ${G.red}22 0%, transparent 70%)`, pointerEvents: 'none' }} />
-        <div style={{ maxWidth: 1480, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
+        <div style={{ margin: '0 0', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Ico d={I.arrowUp} size={22} color={G.red} />
             <div><h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#fff' }}>Contas a Pagar</h1><p style={{ margin: 0, fontSize: 12, color: 'rgba(255,255,255,.5)' }}>Lançamentos, parcelas e vencimentos</p></div>
@@ -371,7 +371,7 @@ export function ContasPagarPage() {
         </div>
       </div>
 
-      <div style={{ maxWidth: 1480, margin: '-26px auto 0', padding: '0 32px', position: 'relative', zIndex: 1 }}>
+      <div style={{ margin: '-26px 0 0', padding: '0 32px', position: 'relative', zIndex: 1 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 14 }}>
           {[{ label: 'Total em aberto', value: fmtBRL(totalAberto), color: G.red }, { label: 'Vencido', value: fmtBRL(vencido), color: G.mustard }, { label: 'Contas listadas', value: String(rows.length), color: G.green }].map(({ label, value, color }) => (
             <div key={label} style={{ background: G.card, border: `1px solid ${G.border}`, borderLeft: `4px solid ${color}`, borderRadius: 10, padding: '14px 18px' }}>
@@ -381,7 +381,7 @@ export function ContasPagarPage() {
         </div>
       </div>
 
-      <div style={{ maxWidth: 1480, margin: '0 auto', padding: '20px 32px 32px' }}>
+      <div style={{ margin: '0 0', padding: '20px 32px 32px' }}>
         <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 10, padding: '12px 16px', marginBottom: 14, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
           {/* A busca vem primeiro: é por ela que o operador chega numa duplicata específica.
               Procura em descrição, número do documento e nome do fornecedor. */}

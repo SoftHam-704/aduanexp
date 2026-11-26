@@ -184,14 +184,14 @@ export function ComprasPage() {
     <div style={{ minHeight: '100%' }}>
       <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '26px 32px 48px', position: 'relative', overflow: 'hidden' }}>
         <div style={{ position: 'absolute', top: -40, right: -40, width: 160, height: 160, borderRadius: '50%', background: `radial-gradient(circle, ${G.mustard}20 0%, transparent 70%)`, pointerEvents: 'none' }} />
-        <div style={{ maxWidth: 1480, margin: '0 auto', display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div style={{ margin: '0 0', display: 'flex', alignItems: 'center', gap: 10 }}>
           <Ico d={I.box} size={22} color={G.mustard} />
           <div><h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#fff' }}>Compras — Entrada de NF-e</h1><p style={{ margin: 0, fontSize: 12, color: 'rgba(255,255,255,.5)' }}>Importa a NF-e do fornecedor → estoque (e financeiro)</p></div>
         </div>
       </div>
 
       {/* importar */}
-      <div style={{ maxWidth: 1480, margin: '-26px auto 0', padding: '0 32px', position: 'relative', zIndex: 1 }}>
+      <div style={{ margin: '-26px 0 0', padding: '0 32px', position: 'relative', zIndex: 1 }}>
         <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 18 }}>
           <div style={{ display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
             <input ref={fileRef} type="file" accept=".xml,text/xml,application/xml" style={{ display: 'none' }} onChange={(e) => onFile(e.target.files?.[0])} />
@@ -219,7 +219,7 @@ export function ComprasPage() {
       </div>
 
       {/* busca/filtro */}
-      <div style={{ maxWidth: 1480, margin: '20px auto 0', padding: '0 32px', display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+      <div style={{ margin: '20px 0 0', padding: '0 32px', display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
         <div style={{ position: 'relative', flex: '1 1 280px', maxWidth: 420 }}>
           <div style={lbl}>Buscar</div>
           <span style={{ position: 'absolute', left: 10, top: 30, color: G.muted, display: 'flex' }}><Ico d={I.search} size={14} /></span>
@@ -234,7 +234,7 @@ export function ComprasPage() {
       </div>
 
       {/* lista */}
-      <div style={{ maxWidth: 1480, margin: '0 auto', padding: '14px 32px 32px' }}>
+      <div style={{ margin: '0 0', padding: '14px 32px 32px' }}>
         <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden' }}>
           <DataGrid
             rows={rows} loading={loading} rowKey={(n: any) => n.id} actionsWidth={96}

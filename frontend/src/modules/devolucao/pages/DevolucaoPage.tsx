@@ -80,7 +80,7 @@ export function DevolucaoPage() {
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       <div style={{ background: G.hero, padding: '24px 32px 20px', flex: 'none' }}>
-        <div style={{ maxWidth: 1480, margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+        <div style={{ margin: '0 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Ico d={I.volta} size={22} color={G.mustard} />
             <div>
@@ -103,7 +103,7 @@ export function DevolucaoPage() {
         </div>
       )}
 
-      <div style={{ maxWidth: 1480, margin: '16px auto 0', padding: '0 32px 24px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex' }}>
+      <div style={{ margin: '16px 0 0', padding: '0 28px 24px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex' }}>
         <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <DataGrid
             rows={rows} loading={loading} rowKey={(d: any) => d.id} fill actionsWidth={190}

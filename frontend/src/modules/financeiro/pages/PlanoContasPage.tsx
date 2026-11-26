@@ -124,7 +124,7 @@ export function PlanoContasPage() {
       {/* Hero */}
       <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '26px 32px 48px', position: 'relative', overflow: 'hidden' }}>
         <div style={{ position: 'absolute', top: -40, right: -40, width: 160, height: 160, borderRadius: '50%', background: `radial-gradient(circle, ${G.mustard}20 0%, transparent 70%)`, pointerEvents: 'none' }} />
-        <div style={{ maxWidth: 1480, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
+        <div style={{ margin: '0 0', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Ico d={I.book} size={22} color={G.mustard} />
             <div>
@@ -140,7 +140,7 @@ export function PlanoContasPage() {
       </div>
 
       {/* KPIs */}
-      <div style={{ maxWidth: 1480, margin: '-26px auto 0', padding: '0 32px', position: 'relative', zIndex: 1 }}>
+      <div style={{ margin: '-26px 0 0', padding: '0 32px', position: 'relative', zIndex: 1 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 14 }}>
           {[{ label: 'Total de Contas', value: items.length, color: G.mustard }, { label: 'Contas de Receita', value: receitas, color: G.green }, { label: 'Contas de Despesa', value: despesas, color: G.red }].map(({ label, value, color }) => (
             <div key={label} style={{ background: G.card, border: `1px solid ${G.border}`, borderLeft: `4px solid ${color}`, borderRadius: 10, padding: '14px 18px' }}>
@@ -152,7 +152,7 @@ export function PlanoContasPage() {
       </div>
 
       {/* Content */}
-      <div style={{ maxWidth: 1480, margin: '0 auto', padding: '20px 32px 32px' }}>
+      <div style={{ margin: '0 0', padding: '20px 32px 32px' }}>
         <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 10, padding: '12px 16px', marginBottom: 14, display: 'flex', gap: 12, alignItems: 'center' }}>
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por código ou descrição…" style={{ flex: 1, padding: '8px 11px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 13, background: G.input, color: G.text, outline: 'none' }} />
           <select value={filterTipo} onChange={(e) => setFilterTipo(e.target.value as '' | 'R' | 'D')} style={{ padding: '8px 11px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 13, background: G.input, color: G.text, outline: 'none' }}>

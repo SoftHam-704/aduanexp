@@ -233,7 +233,7 @@ export function CrudPage({ module }: { module: CrudModule }) {
   const fieldsOf = (sec: string) => module.fields.filter((f) => (f.section || 'Dados') === sec && isVisible(f));
 
   return (
-    <div style={{ maxWidth: 1480, margin: '0 auto', padding: '22px', color: C.text }}>
+    <div style={{ padding: '22px 28px', color: C.text }}>
       {/* Toolbar */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, marginBottom: 16 }}>
         <div>
@@ -249,7 +249,9 @@ export function CrudPage({ module }: { module: CrudModule }) {
       {/* Tabela */}
       <div style={{ border: `1px solid ${C.border}`, borderRadius: 14, overflow: 'hidden', background: 'var(--ae-panel)' }}>
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5, tableLayout: 'fixed' }}>
+          {/* 26/11/2026: largura mínima por coluna (160 px, ou a que o usuário arrastou) + ações — com muitas colunas a
+              tabela rola na horizontal em vez de espremer todas até cortar o texto (mesma regra do DataGrid). */}
+          <table style={{ width: '100%', minWidth: module.columns.reduce((t: number, c: any) => t + (widths[c.key] ?? 160), 0) + 172, borderCollapse: 'collapse', fontSize: 12.5, tableLayout: 'fixed' }}>
             <thead>
               <tr>
                 {module.columns.map((col) => {

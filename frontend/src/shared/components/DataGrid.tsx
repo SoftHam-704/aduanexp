@@ -79,13 +79,19 @@ export function DataGrid<T = any>({ columns, rows, rowKey, actions, actionsWidth
   const thSticky = sticky ? { position: 'sticky' as const, top: 0, zIndex: 1, background: 'var(--ae-panel-solid, #06243c)' } : {};
   const footerMap = footer ? footer(rows) : null;
   const tdFoot: CSSProperties = { position: 'sticky', bottom: 0, zIndex: 1, background: 'var(--ae-panel-solid, #06243c)', borderTop: `1px solid ${border}`, padding: '9px 14px', fontFamily: mono, fontWeight: 700, color: 'var(--ae-text)', whiteSpace: 'nowrap' };
+  // 26/11/2026 — colunas truncadas: a tabela é `table-layout: fixed` a 100%; quando a soma das colunas de largura
+  // fixa passava da largura disponível, a coluna FLEXÍVEL (nome do cliente/importador) era espremida até sumir.
+  // Agora a tabela tem LARGURA MÍNIMA = colunas fixas + um piso legível por coluna flexível + ações; se a área for
+  // menor, o grid rola na horizontal (a coluna de ações segue fixa à direita) em vez de cortar.
+  const MIN_FLEX = 180;
+  const larguraMinima = columns.reduce((t, c) => t + (widths[c.key] ?? c.width ?? MIN_FLEX), 0) + (actions ? actionsWidth : 0);
   const wrapStyle: CSSProperties = fill
     ? { overflowX: 'auto', overflowY: 'auto', flex: 1, minHeight: 0 }
     : { overflowX: 'auto', overflowY: sticky ? 'auto' : undefined, maxHeight };
 
   return (
     <div style={wrapStyle}>
-      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5, tableLayout: 'fixed' }}>
+      <table style={{ width: '100%', minWidth: larguraMinima, borderCollapse: 'collapse', fontSize: 12.5, tableLayout: 'fixed' }}>
         <thead>
           <tr>
             {columns.map((col) => {

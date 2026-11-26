@@ -121,7 +121,7 @@ export function FinanceiroHubPage() {
       {/* Hero */}
       <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '30px 32px 58px', position: 'relative', overflow: 'hidden' }}>
         <div style={{ position: 'absolute', top: -60, right: -60, width: 220, height: 220, borderRadius: '50%', background: `radial-gradient(circle, ${G.mustard}22 0%, transparent 70%)`, pointerEvents: 'none' }} />
-        <div style={{ maxWidth: 1480, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
+        <div style={{ margin: '0 0', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
               <Ico d={I.wallet} size={22} color={G.mustard} />
@@ -137,7 +137,7 @@ export function FinanceiroHubPage() {
       </div>
 
       {/* KPI strip flutuante */}
-      <div style={{ maxWidth: 1480, margin: '-36px auto 0', padding: '0 32px', position: 'relative', zIndex: 1 }}>
+      <div style={{ margin: '-36px 0 0', padding: '0 32px', position: 'relative', zIndex: 1 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 14 }}>
           {/* Reenquadrado em 03/08/2026 — ver o comentário no financeiro.controller.ts.
               "A Receber" e "Inadimplência" saíram do painel (fluxo ainda não existe, eram
@@ -158,7 +158,7 @@ export function FinanceiroHubPage() {
         </div>
       </div>
 
-      <div style={{ maxWidth: 1480, margin: '0 auto', padding: '24px 32px 32px' }}>
+      <div style={{ margin: '0 0', padding: '24px 32px 32px' }}>
         {/* Período */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', marginBottom: 18, background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: '12px 16px' }}>
           <span style={{ fontSize: 11, fontWeight: 800, color: G.muted, textTransform: 'uppercase', letterSpacing: '.05em' }}>Período</span>

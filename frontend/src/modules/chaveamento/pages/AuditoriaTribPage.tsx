@@ -50,7 +50,7 @@ export function AuditoriaTribPage() {
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '24px 32px 20px', position: 'relative', overflow: 'hidden', flex: 'none' }}>
         <div style={{ position: 'absolute', top: -40, right: -40, width: 160, height: 160, borderRadius: '50%', background: `radial-gradient(circle, ${G.mustard}20 0%, transparent 70%)` }} />
-        <div style={{ maxWidth: 1480, margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+        <div style={{ margin: '0 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Ico d={I.scale} size={22} color={G.mustard} />
             <div>
@@ -69,7 +69,7 @@ export function AuditoriaTribPage() {
         </div>
       </div>
 
-      <div style={{ maxWidth: 1480, margin: '16px auto 0', padding: '0 32px 24px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex' }}>
+      <div style={{ margin: '16px 0 0', padding: '0 28px 24px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex' }}>
         <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <DataGrid
             rows={rows} loading={loading} rowKey={(r: any) => r.item_processo_id} fill actionsWidth={40}
@@ -107,7 +107,7 @@ export function AuditoriaTribPage() {
 
       {/* Detalhe das NF-es por item — abaixo do grid, um painel por item aberto */}
       {rows.filter((r) => aberto.has(r.item_processo_id)).map((r) => (
-        <div key={r.item_processo_id} style={{ maxWidth: 1480, margin: '0 auto 16px', padding: '0 32px', width: '100%', boxSizing: 'border-box' }}>
+        <div key={r.item_processo_id} style={{ margin: '0 0 16px', padding: '0 32px', width: '100%', boxSizing: 'border-box' }}>
           <div style={{ background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 10, padding: '12px 16px' }}>
             <div style={{ fontSize: 11.5, fontWeight: 700, color: G.text, marginBottom: 8 }}>{r.codigo_fornecedor} · {r.descricao} — processo {r.processo_numero}</div>
             {r.nfes.length === 0 ? (
