@@ -143,6 +143,7 @@ export async function getFaturaPrint(req: Request, res: Response, next: NextFunc
       -- Fatura comercial é documento de VENDA: quantidade, unidade e preço do par COMERCIAL,
       -- os três coerentes entre si. O peso continua nos totais (Peso bruto / Peso líq. total).
       SELECT ip.ncm, ip.descricao, ip.unidade AS und, ip.numero_lote AS lote,
+             to_char(ip.validade_lote, 'DD/MM/YYYY') AS validade,
              ip.quantidade, ip.valor_unitario AS vl_unit, ip.valor_total,
             (SELECT string_agg(DISTINCT ${marcaEfetivaSql()}, '/') FROM consumo_entrada ce JOIN notas_entrada_itens nei ON nei.id = ce.nota_entrada_item_id JOIN notas_entrada ne ON ne.id = nei.nota_entrada_id LEFT JOIN fornecedores f ON f.id = ne.fornecedor_id WHERE ce.item_processo_id = ip.id) AS marca
       FROM itens_processo ip JOIN processos p ON p.id = ip.processo_id
@@ -151,7 +152,7 @@ export async function getFaturaPrint(req: Request, res: Response, next: NextFunc
     for (const it of itens) { const k = it.ncm || '—'; if (!map.has(k)) map.set(k, []); map.get(k)!.push(it); }
     const grupos = [...map.entries()].map(([ncm, its]) => ({
       ncm,
-      itens: its.map((x: any) => ({ quant: Number(x.quantidade), und: x.und || '', lote: x.lote || '', marca: x.marca || '', descricao: x.descricao, vl_unit: Number(x.vl_unit), total: Number(x.valor_total) })),
+      itens: its.map((x: any) => ({ quant: Number(x.quantidade), und: x.und || '', lote: x.lote || '', validade: x.validade || '', marca: x.marca || '', descricao: x.descricao, vl_unit: Number(x.vl_unit), total: Number(x.valor_total) })),
       sub_qtd: its.reduce((s: number, x: any) => s + Number(x.quantidade || 0), 0),
       sub_total: its.reduce((s: number, x: any) => s + Number(x.valor_total || 0), 0),
     }));

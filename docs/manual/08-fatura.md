@@ -31,7 +31,7 @@ A sequência é **própria de cada ano e volta ao 1 na virada** — a fatura seg
 
 Cada linha da Fatura Comercial usa a medida **comercial** do item: **quantidade, unidade e preço unitário do que foi vendido** (peças, caixas, m²). Por isso `quantidade × preço unitário` **fecha exatamente** com o total da linha.
 
-A coluna **Validade** existe na impressão, mas sai **em branco**. O **peso** não entra na linha — ele aparece nos totais (**Peso bruto total** e **Peso líq. total**), que é onde a aduana o procura.
+A coluna **Validade** mostra a **validade do lote** informada no item do processo (**Processos › Detalhe do item › Validade do lote**, ao lado de **Número do lote**); se ninguém informou, a célula sai em branco. O **peso** não entra na linha — ele aparece nos totais (**Peso bruto total** e **Peso líq. total**), que é onde a aduana o procura.
 
 > 💡 O mesmo item costuma ter duas medidas (ex.: `100 PEC` comercial e `129 KG` tributável). A fatura é documento de **venda**, então mostra a comercial. A NF-e carrega as duas.
 
