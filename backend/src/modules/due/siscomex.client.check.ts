@@ -8,9 +8,12 @@
  *  3. 401 dispara reautenticação única + retry; 401 persistente propaga (sem loop).
  *  4. Corpo 422 de exemplo vira mensagem amigável com o bruto preservado.
  *  5. DUE_MOCK=1 devolve PucomexReturn fake sem tocar no transporte nem exigir cert.
+ *  6. (26/11/2026) Sessão e trava de 60 s são da PESSOA (chave de acesso), não do CNPJ: a mesma chave em
+ *     duas empresas reaproveita a sessão (1 auth, sem PLAT-ER2033); chaves diferentes e certificados
+ *     de empresas diferentes seguem independentes.
  */
 import {
-  autenticar, chamar, limparSessoes, parse422,
+  autenticar, chamar, limparSessoes, parse422, invalidarSessoesDoCnpj, chaveDaCredencial,
   SiscomexError, SiscomexCtx, Transport, RespostaHttp,
 } from './siscomex.client';
 
@@ -36,7 +39,7 @@ function criarTransporte(opts: { api401?: 'primeira' | 'sempre'; api422?: string
   let apis = 0;
   const transport: Transport = async (req): Promise<RespostaHttp> => {
     chamadas.push({ metodo: req.metodo, url: req.url, headers: req.headers, body: req.body });
-    if (req.url.endsWith('/portal/api/autenticar')) {
+    if (req.url.endsWith('/portal/api/autenticar') || req.url.endsWith('/portal/api/autenticar/chave-acesso')) {
       auths++;
       return {
         status: 200,
@@ -135,6 +138,46 @@ async function main(): Promise<void> {
   const sMock = await autenticar(ctxSemCert, tMock);
   check('autenticar() em mock também não toca rede', !transporteTocado && sMock.jwt === 'mock-jwt');
   delete process.env.DUE_MOCK;
+
+  // ── 6. Sessão por PESSOA (chave de acesso), não por CNPJ ───────────────────
+  console.log('6) mesma pessoa em duas empresas compartilha a sessão');
+  limparSessoes();
+  const chaveJoao = { clientId: 'client-joao', clientSecret: 'segredo-fake' };
+  const empA: SiscomexCtx = { cnpj: '11111111000111', ambiente: 'producao', chave: chaveJoao, roleType: 'IMPEXP' };
+  const empB: SiscomexCtx = { cnpj: '22222222000122', ambiente: 'producao', chave: chaveJoao, roleType: 'IMPEXP' };
+  const t6 = criarTransporte();
+  let erro6: unknown = null;
+  try {
+    await chamar('GET', '/due/api/ext/due/numero-da-due/A', undefined, empA, t6.transport);
+    await chamar('GET', '/due/api/ext/due/numero-da-due/B', undefined, empB, t6.transport); // logo em seguida: antes levava 429/PLAT-ER2033
+  } catch (e) { erro6 = e; }
+  check('a 2ª empresa da mesma pessoa NÃO esbarra na trava de 60 s', erro6 === null, erro6 instanceof Error ? erro6.message : String(erro6));
+  check('1 autenticação para as duas empresas', t6.getAuths() === 1, `auths=${t6.getAuths()}`);
+  check('chave da sessão não tem CNPJ nem segredo', chaveDaCredencial(empA) === 'pessoa:producao:client-joao' && chaveDaCredencial(empA) === chaveDaCredencial(empB) && !chaveDaCredencial(empA).includes('segredo'));
+  check('a mesma pessoa em ambientes diferentes são sessões diferentes', chaveDaCredencial(empA) !== chaveDaCredencial({ ...empA, ambiente: 'validacao' }));
+
+  limparSessoes();
+  const t6b = criarTransporte();
+  const empC: SiscomexCtx = { ...empB, chave: { clientId: 'client-maria', clientSecret: 'outro-fake' } };
+  await chamar('GET', '/due/api/ext/due', undefined, empA, t6b.transport);
+  await chamar('GET', '/due/api/ext/due', undefined, empC, t6b.transport);
+  check('pessoas diferentes: 2 autenticações independentes', t6b.getAuths() === 2, `auths=${t6b.getAuths()}`);
+
+  limparSessoes();
+  const t6c = criarTransporte();
+  await chamar('GET', '/due/api/ext/due', undefined, ctx, t6c.transport);
+  await chamar('GET', '/due/api/ext/due', undefined, { ...ctx, cnpj: '99888777000166' }, t6c.transport);
+  check('certificado: empresas diferentes seguem com sessões próprias', t6c.getAuths() === 2, `auths=${t6c.getAuths()}`);
+
+  // Trocar a credencial na empresa B derruba a sessão compartilhada (B a usou) — e a trava da pessoa continua valendo.
+  limparSessoes();
+  const t6d = criarTransporte();
+  await chamar('GET', '/due/api/ext/due', undefined, empA, t6d.transport);
+  await chamar('GET', '/due/api/ext/due', undefined, empB, t6d.transport);
+  invalidarSessoesDoCnpj(empB.cnpj);
+  let erro6d: unknown = null;
+  try { await chamar('GET', '/due/api/ext/due', undefined, empA, t6d.transport); } catch (e) { erro6d = e; }
+  check('invalidar pelo CNPJ de quem usou derruba a sessão compartilhada; a trava de 60 s da pessoa segue (429 local)', erro6d instanceof SiscomexError && erro6d.status === 429, erro6d instanceof Error ? erro6d.message : String(erro6d));
 
   console.log(falhas === 0 ? '\nTODOS OS CENÁRIOS OK' : `\n${falhas} FALHA(S)`);
   process.exit(falhas === 0 ? 0 : 1);

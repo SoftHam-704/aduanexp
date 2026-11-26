@@ -52,8 +52,9 @@ export interface SiscomexCtx {
   roleType: string; // interveniente privado: 'IMPEXP'
 }
 
-interface Sessao { jwt: string; csrf: string; expiraEm: number; agent: https.Agent | undefined }
-const sessoes = new Map<string, Sessao>(); // key = `${cnpj}:${ambiente}:${credencial}`
+/** `cnpjs`: empresas (tenants) que usaram esta sessão — para invalidar pelo CNPJ ao trocar a credencial. */
+interface Sessao { jwt: string; csrf: string; expiraEm: number; agent: https.Agent | undefined; cnpjs: Set<string> }
+const sessoes = new Map<string, Sessao>(); // key = chaveDaCredencial(ctx) — ver lá
 // O Portal exige ≥ 60 s entre autenticações do mesmo usuário (PLAT-ER2033, desde 24/08/2025).
 // Guardamos a última TENTATIVA por credencial para recusar localmente, com mensagem clara, em vez
 // de levar o erro do Portal (ex.: duplo clique em "Testar conexão").
@@ -166,17 +167,25 @@ export function parse422(body: string): { mensagem: string; bruto: string } {
   return { mensagem: uniq.length ? uniq.join(' · ') : body.slice(0, 400), bruto: body };
 }
 
-function chaveSessao(ctx: SiscomexCtx): string {
-  // A credencial entra na chave da sessão: trocar a chave de acesso (ou voltar ao certificado)
-  // não pode reaproveitar o JWT da credencial anterior. Só o Client-Id — nunca o segredo.
-  const cred = ctx.chave ? `chave:${ctx.chave.clientId}` : 'cert';
-  return `${ctx.cnpj}:${ctx.ambiente}:${cred}`;
+/**
+ * Identidade de QUEM autentica no Portal — chave da sessão, da trava de 60 s e do limite de acessos.
+ * 26/11/2026 (plano DU-E, item 2.3): com CHAVE DE ACESSO quem autentica é a PESSOA dona da chave
+ * (Client-Id), e o Portal aplica a trava de 60 s (PLAT-ER2033) e o limite por hora (PUCX-ER1001)
+ * POR USUÁRIO. Antes a chave incluía o CNPJ do tenant: a mesma pessoa em duas empresas autenticava
+ * duas vezes seguidas e a segunda levava PLAT-ER2033. Agora as empresas da mesma pessoa
+ * compartilham a sessão — o JWT é da pessoa, que já representa todas elas no Portal.
+ * Com CERTIFICADO o dono é a empresa → segue por CNPJ. Só o Client-Id entra — nunca o segredo.
+ */
+export function chaveDaCredencial(ctx: Pick<SiscomexCtx, 'cnpj' | 'ambiente' | 'chave'>): string {
+  return ctx.chave?.clientId ? `pessoa:${ctx.ambiente}:${ctx.chave.clientId}` : `cert:${ctx.ambiente}:${ctx.cnpj}`;
 }
+const chaveSessao = (ctx: SiscomexCtx): string => chaveDaCredencial(ctx);
 
-/** Descarta as sessões em cache de um CNPJ (ao salvar/apagar a credencial do tenant). */
+/** Descarta as sessões em cache usadas por um CNPJ (ao salvar/apagar a credencial do tenant).
+ *  A trava de 60 s NÃO é limpa: ela é regra do Portal para a pessoa, vale mesmo após trocar a chave. */
 export function invalidarSessoesDoCnpj(cnpj: string): void {
   for (const [k, s] of sessoes) {
-    if (k.startsWith(`${cnpj}:`)) { s.agent?.destroy(); sessoes.delete(k); }
+    if (s.cnpjs.has(cnpj) || k === `cert:validacao:${cnpj}` || k === `cert:producao:${cnpj}`) { s.agent?.destroy(); sessoes.delete(k); }
   }
 }
 
@@ -212,7 +221,7 @@ export async function autenticar(
   opts: { ignorarIntervalo?: boolean } = {},
 ): Promise<Sessao> {
   if (mockAtivo()) {
-    const fake: Sessao = { jwt: 'mock-jwt', csrf: 'mock-csrf', expiraEm: Date.now() + 3_600_000, agent: undefined };
+    const fake: Sessao = { jwt: 'mock-jwt', csrf: 'mock-csrf', expiraEm: Date.now() + 3_600_000, agent: undefined, cnpjs: new Set([ctx.cnpj]) };
     sessoes.set(chaveSessao(ctx), fake);
     return fake;
   }
@@ -260,6 +269,7 @@ export async function autenticar(
     jwt, csrf,
     expiraEm: exp && !Number.isNaN(Number(exp)) ? Number(exp) : Date.now() + 55 * 60_000,
     agent,
+    cnpjs: new Set([ctx.cnpj]),
   };
   sessoes.set(chaveSessao(ctx), sessao);
   return sessao;
@@ -296,6 +306,7 @@ export async function chamar(
   const url = `${BASES[ctx.ambiente]}${path}`;
   let sessao = sessoes.get(chaveSessao(ctx));
   if (!sessao || sessao.expiraEm - Date.now() <= 60_000) sessao = await autenticar(ctx, transport);
+  sessao.cnpjs.add(ctx.cnpj); // outra empresa da mesma pessoa reaproveitando a sessão
 
   let res = await executar(sessao, metodo, url, body, transport);
   if (res.status === 401) {

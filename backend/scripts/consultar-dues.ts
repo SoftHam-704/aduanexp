@@ -17,6 +17,7 @@
  *     execução e 1 autenticação por empresa (a sessão é reaproveitada pelo siscomex.client).
  *   - Fila que GIRA: ordena por atualizado_em (a consulta bem-sucedida atualiza), então as que acabaram de
  *     ser consultadas vão para o fim e DU-E nova não fica de fora quando há mais que o teto.
+ *   - Averbadas: reconsultadas 1×/semana por 30 dias após a averbação (exigência pós-averbação — 26/11/2026).
  *   - NÃO consulta REGISTRADA_LOCAL_PENDENTE: nela um 404 rebaixa a DU-E (decisão que pede gente olhando —
  *     um 404 de gateway de madrugada apagaria o número). Essa fica no botão Consultar.
  *   - Falha numa DU-E não para as outras; credencial recusada ou limite de acessos pulam SÓ a empresa
@@ -27,9 +28,17 @@ import { masterPool, pool, resolvePoolForEmpresa, createTenantDB } from '../src/
 import { env } from '../src/config/env';
 import { sincronizarDue } from '../src/modules/due/due.controller';
 import { SiscomexError } from '../src/modules/due/siscomex.client';
+import { identidadeDaCredencial } from '../src/modules/due/due-credencial';
 
 const DIAS = 120;
 const MAX_POR_EMPRESA = 40;
+// 26/11/2026 (plano DU-E, 2.3): o limite de acessos do Portal é POR PESSOA (dona da chave de acesso),
+// e uma pessoa pode responder por várias empresas. O orçamento e o bloqueio são contados por pessoa
+// ao longo da rodada inteira: se o Portal bloquear a pessoa numa empresa, as outras empresas dela
+// também param — insistir agrava o bloqueio (1h → 6h → 24h).
+const MAX_POR_PESSOA = 40;
+const usoPorPessoa = new Map<string, number>();
+const pessoasBloqueadas = new Set<string>();
 const args = process.argv.slice(2);
 const VALIDACAO = args.includes('--validacao');
 const ENSAIO = args.includes('--ensaio');
@@ -73,11 +82,17 @@ async function consultarEmpresa(emp: any, schema: string): Promise<{ consultadas
       dues = (await db.query(`
         SELECT id, numero, status, ambiente FROM due
          WHERE numero IS NOT NULL
-           AND status NOT LIKE 'AVERBADA%' AND status NOT LIKE 'CANCELADA%'
+           AND status NOT LIKE 'CANCELADA%'
            AND status <> 'REGISTRADA_LOCAL_PENDENTE'
            AND ambiente = ANY($1::text[])
            AND COALESCE(data_registro, criado_em) >= now() - make_interval(days => $2)
-         ORDER BY atualizado_em NULLS FIRST
+           -- 26/11/2026 (plano DU-E, 2.4): averbada NÃO sai de vista na hora — uma exigência fiscal pode
+           -- chegar depois da averbação. Reconsulta 1×/semana por 30 dias após a averbação.
+           AND (status NOT LIKE 'AVERBADA%'
+                OR (COALESCE(data_averbacao, atualizado_em) >= now() - interval '30 days'
+                    AND COALESCE(atualizado_em, criado_em) <= now() - interval '7 days'))
+         -- em andamento primeiro; as averbadas só usam o que sobrar do orçamento
+         ORDER BY (status LIKE 'AVERBADA%'), atualizado_em NULLS FIRST
          LIMIT $3`, [VALIDACAO ? ['producao', 'validacao'] : ['producao'], DIAS, MAX_POR_EMPRESA])).rows;
     } catch (e: any) {
       if (e?.code === '42P01' || e?.code === '42703') { console.log(`  ${schema}: sem tabela de DU-E — pulado`); return { consultadas, mudaram, falhas }; }
@@ -85,8 +100,17 @@ async function consultarEmpresa(emp: any, schema: string): Promise<{ consultadas
     }
     if (!dues.length) { console.log(`  ${schema}: nada a consultar`); return { consultadas, mudaram, falhas }; }
     console.log(`  ${schema}: ${dues.length} DU-E em andamento`);
+    const identidades = new Map<string, string>();
+    const quem = async (amb: string) => {
+      if (!identidades.has(amb)) identidades.set(amb, await identidadeDaCredencial(db, amb === 'producao' ? 'producao' : 'validacao'));
+      return identidades.get(amb)!;
+    };
     for (const d of dues) {
       if (ENSAIO) { console.log(`    ${d.numero} (${d.ambiente}) ${d.status}`); continue; }
+      const pessoa = await quem(d.ambiente);
+      if (pessoasBloqueadas.has(pessoa)) { console.log(`    ${schema}: o responsável desta empresa está no LIMITE DO PORTAL (bloqueado em outra empresa) — fica para a próxima rodada`); break; }
+      if ((usoPorPessoa.get(pessoa) || 0) >= MAX_POR_PESSOA) { console.log(`    ${schema}: o responsável já fez ${MAX_POR_PESSOA} consultas nesta rodada (somando as empresas dele) — o resto fica para a próxima`); break; }
+      usoPorPessoa.set(pessoa, (usoPorPessoa.get(pessoa) || 0) + 1);
       try {
         const r = await sincronizarDue(db, d.id);
         const depois = (await db.query(`SELECT status FROM due WHERE id = $1`, [d.id])).rows[0]?.status;
@@ -99,7 +123,7 @@ async function consultarEmpresa(emp: any, schema: string): Promise<{ consultadas
         console.log(`    ${d.numero} (${d.ambiente}) FALHOU — ${msg}`);
         if (ehCredencial(e)) { console.log(`    ${schema}: problema de credencial — demais DU-Es desta empresa ficam para a próxima`); break; }
         // Limite do Portal: insistir agrava o bloqueio (1h → 6h → 24h) do responsável DESTA empresa.
-        if (ehLimite(e)) { console.log(`    ${schema}: LIMITE DE ACESSOS do Portal atingido — empresa encerrada nesta rodada`); break; }
+        if (ehLimite(e)) { pessoasBloqueadas.add(pessoa); console.log(`    ${schema}: LIMITE DE ACESSOS do Portal atingido — o responsável fica fora desta rodada em TODAS as empresas dele`); break; }
       }
     }
     return { consultadas, mudaram, falhas };

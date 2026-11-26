@@ -20,7 +20,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { TenantDB } from '../../config/database';
 import { encryptSecret, decryptSecret } from '../../shared/utils/crypto';
-import { autenticar, invalidarSessoesDoCnpj, SiscomexError, AmbienteDue, ChaveAcesso } from './siscomex.client';
+import { autenticar, invalidarSessoesDoCnpj, chaveDaCredencial, SiscomexError, AmbienteDue, ChaveAcesso } from './siscomex.client';
 
 /** Colunas NÃO secretas do singleton config_due — use no lugar de `SELECT *`. */
 export const CFG_DUE_COLS = `id, singleton, ambiente, registro_habilitado, role_type, urf_despacho, recinto_despacho,
@@ -83,6 +83,18 @@ export async function statusChave(db: TenantDB): Promise<{ producao: ChaveStatus
 }
 
 /** Decifra a chave — SÓ para montar o contexto de autenticação. Devolve null se não houver. */
+/** QUEM autentica no Portal por esta empresa, neste ambiente — a mesma identidade que o cliente usa
+ *  para sessão/trava/limite (`chaveDaCredencial`). Lê só o Client-Id: NÃO decifra o segredo.
+ *  Usado pelo cron para contar o limite de acessos por PESSOA, não por empresa (plano DU-E, 2.3). */
+export async function identidadeDaCredencial(db: TenantDB, ambiente: AmbienteDue): Promise<string> {
+  const p = PREFIXO[ambiente];
+  let clientId: string | null = null;
+  try {
+    clientId = (await db.query(`SELECT ${p}client_id AS client_id FROM config_due WHERE singleton = true LIMIT 1`)).rows[0]?.client_id || null;
+  } catch (e) { if (!colunaInexistente(e)) throw e; }
+  return chaveDaCredencial({ cnpj: await cnpjDoTenant(db), ambiente, chave: clientId ? { clientId, clientSecret: '' } : undefined });
+}
+
 export async function carregarChave(db: TenantDB, ambiente: AmbienteDue): Promise<ChaveAcesso | null> {
   const p = PREFIXO[ambiente];
   try {
