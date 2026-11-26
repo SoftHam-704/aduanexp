@@ -38,6 +38,20 @@ function InformarRegistroModal({ alvo, onClose, onSaved }: { alvo: { id: string;
   const [data, setData] = useState('');
   const [producao, setProducao] = useState(false);
   const [err, setErr] = useState(''); const [sv, setSv] = useState(false);
+  // "Procurar no Portal" (26/11/2026): acha a DU-E pela chave da NF-e e só traz se as NF-e baterem.
+  const [procurando, setProcurando] = useState(false);
+  const [achado, setAchado] = useState<{ ok: boolean; texto: string } | null>(null);
+  async function procurar() {
+    setProcurando(true); setErr(''); setAchado(null);
+    try {
+      const r = await api.post(`/due/${alvo.id}/procurar-no-portal`);
+      const res = r.data?.data?.resultado;
+      if (res === 'adotada') { onSaved(); return; }
+      if (res === 'varias' && r.data?.data?.numeros?.[0]) setNumero(String(r.data.data.numeros[0]));
+      if (res === 'divergente' && r.data?.data?.numero) setNumero(String(r.data.data.numero));
+      setAchado({ ok: false, texto: r.data?.message || 'Nada foi trazido.' });
+    } catch (e: any) { setErr(e?.response?.data?.message || 'Erro ao procurar no Portal.'); } finally { setProcurando(false); }
+  }
   async function salvar() {
     setSv(true); setErr('');
     try { await api.post(`/due/${alvo.id}/informar-registro`, { numero, data_registro: data || undefined, producao }); onSaved(); }
@@ -50,6 +64,14 @@ function InformarRegistroModal({ alvo, onClose, onSaved }: { alvo: { id: string;
           <div className="id-titulo" style={{ fontSize: 18, fontWeight: 700, color: '#fff' }}>Informar DU-E registrada — {alvo.processo}</div>
           <div style={{ fontSize: 12.5, color: G.muted, marginTop: 4, lineHeight: 1.5 }}>Use quando o despachante (ou você) registrou a DU-E direto no Portal Único. O número volta para o sistema.</div>
         </div>
+        <div className="id-cartao" style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ fontSize: 13, color: G.text, lineHeight: 1.5 }}>
+            <b>Procurar no Portal</b> — o sistema pergunta ao Portal Único pela chave da NF-e desta DU-E e traz o número, a situação e os itens <b>só se as NF-e baterem</b>. Usa o ambiente configurado em Configurações → DU-E.
+          </div>
+          <button onClick={procurar} disabled={procurando || sv} className="id-btn id-btn--acao" style={{ alignSelf: 'flex-start' }}>{procurando ? 'Procurando…' : 'Procurar no Portal'}</button>
+          {achado && <div style={{ fontSize: 12.5, color: achado.ok ? G.ok : G.aviso, lineHeight: 1.5 }}>{achado.texto}</div>}
+        </div>
+        <div style={{ fontSize: 12, color: G.muted, textTransform: 'uppercase', letterSpacing: '.06em', fontWeight: 600 }}>Ou informe o número à mão</div>
         {err && <div style={{ background: 'color-mix(in srgb, var(--id-risco) 12%, transparent)', color: G.risco, padding: '8px 12px', borderRadius: 10, fontSize: 13 }}>⚠ {err}</div>}
         <label style={lbl}>Número da DU-E<input value={numero} onChange={(e) => setNumero(e.target.value.toUpperCase())} placeholder="26BR0014042272" maxLength={20} style={{ ...inp, fontFamily: mono }} autoFocus /></label>
         <label style={lbl}>Data do registro (opcional)<input type="date" value={data} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setData(e.target.value)} style={inp} /></label>

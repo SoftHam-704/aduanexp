@@ -4,7 +4,7 @@ import { tenantMiddleware } from '../../middleware/tenant';
 import { requireRole } from '../../middleware/requireRole';
 import {
   listDue, processosElegiveis, crtsElegiveis, getDue, createDue, updateDue, getDueConfig, updateDueConfig,
-  getDueXmlPreview, registrarDue, consultarDue, retificarDue, deleteDue, resolverDuvidaDue,
+  getDueXmlPreview, registrarDue, consultarDue, retificarDue, deleteDue, resolverDuvidaDue, procurarNoPortal,
 } from './due.controller';
 
 // DU-E (Siscomex Portal Único) — contrato §4.1 do docs/DUE_BLUEPRINT.md.
@@ -42,6 +42,7 @@ router.put('/:id/retificar', retificarDue);
 router.put('/:id', updateDue);
 router.post('/:id/distribuir-peso', distribuirPeso); // preenche peso dos itens pelo peso do processo
 router.post('/:id/registrar', registrarDue);
+router.post('/:id/procurar-no-portal', procurarNoPortal);  // DU-E registrada fora: acha pela chave da NF-e e adota se as NF-e baterem (26/11/2026)
 router.post('/:id/informar-registro', informarRegistroDue); // DU-E registrada FORA do sistema (despachante): traz o número de volta
 router.post('/:id/consultar', consultarDue);
 router.post('/:id/resolver-duvida', resolverDuvidaDue); // escape do EM_DUVIDA (confirmação humana)

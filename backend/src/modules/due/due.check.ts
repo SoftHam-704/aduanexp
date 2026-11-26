@@ -7,7 +7,7 @@ import { join } from 'path';
 // consumo_entrada) e verifica os 5 aceites chamando os handlers reais.
 import { pool, createTenantDB, TenantDB } from '../../config/database';
 import { env } from '../../config/env';
-import { createDue, registrarDue, consultarDue, getDueXmlPreview, aplicarConsultaDue, itensDoPortal, listDue, getDue, crtsElegiveis, conflitoDeViva, espelharNumeroDue, updateDue, retificarDue } from './due.controller';
+import { createDue, registrarDue, consultarDue, getDueXmlPreview, aplicarConsultaDue, itensDoPortal, procurarDueNoPortal, listDue, getDue, crtsElegiveis, conflitoDeViva, espelharNumeroDue, updateDue, retificarDue } from './due.controller';
 
 const TENANT = 'softhamdev';
 // Chaves 44 fixas do cenário (fixture — dígitos quaisquer, só formato):
@@ -409,6 +409,74 @@ async function semear(db: TenantDB): Promise<{ procId: string; proc2Id: string; 
     const resto = Number((await db.query(`SELECT count(*) c FROM due_lpco WHERE due_id = $1`, [dueId])).rows[0].c);
     check('7f. conjunto vazio remove os LPCO', resto === 0, String(resto));
     await db.query(`UPDATE due SET status = $2 WHERE id = $1`, [dueId, st7]);
+  }
+
+  // ── Aceite 8: "Procurar no Portal" (26/11/2026, plano 3.1) — Portal SIMULADO; cada cenário numa transação desfeita ──
+  {
+    class Desfaz8 extends Error {}
+    const NUM = '26BR0000000099';
+    const itemDe = (chave: string, n: number) => ({ numero: n, pesoLiquidoTotal: 10 * n, valorDaMercadoriaNoLocalDeEmbarque: 100 * n,
+      ncm: { codigo: '87089990' }, itemDaNotaFiscalDeExportacao: { numeroDoItem: n, notaFiscal: { chaveDeAcesso: chave, numeroDoDocumento: n } } });
+    const dtoOk = { situacao: 'DESEMBARACADA', canal: 'VERDE', ruc: '6BR000000000000000000000000000PROC',
+      dataDoDesembaraco: '2026-11-26T10:00:00.000-0300',
+      eventosDoHistorico: [{ evento: 'Registro', dataEHoraDoEvento: '2026-11-26T08:15:00.000-0300', responsavel: '***000000**' },
+                           { evento: 'Desembaraço', dataEHoraDoEvento: '2026-11-26T10:00:01.000-0300', responsavel: 'Automático' }],
+      itens: [itemDe(CHAVE_SAIDA, 1), itemDe(CHAVE_SAIDA, 2), itemDe(CHAVE_SAIDA2, 3), itemDe(CHAVE_SAIDA2, 4)] };
+    const portal = (links: any, dto: any) => {
+      const chamadas: string[] = [];
+      const fn = async (_m: 'GET', path: string) => {
+        chamadas.push(path);
+        if (path.includes('nota-fiscal=')) return links === 204 ? { status: 204, json: null } : { status: 200, json: links };
+        return { status: 200, json: dto };
+      };
+      return { fn, chamadas };
+    };
+    const link = (n: string) => ({ href: `https://portalunico.siscomex.gov.br/due/api/ext/due/numero-da-due/${n}`, rel: 'self', method: 'GET' });
+    async function cenario(nome: string, links: any, dto: any, depois?: (c: any, r: any, chamadas: string[]) => Promise<void>) {
+      await db.transaction(async (c: any) => {
+        const wrap: any = { query: (t: string, p?: any[]) => c.query(t, p), transaction: (fn: any) => fn(c) };
+        await c.query(`UPDATE due SET numero = NULL, ruc = NULL, status = 'RASCUNHO', json_retorno = NULL WHERE id = $1`, [dueId]);
+        const pt = portal(links, dto);
+        let r: any = null; let err: any = null;
+        try { r = await procurarDueNoPortal(wrap, dueId, pt.fn as any); } catch (e) { err = e; }
+        if (depois) await depois(wrap, r ?? err, pt.chamadas);
+        throw new Desfaz8();
+      }).catch((e: any) => { if (!(e instanceof Desfaz8)) { check(`8. ${nome} — erro inesperado`, false, String(e?.message || e)); } });
+    }
+    const numeroAgora = async (q: any) => (await q.query(`SELECT numero, status FROM due WHERE id = $1`, [dueId])).rows[0];
+
+    await cenario('nenhuma', 204, null, async (q, r, ch) => {
+      const row = await numeroAgora(q);
+      check('8a. Portal sem DU-E para a NF-e → nao_encontrada, 1 chamada, nada gravado', r?.resultado === 'nao_encontrada' && ch.length === 1 && !row.numero && row.status === 'RASCUNHO', JSON.stringify(r));
+    });
+    await cenario('várias', [link(NUM), link('26BR0000000088')], dtoOk, async (q, r, ch) => {
+      check('8b. duas DU-E com a mesma NF-e → varias, NÃO consulta nem grava', r?.resultado === 'varias' && r.numeros.length === 2 && ch.length === 1 && !(await numeroAgora(q)).numero, JSON.stringify(r));
+    });
+    await cenario('divergente', [link(NUM)], { ...dtoOk, itens: [itemDe(CHAVE_SAIDA, 1)] }, async (q, r) => {
+      check('8c. DU-E do Portal só com 1 das 2 NF-e → divergente (aponta a que falta) e nada gravado',
+        r?.resultado === 'divergente' && r.so_aqui.length === 1 && r.so_aqui[0] === CHAVE_SAIDA2 && !(await numeroAgora(q)).numero, JSON.stringify(r));
+    });
+    await cenario('cancelada', [link(NUM)], { ...dtoOk, situacao: 'CANCELADA_PELO_EXPORTADOR' }, async (q, r) => {
+      check('8d. DU-E cancelada no Portal → cancelada e nada gravado', r?.resultado === 'cancelada' && !(await numeroAgora(q)).numero, JSON.stringify(r));
+    });
+    await cenario('adotada', [link(NUM)], dtoOk, async (q, r, ch) => {
+      const row = (await q.query(`SELECT numero, status, ruc, canal, data_registro, data_desembaraco, json_retorno->>'origem' AS origem FROM due WHERE id = $1`, [dueId])).rows[0];
+      const det = await call(getDue, q, { params: { id: dueId } });
+      check('8e. NF-e batem → adotada: número, RUC, status do Portal, origem DESCOBERTA_NO_PORTAL, 2 chamadas',
+        r?.resultado === 'adotada' && row.numero === NUM && row.ruc === dtoOk.ruc && row.status === 'DESEMBARACADA' && row.origem === 'DESCOBERTA_NO_PORTAL' && ch.length === 2, JSON.stringify({ r, row, ch }));
+      check('8f. data de registro = evento "Registro" do Portal; desembaraço = data oficial',
+        new Date(row.data_registro).getTime() === Date.parse('2026-11-26T08:15:00.000-03:00') && new Date(row.data_desembaraco).getTime() === Date.parse('2026-11-26T10:00:00.000-03:00'), JSON.stringify(row));
+      check('8g. DU-E adotada NÃO conta como transmitida daqui e mostra os itens do Portal',
+        det.body?.data?.transmitida_aqui === false && (det.body?.data?.itens_portal || []).length === 4, JSON.stringify({ t: det.body?.data?.transmitida_aqui, n: (det.body?.data?.itens_portal || []).length }));
+    });
+    await db.transaction(async (c: any) => {
+      const wrap: any = { query: (t: string, p?: any[]) => c.query(t, p), transaction: (fn: any) => fn(c) };
+      await c.query(`UPDATE due SET numero = '26BR0000000077', status = 'REGISTRADA' WHERE id = $1`, [dueId]);
+      let err: any = null;
+      try { await procurarDueNoPortal(wrap, dueId, portal([link(NUM)], dtoOk).fn as any); } catch (e) { err = e; }
+      check('8h. DU-E que já tem número → 409, sem chamar o Portal', err?.status === 409, String(err?.message));
+      throw new Desfaz8();
+    }).catch((e: any) => { if (!(e instanceof Desfaz8)) check('8h. erro inesperado', false, String(e?.message || e)); });
   }
 
   // Restaura a trava do tenant (o fixture continua no softhamdev p/ inspeção)

@@ -940,7 +940,7 @@ function travaTransmissao(d: { ambiente?: string | null }, cfg: any, acao: 'Regi
 const SQL_TRANSMITIDA_AQUI = `(
   (d.xml_enviado IS NOT NULL
    OR EXISTS (SELECT 1 FROM due_eventos ev WHERE ev.due_id = d.id AND ev.evento = 'RESOLUCAO_DUVIDA_REGISTRADA'))
-  AND COALESCE(d.json_retorno->>'origem', '') <> 'INFORMADA_MANUALMENTE')`;
+  AND COALESCE(d.json_retorno->>'origem', '') NOT IN ('INFORMADA_MANUALMENTE', 'DESCOBERTA_NO_PORTAL'))`;
 /** Itens da DU-E COMO REGISTRADOS NO PORTAL (DUERemoteDTO.itens), no formato que a tela de acompanhamento
  *  usa. `null` quando a consulta ainda não trouxe itens. Liga cada item à NF-e local pela chave de acesso
  *  (para o agrupamento por nota). 26/11/2026 — forma validada com o JSON real de uma DU-E averbada. */
@@ -973,7 +973,7 @@ export function itensDoPortal(json: any, nfes: any[]): any[] | null {
 
 const transmitidaAqui = (d: any, eventos: any[]) =>
   (!!d.xml_enviado || eventos.some((e) => e.evento === 'RESOLUCAO_DUVIDA_REGISTRADA'))
-  && d.json_retorno?.origem !== 'INFORMADA_MANUALMENTE';
+  && !['INFORMADA_MANUALMENTE', 'DESCOBERTA_NO_PORTAL'].includes(d.json_retorno?.origem);
 
 /** Status que impedem retificar: ainda sem certeza do registro, ou morta. O Portal tem regras
  *  próprias por situação (ex.: "apresentada para despacho" recusa) — essas ele mesmo explica. */
@@ -1307,6 +1307,107 @@ export async function sincronizarDue(db: TenantDB, id: string): Promise<'ok' | '
     else await desespelharNumeroDue(db, id, d.numero);
   }
   return 'ok';
+}
+
+/** Chamada ao Portal injetável (o teste simula as respostas sem rede). */
+export type ChamarPortal = (metodo: 'GET', path: string, ctx: SiscomexCtx) => Promise<{ status: number; json: any }>;
+const chamarPortalReal: ChamarPortal = (metodo, path, ctx) => chamar(metodo, path, undefined, ctx);
+
+export type ResultadoProcura =
+  | { resultado: 'adotada'; numero: string; ambiente: string }
+  | { resultado: 'nao_encontrada'; nota: string }
+  | { resultado: 'varias'; numeros: string[] }
+  | { resultado: 'cancelada'; numero: string; situacao: string }
+  | { resultado: 'divergente'; numero: string; so_no_portal: string[]; so_aqui: string[] };
+
+const RE_NUMERO_DUE = /\b(\d{2}[A-Z]{2}\d{10})\b/g;
+
+/**
+ * "Procurar no Portal" (plano DU-E, item 3.1 — 26/11/2026): a DU-E foi registrada FORA (despachante, outro
+ * sistema) e o rascunho daqui ficou sem número. Pergunta ao Portal pela chave da 1ª NF-e da DU-E
+ * (GET /ext/due?nota-fiscal={chave} → lista de links), consulta a DU-E achada e SÓ ADOTA se as NF-e de lá
+ * forem exatamente as daqui. Qualquer dúvida (nenhuma, várias, cancelada, NF-e diferentes) volta para o
+ * operador e nada é gravado. 2 chamadas ao Portal no caso feliz.
+ * Ambiente: o da CONFIGURAÇÃO atual (é nele que a pergunta é feita) — a DU-E adotada fica nesse ambiente.
+ */
+export async function procurarDueNoPortal(db: TenantDB, id: string, chamarPortal: ChamarPortal = chamarPortalReal): Promise<ResultadoProcura> {
+  const d = (await db.query(`SELECT id, status, numero, declarante_cnpj, processo_id, nfe_saida_id, viva FROM due WHERE id = $1`, [id])).rows[0];
+  if (!d) throw httpErr(404, 'DU-E não encontrada.');
+  if (d.numero || !['RASCUNHO', 'REJEITADA', 'ERRO'].includes(d.status)) {
+    throw httpErr(409, `DU-E com status ${d.status}${d.numero ? ` (nº ${d.numero})` : ''} já tem destino — procurar no Portal é só para rascunho sem número.`);
+  }
+  const nfes = await nfesDaDue(db, d);
+  const chavesAqui = [...new Set(nfes.map((n: any) => n.chave_acesso).filter(Boolean))] as string[];
+  if (!chavesAqui.length) throw httpErr(422, 'Esta DU-E não tem NF-e com chave de acesso para procurar no Portal.');
+  const cfg = (await db.query(`SELECT ${CFG_DUE_COLS} FROM config_due WHERE singleton = true LIMIT 1`)).rows[0];
+  const ambiente = await ambienteCfg(db);
+  const ctx = await montarCtx(db, { ambiente, declarante_cnpj: d.declarante_cnpj }, cfg);
+
+  // 1) quais DU-E contêm a 1ª NF-e?
+  const r1 = await chamarPortal('GET', `/due/api/ext/due?nota-fiscal=${encodeURIComponent(chavesAqui[0])}`, ctx);
+  const links: any[] = r1.status === 204 || !Array.isArray(r1.json) ? [] : r1.json;
+  const numeros = [...new Set(links.flatMap((l: any) => [...String(l?.href || '').toUpperCase().matchAll(RE_NUMERO_DUE)].map((m) => m[1])))];
+  if (!numeros.length) return { resultado: 'nao_encontrada', nota: chavesAqui[0] };
+  if (numeros.length > 1) return { resultado: 'varias', numeros };
+
+  // 2) a DU-E achada: viva? as NF-e batem com as daqui?
+  const numero = numeros[0];
+  const r2 = await chamarPortal('GET', `/due/api/ext/due/numero-da-due/${encodeURIComponent(numero)}`, ctx);
+  const json = r2.json || {};
+  const situacao = String(json?.situacao || '');
+  if (/^CANCELADA/.test(situacao)) return { resultado: 'cancelada', numero, situacao };
+  const chavesLa = [...new Set((Array.isArray(json?.itens) ? json.itens : [])
+    .map((it: any) => it?.itemDaNotaFiscalDeExportacao?.notaFiscal?.chaveDeAcesso).filter(Boolean))] as string[];
+  const soNoPortal = chavesLa.filter((c) => !chavesAqui.includes(c));
+  const soAqui = chavesAqui.filter((c) => !chavesLa.includes(c));
+  if (!chavesLa.length || soNoPortal.length || soAqui.length) return { resultado: 'divergente', numero, so_no_portal: soNoPortal, so_aqui: soAqui };
+
+  // 3) adota: mesmo efeito do "Informar DU-E registrada", com o ambiente e a data vindos do Portal.
+  const evRegistro = (Array.isArray(json?.eventosDoHistorico) ? json.eventosDoHistorico : []).find((e: any) => /^registro$/i.test(String(e?.evento || '').trim()));
+  const dataRegistro = evRegistro?.dataEHoraDoEvento || null;   // dataDeRegistro do DTO veio = averbação na DU-E real (ver plano)
+  let aplicado = false;
+  try {
+    await db.transaction(async (c: any) => {
+      const up = await c.query(`
+        UPDATE due SET status = 'REGISTRADA', numero = $1, ambiente = $2, ruc = COALESCE(ruc, $3),
+               json_retorno = COALESCE(json_retorno, $4::jsonb), motivo_rejeicao = NULL,
+               data_registro = COALESCE($5::timestamptz, now()), atualizado_em = now()
+         WHERE id = $6 AND numero IS NULL AND status IN ('RASCUNHO','REJEITADA','ERRO')`,
+        [numero, ambiente, json?.ruc || null,
+         JSON.stringify({ origem: 'DESCOBERTA_NO_PORTAL', em: new Date().toISOString(), por_nota: chavesAqui[0] }),
+         dataRegistro ? String(dataRegistro).replace(/([+-]\d{2})(\d{2})$/, '$1:$2') : null, id]);
+      if (!up.rowCount) return;
+      aplicado = true;
+      if (ambiente === 'producao') await espelharNumeroDue(c, id, numero);
+    });
+  } catch (e: any) {
+    const conflito = await conflitoDeViva(db, e);
+    if (conflito) throw Object.assign(httpErr(409, conflito), { errorCode: 'DUE_ATIVA_EXISTENTE' });
+    if (e?.code === '23505') throw httpErr(409, `O número ${numero} já está em outra DU-E deste sistema.`);
+    throw e;
+  }
+  if (!aplicado) throw httpErr(409, 'A DU-E mudou de estado enquanto o Portal era consultado. Recarregue e confira.');
+  await aplicarConsultaDue(db, id, json);   // situação, canal, datas oficiais, eventos e o json (itens do Portal)
+  return { resultado: 'adotada', numero, ambiente };
+}
+
+/** POST /api/due/:id/procurar-no-portal */
+export async function procurarNoPortal(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const r = await procurarDueNoPortal(req.db!, req.params.id);
+    const msg: Record<string, string> = {
+      adotada: `DU-E ${(r as any).numero} encontrada no Portal e trazida para o sistema${(r as any).ambiente === 'producao' ? ' (produção — ligada aos processos e ao MIC)' : ' (VALIDAÇÃO — teste, não vai ao Hub nem ao MIC)'}.`,
+      nao_encontrada: 'O Portal não tem DU-E com a NF-e desta DU-E. Se ela foi registrada há pouco, tente de novo em alguns minutos.',
+      varias: `O Portal tem mais de uma DU-E com esta NF-e (${(r as any).numeros?.join(', ')}). Use "Informar" com o número certo.`,
+      cancelada: `A DU-E ${(r as any).numero} existe no Portal mas está ${(r as any).situacao}. Nada foi trazido.`,
+      divergente: `A DU-E ${(r as any).numero} do Portal não tem exatamente as mesmas NF-e deste rascunho — nada foi trazido. Confira o rascunho ou use "Informar".`,
+    };
+    res.json({ success: true, data: r, message: msg[r.resultado] });
+  } catch (e: any) {
+    if (e instanceof SiscomexError) { res.status(502).json({ success: false, message: `Portal Único: ${e.message}` }); return; }
+    if (e?.status) { res.status(e.status).json({ success: false, error: e.errorCode, message: e.message }); return; }
+    next(e);
+  }
 }
 
 /** POST /api/due/:id/consultar — consulta sob demanda no Portal (botão "Consultar"). */
