@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<schema version="1.0" xmlns="http://www.w3.org/2001/XMLSchema"
+	elementFormDefault="qualified"
+	targetNamespace="http://www.pucomex.serpro.gov.br/cct"
+	xmlns:tns="http://www.pucomex.serpro.gov.br/cct">
+
+	<include schemaLocation="../TipoSimples.xsd" />
+	<include schemaLocation="../TipoComplexo.xsd" />
+	<include schemaLocation="../reuso/TVeiculoRodoviario.xsd" />
+
+	<element name="ManifestacoesNacionais">
+		<complexType>
+			  <sequence>
+				<element name="manifestacao" type="tns:ManifestacaoNacional" minOccurs="1" maxOccurs="1" />
+			  </sequence>
+		  </complexType>
+		  <unique name="identificacaoManifestacaoNacional">
+			  <selector xpath="tns:manifestacao"/>
+			  <field xpath="tns:identificacaoManifestacao"/>
+		 </unique>
+	</element>
+	
+	<complexType name="ManifestacaoNacional">
+		<sequence>
+			<element name="identificacaoManifestacao" type="tns:StringBasica50" minOccurs="1" maxOccurs="1" />
+			<element name="tipoDAT" type="tns:TipoDAT" minOccurs="1" maxOccurs="1" />
+			<element name="viaTransporte" type="tns:ViaTransporte" minOccurs="1" maxOccurs="1" />
+			
+			<choice>
+				<element name="cnpjTransportador" type="tns:CNPJ" minOccurs="1" maxOccurs="1" />
+				<element name="cpfTransportador" type="tns:CPF" minOccurs="1" maxOccurs="1" />
+			</choice>
+
+			<element name="localOrigem" type="tns:LocalMunicipio" minOccurs="1" maxOccurs="1" />
+			<element name="localDestino" type="tns:LocalMunicipio" minOccurs="1" maxOccurs="1" />
+			
+			<element name="documentosCarga" minOccurs="0" maxOccurs="1" >
+				<complexType>
+					<sequence>
+						<element name="documento" type="tns:DocumentoCarga" minOccurs="1" maxOccurs="999" />
+					</sequence>
+				</complexType>
+				<unique name="uniqueDocumentoCargaDUE">
+					<selector xpath="tns:documento" />
+					<field xpath="tns:numeroDUE" />
+				</unique>
+				<unique name="uniqueDocumentoCargaRUC">
+					<selector xpath="tns:documento" />
+					<field xpath="tns:numeroRUC" />
+				</unique>
+			</element>
+
+			<element name="conteineres" minOccurs="0" maxOccurs="1">
+				<complexType>
+					<sequence>
+						<element name="conteiner" type="tns:TConteiner" minOccurs="1" maxOccurs="50" />
+					</sequence>
+				</complexType>
+				<unique name="duplicidadeConteinerDAT">
+					<selector xpath="tns:conteiner" />
+					<field xpath="tns:numeroConteiner" />
+				</unique>
+			</element>
+
+			<element name="pesoBrutoTotalTransportado" type="tns:Dec_9v3" minOccurs="1" maxOccurs="1" />
+			<element name="observacoes" type="tns:StringBasica250" minOccurs="0" maxOccurs="1" />
+
+			<choice>
+				<element name="veiculoFerroviario" minOccurs="0" maxOccurs="1">
+					<complexType>
+						<sequence>
+							<element name="prefixoTrem" type="tns:StringBasica15" minOccurs="1" maxOccurs="1" />
+							<element name="quantidadeVagoes" type="tns:QuantidadeVagoesDAT" minOccurs="1" maxOccurs="1" />
+						</sequence>
+					</complexType>
+				</element>
+				<element name="veiculoRodoviario" minOccurs="0" maxOccurs="1">
+					<complexType>
+						<sequence>
+							<choice minOccurs="1" maxOccurs="1" >
+								<element name="cpfCondutor"  type="tns:CPF" />
+								<sequence>
+									<element name="documentoCondutorEstrangeiro"  type="tns:StringBasica15" />
+									<element name="nomeCondutorEstrangeiro" type="tns:StringBasica60" />	
+								</sequence>
+							</choice>
+										
+							<choice>
+								<element name="cnpjProprietario" type="tns:CNPJ" minOccurs="0" maxOccurs="1" />
+								<element name="cpfProprietario" type="tns:CPF" minOccurs="0" maxOccurs="1" />
+							</choice>
+							
+							<element name="veiculos" minOccurs="1" maxOccurs="1">
+								<complexType>
+									<sequence>
+										<element name="veiculo" type="tns:TVeiculoRodoviario" minOccurs="1" maxOccurs="4" />
+									</sequence>
+								</complexType>
+								<unique name="placaVeiculDAT">
+									<selector xpath="tns:veiculo"/>
+									<field xpath="tns:placa"/>
+								</unique>
+							</element>
+						</sequence>
+					</complexType>
+				</element>
+			</choice>
+
+		</sequence>
+
+	</complexType>
+
+	<complexType name="DocumentoCarga">
+		<sequence>
+			<choice>
+				<element name="numeroDUE"  type="tns:NumeroDUE" />
+				<element name="numeroRUC"  type="tns:NumeroRUC" />
+			</choice>
+			<choice>
+                <sequence>
+					<element name="soltaVeiculo">
+						<complexType>
+							<sequence>
+								<element name="carga" type="tns:TCargaSoltaVeiculo"	minOccurs="1" maxOccurs="999" />
+							</sequence>
+						</complexType>
+						<unique name="identificadorTipoEmbalagemDAT">
+								  <selector xpath="tns:carga" />
+								  <field xpath="tns:tipoEmbalagem" />
+						</unique>
+					</element>
+					<element name="granel" type="tns:TGranelDAT" minOccurs="0">
+						<unique name="identificadorTipoGranelDAT">
+							 <selector xpath="tns:carga" />
+							 <field xpath="tns:tipoGranel" />
+						 </unique>
+					</element>
+                </sequence>
+                <sequence>
+					<element name="granel" type="tns:TGranelDAT" minOccurs="1">
+						<unique name="identificadorTipoGranelDAT2">
+							 <selector xpath="tns:carga" />
+							 <field xpath="tns:tipoGranel" />
+						 </unique>
+					</element>
+                </sequence>
+            </choice>   
+			</sequence>
+	</complexType>
+
+	<complexType name="TGranelDAT">
+		<sequence>
+			<element name="carga" type="tns:TGranel" minOccurs="1"
+			maxOccurs="999"/>
+		</sequence>
+	</complexType>
+
+</schema>

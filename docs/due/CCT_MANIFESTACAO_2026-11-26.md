@@ -55,10 +55,42 @@ na prática, **o MIC transcrito no Portal**.
 | Tipo de volume com código (BULTOS / 99) | texto livre | 🔶 precisa de tabela |
 | RUT, MRUC | — | gerados pelo Portal (só guardar o retorno) |
 
+## A API (pesquisada em 26/11 — sem chamar o Portal)
+
+Especificação oficial `cct-ext.json` ("CCT Exportação" 2.0.0, cópia em `docs/due/cct-ext.json`) + XSD e
+exemplos oficiais em `docs/due/oficial-2026-11/cct/`.
+
+- **O endpoint do nosso caso:** `POST /cct/api/ext/carga/manifestacao-dados-embarque-pre-acd` —
+  "Manifestar Dados de Embarque para Exportação de um **MIC/DTA Pré-ACD**". Corpo **XML**
+  (`ManifestacoesExportacaoPreACDMicDTO`, XSD `manifesto/ManifestacaoExportacaoPreACDMic.xsd`). É exatamente
+  o caso real: MIC/DTA, "carga a ser enviada para despacho = Sim", situação **"Manifestado para despacho"**.
+- O outro, `POST /ext/carga/manifestacao-dados-embarque`, é para documento **sem MIC** e carga **não**
+  enviada a despacho (`TipoDocumentoTransporteSemMIC`, `indCargaEnviadaDespacho = Não`) — não é o nosso.
+- Lote: `manifestacao` é lista (vários caminhões num envio), cada um com `identificacaoManifestacao` própria.
+- Ambientes: `val.portalunico.siscomex.gov.br` (validação) e `portalunico.siscomex.gov.br` (produção) — os
+  mesmos do cliente da DU-E (`siscomex.client`).
+
+**Estrutura do XML pré-ACD (campo → de onde sai no AduanExp):**
+
+| Bloco | Campos | Origem no AduanExp |
+|---|---|---|
+| `infoGeral` | CNPJ/CPF do manifestador, país e cidade de destino, trânsito aduaneiro internacional (S/N), `docTransporte` (nº + data do **MIC**), `localSaida` (**URF + RA**), observações (campo 40) | MIC + corredor |
+| `veiculo` | **chassi**, ano, marca, capacidade de tração (t); `truck` **ou** `cavaloComReboque` (placa + **tara em kg** + até 4 lacres; até 3 reboques); `condutor` (CPF **ou** nome + documento + tipo); `proprietario` (só se não for o transportador) | `veiculos`, `motoristas` |
+| `transportador` | apólice de seguro + vencimento (opcionais); `brasileiroRegular` → **licença TNTI** (ou próprio/ocasional/estrangeiro) | `transportadoras` (falta TNTI) |
+| `conhecimentos` **ou** `carga` | por conhecimento: nº do **CRT**, data, frete (**sempre em dólar**, forma de pagamento, valor) e a carga | CRT / MIC |
+| `carga` | consignatário (à ordem? país, nome, endereço, id fiscal), remetente (CNPJ), destinatário (nome + endereço), aduana de destino, país de origem, **valor FOT + moeda**, seguro, **código do tipo de volume**, qtd. volumes, peso bruto (kg), descrição (≤1000), documentos anexos (≤400), **`nfes` = chaves das NF-e (até 100)** | MIC + NF-e 7501 autorizadas |
+| `rota` | tempo de percurso (h), descrição, cidade de partida/saída/entrada/destino (código **UN/LOCODE** 5 letras: `BRPPA`, `PYPJC`), **aduana e lugar operativo** de entrada e de destino, rotas de passagem | fixo por corredor (`rota_id` do MIC) |
+
+**Credencial:** a API aceita a **chave de acesso** do Portal (mesmo mecanismo da DU-E). O representante
+(Cristian) gera no Portal → ícone de usuário → Chaves de acesso → Incluir → tipo **Pessoa Jurídica**
+(Colorado Transportes) ou Física, **perfil TRANSPORT**, validade. Não precisa entregar o certificado.
+O AduanExp já guarda chave PF criptografada para a DU-E — o mesmo cofre serve, com outro perfil.
+
 ## O que ainda falta saber
 
 1. A etapa **Cargas** do formulário (como se incluem conhecimento, NF-e e DU-E) — ver com o Cristian, ao vivo.
 2. Quem é o 2º CPF ("Manifestado") e o 3º ("Concluído") — provavelmente despachante e fiscal na fronteira.
-3. **"Forma de registro: Por Tela"** ⇒ procurar a forma por arquivo/API no `cct-ext.json` (endpoints de
-   manifestação) e qual credencial ela exige (e-CPF do representante, como na DU-E).
+3. ~~Existe API?~~ **Sim** — ver seção "A API" acima. Falta confirmar na prática: a chave de acesso PJ com
+   perfil TRANSPORT autentica (o e-CNPJ foi recusado no login de tela; a chave é outro caminho) e se
+   `cnpjManifestador` aceita o CNPJ da transportadora quando quem autentica é o representante.
 4. Por que a tara e o frete divergem do cadastro do AduanExp.
