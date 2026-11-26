@@ -554,6 +554,14 @@ export async function listProcessos(req: Request, res: Response, next: NextFunct
              (SELECT ns.numero FROM nfes_saida ns WHERE ns.processo_id = p.id AND ns.tipo='EXPORTACAO' AND ns.status='AUTORIZADA' ORDER BY ns.criado_em DESC LIMIT 1) AS nfe_numero,
              (SELECT COALESCE(SUM(i.peso_liquido),0) FROM itens_processo i WHERE i.processo_id = p.id) AS peso,
              (SELECT count(*) FROM itens_processo i WHERE i.processo_id = p.id)::int AS itens,
+             -- Marcas da lista: mesma fonte do checklist do detalhe (relação processo → NF-e → MIC → CRT),
+             -- nunca as colunas de texto processos.mic/crt. PROCESSANDO ≠ emitida (transmissão em curso).
+             (SELECT ns.status FROM nfes_saida ns WHERE ns.processo_id = p.id AND ns.tipo='EXPORTACAO' AND ns.status IN ('AUTORIZADA','PROCESSANDO')
+               ORDER BY (ns.status='AUTORIZADA') DESC, ns.criado_em DESC LIMIT 1) AS nfe_status,
+             (SELECT string_agg(DISTINCT m.numero::text, ', ') FROM nfes_saida ns JOIN mic_nfes_saida mn ON mn.nfe_saida_id = ns.id
+                JOIN mic m ON m.id = mn.mic_id AND m.ativo = true WHERE ns.processo_id = p.id) AS mic_numeros,
+             (SELECT string_agg(DISTINCT c.numero::text, ', ') FROM nfes_saida ns JOIN mic_nfes_saida mn ON mn.nfe_saida_id = ns.id
+                JOIN mic m ON m.id = mn.mic_id AND m.ativo = true JOIN crt c ON c.id = m.crt_id AND c.ativo = true WHERE ns.processo_id = p.id) AS crt_numeros,
              -- D-02/A-01: mesmo predicado de processoTemNfeAtiva; coberto pelo índice único
              -- parcial idx_nfes_saida_processo_ativo (barato, sem scan).
              EXISTS (SELECT 1 FROM nfes_saida ns2 WHERE ns2.processo_id = p.id AND ns2.tipo='EXPORTACAO' AND ns2.status IN ('AUTORIZADA','PROCESSANDO')) AS bloqueado_fiscal

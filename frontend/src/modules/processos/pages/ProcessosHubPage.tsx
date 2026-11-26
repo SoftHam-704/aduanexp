@@ -1700,6 +1700,17 @@ const DOC_PARA_QUE: Record<string, string> = {
   CONHEC_AQUAV: 'Conhecimento de Transporte Aquaviário — equivale ao CRT, mas para a hidrovia (corredor fluvial).',
 };
 
+/** Marca de documento na lista: sinal + texto (nunca só cor). ok = pronto · curso = em transmissão · falta = pendente. */
+function MarcaDoc({ sigla, estado, dica }: { sigla: string; estado: 'ok' | 'curso' | 'falta'; dica: string }) {
+  const cor = estado === 'ok' ? 'var(--id-ok)' : estado === 'curso' ? 'var(--id-aviso)' : 'var(--id-texto-3)';
+  return (
+    <span title={dica} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, height: 22, padding: '0 8px', borderRadius: 99, fontSize: 12, fontWeight: 600, color: estado === 'falta' ? 'var(--id-texto-3)' : 'var(--id-forte)', border: `1px solid ${estado === 'falta' ? 'var(--id-contorno)' : `color-mix(in srgb, ${cor} 50%, transparent)`}`, background: estado === 'falta' ? 'transparent' : `color-mix(in srgb, ${cor} 12%, transparent)` }}>
+      <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 99, background: estado === 'falta' ? 'transparent' : cor, border: estado === 'falta' ? `1.5px solid ${cor}` : 'none' }} />{sigla}
+      <span className="sr-only" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{estado === 'ok' ? ' pronto' : estado === 'curso' ? ' em transmissão' : ' pendente'}</span>
+    </span>
+  );
+}
+
 /** Tela inicial (nenhum memorando selecionado): em vez de um cartão vazio, a fila "precisa de você" —
  *  os processos que já têm itens e ainda não têm NF-e de exportação. Clicar abre o processo direto. */
 function InicioProcessos({ memos, onAbrir, onAbrirMemo, onFila }: { memos: any[]; onAbrir: (r: any) => void; onAbrirMemo: (m: any) => void; onFila: () => void }) {
@@ -1926,6 +1937,12 @@ export function ProcessosHubPage() {
                       if (!n) return '—';
                       return <span style={{ color: p.nfe_numero ? G.green : G.muted, fontWeight: p.nfe_numero ? 700 : 400 }}>{n}{p.nfe_numero ? ' ✓' : ''}</span>;
                     } },
+                    { key: 'marcas', label: 'Documentos', width: 182, sortValue: (p: any) => (p.nfe_status === 'AUTORIZADA' ? 1 : 0) + (p.mic_numeros ? 1 : 0) + (p.crt_numeros ? 1 : 0), render: (p: any) => (
+                      <span style={{ display: 'inline-flex', gap: 5 }}>
+                        <MarcaDoc sigla="NF-e" estado={p.nfe_status === 'AUTORIZADA' ? 'ok' : p.nfe_status === 'PROCESSANDO' ? 'curso' : 'falta'} dica={p.nfe_status === 'AUTORIZADA' ? 'NF-e de exportação autorizada' : p.nfe_status === 'PROCESSANDO' ? 'NF-e transmitindo à SEFAZ' : 'NF-e de exportação ainda não emitida'} />
+                        <MarcaDoc sigla="MIC" estado={p.mic_numeros ? 'ok' : 'falta'} dica={p.mic_numeros ? `MIC ${p.mic_numeros}` : 'Sem MIC'} />
+                        <MarcaDoc sigla="CRT" estado={p.crt_numeros ? 'ok' : 'falta'} dica={p.crt_numeros ? `CRT ${p.crt_numeros}` : 'Sem CRT'} />
+                      </span>) },
                     { key: 'data', label: 'Data', width: 104, render: (p: any) => dBR(p.data) },
                     { key: 'corredor_codigo', label: 'Corredor', width: 180, render: (p: any) => p.corredor_nome ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Ico d={p.modal_padrao === 'FLUVIAL' ? I.ship : I.route} size={12} color={G.cyan} />{p.corredor_nome}</span> : <span style={{ color: G.subtle }}>—</span> },
                     { key: 'total_nota', label: 'Valor', width: 132, align: 'right', sortValue: (p: any) => Number(p.total_nota), render: (p: any) => fmtBRL(p.total_nota) },
