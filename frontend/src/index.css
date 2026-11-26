@@ -5,6 +5,11 @@ html, body { height: 100%; }
 #root { height: 100%; }
 /* app-shell trava a janela: o scroll mora nas regiões internas (main/grids), nunca na página */
 body { overflow: hidden; }
+/* 26/11/2026: fonte do SISTEMA inteiro. Antes só as telas dentro de `.id-raiz` tinham fonte; as outras caíam
+   no padrão do navegador (Times, serifada — visto no MIC). A Inter é a fonte de texto da identidade e já é
+   carregada globalmente (identidade.css, importada pela barra lateral). Campos e botões herdam. */
+body { font-family: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font-family: inherit; }
 
 /* ──────────────────────────────────────────────────────────────────────────
    SCROLLBAR OCULTA — padrão da casa (mesmo do IrisChat no SoftHam-ADM).

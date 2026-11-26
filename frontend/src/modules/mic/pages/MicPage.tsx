@@ -186,9 +186,9 @@ export function MicPage() {
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '24px 32px 20px', position: 'relative', overflow: 'hidden', flex: 'none' }}>
+      <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '24px 28px 20px', position: 'relative', overflow: 'hidden', flex: 'none' }}>
         <div style={{ position: 'absolute', top: -40, right: -40, width: 160, height: 160, borderRadius: '50%', background: `radial-gradient(circle, ${G.mustard}20 0%, transparent 70%)` }} />
-        <div style={{ maxWidth: 1480, margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Ico d={I.truck} size={22} color={G.mustard} />
             <div><h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#fff' }}>Manifesto Internacional de Cargas</h1>
@@ -197,7 +197,8 @@ export function MicPage() {
           <button onClick={novo} style={{ ...btnPri, background: G.mustard, color: '#1E2D3D' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Novo MIC</button>
         </div>
       </div>
-      <div style={{ maxWidth: 1480, margin: '16px auto 0', padding: '0 32px 24px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex' }}>
+      {/* 26/11/2026: largura inteira (sem teto de 1480 px), como a tela de Processos — o grid usa a área toda. */}
+      <div style={{ margin: '16px 0 0', padding: '0 28px 24px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex' }}>
         <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <DataGrid
             rows={rows} loading={loading} rowKey={(m: any) => m.id} fill
