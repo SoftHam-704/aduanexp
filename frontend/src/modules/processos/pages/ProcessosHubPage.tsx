@@ -4,7 +4,7 @@ import { api } from '@/shared/lib/api';
 import { DanfeModal } from '../components/DanfeModal';
 import { DocsProcessoModal, type TipoDocProcesso } from '../components/DocsProcessoModal';
 import { DataGrid } from '@/shared/components/DataGrid';
-import { FundoHero } from '@/shared/components/IdentidadeFundo';
+import { FundoHero, Fios } from '@/shared/components/IdentidadeFundo';
 
 // Identidade nova do AduanExp (25/11/2026 — mesma da DU-E): a página é renderizada dentro de `.id-raiz`
 // (shared/styles/identidade.css). Cor é SINAL — teal = ok, âmbar = atenção, vermelho = risco; o mostarda da
@@ -85,12 +85,21 @@ const btnMarca: React.CSSProperties = { ...btnPri, background: 'var(--id-teal-ma
 type Opt = { value?: any; id?: any; codigo?: string; label?: string; nome?: string; descricao?: string; cnpj?: string };
 
 function Modal({ title, onClose, children, width = 460 }: { title: string; onClose: () => void; children: React.ReactNode; width?: number }) {
+  // "Processo Nº 17696 · dados e emissão" → título "Processo Nº 17696" + sobretítulo "dados e emissão".
+  const [tit, ...resto] = title.split(' · ');
+  const sobre = resto.join(' · ');
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgb(0 8 9 / .62)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, overflowY: 'auto' }}>
-      <div role="dialog" aria-modal="true" aria-label={title} style={{ background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 16, padding: '22px 26px 24px', width, maxWidth: '100%', margin: 'auto', boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18, paddingBottom: 14, borderBottom: `1px solid ${G.border}` }}>
-          <h3 style={{ margin: 0, fontSize: 21, fontWeight: 700, color: 'var(--id-forte)', fontFamily: titulo, letterSpacing: '-.01em' }}>{title}</h3>
-          <button className="id-icone" onClick={onClose} aria-label="Fechar" style={{ color: G.muted, padding: 8 }}><Ico d={I.x} size={20} /></button>
+      <div role="dialog" aria-modal="true" aria-label={title} style={{ background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 16, padding: '0 26px 24px', width, maxWidth: '100%', margin: 'auto', boxShadow: '0 24px 60px rgba(0,0,0,.5)', overflow: 'hidden' }}>
+        {/* Faixa da identidade nova: petróleo→abismo, fios, grade de pontos e "+" (estáticos), sangrando até as bordas do modal */}
+        <div className="id-hero" style={{ margin: '0 -26px 20px', padding: '18px 26px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+          {/* fios + pontos, SEM o "+": ele cairia em cima do botão de fechar */}
+          <Fios /><div className="id-pontos" />
+          <div style={{ minWidth: 0 }}>
+            {sobre && <div className="id-sobretitulo" style={{ letterSpacing: '.18em' }}>{sobre}</div>}
+            <h3 style={{ margin: sobre ? '4px 0 0' : 0, fontSize: 24, fontWeight: 700, color: '#fff', fontFamily: titulo, letterSpacing: '-.01em', lineHeight: 1.15 }}>{tit}</h3>
+          </div>
+          <button className="id-icone" onClick={onClose} aria-label="Fechar" style={{ color: '#fff', padding: 8, flex: 'none' }}><Ico d={I.x} size={20} /></button>
         </div>
         {children}
       </div>
@@ -488,8 +497,9 @@ function ProcessoEditModal({ proc, onClose, onSaved }: { proc: any; onClose: () 
   }
 
   const TabBtn = ({ id, label }: { id: typeof tab; label: string }) => (
-    <button onClick={() => setTab(id)} style={{ padding: '11px 16px', border: 'none', borderBottom: `3px solid ${tab === id ? 'var(--id-teal-vivo)' : 'transparent'}`, marginBottom: -1, background: 'none', cursor: 'pointer', fontSize: 14, fontWeight: tab === id ? 700 : 500, color: tab === id ? G.accentBright : G.muted }}>{label}</button>
+    <button type="button" className="id-pil" aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>
   );
+
 
   // UAT 2026-08-01: título alinhado ao rótulo do botão. "Finalizar Processo" sugeria ação
   // irreversível — o dono não encontrou esta tela justamente por isso, sendo que é aqui que
@@ -497,7 +507,7 @@ function ProcessoEditModal({ proc, onClose, onSaved }: { proc: any; onClose: () 
   return (
     <Modal title={`Processo Nº ${proc.numero} · dados e emissão`} onClose={onClose} width={800}>
       {err && <div style={{ background: 'rgba(249,63,78,.14)', color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 12 }}>{err}</div>}
-      <div style={{ display: 'flex', gap: 2, borderBottom: `1px solid ${G.border}`, marginBottom: 16, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
         <TabBtn id="cab" label="Cabeçalho" /><TabBtn id="transp" label="Transportador" /><TabBtn id="due" label="DUE / CRT" /><TabBtn id="vol" label="Volumes" /><TabBtn id="obs" label="Dados adicionais" />
       </div>
 
@@ -653,14 +663,16 @@ function ProcessoEditModal({ proc, onClose, onSaved }: { proc: any; onClose: () 
       </div>
 
       {/* Rodapé: totais com desconto */}
-      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 14, marginTop: 20, padding: '14px 16px 16px', border: `1px solid ${G.border}`, borderRadius: 12, background: 'var(--id-cartao-2)', flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', alignItems: 'stretch', gap: 12, marginTop: 20, flexWrap: 'wrap' }}>
+        <div style={{ flex: '1 1 420px', display: 'flex', alignItems: 'flex-end', gap: 14, padding: '14px 16px 16px', border: `1px solid ${G.border}`, borderRadius: 12, background: 'var(--id-cartao-2)', flexWrap: 'wrap' }}>
         <label style={{ ...lbl, flex: '1 1 110px' }}>Produtos<input value={fmtBRL(produtos)} disabled style={{ ...inp, fontFamily: mono, opacity: .8 }} /></label>
         <label style={{ ...lbl, flex: '0 0 80px' }}>Desc. (%)<input type="number" step="any" value={pct} onChange={(e) => onPct(Number(e.target.value))} style={{ ...inp, fontFamily: mono }} /></label>
         <label style={{ ...lbl, flex: '0 0 120px' }}>Desc. (R$)<input type="number" step="any" value={desc} onChange={(e) => onDesc(Number(e.target.value))} style={{ ...inp, fontFamily: mono }} /></label>
         <label style={{ ...lbl, flex: '0 0 120px' }}>Outras desp.<input type="number" step="any" value={outras} onChange={(e) => setOutras(Number(e.target.value))} style={{ ...inp, fontFamily: mono }} /></label>
-        <div style={{ flex: '1 1 auto', marginLeft: 'auto', minWidth: 190, textAlign: 'right' }}>
-          <div style={{ fontSize: 13, color: 'var(--id-texto-2)', fontWeight: 600 }}>Total da nota</div>
-          <div style={{ fontFamily: titulo, fontSize: 30, fontWeight: 700, lineHeight: 1.1, color: G.accentBright, letterSpacing: '-.01em' }}>{fmtBRL(totalNota)}</div>
+        </div>
+        <div className="id-cartao id-sup-marca" style={{ flex: '0 0 auto', minWidth: 210, padding: '14px 20px', display: 'flex', flexDirection: 'column', justifyContent: 'center', textAlign: 'right' }}>
+          <div style={{ fontSize: 13, fontWeight: 600 }}>Total da nota</div>
+          <div style={{ fontFamily: titulo, fontSize: 30, fontWeight: 700, lineHeight: 1.1, color: '#fff', letterSpacing: '-.01em' }}>{fmtBRL(totalNota)}</div>
         </div>
       </div>
 
