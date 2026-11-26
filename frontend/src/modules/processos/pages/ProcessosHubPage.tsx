@@ -52,11 +52,13 @@ const lbl: React.CSSProperties = { fontSize: 12, color: G.subtle, fontWeight: 60
 const rotForm: React.CSSProperties = { display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--id-texto-2)' };
 const campoForm: React.CSSProperties = { display: 'block', width: '100%', marginTop: 6, height: 40, padding: '0 12px', border: '1px solid var(--id-campo-borda)', borderRadius: 10, fontSize: 14, background: 'var(--id-campo)', color: 'var(--id-forte)', outline: 'none', boxSizing: 'border-box' };
 /** Grupo de campos com título — escopo de módulo (nunca dentro do render). */
-function Secao({ t, children }: { t: string; children: React.ReactNode }) {
+function Secao({ n, t, children }: { n?: string; t: string; children: React.ReactNode }) {
   return (
     <section style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, font: '700 12.5px var(--id-f-texto)', letterSpacing: '.1em', textTransform: 'uppercase', color: 'var(--id-nevoa)' }}>
-        {t}<span style={{ flex: 1, height: 1, background: 'var(--id-borda)' }} />
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
+        {n && <span style={{ font: '300 22px/1 var(--id-f-titulo)', color: 'var(--id-nevoa)', letterSpacing: '-.01em' }}>{n}</span>}
+        <span style={{ font: '700 12.5px var(--id-f-texto)', letterSpacing: '.1em', textTransform: 'uppercase', color: 'var(--id-texto-2)' }}>{t}</span>
+        <span style={{ flex: 1, height: 1, background: 'var(--id-borda)', alignSelf: 'center' }} />
       </div>
       {children}
     </section>
@@ -84,22 +86,28 @@ const btnPri: React.CSSProperties = { display: 'inline-flex', alignItems: 'cente
 const btnMarca: React.CSSProperties = { ...btnPri, background: 'var(--id-teal-marca)', borderColor: 'var(--id-teal-marca)', color: '#fff' };
 type Opt = { value?: any; id?: any; codigo?: string; label?: string; nome?: string; descricao?: string; cnpj?: string };
 
-function Modal({ title, onClose, children, width = 460 }: { title: string; onClose: () => void; children: React.ReactNode; width?: number }) {
+function Modal({ title, onClose, children, width = 460, chips, selo }: { title: string; onClose: () => void; children: React.ReactNode; width?: number; chips?: React.ReactNode; selo?: React.ReactNode }) {
   // "Processo Nº 17696 · dados e emissão" → título "Processo Nº 17696" + sobretítulo "dados e emissão".
   const [tit, ...resto] = title.split(' · ');
   const sobre = resto.join(' · ');
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgb(0 8 9 / .62)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, overflowY: 'auto' }}>
-      <div role="dialog" aria-modal="true" aria-label={title} style={{ background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 16, padding: '0 26px 24px', width, maxWidth: '100%', margin: 'auto', boxShadow: '0 24px 60px rgba(0,0,0,.5)', overflow: 'hidden' }}>
+      <div role="dialog" aria-modal="true" aria-label={title} style={{ background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 20, padding: '0 26px 24px', width, maxWidth: '100%', margin: 'auto', boxShadow: '0 24px 60px rgba(0,0,0,.5)', overflow: 'hidden' }}>
         {/* Faixa da identidade nova: petróleo→abismo, fios, grade de pontos e "+" (estáticos), sangrando até as bordas do modal */}
-        <div className="id-hero" style={{ margin: '0 -26px 20px', padding: '18px 26px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-          {/* fios + pontos, SEM o "+": ele cairia em cima do botão de fechar */}
-          <Fios /><div className="id-pontos" />
-          <div style={{ minWidth: 0 }}>
-            {sobre && <div className="id-sobretitulo" style={{ letterSpacing: '.18em' }}>{sobre}</div>}
-            <h3 style={{ margin: sobre ? '4px 0 0' : 0, fontSize: 24, fontWeight: 700, color: '#fff', fontFamily: titulo, letterSpacing: '-.01em', lineHeight: 1.15 }}>{tit}</h3>
+        <div className="id-hero" style={{ margin: '0 -26px 20px', padding: '20px 26px 18px' }}>
+          <Fios /><div className="id-meiatinta" />
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+            <div style={{ minWidth: 0 }}>
+              {sobre && <div className="id-sobretitulo" style={{ letterSpacing: '.2em' }}>{sobre}</div>}
+              <h3 style={{ margin: sobre ? '6px 0 0' : 0, fontSize: 28, fontWeight: 700, color: '#fff', fontFamily: titulo, letterSpacing: '-.015em', lineHeight: 1.1 }}>{tit}</h3>
+              <span className="id-traco" style={{ margin: '10px 0 0' }} />
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 'none' }}>
+              {selo}
+              <button className="id-icone" onClick={onClose} aria-label="Fechar" style={{ color: '#fff', padding: 8 }}><Ico d={I.x} size={20} /></button>
+            </div>
           </div>
-          <button className="id-icone" onClick={onClose} aria-label="Fechar" style={{ color: '#fff', padding: 8, flex: 'none' }}><Ico d={I.x} size={20} /></button>
+          {chips && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>{chips}</div>}
         </div>
         {children}
       </div>
@@ -505,7 +513,16 @@ function ProcessoEditModal({ proc, onClose, onSaved }: { proc: any; onClose: () 
   // irreversível — o dono não encontrou esta tela justamente por isso, sendo que é aqui que
   // se editam desconto/frete/transporte/volumes e se emite a NF-e.
   return (
-    <Modal title={`Processo Nº ${proc.numero} · dados e emissão`} onClose={onClose} width={800}>
+    <Modal title={`Processo Nº ${proc.numero} · dados e emissão`} onClose={onClose} width={800}
+      selo={proc.bloqueado_fiscal
+        ? <span className="id-situ id-situ--ok"><span className="id-ponto" />NF-e emitida</span>
+        : <span className="id-situ id-situ--aviso"><span className="id-ponto" />NF-e pendente</span>}
+      chips={<>
+        <span className="id-chip id-chip--branco">{f.tipo_exportacao === 'DIRETA' ? 'Direta · CFOP 7102' : 'Indireta · CFOP 7501'}</span>
+        {f.modal && <span className="id-chip id-chip--marca">{({ RODOVIARIO: 'Rodoviário', FLUVIAL: 'Fluvial', MULTIMODAL: 'Multimodal' } as Record<string, string>)[f.modal] || f.modal}</span>}
+        {f.incoterm_id && <span className="id-chip id-chip--escuro">{String(incoterms.find((o: any) => String(o.value) === String(f.incoterm_id))?.label || '').split(' - ')[0] || 'Incoterm'}</span>}
+        {f.pais_destino_id && <span className="id-chip id-chip--escuro">{(() => { const o = paises.find((x: any) => String(x.value ?? x.id) === String(f.pais_destino_id)); return o ? (o.label ?? o.nome_pt ?? o.nome) : 'Destino'; })()}</span>}
+      </>}>
       {err && <div style={{ background: 'rgba(249,63,78,.14)', color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 12 }}>{err}</div>}
       <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
         <TabBtn id="cab" label="Cabeçalho" /><TabBtn id="transp" label="Transportador" /><TabBtn id="due" label="DUE / CRT" /><TabBtn id="vol" label="Volumes" /><TabBtn id="obs" label="Dados adicionais" />
@@ -514,7 +531,7 @@ function ProcessoEditModal({ proc, onClose, onSaved }: { proc: any; onClose: () 
       <div style={{ minHeight: 220 }}>
         {tab === 'cab' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-            <Secao t="Operação">
+            <Secao n="01" t="Operação">
             <div style={{ display: 'grid', gridTemplateColumns: '2.3fr 1fr 1fr', gap: 14 }}>
               <label style={lbl}>Importador (cliente)<select value={f.cliente_id} onChange={(e) => set('cliente_id', e.target.value)} style={inp}><option value="">—</option>{clientes.map((o: any) => <option key={o.id} value={o.id}>{o.razao_social || o.nome}</option>)}</select></label>
               <label style={lbl}>Data<input type="date" value={f.data} onChange={(e) => set('data', e.target.value)} style={inp} /></label>
@@ -545,14 +562,14 @@ function ProcessoEditModal({ proc, onClose, onSaved }: { proc: any; onClose: () 
             </div>
             <label style={lbl}>Tipo de exportação<select value={f.tipo_exportacao || 'INDIRETA'} onChange={(e) => set('tipo_exportacao', e.target.value)} disabled={!!proc.bloqueado_fiscal} title={proc.bloqueado_fiscal ? 'Há NF-e ativa: o CFOP já foi transmitido. Cancele a NF-e para trocar.' : undefined} style={inp}><option value="INDIRETA">Indireta — CFOP 7501 (fim específico, NF-e do fabricante)</option><option value="DIRETA">Direta — CFOP 7102 (mercadoria adquirida de terceiros)</option></select></label>
             </Secao>
-            <Secao t="Condições da venda">
+            <Secao n="02" t="Condições da venda">
             <div style={{ display: 'grid', gridTemplateColumns: '1.9fr 1fr 1.1fr', gap: 14 }}>
               <label style={lbl}>Incoterm<select value={f.incoterm_id} onChange={(e) => set('incoterm_id', e.target.value)} style={inp}><option value="">—</option>{incoterms.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
               <label style={lbl}>Regime<select value={f.regime} onChange={(e) => set('regime', e.target.value)} style={inp}><option value="DEFINITIVA">Definitiva</option><option value="FICTA">Ficta</option><option value="DRAWBACK">Drawback</option><option value="TRANSITO">Trânsito</option></select></label>
               {paises.length > 0 && <label style={lbl}>País destino<select value={f.pais_destino_id} onChange={(e) => set('pais_destino_id', e.target.value)} style={inp}><option value="">—</option>{paises.map((o: any) => <option key={o.value ?? o.id} value={o.value ?? o.id}>{o.label ?? o.nome_pt ?? o.nome}</option>)}</select></label>}
             </div>
             </Secao>
-            <Secao t="Aduanas">
+            <Secao n="03" t="Aduanas">
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
               <label style={lbl}>Aduana despacho<input value={f.aduana_despacho} onChange={(e) => set('aduana_despacho', e.target.value)} style={inp} /></label>
               <label style={lbl}>Aduana saída<input value={f.aduana_saida} onChange={(e) => set('aduana_saida', e.target.value)} style={inp} /></label>
@@ -665,14 +682,15 @@ function ProcessoEditModal({ proc, onClose, onSaved }: { proc: any; onClose: () 
       {/* Rodapé: totais com desconto */}
       <div style={{ display: 'flex', alignItems: 'stretch', gap: 12, marginTop: 20, flexWrap: 'wrap' }}>
         <div style={{ flex: '1 1 420px', display: 'flex', alignItems: 'flex-end', gap: 14, padding: '14px 16px 16px', border: `1px solid ${G.border}`, borderRadius: 12, background: 'var(--id-cartao-2)', flexWrap: 'wrap' }}>
-        <label style={{ ...lbl, flex: '1 1 110px' }}>Produtos<input value={fmtBRL(produtos)} disabled style={{ ...inp, fontFamily: mono, opacity: .8 }} /></label>
-        <label style={{ ...lbl, flex: '0 0 80px' }}>Desc. (%)<input type="number" step="any" value={pct} onChange={(e) => onPct(Number(e.target.value))} style={{ ...inp, fontFamily: mono }} /></label>
-        <label style={{ ...lbl, flex: '0 0 120px' }}>Desc. (R$)<input type="number" step="any" value={desc} onChange={(e) => onDesc(Number(e.target.value))} style={{ ...inp, fontFamily: mono }} /></label>
-        <label style={{ ...lbl, flex: '0 0 120px' }}>Outras desp.<input type="number" step="any" value={outras} onChange={(e) => setOutras(Number(e.target.value))} style={{ ...inp, fontFamily: mono }} /></label>
+        <label style={{ ...lbl, flex: '1 1 100px' }}>Produtos<input value={fmtBRL(produtos)} disabled style={{ ...inp, fontFamily: mono, opacity: .8 }} /></label>
+        <label style={{ ...lbl, flex: '0 0 72px' }}>Desc. (%)<input type="number" step="any" value={pct} onChange={(e) => onPct(Number(e.target.value))} style={{ ...inp, fontFamily: mono }} /></label>
+        <label style={{ ...lbl, flex: '0 0 106px' }}>Desc. (R$)<input type="number" step="any" value={desc} onChange={(e) => onDesc(Number(e.target.value))} style={{ ...inp, fontFamily: mono }} /></label>
+        <label style={{ ...lbl, flex: '0 0 106px' }}>Outras desp.<input type="number" step="any" value={outras} onChange={(e) => setOutras(Number(e.target.value))} style={{ ...inp, fontFamily: mono }} /></label>
         </div>
-        <div className="id-cartao id-sup-marca" style={{ flex: '0 0 auto', minWidth: 210, padding: '14px 20px', display: 'flex', flexDirection: 'column', justifyContent: 'center', textAlign: 'right' }}>
-          <div style={{ fontSize: 13, fontWeight: 600 }}>Total da nota</div>
-          <div style={{ fontFamily: titulo, fontSize: 30, fontWeight: 700, lineHeight: 1.1, color: '#fff', letterSpacing: '-.01em' }}>{fmtBRL(totalNota)}</div>
+        <div className="id-cartao id-sup-marca" style={{ flex: '0 0 auto', minWidth: 212, padding: '14px 18px', display: 'flex', flexDirection: 'column', justifyContent: 'center', textAlign: 'right', position: 'relative', overflow: 'hidden', borderRadius: 16 }}>
+          <div className="id-meiatinta" style={{ width: '70%' }} />
+          <div style={{ fontSize: 13, fontWeight: 600, position: 'relative' }}>Total da nota</div>
+          <div style={{ fontFamily: titulo, fontSize: 30, fontWeight: 700, lineHeight: 1.1, color: '#fff', letterSpacing: '-.01em', position: 'relative' }}>{fmtBRL(totalNota)}</div>
         </div>
       </div>
 
