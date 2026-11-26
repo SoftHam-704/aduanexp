@@ -42,3 +42,17 @@ número específico para o CCT.
 3. **Antes de programar:** 1 teste de leitura por consulta com a credencial da Colorado (precisa de OK do dono)
    para saber se o perfil IMPEXP tem acesso. Se der 403, o item 3.4 é descartado para o exportador (seria só para
    transportador/depositário).
+
+## Teste real — 26/11/2026 (autorizado pelo dono; 3 GETs de leitura, Colorado, produção, perfil IMPEXP por chave de acesso)
+Todas as três responderam **HTTP 200 → o perfil IMPEXP do exportador TEM acesso às consultas do CCT.**
+
+| Consulta | Entrada | Resposta | Leitura |
+|---|---|---|---|
+| `GET /cct/api/ext/carga/due-ruc?nrDocumento=` | DU-E 26BR0021194171 (averbada) | `listaRetorno: []` + `CCTR-ER0172 "DU-E … já está Averbada."` | Depois da averbação o CCT não devolve mais a carga. Serve para DU-E **em andamento** (impedimento de embarque, veículo) — ainda não visto com uma em andamento. |
+| `GET /cct/api/ext/deposito-carga/estoque-nota-fiscal/{chave}` | chave da **NF-e 7501** (nossa) | `estoqueNotasFiscais: []` + `CCTR-ER0003 "Nota Fiscal … é inexistente."` | A NF-e de exportação **não** é a nota recepcionada no recinto. **Inferência (não testada):** na exportação indireta quem entra no estoque do CCT são as **notas de remessa** da indústria (fim específico); a consulta teria de ser feita com a chave da remessa. |
+| `GET /cct/api/ext/documento-transporte/mic?documentos=BR630004123,19-11-2026` | **nosso MIC** + data de emissão (DD-MM-AAAA) | `situacaoAtual: "Concluído"`, nº do RUT, via rodoviária, CNPJ do transportador, local de origem/destino (Ponta Porã), **condutor**, **placa do cavalo e do reboque** (batem com o processo 17696: ADZ8H72 + MAT1973), `cargas: []` | **O mais útil:** prova que o MIC emitido pelo AduanExp está no Portal e em que situação; permite **conferir placa/condutor/transportador** do Portal contra o nosso MIC. |
+
+### Recomendação
+- **Candidato a funcionalidade:** "Situação do MIC no Portal" — botão/consulta no MIC (e no cron, para MIC de viagens em andamento) mostrando a situação (ex.: Manifestado → Concluído) e **apontando divergência** de placa, reboque, condutor ou transportador entre o Portal e o nosso MIC. 1 consulta aceita vários MIC (`|`).
+- **Consulta da DU-E no CCT:** só tem valor com DU-E em andamento — testar quando a 1ª DU-E de produção estiver no meio do caminho.
+- **Estoque:** testar com a chave de uma **nota de remessa** antes de qualquer decisão (precisa de novo OK).
