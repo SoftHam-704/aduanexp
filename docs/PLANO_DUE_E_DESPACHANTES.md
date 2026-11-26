@@ -131,7 +131,7 @@ Abertos (nenhum bloqueia; ordem de importância):
 | A4 | Lógica do cron por pessoa nunca executada (ensaio pula antes dela) | antes de 2 tenants com chave — extrair para função pura com teste |
 | A6 | Alerta congelado depois que o cron para de consultar (averbada > 30 dias, cancelada, > 120 dias) | manter na fila enquanto houver alerta no `json_consulta` |
 | A7 | Empresa sem consulta por ordem alfabética quando a 1ª consome o orçamento da pessoa | volume maior |
-| A8 | Procurar: resposta fora do formato vira "não encontrada" (mensagem enganosa); formato do `href` ainda não visto ao vivo | 1º uso real — separar "vazia" de "não reconhecida" e logar |
+| A8 | ✅ **corrigido 26/11** — resposta fora do formato agora é `nao_reconhecida` (busca/consulta), número com hífen aceito, 1º uso real registrado no log (`[DUE-PROCURAR]`); `due.check` 8i–8l | — |
 | A9 | "Não encontrada" não diz em que ambiente procurou | tenant em validação |
 | A10 | `aplicarConsultaDue` fora da transação da adoção (500 enganoso, sem corromper) | raro |
 | A14 | Averbada com `data_averbacao` NULL reconsultada até 120 dias | inofensivo |

@@ -193,6 +193,7 @@ Quando **não** traz nada, a janela explica por quê:
 - *mais de uma DU-E com esta NF-e* (por exemplo, uma cancelada e a refeita) — confira no Portal qual é a válida e digite o número no caminho manual (o sistema **não** preenche, de propósito);
 - *a DU-E está cancelada* — nada é trazido;
 - *as NF-e não são as mesmas deste rascunho* — confira o rascunho (faltou ou sobrou nota); nada é preenchido.
+- *o Portal respondeu num formato que o sistema ainda não reconhece* — nada é trazido; use o caminho manual. A resposta fica registrada para o suporte ajustar.
 
 ### 2º — Informar à mão
 Abaixo, em **“Ou informe o número à mão”**:

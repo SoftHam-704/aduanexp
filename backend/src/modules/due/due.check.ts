@@ -478,6 +478,21 @@ async function semear(db: TenantDB): Promise<{ procId: string; proc2Id: string; 
       check('8g. DU-E adotada NÃO conta como transmitida daqui e mostra os itens do Portal',
         det.body?.data?.transmitida_aqui === false && (det.body?.data?.itens_portal || []).length === 4, JSON.stringify({ t: det.body?.data?.transmitida_aqui, n: (det.body?.data?.itens_portal || []).length }));
     });
+    // Revisão 26/11/2026 (A8): formato inesperado NÃO vira "não encontrada"; número com hífen é aceito.
+    await cenario('objeto em vez de lista', { links: [link(NUM)] }, dtoOk, async (q, r, ch) => {
+      check('8i. busca devolve objeto (não lista) → nao_reconhecida/busca, 1 chamada, nada gravado',
+        r?.resultado === 'nao_reconhecida' && r.etapa === 'busca' && ch.length === 1 && !(await numeroAgora(q)).numero, JSON.stringify(r));
+    });
+    await cenario('link sem número', [{ href: 'https://portalunico.siscomex.gov.br/due/api/ext/due/xyz', rel: 'self' }], dtoOk, async (q, r) => {
+      check('8j. link sem número reconhecível → nao_reconhecida (não "não encontrada")', r?.resultado === 'nao_reconhecida' && r.etapa === 'busca', JSON.stringify(r));
+    });
+    await cenario('número com hífen', [{ href: 'https://portalunico.siscomex.gov.br/due/api/ext/due/numero-da-due/26BR000000009-9', rel: 'self' }], dtoOk, async (q, r) => {
+      check('8k. href com hífen antes do DV (26BR000000009-9) → acha 26BR0000000099 e adota', r?.resultado === 'adotada' && r.numero === NUM, JSON.stringify(r));
+    });
+    await cenario('consulta vazia', [link(NUM)], {}, async (q, r) => {
+      check('8l. 2ª consulta sem itens → nao_reconhecida/consulta (não "divergente")', r?.resultado === 'nao_reconhecida' && r.etapa === 'consulta' && !(await numeroAgora(q)).numero, JSON.stringify(r));
+    });
+
     await db.transaction(async (c: any) => {
       const wrap: any = { query: (t: string, p?: any[]) => c.query(t, p), transaction: (fn: any) => fn(c) };
       await c.query(`UPDATE due SET numero = '26BR0000000077', status = 'REGISTRADA' WHERE id = $1`, [dueId]);

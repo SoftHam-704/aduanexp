@@ -1332,11 +1332,13 @@ const chamarPortalReal: ChamarPortal = (metodo, path, ctx) => chamar(metodo, pat
 export type ResultadoProcura =
   | { resultado: 'adotada'; numero: string; ambiente: string }
   | { resultado: 'nao_encontrada'; nota: string }
+  | { resultado: 'nao_reconhecida'; etapa: 'busca' | 'consulta' }
   | { resultado: 'varias'; numeros: string[] }
   | { resultado: 'cancelada'; numero: string; situacao: string }
   | { resultado: 'divergente'; numero: string; so_no_portal: string[]; so_aqui: string[] };
 
-const RE_NUMERO_DUE = /\b(\d{2}[A-Z]{2}\d{10})\b/g;
+// Número da DU-E no link: 14 caracteres (AABR + 9 + DV), também na forma com hífen antes do DV (26BR001404227-2).
+const RE_NUMERO_DUE = /\b(\d{2}[A-Z]{2}\d{9})-?(\d)\b/g;
 
 /**
  * "Procurar no Portal" (plano DU-E, item 3.1 — 26/11/2026): a DU-E foi registrada FORA (despachante, outro
@@ -1361,15 +1363,29 @@ export async function procurarDueNoPortal(db: TenantDB, id: string, chamarPortal
 
   // 1) quais DU-E contêm a 1ª NF-e?
   const r1 = await chamarPortal('GET', `/due/api/ext/due?nota-fiscal=${encodeURIComponent(chavesAqui[0])}`, ctx);
-  const links: any[] = r1.status === 204 || !Array.isArray(r1.json) ? [] : r1.json;
-  const numeros = [...new Set(links.flatMap((l: any) => [...String(l?.href || '').toUpperCase().matchAll(RE_NUMERO_DUE)].map((m) => m[1])))];
-  if (!numeros.length) return { resultado: 'nao_encontrada', nota: chavesAqui[0] };
+  // Revisão 26/11/2026 (achado A8): separar "o Portal disse que não há DU-E" (204 / lista vazia) de "o Portal
+  // respondeu num formato que este código não reconhece" — antes os dois viravam "não encontrada", uma mensagem
+  // falsa. O formato desta consulta ainda NÃO foi visto ao vivo: o 1º uso real fica registrado no log.
+  const vazio = r1.status === 204 || r1.json == null || (Array.isArray(r1.json) && r1.json.length === 0);
+  if (vazio) return { resultado: 'nao_encontrada', nota: chavesAqui[0] };
+  if (!Array.isArray(r1.json)) {
+    console.warn('[DUE-PROCURAR] resposta da busca por nota NÃO é lista', JSON.stringify(r1.json).slice(0, 500));
+    return { resultado: 'nao_reconhecida', etapa: 'busca' };
+  }
+  const links: any[] = r1.json;
+  const numeros = [...new Set(links.flatMap((l: any) => [...String(l?.href || '').toUpperCase().matchAll(RE_NUMERO_DUE)].map((m) => m[1] + m[2])))];
+  console.info('[DUE-PROCURAR] busca por nota:', links.length, 'link(s); 1º href:', String(links[0]?.href || '').slice(0, 200), '→ números:', numeros.join(', ') || '(nenhum)');
+  if (!numeros.length) return { resultado: 'nao_reconhecida', etapa: 'busca' };
   if (numeros.length > 1) return { resultado: 'varias', numeros };
 
   // 2) a DU-E achada: viva? as NF-e batem com as daqui?
   const numero = numeros[0];
   const r2 = await chamarPortal('GET', `/due/api/ext/due/numero-da-due/${encodeURIComponent(numero)}`, ctx);
   const json = r2.json || {};
+  if (!Array.isArray(json?.itens) || !json.itens.length) {
+    console.warn('[DUE-PROCURAR] consulta da DU-E', numero, 'sem itens reconhecíveis; chaves:', Object.keys(json).join(','));
+    return { resultado: 'nao_reconhecida', etapa: 'consulta' };
+  }
   const situacao = String(json?.situacao || '');
   if (/^CANCELADA/.test(situacao)) return { resultado: 'cancelada', numero, situacao };
   const chavesLa = [...new Set((Array.isArray(json?.itens) ? json.itens : [])
@@ -1414,6 +1430,7 @@ export async function procurarNoPortal(req: Request, res: Response, next: NextFu
     const msg: Record<string, string> = {
       adotada: `DU-E ${(r as any).numero} encontrada no Portal e trazida para o sistema${(r as any).ambiente === 'producao' ? ' (produção — ligada aos processos e ao MIC)' : ' (VALIDAÇÃO — teste, não vai ao Hub nem ao MIC)'}.`,
       nao_encontrada: 'O Portal não tem DU-E com a NF-e desta DU-E. Se ela foi registrada há pouco, tente de novo em alguns minutos.',
+      nao_reconhecida: 'O Portal respondeu num formato que o sistema ainda não reconhece — nada foi trazido. Use "Informar" com o número abaixo; a resposta ficou registrada para o suporte ajustar.',
       varias: `O Portal tem mais de uma DU-E com esta NF-e (${(r as any).numeros?.join(', ')}). Use "Informar" com o número certo.`,
       cancelada: `A DU-E ${(r as any).numero} existe no Portal mas está ${(r as any).situacao}. Nada foi trazido.`,
       divergente: `A DU-E ${(r as any).numero} do Portal não tem exatamente as mesmas NF-e deste rascunho — nada foi trazido. Confira o rascunho ou use "Informar".`,
