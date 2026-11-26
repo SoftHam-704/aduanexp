@@ -6,6 +6,9 @@ Responder, com número na mão, perguntas do dia a dia da exportação: o que a 
 ## Objetivo
 Ter cinco relatórios prontos — **Notas de Entrada**, **Notas Exportadas**, **Produtos Exportados**, **Histórico do Produto** e **Transportes Executados** — que saem numa folha A4 com cabeçalho do emitente, tabela e totais, e podem ser impressos, salvos em PDF ou levados para o Excel.
 
+## Quem acessa
+Os relatórios mostram valores, saldos e histórico do negócio, por isso só **Gerência e Master** os acessam. Para o perfil **Operador** o grupo **Relatórios** **não aparece** no menu, digitar o endereço volta ao painel e o servidor recusa a consulta (erro 403). Se alguém precisar dos relatórios, mude o perfil dele em **Cadastros › Usuários**.
+
 ## Como acessar
 Menu lateral **Relatórios** (o trilho de ícones à esquerda abre quando você passa o mouse). Cada item abre a tela **já no relatório escolhido**:
 
@@ -100,7 +103,7 @@ Todo relatório sai com:
 
 ---
 
-**Nível de evidência: `E2`** — escrito a partir do código-fonte (`RelatoriosPage.tsx` e `relatorios.controller.ts`); ainda não dirigido na tela ao vivo.
+**Nível de evidência: `E2`** — escrito a partir do código-fonte (`RelatoriosPage.tsx` e `relatorios.controller.ts`); ainda não dirigido na tela ao vivo. A restrição por perfil (Gerência/Master) é de 26/11/2026 e foi verificada no código e na compilação, não com um usuário Operador real.
 
 ---
 

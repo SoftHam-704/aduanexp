@@ -9,14 +9,28 @@ O **processo** é o coração do AduanExp — é cada operação de exportação
 Menu lateral **Exportação › Processos** (rota `/exportacao/processos`). Título da tela: **Processos de Exportação** (sobretítulo *Memorando → Processo*).
 
 ## A tela
-No topo ficam: o **seletor de ano** (setas ao lado do ano), a **busca** (fornecedor, referência, nº do processo ou nº da NF-e), os chips de resumo **Memorandos**, **Processos**, **Exportado** (valor) e **Peso**, o botão **Fila de Emissão** e o botão **Novo Memorando**.
+No topo ficam: o **seletor de ano** (setas ao lado do ano), a **busca** (fornecedor, referência, nº do processo ou nº da NF-e), os chips de resumo **Memorandos**, **Processos**, **Exportado** (valor) e **Peso**, o botão **Fila de Emissão** e o botão **Novo Memorando**. A tela usa a **largura inteira** da janela.
 
-Funciona como **mãe e filho**:
-- À esquerda/encima, os **Memorandos**.
-- Ao selecionar um memorando, aparecem os **Processos** dele.
-- Ao abrir um processo, você vê os detalhes e os documentos ligados a ele.
+Funciona como **mãe e filho**: à esquerda a coluna de **Memorandos**; à direita, o conteúdo muda conforme o que você seleciona.
 
-`[print: Processos de Exportação — memorando e processos]`
+### Tela inicial (nenhum memorando selecionado)
+Em vez de uma área vazia, a direita mostra:
+- **Precisa de você** — só aparece quando há processo **com itens e ainda sem NF-e de exportação autorizada** (ou em transmissão). Cada linha traz memorando, fornecedor, cliente, corredor, nº de itens e valor; **clicar abre o memorando e o processo direto**. O botão **Fila de Emissão** fica no cabeçalho do bloco.
+- **Memorandos** — lista larga com número, data, fornecedor, nº de processos e valor; clicar abre o memorando. Se não houver nada esperando NF-e, o cabeçalho diz *"tudo em dia"*.
+
+### Memorando selecionado
+Aparece a lista de **Processos** dele, com as colunas **Nº Processo**, **Cliente (importador)**, **Nº NF-e**, **Documentos**, **Data**, **Corredor**, **Valor** e **Status**. A coluna **Documentos** mostra **cinco marcas** por processo — **NF-e**, **Fatura**, **DU-E**, **MIC** e **CRT** — cada uma com **ponto + texto** (nunca só cor):
+- ponto cheio = **pronto**; ponto vazio/cinza = **pendente**; na NF-e, âmbar = **transmitindo à SEFAZ**.
+- Passar o mouse mostra o número (ex.: *MIC BR630004126*). A coluna ordena pela quantidade de documentos prontos.
+- As marcas seguem **a mesma regra do checklist** do processo (próxima seção): NF-e só conta se **autorizada**; MIC e CRT vêm da relação NF-e → MIC → CRT; **DU-E** conta com nº de DU-E registrada ou chave; **Fatura** conta quando a fatura comercial foi **marcada como pronta** no processo (o campo *Fatura comercial nº* sozinho não conta).
+
+### Processo aberto (detalhe)
+- **Cabeçalho:** *Nº do processo · cliente*, selo **NF-e emitida / NF-e pendente**, botões **Excluir** e **Fechar**.
+- **Ficha:** corredor, modal, Incoterm, país de destino, transportadora, veículo (cavalo + reboque/semi), aduana de saída e **MIC / CRT**; ao lado, o cartão **Total da nota** (com o nº da NF-e, ou *"NF-e ainda não emitida"*).
+- **Documentos exigidos** (checklist — veja abaixo) e a grade de **Itens do processo**, com **Importar XML** e **Vincular do estoque**.
+- **Barra de baixo:** menu **Imprimir ▾** (Carta, Espelho NF-e, Fatura Comercial, Packing List, Fatura Pallets; **DANFE (ACBr)** e **DANFE 2 unidades** só aparecem com a NF-e emitida; *Memos/Data* aparece apagado, **"em breve"**), botão de **atualizar** (ícone) e, à direita, **Dados do processo / Emitir NF-e**.
+
+`[print: Processos de Exportação — tela inicial / lista com marcas / detalhe]`
 
 ## Campos principais do processo
 | Campo | O que é |
@@ -45,7 +59,7 @@ Os itens saem das notas de compra que já estão no sistema:
 
 ## O checklist de documentos
 
-Cada processo mostra a faixa **Documentos exigidos**, derivada do **corredor**, com um contador de obrigatórios prontos.
+Cada processo mostra o quadro **Documentos exigidos**, derivado do **corredor**, com um contador de obrigatórios prontos. Cada documento é uma pílula com a sigla, um círculo (cheio = pronto) e, quando falta, o botão **+** para marcar como pronto (o `*` indica obrigatório; passe o mouse para ver o que é o documento).
 
 - **NF-e, DU-E, MIC e CRT** marcam **sozinhos** — você não clica em "Marcar". A NF-e marca quando está autorizada; MIC e CRT, quando o documento existe no sistema. A **DU-E** só marca se o processo tiver o **DU-E nº** (gravado automaticamente apenas por uma DU-E registrada em **produção**) ou a **DU-E (chave de acesso)** digitada na aba DUE / CRT. DU-E em rascunho ou registrada só em **validação** **não** marca o item.
 - Os demais (Fatura, Packing, Certificado de Origem) são marcados à mão, porque são providenciados fora.
@@ -66,8 +80,6 @@ Com o processo montado, a jornada segue assim:
 6. Registrar a **DU-E** no Siscomex (capítulo [DU-E](12-due.md) — o módulo está no ar e trabalha **por CRT**).
 
 💡 Os campos **MIC nº**, **CRT nº** e **Fatura comercial nº** da aba DUE / CRT são preenchidos **automaticamente** quando você finaliza esses documentos — você não digita à mão.
-
-⚠️ Na linha do tempo do processo, a etapa **Averbada** aparece sempre como não concluída: o processo **não** mostra a averbação.
 
 ## A regra que faz o resultado acontecer
 
@@ -97,4 +109,6 @@ Botão **Fila de Emissão**, no topo da tela. Abre a janela **Fila de Emissão �
 
 ⬅️ Anterior: [Compras](03-compras.md)  ·  ➡️ Próximo: [NF-e de Exportação](05-nfe-7501.md)
 
+> **Atualização de 26/11/2026 (tarde):** a tela inicial, a lista de processos com as marcas de documentos, o detalhe do processo e o menu **Imprimir ▾** foram redesenhados e são **`E2`** (lidos no código; o redesenho foi conferido em imagem de tela pelo dono, mas o capítulo não foi dirigido passo a passo). A antiga linha *NF-e → DU-E → Averbada* **deixou de existir**.
+>
 > **Atualização de 26/11/2026:** as partes reescritas nesta data (numeração da NF-e, Fila de Emissão, modal de dados com abas na lateral, botões da tela de NF-e) são **`E2`** — lidas no código, não dirigidas ao vivo. O nível do rodapé acima vale para o que já era do capítulo em agosto.
