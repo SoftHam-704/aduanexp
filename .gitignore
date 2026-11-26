@@ -48,6 +48,9 @@ Dados_clientes/
 DS/uploads/
 **/uploads/
 
+# ── Credenciais coladas à mão (chave de acesso do Portal Único etc.) ──
+portal.txt
+
 # ── Logs / OS / editor ───────────────────────────────────────────
 *.log
 .DS_Store

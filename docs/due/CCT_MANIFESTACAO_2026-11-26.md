@@ -90,7 +90,13 @@ O AduanExp já guarda chave PF criptografada para a DU-E — o mesmo cofre serve
 
 1. A etapa **Cargas** do formulário (como se incluem conhecimento, NF-e e DU-E) — ver com o Cristian, ao vivo.
 2. Quem é o 2º CPF ("Manifestado") e o 3º ("Concluído") — provavelmente despachante e fiscal na fronteira.
-3. ~~Existe API?~~ **Sim** — ver seção "A API" acima. Falta confirmar na prática: a chave de acesso PJ com
+3. ✅ **Chave TRANSPORT provada (26/11, ~17h25):** chave de acesso **Pessoa Física** do representante, perfil
+   só `TRANSPORT`, validade 1 ano (até 26/11/2027), gerada na sessão dele. `POST /portal/api/autenticar/chave-acesso`
+   com `Role-Type: TRANSPORT` → **200**; `GET /cct/api/ext/documento-transporte/mic` (BR630004126) → **200**,
+   "Concluído". Chave PF escolhida porque a PJ esbarraria na falta de habilitação do CNPJ no perfil. O par está
+   fora do git (`portal.txt` no `.gitignore`); vai para um campo criptografado próprio quando a tela existir —
+   **nunca** no campo da DU-E (substituiria a chave do exportador).
+4. ~~Existe API?~~ **Sim** — ver seção "A API" acima. Falta confirmar na prática: a chave de acesso PJ com
    perfil TRANSPORT autentica (o e-CNPJ foi recusado no login de tela; a chave é outro caminho) e se
    `cnpjManifestador` aceita o CNPJ da transportadora quando quem autentica é o representante.
 4. Por que a tara e o frete divergem do cadastro do AduanExp.
