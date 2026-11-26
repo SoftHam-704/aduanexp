@@ -87,5 +87,60 @@
       "responsavel": "Automático"
     }
   ],
-  "itens": []
+  "itens": [
+    {
+      "ncm": {
+        "codigo": "73083000",
+        "unidadeMedidaEstatistica": "QUILOGRAMA LIQUIDO"
+      },
+      "quantidadeNaUnidadeEstatistica": 23.8516,
+      "numero": 2,
+      "pesoLiquidoTotal": 23.8516,
+      "valorDaMercadoriaNaCondicaoDeVenda": 639.05,
+      "valorDaMercadoriaNoLocalDeEmbarque": 639.05,
+      "itemDaNotaFiscalDeExportacao": {
+        "numeroDoItem": 2,
+        "notaFiscal": {
+          "chaveDeAcesso": "50000000000000000000550010000000011000000011",
+          "modelo": "55",
+          "serie": 1,
+          "numeroDoDocumento": 1
+        },
+        "cfop": 7501,
+        "descricao": "JANELA DE TESTE B",
+        "quantidadeEstatistica": 23.8516,
+        "unidadeComercial": "UN",
+        "ncm": {
+          "codigo": "73083000"
+        }
+      }
+    },
+    {
+      "ncm": {
+        "codigo": "73083000",
+        "unidadeMedidaEstatistica": "QUILOGRAMA LIQUIDO"
+      },
+      "quantidadeNaUnidadeEstatistica": 35.1108,
+      "numero": 1,
+      "pesoLiquidoTotal": 35.1108,
+      "valorDaMercadoriaNaCondicaoDeVenda": 824.41,
+      "valorDaMercadoriaNoLocalDeEmbarque": 824.41,
+      "itemDaNotaFiscalDeExportacao": {
+        "numeroDoItem": 1,
+        "notaFiscal": {
+          "chaveDeAcesso": "50000000000000000000550010000000011000000011",
+          "modelo": "55",
+          "serie": 1,
+          "numeroDoDocumento": 1
+        },
+        "cfop": 7501,
+        "descricao": "JANELA DE TESTE A",
+        "quantidadeEstatistica": 35.1108,
+        "unidadeComercial": "UN",
+        "ncm": {
+          "codigo": "73083000"
+        }
+      }
+    }
+  ]
 }

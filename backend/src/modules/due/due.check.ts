@@ -7,7 +7,7 @@ import { join } from 'path';
 // consumo_entrada) e verifica os 5 aceites chamando os handlers reais.
 import { pool, createTenantDB, TenantDB } from '../../config/database';
 import { env } from '../../config/env';
-import { createDue, registrarDue, consultarDue, getDueXmlPreview, aplicarConsultaDue, listDue, getDue, crtsElegiveis, conflitoDeViva, espelharNumeroDue, updateDue, retificarDue } from './due.controller';
+import { createDue, registrarDue, consultarDue, getDueXmlPreview, aplicarConsultaDue, itensDoPortal, listDue, getDue, crtsElegiveis, conflitoDeViva, espelharNumeroDue, updateDue, retificarDue } from './due.controller';
 
 const TENANT = 'softhamdev';
 // Chaves 44 fixas do cenário (fixture — dígitos quaisquer, só formato):
@@ -332,6 +332,13 @@ async function semear(db: TenantDB): Promise<{ procId: string; proc2Id: string; 
     !!d5?.data_desembaraco && new Date(d5.data_desembaraco).getTime() === Date.parse('2026-11-19T16:06:17.000-03:00'), String(d5?.data_desembaraco));
   check('5e. data de AVERBAÇÃO = dataDaAverbacao do Portal (não a do último evento)',
     !!d5?.data_averbacao && new Date(d5.data_averbacao).getTime() === Date.parse('2026-11-19T16:34:33.000-03:00'), String(d5?.data_averbacao));
+
+  // 26/11/2026 — itens COMO REGISTRADOS NO PORTAL (DU-E registrada fora): ordem, peso, valor e ligação com a NF-e local.
+  const ip = itensDoPortal(payload, [{ nfe_saida_id: 'nfe-local-1', chave_acesso: '50000000000000000000550010000000011000000011' }]);
+  check('5f. itensDoPortal: 2 itens em ordem, peso/valor do Portal e NF-e ligada pela chave',
+    !!ip && ip.length === 2 && ip[0].sequencia === 1 && ip[0].peso_liquido === 35.1108 && ip[1].valor_local_embarque === 639.05
+      && ip[0].nfe_saida_id === 'nfe-local-1' && ip[0].ncm === '73083000' && ip[0].descricao_complementar === 'JANELA DE TESTE A', JSON.stringify(ip));
+  check('5g. itensDoPortal: consulta sem itens → null (tela usa os itens locais)', itensDoPortal({ itens: [] }, []) === null && itensDoPortal(null, []) === null);
 
   // ── Aceite 6: retificação (25/11/2026) — editar DU-E registrada fica PENDENTE até o envio com motivo ──
   const snapAntes = (await db.query(`SELECT xml_enviado FROM due WHERE id = $1`, [dueId])).rows[0]?.xml_enviado;

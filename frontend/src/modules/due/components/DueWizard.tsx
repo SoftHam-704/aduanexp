@@ -925,7 +925,11 @@ function Caminho({ d }: { d: any }) {
 }
 
 // ── Visão pós-registro ──────────────────────────────────────────────────────────────────────
-function Acompanhamento({ d, nfes, itens }: any) {
+function Acompanhamento({ d, nfes, itens: itensLocais }: any) {
+  // DU-E registrada FORA do AduanExp: mostra os itens COMO REGISTRADOS NO PORTAL (o despachante pode ter
+  // remanejado pesos à mão); os locais são só o rascunho que montamos. Ver backend itensDoPortal().
+  const doPortal = Array.isArray(d.itens_portal) && d.itens_portal.length > 0;
+  const itens = doPortal ? d.itens_portal : itensLocais;
   const valor = itens.reduce((a: number, it: any) => a + Number(it.valor_condicao_venda || 0), 0);
   const peso = itens.reduce((a: number, it: any) => a + Number(it.peso_liquido || 0), 0);
   const canal = String(d.canal || '').toLowerCase();
@@ -957,7 +961,7 @@ function Acompanhamento({ d, nfes, itens }: any) {
           <div className="id-cartao id-kpi">
             <div className="id-kpi__r">Peso líquido</div>
             <div className="id-kpi__v" style={{ fontSize: 22 }}>{Number(peso).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} kg</div>
-            <div className="id-kpi__a">soma dos itens</div>
+            <div className="id-kpi__a">{doPortal ? 'como registrado no Portal' : 'soma dos itens'}</div>
           </div>
           <div className="id-cartao id-kpi">
             <div className="id-kpi__r">Registrada</div>
@@ -967,6 +971,15 @@ function Acompanhamento({ d, nfes, itens }: any) {
         </div>
         <Caminho d={d} />
         <ListaNfes nfes={nfes} />
+        {doPortal ? (
+          <div style={{ fontSize: 12.5, color: G.muted, margin: '0 0 6px' }}>
+            Itens <b style={{ color: G.text }}>como registrados no Portal Único</b> (DU-E registrada fora do AduanExp) — pesos e valores são os declarados, não os do rascunho.
+          </div>
+        ) : d.numero && !d.transmitida_aqui ? (
+          <div style={{ fontSize: 12.5, color: G.muted, margin: '0 0 6px' }}>
+            DU-E registrada fora do AduanExp: os itens abaixo são o rascunho daqui. Use <b style={{ color: G.text }}>Consultar</b> para trazer os itens como foram registrados no Portal.
+          </div>
+        ) : null}
         <Tabela cabecalho={['Seq', 'NCM', 'Descrição', 'Peso líq.', 'Valor']} larguras={['8%', '14%', '44%', '16%', '18%']}>
           {porNota(itens, nfes, 5, (it: any) => (
             <tr key={it.id} style={{ borderBottom: `1px solid ${G.hairline}` }}>

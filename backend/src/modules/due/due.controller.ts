@@ -413,6 +413,9 @@ async function carregarDue(db: TenantDB, id: string) {
     SELECT id, evento, motivo, detalhes, informacoes_adicionais, responsavel, data_evento, origem
     FROM due_eventos WHERE due_id = $1 ORDER BY data_evento, criado_em`, [id])).rows;
   d.transmitida_aqui = transmitidaAqui(d, d.eventos);
+  // DU-E registrada FORA (despachante): os itens locais são o rascunho que NÓS montamos; o que vale é o que
+  // foi registrado no Portal (o João remaneja peso à mão). A tela de acompanhamento mostra estes.
+  d.itens_portal = d.transmitida_aqui ? null : itensDoPortal(d.json_consulta, d.nfes);
   d.retificacao = estadoRetificacao(d, d.eventos);
   return d;
 }
@@ -938,6 +941,36 @@ const SQL_TRANSMITIDA_AQUI = `(
   (d.xml_enviado IS NOT NULL
    OR EXISTS (SELECT 1 FROM due_eventos ev WHERE ev.due_id = d.id AND ev.evento = 'RESOLUCAO_DUVIDA_REGISTRADA'))
   AND COALESCE(d.json_retorno->>'origem', '') <> 'INFORMADA_MANUALMENTE')`;
+/** Itens da DU-E COMO REGISTRADOS NO PORTAL (DUERemoteDTO.itens), no formato que a tela de acompanhamento
+ *  usa. `null` quando a consulta ainda não trouxe itens. Liga cada item à NF-e local pela chave de acesso
+ *  (para o agrupamento por nota). 26/11/2026 — forma validada com o JSON real de uma DU-E averbada. */
+export function itensDoPortal(json: any, nfes: any[]): any[] | null {
+  const itens: any[] = Array.isArray(json?.itens) ? json.itens : [];
+  if (!itens.length) return null;
+  const num = (v: any) => (v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
+  return itens
+    .map((it: any) => {
+      const inf = it?.itemDaNotaFiscalDeExportacao || {};
+      const chave = inf?.notaFiscal?.chaveDeAcesso || null;
+      const nfe = chave ? (nfes || []).find((n: any) => n.chave_acesso === chave) : null;
+      return {
+        id: `portal-${it?.numero}`,
+        sequencia: num(it?.numero),
+        ncm: it?.ncm?.codigo || inf?.ncm?.codigo || null,
+        descricao_complementar: inf?.descricao || null,
+        peso_liquido: num(it?.pesoLiquidoTotal),
+        quantidade_estatistica: num(it?.quantidadeNaUnidadeEstatistica),
+        valor_local_embarque: num(it?.valorDaMercadoriaNoLocalDeEmbarque),
+        valor_condicao_venda: num(it?.valorDaMercadoriaNaCondicaoDeVenda),
+        nfe_chave: chave,
+        nfe_numero: num(inf?.notaFiscal?.numeroDoDocumento),
+        item_nota: num(inf?.numeroDoItem),
+        nfe_saida_id: nfe?.nfe_saida_id ?? null,
+      };
+    })
+    .sort((a, b) => (a.sequencia ?? 0) - (b.sequencia ?? 0));
+}
+
 const transmitidaAqui = (d: any, eventos: any[]) =>
   (!!d.xml_enviado || eventos.some((e) => e.evento === 'RESOLUCAO_DUVIDA_REGISTRADA'))
   && d.json_retorno?.origem !== 'INFORMADA_MANUALMENTE';
