@@ -42,13 +42,19 @@ function ContaModal({ planos, centros, conta, onClose, onSaved }: { planos: Opt[
   // parcelamento ficam travados aqui e no servidor. Mexer neles depois da baixa faria o extrato
   // do caixa mentir; para isso existe o estorno.
   const temPagamento = editando && Number(conta.valor_pago || 0) > 0;
+  // 26/11/2026: na EDIÇÃO o parcelamento começa com o que a conta TEM (antes começava sempre "1 parcela, 30 dias"
+  // e salvar uma simples correção de descrição juntava 5 parcelas de 14 dias numa só).
+  const parcAtuais: any[] = Array.isArray(conta?.parcelas) ? [...conta.parcelas].sort((x: any, y: any) => x.numero_parcela - y.numero_parcela) : [];
+  const intervaloAtual = parcAtuais.length > 1
+    ? Math.max(1, Math.round((Date.parse(String(parcAtuais[1].data_vencimento).slice(0, 10)) - Date.parse(String(parcAtuais[0].data_vencimento).slice(0, 10))) / 86_400_000))
+    : 30;
   const [form, setForm] = useState({
     descricao: conta?.descricao ?? '', valor_total: conta?.valor_total != null ? String(conta.valor_total) : '',
     numero_documento: conta?.numero_documento ?? '', data_emissao: (conta?.data_emissao || '').slice(0, 10),
     data_vencimento: (conta?.data_vencimento || '').slice(0, 10),
     id_plano_contas: conta?.id_plano_contas ? String(conta.id_plano_contas) : '',
     id_centro_custo: conta?.id_centro_custo ? String(conta.id_centro_custo) : '',
-    numero_parcelas: '1', intervalo_dias: '30', observacoes: conta?.observacoes ?? '',
+    numero_parcelas: String(parcAtuais.length || 1), intervalo_dias: String(intervaloAtual), observacoes: conta?.observacoes ?? '',
   });
   const [saving, setSaving] = useState(false); const [error, setError] = useState('');
   const set = (k: string, v: any) => setForm((f) => ({ ...f, [k]: v }));

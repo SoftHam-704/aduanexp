@@ -259,6 +259,12 @@ export async function createContaPagar(req: Request, res: Response, next: NextFu
     let { valor_total } = req.body;
     const criado_por = null; // colunas de auditoria do RepOne são INTEGER; nossos users são UUID → null por ora
 
+    if (!dataPlausivel(data_vencimento)) { res.status(400).json({ success: false, message: msgDataInvalida('vencimento', data_vencimento) }); return; }
+    if (data_emissao && !dataPlausivel(data_emissao)) { res.status(400).json({ success: false, message: msgDataInvalida('emissão', data_emissao) }); return; }
+    if (Array.isArray(parcelasExplicitas)) {
+      const ruim = parcelasExplicitas.find((p: any) => !dataPlausivel(p?.data_vencimento));
+      if (ruim) { res.status(400).json({ success: false, message: msgDataInvalida(`parcela ${ruim.numero_parcela ?? ''}`.trim(), ruim.data_vencimento) }); return; }
+    }
     const dataEmissao = data_emissao || data_vencimento; // fin_contas_pagar.data_emissao é NOT NULL (fiel ao RepOne)
     const temExpl = Array.isArray(parcelasExplicitas) && parcelasExplicitas.length > 0;
     if (temExpl) valor_total = parcelasExplicitas.reduce((s: number, p: any) => s + Number(p.valor), 0);
@@ -296,9 +302,8 @@ export async function createContaPagar(req: Request, res: Response, next: NextFu
         let soma = 0;
         for (let k = 1; k <= nParcelas; k++) {
           const valor = k === nParcelas ? valorTotalNum - soma : valorParcela;
-          const dt = new Date(data_vencimento); dt.setDate(dt.getDate() + (k - 1) * Number(intervalo_dias));
           await client.query(`INSERT INTO fin_parcelas_pagar (id_conta_pagar,numero_parcela,valor,data_vencimento) VALUES ($1,$2,$3,$4)`,
-            [contaId, k, valor, dt.toISOString().split('T')[0]]);
+            [contaId, k, valor, somaDias(String(data_vencimento), (k - 1) * Number(intervalo_dias))]);
           soma += valor;
         }
       } else {
@@ -323,6 +328,19 @@ export async function createContaPagar(req: Request, res: Response, next: NextFu
  *   · com pagamento         → só os campos descritivos. Valor, vencimento e parcelamento ficam
  *     travados, porque mexer neles depois da baixa faria o extrato do caixa mentir.
  */
+/** Soma dias a uma data 'YYYY-MM-DD' sem fuso nem conversão de texto (sempre devolve 'YYYY-MM-DD'). */
+function somaDias(iso: string, dias: number): string {
+  const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
+}
+/** Data digitada plausível? (26/11/2026: o campo de data aceitava ano 0026/0206 e gravava assim.) */
+const dataPlausivel = (v: unknown): boolean => {
+  const m = /^(\d{4})-\d{2}-\d{2}/.exec(String(v ?? ''));
+  return !!m && Number(m[1]) >= 2000 && Number(m[1]) <= 2100;
+};
+const msgDataInvalida = (rotulo: string, v: unknown) => `Data inválida em ${rotulo}: ${v}. Confira o ano (deve ficar entre 2000 e 2100).`;
+
 export async function updateContaPagar(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const db = req.db!; const { id } = req.params;
@@ -336,6 +354,8 @@ export async function updateContaPagar(req: Request, res: Response, next: NextFu
          FROM fin_contas_pagar cp WHERE cp.id = $1`, [id])).rows[0];
     if (!atual) { res.status(404).json({ success: false, message: 'Conta não encontrada.' }); return; }
 
+    if (b.data_vencimento && !dataPlausivel(b.data_vencimento)) { res.status(400).json({ success: false, message: msgDataInvalida('vencimento', b.data_vencimento) }); return; }
+    if (b.data_emissao && !dataPlausivel(b.data_emissao)) { res.status(400).json({ success: false, message: msgDataInvalida('emissão', b.data_emissao) }); return; }
     const temPagamento = Number(atual.valor_pago) > 0 || Number(atual.baixas) > 0;
     if (temPagamento && (b.valor_total != null || b.data_vencimento || b.numero_parcelas != null)) {
       res.status(409).json({
@@ -370,9 +390,13 @@ export async function updateContaPagar(req: Request, res: Response, next: NextFu
 
       // Sem pagamento: as parcelas são refeitas a partir dos novos valores, com a MESMA regra da
       // criação (a última parcela absorve a diferença do arredondamento).
-      const cab = (await db.query(`SELECT valor_total, data_vencimento FROM fin_contas_pagar WHERE id=$1`, [id])).rows[0];
+      // 26/11/2026 — DEFEITO CORRIGIDO: aqui era `db.query` (FORA da transação → lia o vencimento ANTIGO) e
+      // `String(cab.data_vencimento).slice(0, 10)` — o pg devolve `date` como objeto Date, o texto virava
+      // "Wed Dec 23", e `new Date("Wed Dec 23")` é 23/12/2001. Toda edição de conta sem pagamento jogava as
+      // parcelas para 2001. Agora: lê DENTRO da transação e a data vem do banco já como texto.
+      const cab = (await c.query(`SELECT valor_total, to_char(data_vencimento, 'YYYY-MM-DD') AS venc FROM fin_contas_pagar WHERE id=$1`, [id])).rows[0];
       const total = Number(cab.valor_total) || 0;
-      const venc = String(cab.data_vencimento).slice(0, 10);
+      const venc = String(cab.venc);
       const n = Math.max(1, Number(b.numero_parcelas) || 1);
       const intervalo = Number(b.intervalo_dias) || 30;
 
@@ -381,9 +405,8 @@ export async function updateContaPagar(req: Request, res: Response, next: NextFu
       let soma = 0;
       for (let k = 1; k <= n; k++) {
         const valor = k === n ? total - soma : valorParcela;
-        const dt = new Date(venc); dt.setDate(dt.getDate() + (k - 1) * intervalo);
         await c.query(`INSERT INTO fin_parcelas_pagar (id_conta_pagar,numero_parcela,valor,data_vencimento) VALUES ($1,$2,$3,$4)`,
-          [id, k, valor, dt.toISOString().split('T')[0]]);
+          [id, k, valor, somaDias(venc, (k - 1) * intervalo)]);
         soma += valor;
       }
     });
