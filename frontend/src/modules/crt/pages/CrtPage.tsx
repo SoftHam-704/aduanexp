@@ -29,14 +29,30 @@ const I = {
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
 };
 const fmtBRL = (v: any) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
-const lbl: React.CSSProperties = { fontSize: 10, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.06em', color: G.muted, display: 'block', marginBottom: 4 };
-const inp: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '8px 10px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 12.5, background: G.input, color: G.text, outline: 'none' };
+// 26/11/2026 — formulário do CRT na identidade nova (mesmo padrão do MIC e do modal de dados do Processo):
+// rótulo legível (13 px; o piso da casa é 12), campo um degrau acima do cartão, números em fonte técnica.
+// Só o FORMULÁRIO usa lbl/inp/Sec; a folha impressa tem estilos próprios e não muda.
+const tec = 'var(--id-f-tecnica)';
+const lbl: React.CSSProperties = { display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--id-texto-2)', marginBottom: 6 };
+const inp: React.CSSProperties = { display: 'block', width: '100%', boxSizing: 'border-box', minHeight: 40, padding: '9px 12px', border: '1px solid var(--id-campo-borda)', borderRadius: 10, fontSize: 14, background: 'var(--id-campo)', color: 'var(--id-forte)', outline: 'none' };
 const btnPri: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, padding: '9px 16px', border: 'none', borderRadius: 8, fontSize: 13, fontWeight: 700, color: '#04231b', background: G.green, cursor: 'pointer' };
 const btnSec: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, padding: '9px 14px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 12.5, color: G.text, cursor: 'pointer', background: 'transparent' };
-const Sec = ({ t }: { t: string }) => <div style={{ gridColumn: '1/-1', fontSize: 10.5, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.08em', color: G.accent, borderBottom: `1px solid ${G.border}`, paddingBottom: 5, marginTop: 6 }}>{t}</div>;
+/** Cartão de seção do formulário (identidade nova). Escopo de módulo — nunca dentro do render. */
+function Sec({ n, t, children }: { n: string; t: string; children: React.ReactNode }) {
+  return (
+    <section className="id-cartao" style={{ padding: '18px 20px 20px' }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 16 }}>
+        <span style={{ font: '300 22px/1 var(--id-f-titulo)', color: 'var(--id-nevoa)' }}>{n}</span>
+        <span style={{ font: '700 12.5px var(--id-f-texto)', letterSpacing: '.1em', textTransform: 'uppercase', color: 'var(--id-texto-2)' }}>{t}</span>
+        <span style={{ flex: 1, height: 1, background: 'var(--id-borda)', alignSelf: 'center' }} />
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '14px 16px' }}>{children}</div>
+    </section>
+  );
+}
 function NumMask({ value, onChange, dec = 2 }: { value: any; onChange: (n: number | '') => void; dec?: number }) {
   const fmt = (n: any) => (n == null || n === '' ? '' : Number(n).toLocaleString('pt-BR', { minimumFractionDigits: dec, maximumFractionDigits: dec }));
-  return <input value={fmt(value)} inputMode="numeric" onChange={(e) => { const dg = e.target.value.replace(/\D/g, ''); onChange(dg === '' ? '' : Number(dg) / Math.pow(10, dec)); }} style={{ ...inp, fontFamily: mono, textAlign: 'right' }} />;
+  return <input value={fmt(value)} inputMode="numeric" onChange={(e) => { const dg = e.target.value.replace(/\D/g, ''); onChange(dg === '' ? '' : Number(dg) / Math.pow(10, dec)); }} style={{ ...inp, fontFamily: tec, textAlign: 'right' }} />;
 }
 
 export function CrtPage() {
@@ -446,26 +462,30 @@ function CrtForm({ editing, refs, onClose, onSaved }: { editing: any; refs: any;
     catch (e: any) { setErr(e?.response?.data?.message || 'Falha ao salvar.'); } finally { setSaving(false); }
   }
 
-  const ta: React.CSSProperties = { ...inp, resize: 'vertical', fontSize: 11.5, lineHeight: 1.4 };
+  // Blocos de texto que saem impressos (partes, documentos): fonte técnica, como na folha.
+  const ta: React.CSSProperties = { ...inp, resize: 'vertical', fontSize: 13, lineHeight: 1.45, fontFamily: tec };
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      <div style={{ background: G.hero, padding: '18px 32px', flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Ico d={I.doc} size={20} color={G.mustard} />
-          <h1 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: '#fff' }}>{isNew ? 'Novo CRT' : `CRT ${f.numero}`} <span style={{ fontSize: 12, color: 'rgba(255,255,255,.5)', fontWeight: 400 }}>· {sel.size} MIC(s) · {fmtBRL(totalSel)}</span></h1>
+    <div className="id-raiz" style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <div className="id-hero" style={{ padding: '16px 28px', flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
+        <div style={{ minWidth: 0 }}>
+          <div className="id-sobretitulo" style={{ letterSpacing: '.16em' }}>Conhecimento de Transporte Rodoviário</div>
+          <h1 style={{ margin: '2px 0 0', font: '700 24px var(--id-f-titulo)', color: '#fff', letterSpacing: '-.01em', whiteSpace: 'nowrap' }}>
+            {isNew ? 'Novo CRT' : <>CRT <span style={{ fontFamily: tec, fontWeight: 600 }}>{f.numero}</span></>}
+          </h1>
         </div>
-        <div style={{ display: 'flex', gap: 10 }}>
-          <button onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.25)' }}>Cancelar</button>
-          <button onClick={salvar} disabled={saving} style={{ ...btnPri, background: G.mustard, color: '#1E2D3D', opacity: saving ? .6 : 1 }}>{saving ? 'Salvando…' : 'Finalizar CRT'}</button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          <span className="id-situ id-situ--neutra">{sel.size} {sel.size === 1 ? 'MIC' : 'MICs'}</span>
+          <span className="id-situ id-situ--neutra" style={{ fontFamily: tec }}>{fmtBRL(totalSel)}</span>
+          <button onClick={onClose} className="id-btn id-btn--sec">Cancelar</button>
+          <button onClick={salvar} disabled={saving} className="id-btn id-btn--acao" style={{ opacity: saving ? .6 : 1 }}>{saving ? 'Salvando…' : 'Finalizar CRT'}</button>
         </div>
       </div>
-      {err && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '8px 32px', fontSize: 13, flex: 'none' }}>⚠ {err}</div>}
+      {err && <div role="alert" style={{ background: 'color-mix(in srgb, var(--id-risco) 14%, transparent)', color: 'var(--id-risco)', padding: '9px 28px', fontSize: 13.5, flex: 'none' }}>⚠ {err}</div>}
 
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
-        <div style={{ flex: 1, minWidth: 0, overflowY: 'auto', padding: '18px 24px' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, maxWidth: 960 }}>
-            <Sec t="Identificação" />
-            <div><span style={lbl}>Número (Cód. AANT · seq. própria)</span><input value={f.numero ?? ''} onChange={(e) => set('numero', e.target.value)} style={{ ...inp, fontFamily: mono }} placeholder="ex.: BR6300000001" /></div>
+        <div style={{ flex: 1, minWidth: 0, overflowY: 'auto', padding: '18px 22px 24px 28px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <Sec n="01" t="Identificação">
+            <div><span style={lbl}>Número <span style={{ fontWeight: 400, color: 'var(--id-texto-3)' }}>(cód. AANT · seq. própria)</span></span><input value={f.numero ?? ''} onChange={(e) => set('numero', e.target.value)} style={{ ...inp, fontFamily: tec }} placeholder="ex.: BR6300000001" /></div>
             <div><span style={lbl}>Data emissão</span><input type="date" value={f.data ?? ''} onChange={(e) => set('data', e.target.value)} style={inp} /></div>
             <div><span style={lbl}>Prazo de entrega</span><input type="date" value={f.prazo_entrega ?? ''} onChange={(e) => set('prazo_entrega', e.target.value)} style={inp} /></div>
             <div><span style={lbl}>Moeda</span><select value={f.moeda_id ?? ''} onChange={(e) => set('moeda_id', e.target.value || null)} style={inp}><option value="">—</option>{refs.moedas.map((m: any) => <option key={m.id ?? m.value} value={m.id ?? m.value}>{m.codigo || m.label || m.nome}</option>)}</select></div>
@@ -473,53 +493,61 @@ function CrtForm({ editing, refs, onClose, onSaved }: { editing: any; refs: any;
             <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Transportadora</span><select value={f.transportadora_id ?? ''} onChange={(e) => set('transportadora_id', e.target.value || null)} style={inp}><option value="">—</option>{refs.transportadoras.map((t: any) => <option key={t.id} value={t.id}>{t.nome}</option>)}</select></div>
             <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Local de emissão</span><input value={f.local_emissao ?? ''} onChange={(e) => set('local_emissao', e.target.value)} style={inp} /></div>
             <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Local de responsabilidade</span><input value={f.local_responsabilidade ?? ''} onChange={(e) => set('local_responsabilidade', e.target.value)} style={inp} /></div>
-            <div style={{ gridColumn: 'span 4' }}><span style={lbl}>Local/país de entrega</span><input value={f.local_entrega ?? ''} onChange={(e) => set('local_entrega', e.target.value)} style={inp} /></div>
+            <div style={{ gridColumn: '1/-1' }}><span style={lbl}>Local/país de entrega</span><input value={f.local_entrega ?? ''} onChange={(e) => set('local_entrega', e.target.value)} style={inp} /></div>
+          </Sec>
 
-            <Sec t="Carga · pesos e valores" />
-            <div><span style={lbl}>Peso bruto (Kg)</span><NumMask value={f.peso_bruto} dec={4} onChange={(v) => set('peso_bruto', v)} /></div>
-            <div><span style={lbl}>Peso líquido (Kg)</span><NumMask value={f.peso_liquido} dec={4} onChange={(v) => set('peso_liquido', v)} /></div>
+          <Sec n="02" t="Carga · pesos e valores">
+            <div><span style={lbl}>Peso bruto (kg)</span><NumMask value={f.peso_bruto} dec={4} onChange={(v) => set('peso_bruto', v)} /></div>
+            <div><span style={lbl}>Peso líquido (kg)</span><NumMask value={f.peso_liquido} dec={4} onChange={(v) => set('peso_liquido', v)} /></div>
             <div><span style={lbl}>Peso cubado (m³)</span><NumMask value={f.peso_cubado} dec={3} onChange={(v) => set('peso_cubado', v)} /></div>
             <div><span style={lbl}>Valor</span><NumMask value={f.valor} dec={2} onChange={(v) => set('valor', v)} /></div>
             <div><span style={lbl}>Valor do frete</span><NumMask value={f.valor_frete} dec={2} onChange={(v) => set('valor_frete', v)} /></div>
             <div><span style={lbl}>Valor declarado</span><NumMask value={f.valor_declarado} dec={2} onChange={(v) => set('valor_declarado', v)} /></div>
             <div style={{ gridColumn: 'span 2' }}><span style={lbl}>NF / DU-E / Fatura</span><textarea value={f.documentos_anexos ?? ''} onChange={(e) => set('documentos_anexos', e.target.value)} rows={3} style={ta} /></div>
-            <div style={{ gridColumn: '1/-1' }}><span style={lbl}>Tipo de volumes / descrição (campo 11)</span><textarea value={f.quantidade ?? ''} onChange={(e) => set('quantidade', e.target.value)} rows={2} style={ta} /></div>
+            <div style={{ gridColumn: '1/-1' }}><span style={lbl}>Tipo de volumes / descrição <span style={{ fontWeight: 400, color: 'var(--id-texto-3)' }}>(campo 11)</span></span><textarea value={f.quantidade ?? ''} onChange={(e) => set('quantidade', e.target.value)} rows={2} style={ta} /></div>
+          </Sec>
 
-            <Sec t="Partes (blocos impressos)" />
-            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Remetente (exportadora)</span><textarea value={f.remetente ?? ''} onChange={(e) => set('remetente', e.target.value)} rows={3} style={ta} /></div>
-            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Destinatário (importador)</span><textarea value={f.destinatario ?? ''} onChange={(e) => set('destinatario', e.target.value)} rows={3} style={ta} /></div>
-            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Consignatário</span><textarea value={f.consignatario ?? ''} onChange={(e) => set('consignatario', e.target.value)} rows={3} style={ta} /></div>
-            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Notificar a</span><textarea value={f.notificar ?? ''} onChange={(e) => set('notificar', e.target.value)} rows={3} style={ta} /></div>
+          <Sec n="03" t="Partes (blocos impressos)">
+            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Remetente (exportadora)</span><textarea value={f.remetente ?? ''} onChange={(e) => set('remetente', e.target.value)} rows={4} style={ta} /></div>
+            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Destinatário (importador)</span><textarea value={f.destinatario ?? ''} onChange={(e) => set('destinatario', e.target.value)} rows={4} style={ta} /></div>
+            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Consignatário</span><textarea value={f.consignatario ?? ''} onChange={(e) => set('consignatario', e.target.value)} rows={4} style={ta} /></div>
+            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Notificar a</span><textarea value={f.notificar ?? ''} onChange={(e) => set('notificar', e.target.value)} rows={4} style={ta} /></div>
             <div style={{ gridColumn: '1/-1' }}><span style={lbl}>Observações</span><textarea value={f.observacoes ?? ''} onChange={(e) => set('observacoes', e.target.value)} rows={2} style={ta} /></div>
-          </div>
+          </Sec>
         </div>
 
-        {/* Painel de MICs (não exportados) */}
-        <div style={{ width: 380, flex: 'none', borderLeft: `1px solid ${G.border}`, display: 'flex', flexDirection: 'column', minHeight: 0, background: 'rgba(0,0,0,.12)' }}>
-          <div style={{ padding: '12px 16px', borderBottom: `1px solid ${G.border}` }}>
-            <div style={{ fontSize: 12.5, fontWeight: 700, color: G.text }}>MICs disponíveis · agrupe no CRT</div>
-            <div style={{ fontSize: 11, color: G.muted }}>Só MICs ainda não exportados (sem CRT).</div>
+        {/* Trilho dos MICs disponíveis (não exportados) */}
+        <div style={{ width: 380, flex: 'none', borderLeft: '1px solid var(--id-borda)', display: 'flex', flexDirection: 'column', minHeight: 0, background: 'var(--id-abismo-2)' }}>
+          <div style={{ padding: '16px 18px 12px' }}>
+            <div style={{ font: '600 16px var(--id-f-titulo)', color: '#fff' }}>MICs deste CRT</div>
+            <div style={{ fontSize: 13, color: 'var(--id-texto-3)', marginTop: 2 }}>Só MICs ainda não exportados (sem CRT).</div>
           </div>
-          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-            {mics.length === 0 && <div style={{ padding: 24, textAlign: 'center', color: G.muted, fontSize: 12.5 }}>Nenhum MIC disponível.</div>}
+          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0 12px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {mics.length === 0 && <div style={{ padding: 24, textAlign: 'center', color: 'var(--id-texto-3)', fontSize: 13 }}>Nenhum MIC disponível.</div>}
             {mics.map((m) => {
               const ok = podeSel(m); const checked = sel.has(m.id);
               return (
-                <label key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 16px', borderBottom: `1px solid var(--ae-hairline, rgba(174,191,206,.08))`, cursor: ok ? 'pointer' : 'not-allowed', opacity: ok ? 1 : .45, background: checked ? G.accentSoft : 'transparent' }}>
-                  <input type="checkbox" disabled={!ok} checked={checked} onChange={() => toggle(m.id)} />
+                <label key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 12, border: `1px solid ${checked ? 'color-mix(in srgb, var(--id-teal-vivo) 55%, transparent)' : 'var(--id-borda)'}`, cursor: ok ? 'pointer' : 'not-allowed', opacity: ok ? 1 : .45, background: checked ? 'color-mix(in srgb, var(--id-teal-vivo) 12%, transparent)' : 'var(--id-cartao)' }}>
+                  <input type="checkbox" disabled={!ok} checked={checked} onChange={() => toggle(m.id)} style={{ width: 16, height: 16, accentColor: 'var(--id-teal-vivo)' }} />
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 12.5, fontWeight: 600, color: G.text, fontFamily: mono }}>MIC {m.numero} <span style={{ color: G.muted, fontWeight: 400 }}>· {m.data}</span></div>
-                    <div style={{ fontSize: 10.5, color: G.muted }}>{fmtBRL(m.valor)} · {m.notas} nota(s){m.crt_id ? ' · neste CRT' : ''}</div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                      <span style={{ fontSize: 14, fontWeight: 600, color: '#fff', fontFamily: tec }}>MIC {m.numero}</span>
+                      <span style={{ fontSize: 13, color: 'var(--id-texto-2)', fontFamily: tec }}>{fmtBRL(m.valor)}</span>
+                    </div>
+                    <div style={{ fontSize: 12.5, color: 'var(--id-texto-3)' }}>{m.data} · {m.notas} {Number(m.notas) === 1 ? 'nota' : 'notas'}{m.crt_id ? ' · neste CRT' : ''}</div>
                   </div>
                 </label>
               );
             })}
           </div>
-          <div style={{ padding: '10px 16px', borderTop: `1px solid ${G.border}`, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <button onClick={preencher} disabled={sel.size === 0} style={{ ...btnSec, justifyContent: 'center', borderColor: G.accentEdge, color: G.accent, opacity: sel.size === 0 ? .5 : 1 }}><Ico d={I.truck} size={14} /> Preencher dos MICs</button>
-            <div style={{ fontSize: 12.5, color: G.text, display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: G.muted }}>{sel.size} selecionado(s)</span><b style={{ color: G.accent }}>{fmtBRL(totalSel)}</b>
+          <div style={{ padding: '12px 18px 16px', borderTop: '1px solid var(--id-borda)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+              <span style={{ fontSize: 13, color: 'var(--id-texto-3)' }}>{sel.size} selecionado(s)</span>
+              <b style={{ font: '700 18px var(--id-f-titulo)', color: '#fff' }}>{fmtBRL(totalSel)}</b>
             </div>
+            <button onClick={preencher} disabled={sel.size === 0} className="id-btn id-btn--sec" style={{ justifyContent: 'center', opacity: sel.size === 0 ? .5 : 1 }} title="Traz número, pesos, valores, documentos e partes dos MICs marcados">
+              <Ico d={I.truck} size={15} /> Preencher dos MICs
+            </button>
           </div>
         </div>
       </div>
