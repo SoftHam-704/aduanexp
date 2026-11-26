@@ -7,7 +7,7 @@ import { join } from 'path';
 // consumo_entrada) e verifica os 5 aceites chamando os handlers reais.
 import { pool, createTenantDB, TenantDB } from '../../config/database';
 import { env } from '../../config/env';
-import { createDue, registrarDue, consultarDue, getDueXmlPreview, aplicarConsultaDue, itensDoPortal, procurarDueNoPortal, listDue, getDue, crtsElegiveis, conflitoDeViva, espelharNumeroDue, updateDue, retificarDue } from './due.controller';
+import { createDue, registrarDue, consultarDue, getDueXmlPreview, aplicarConsultaDue, itensDoPortal, procurarDueNoPortal, alertasDoPortal, listDue, getDue, crtsElegiveis, conflitoDeViva, espelharNumeroDue, updateDue, retificarDue } from './due.controller';
 
 const TENANT = 'softhamdev';
 // Chaves 44 fixas do cenário (fixture — dígitos quaisquer, só formato):
@@ -339,6 +339,15 @@ async function semear(db: TenantDB): Promise<{ procId: string; proc2Id: string; 
     !!ip && ip.length === 2 && ip[0].sequencia === 1 && ip[0].peso_liquido === 35.1108 && ip[1].valor_local_embarque === 639.05
       && ip[0].nfe_saida_id === 'nfe-local-1' && ip[0].ncm === '73083000' && ip[0].descricao_complementar === 'JANELA DE TESTE A', JSON.stringify(ip));
   check('5g. itensDoPortal: consulta sem itens → null (tela usa os itens locais)', itensDoPortal({ itens: [] }, []) === null && itensDoPortal(null, []) === null);
+
+  check('5h. alertasDoPortal: DU-E real averbada sem alerta → []; os 3 sinais viram texto, mais grave primeiro',
+    alertasDoPortal(payload).length === 0 && alertasDoPortal(null).length === 0
+    && alertasDoPortal({ exigenciaAtiva: true, bloqueio: true, impedidoDeEmbarque: true }).map((x) => x.codigo).join() === 'IMPEDIDO_EMBARQUE,BLOQUEIO,EXIGENCIA');
+  {
+    const rL = await call(listDue, db, {});
+    const linha = (rL.body?.data || []).find((x: any) => x.id === dueId);
+    check('5i. listDue traz os 3 sinais (falsos na DU-E de teste)', linha && linha.alerta_exigencia === false && linha.alerta_bloqueio === false && linha.alerta_impedido === false, JSON.stringify(linha && { e: linha.alerta_exigencia, b: linha.alerta_bloqueio, i: linha.alerta_impedido }));
+  }
 
   // ── Aceite 6: retificação (25/11/2026) — editar DU-E registrada fica PENDENTE até o envio com motivo ──
   const snapAntes = (await db.query(`SELECT xml_enviado FROM due WHERE id = $1`, [dueId])).rows[0]?.xml_enviado;

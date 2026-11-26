@@ -223,6 +223,12 @@ export function DuePage() {
               { key: 'processo', label: 'Processos', width: 104, mono: true, render: (d: any) => d.processo || '—' },
               { key: 'cliente_nome', label: 'Importador', render: (d: any) => <span style={{ color: G.text }}>{d.cliente_nome || '—'}</span> },
               { key: 'numero', label: 'Nº DU-E', width: 140, mono: true, render: (d: any) => d.numero ? <span style={{ color: G.text }}>{d.numero}</span> : '—' },
+              // 26/11/2026 (plano 3.2): o que o Portal sinaliza na consulta — sinal + texto, nunca só cor.
+              { key: 'alertas', label: 'Alerta', width: 150, sortValue: (d: any) => (d.alerta_impedido ? 3 : 0) + (d.alerta_bloqueio ? 2 : 0) + (d.alerta_exigencia ? 1 : 0),
+                render: (d: any) => d.alerta_impedido ? <span className="id-situ id-situ--risco"><span className="id-ponto" />Impedida</span>
+                  : d.alerta_bloqueio ? <span className="id-situ id-situ--risco"><span className="id-ponto" />Bloqueio</span>
+                  : d.alerta_exigencia ? <span className="id-situ id-situ--aviso"><span className="id-ponto" />Exigência</span>
+                  : <span style={{ color: G.muted }}>—</span> },
               { key: 'ambiente', label: 'Ambiente', width: 100, render: (d: any) => <Ambiente amb={d.ambiente} compacto /> },
               { key: 'status', label: 'Situação', width: 196, sortValue: (d: any) => situacao(d.status).label, render: (d: any) => <SeloSituacao status={d.status} teste={d.ambiente !== 'producao' && !!d.numero} semSufixo /> },   // neutro em validação; "teste" já está na coluna Ambiente
               { key: 'valor', label: 'Valor', width: 132, mono: true, align: 'right', sortValue: (d: any) => Number(d.valor || 0), render: (d: any) => fmtValor(d.valor, d.moeda || 'BRL') },

@@ -67,7 +67,11 @@ export async function listDue(req: Request, res: Response, next: NextFunction): 
              COALESCE(NULLIF(n.qtd, 0), CASE WHEN d.processo_id IS NOT NULL THEN 1 ELSE 0 END) AS qtd_nfes,
              x.processos AS processo, x.clientes AS cliente_nome,
              -- 25/11/2026 (identidade da DU-E): valor e averbação para os números do topo da lista.
-             d.moeda, v.valor, d.data_registro AS data_registro_iso, d.data_averbacao AS data_averbacao_iso
+             d.moeda, v.valor, d.data_registro AS data_registro_iso, d.data_averbacao AS data_averbacao_iso,
+             -- 26/11/2026 (plano DU-E, 3.2): alertas que o Portal manda na consulta e ninguém lia.
+             COALESCE((d.json_consulta->>'exigenciaAtiva')::boolean, false) AS alerta_exigencia,
+             COALESCE((d.json_consulta->>'bloqueio')::boolean, false) AS alerta_bloqueio,
+             COALESCE((d.json_consulta->>'impedidoDeEmbarque')::boolean, false) AS alerta_impedido
       FROM due d
       LEFT JOIN crt ON crt.id = d.crt_id
       LEFT JOIN LATERAL (SELECT count(*)::int AS qtd FROM due_nfes WHERE due_id = d.id) n ON true
@@ -416,6 +420,7 @@ async function carregarDue(db: TenantDB, id: string) {
   // DU-E registrada FORA (despachante): os itens locais são o rascunho que NÓS montamos; o que vale é o que
   // foi registrado no Portal (o João remaneja peso à mão). A tela de acompanhamento mostra estes.
   d.itens_portal = d.transmitida_aqui ? null : itensDoPortal(d.json_consulta, d.nfes);
+  d.alertas = alertasDoPortal(d.json_consulta);
   d.retificacao = estadoRetificacao(d, d.eventos);
   return d;
 }
@@ -941,6 +946,17 @@ const SQL_TRANSMITIDA_AQUI = `(
   (d.xml_enviado IS NOT NULL
    OR EXISTS (SELECT 1 FROM due_eventos ev WHERE ev.due_id = d.id AND ev.evento = 'RESOLUCAO_DUVIDA_REGISTRADA'))
   AND COALESCE(d.json_retorno->>'origem', '') NOT IN ('INFORMADA_MANUALMENTE', 'DESCOBERTA_NO_PORTAL'))`;
+/** Alertas que o Portal devolve na consulta da DU-E (DUERemoteDTO) — em linguagem de gente, mais grave primeiro.
+ *  Vazio quando nada foi consultado ainda. (plano DU-E, 3.2 — 26/11/2026) */
+export function alertasDoPortal(json: any): { codigo: string; texto: string }[] {
+  if (!json || typeof json !== 'object') return [];
+  const a: { codigo: string; texto: string }[] = [];
+  if (json.impedidoDeEmbarque === true) a.push({ codigo: 'IMPEDIDO_EMBARQUE', texto: 'Impedida de embarque: a carga não pode seguir até a Receita liberar.' });
+  if (json.bloqueio === true) a.push({ codigo: 'BLOQUEIO', texto: 'DU-E com bloqueio no Portal Único.' });
+  if (json.exigenciaAtiva === true) a.push({ codigo: 'EXIGENCIA', texto: 'Há exigência fiscal ativa: a Receita pediu algo — confira no Portal Único.' });
+  return a;
+}
+
 /** Itens da DU-E COMO REGISTRADOS NO PORTAL (DUERemoteDTO.itens), no formato que a tela de acompanhamento
  *  usa. `null` quando a consulta ainda não trouxe itens. Liga cada item à NF-e local pela chave de acesso
  *  (para o agrupamento por nota). 26/11/2026 — forma validada com o JSON real de uma DU-E averbada. */

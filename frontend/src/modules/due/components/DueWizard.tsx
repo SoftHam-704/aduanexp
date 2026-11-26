@@ -969,6 +969,12 @@ function Acompanhamento({ d, nfes, itens: itensLocais }: any) {
             <div className="id-kpi__a">{d.data_registro ? new Date(d.data_registro).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''}</div>
           </div>
         </div>
+        {Array.isArray(d.alertas) && d.alertas.length > 0 && (
+          <div role="alert" style={{ marginBottom: 12, padding: '10px 14px', borderRadius: 12, border: '1px solid color-mix(in srgb, var(--id-risco) 45%, transparent)', background: 'color-mix(in srgb, var(--id-risco) 10%, transparent)' }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: '#fff', marginBottom: 4 }}>⚠ O Portal Único sinaliza nesta DU-E</div>
+            {d.alertas.map((a: any) => <div key={a.codigo} style={{ fontSize: 13, color: G.text, lineHeight: 1.6 }}>• {a.texto}</div>)}
+          </div>
+        )}
         <Caminho d={d} />
         <ListaNfes nfes={nfes} />
         {doPortal ? (
