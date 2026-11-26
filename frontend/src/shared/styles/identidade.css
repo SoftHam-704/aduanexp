@@ -254,6 +254,15 @@
 .id-raiz .id-aba:hover { background: rgba(255, 255, 255, 0.06); color: var(--id-texto); }
 .id-raiz .id-aba--ativa, .id-raiz .id-aba--ativa:hover { background: #fff; color: var(--id-tinta); }
 
+/* ───────────── menu suspenso (botão "Imprimir ▾" do detalhe do processo) ───────────── */
+.id-raiz .id-menu-item {
+  display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 11px; border-radius: 8px; border: none; background: transparent;
+  color: var(--id-texto); font: 500 13.5px var(--id-f-texto); cursor: pointer; text-align: left;
+}
+.id-raiz .id-menu-item:hover:not(:disabled) { background: rgba(255, 255, 255, 0.07); }
+.id-raiz .id-menu-item:disabled { color: var(--id-texto-3); cursor: default; }
+.id-raiz .id-menu-item small { margin-left: auto; font-size: 12px; color: var(--id-texto-3); }
+
 /* ───────────── selo de situação (sinal + texto) ───────────── */
 .id-raiz .id-situ {
   display: inline-flex; align-items: center; gap: 7px; height: 24px; padding: 0 10px 0 9px; border-radius: 99px;

@@ -1985,6 +1985,36 @@ function FilaEmissaoModal({ onClose }: { onClose: () => void }) {
   );
 }
 
+type ItemMenu = { label: string; icon: string; onClick?: () => void };
+/** Menu suspenso que abre PARA CIMA (vive na barra de baixo do detalhe). Item sem `onClick` aparece apagado, com "em breve". */
+function MenuImprimir({ itens }: { itens: ItemMenu[] }) {
+  const [aberto, setAberto] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!aberto) return;
+    const fora = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setAberto(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setAberto(false); };
+    document.addEventListener('mousedown', fora); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', fora); document.removeEventListener('keydown', esc); };
+  }, [aberto]);
+  return (
+    <div ref={ref} style={{ position: 'relative' }}>
+      <button type="button" aria-haspopup="menu" aria-expanded={aberto} onClick={() => setAberto((a) => !a)} style={{ ...btnSec, padding: '8px 14px' }}>
+        <Ico d={I.file} size={14} /> Imprimir <span aria-hidden="true">▾</span>
+      </button>
+      {aberto && (
+        <div role="menu" style={{ position: 'absolute', left: 0, bottom: 'calc(100% + 6px)', zIndex: 60, minWidth: 240, padding: 6, borderRadius: 12, border: `1px solid ${G.border}`, background: 'var(--id-cartao-2)', boxShadow: '0 16px 40px rgba(0,0,0,.5)' }}>
+          {itens.map((it) => (
+            <button key={it.label} type="button" role="menuitem" className="id-menu-item" disabled={!it.onClick} onClick={() => { setAberto(false); it.onClick?.(); }}>
+              <Ico d={it.icon} size={14} />{it.label}{!it.onClick && <small>em breve</small>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; onClose: () => void; onReload: () => void; onDeleted: () => void }) {
   const docInfo = (codigo: string) => proc.docStatus?.[codigo];
   // D-02/A-01 (war-game pré-go-live 2026-07-29): processo com NF-e de exportação autorizada/em
@@ -2022,8 +2052,6 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
     if (!confirm(`Remover "${desc}" do processo? O saldo volta ao estoque.`)) return;
     try { await api.delete(`/processos/${proc.id}/itens/${itemId}`); onReload(); } catch (e: any) { alert(e?.response?.data?.message || 'Erro'); }
   }
-  // timeline simples (DU-E lifecycle)
-  const steps = [{ k: 'NF', l: 'NF-e Exportação', done: !!docInfo('NFE_EXPORT')?.feito }, { k: 'DUE', l: 'DU-E registrada', done: !!docInfo('DUE')?.feito }, { k: 'AVB', l: 'Averbada', done: false }];
 
   return (
     <>
@@ -2034,35 +2062,42 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
             <div className="id-sobretitulo">Processo</div>
             <div style={{ fontSize: 22, fontWeight: 700, color: '#fff', fontFamily: titulo }}>Nº <span style={{ fontFamily: mono, fontWeight: 500 }}>{proc.numero}</span> · {proc.cliente_nome}</div>
           </div>
-          <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+          <div style={{ display: 'flex', gap: 8, flexShrink: 0, alignItems: 'center' }}>
+            {docInfo('NFE_EXPORT')?.feito
+              ? <span className="id-situ id-situ--ok"><span className="id-ponto" />NF-e emitida</span>
+              : <span className="id-situ id-situ--aviso"><span className="id-ponto" />NF-e pendente</span>}
             <button onClick={excluir} style={{ ...btnSec, color: G.red, borderColor: 'color-mix(in srgb, var(--id-risco) 50%, transparent)', padding: '6px 12px' }}><Ico d={I.trash} size={14} /> Excluir</button>
             <button onClick={onClose} title="Fechar detalhe" style={{ ...btnSec, padding: '6px 12px' }}><Ico d={I.x} size={15} /> Fechar</button>
           </div>
         </div>
 
-        {/* Dados do processo: superfície MARCA (o "quem é" do processo — neutro de destaque). */}
-        <div className="id-cartao id-sup-marca" style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: '8px 12px', marginBottom: 10, padding: '9px 14px' }}>
-          {info('Corredor', proc.corredor_nome)}
-          {info('Modal', proc.modal)}
-          {info('Incoterm', proc.incoterm)}
-          {info('País destino', proc.pais_destino)}
-          {info('Total nota', fmtBRL(proc.total_nota))}
-          {info('Aduana saída', proc.aduana_saida || proc.corredor_aduana)}
-          {info('Transportadora', proc.transportadora_nome)}
-          {info('Veículo', proc.veiculo_placa ? `${proc.veiculo_placa}${proc.reboque_placa ? ' + ' + proc.reboque_placa : ''}${proc.semi_placa ? ' + ' + proc.semi_placa : ''}` : null)}
-          {proc.numero_nota && info('Nº NF-e', proc.numero_nota)}
-          {(proc.mic || proc.crt) && info('MIC / CRT', `${proc.mic || '—'} / ${proc.crt || '—'}`)}
+        {/* Ficha do processo: o "quem é" em 2 linhas de 4 (cartão escuro, texto legível) e o TOTAL em destaque à direita.
+            Antes era uma faixa azul de largura inteira com 9–10 campos miúdos — parecia banner e empurrava os itens. */}
+        <div style={{ display: 'flex', gap: 12, alignItems: 'stretch', marginBottom: 10, flex: 'none' }}>
+          <div className="id-cartao" style={{ flex: 1, minWidth: 0, display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '10px 18px', padding: '12px 16px' }}>
+            {info('Corredor', proc.corredor_nome)}
+            {info('Modal', proc.modal)}
+            {info('Incoterm', proc.incoterm)}
+            {info('País destino', proc.pais_destino)}
+            {info('Transportadora', proc.transportadora_nome)}
+            {info('Veículo', proc.veiculo_placa ? `${proc.veiculo_placa}${proc.reboque_placa ? ' + ' + proc.reboque_placa : ''}${proc.semi_placa ? ' + ' + proc.semi_placa : ''}` : null)}
+            {info('Aduana saída', proc.aduana_saida || proc.corredor_aduana)}
+            {info('MIC / CRT', proc.mic || proc.crt ? `${proc.mic || '—'} / ${proc.crt || '—'}` : null)}
+          </div>
+          <div className="id-cartao id-sup-marca" style={{ flex: '0 0 auto', minWidth: 210, padding: '12px 18px', display: 'flex', flexDirection: 'column', justifyContent: 'center', textAlign: 'right', position: 'relative', overflow: 'hidden', borderRadius: 16 }}>
+            <div className="id-meiatinta" style={{ width: '70%' }} />
+            <div style={{ fontSize: 13, fontWeight: 600, position: 'relative' }}>Total da nota</div>
+            <div style={{ fontFamily: titulo, fontSize: 28, fontWeight: 700, lineHeight: 1.1, color: '#fff', letterSpacing: '-.01em', position: 'relative' }}>{fmtBRL(proc.total_nota)}</div>
+            {proc.numero_nota && <div style={{ fontSize: 12.5, position: 'relative' }}>NF-e nº {proc.numero_nota}</div>}
+          </div>
         </div>
 
         {/* Checklist do corredor — documentos que ESTE corredor exige p/ a carga sair do país */}
         {/* Documentos exigidos: superfície PAPEL (atenção — o que falta para a carga sair do país). */}
         <div className="id-cartao id-sup-papel" style={{ padding: '9px 14px', marginBottom: 10 }}>
         <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, marginBottom: 4 }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: G.text, textTransform: 'uppercase', letterSpacing: '.06em' }}>Documentos exigidos {proc.corredor_nome ? `· ${proc.corredor_nome}` : ''}</div>
+          <div title="Círculo cheio = pronto · vazio = pendente · * = obrigatório. Passe o mouse em cada documento para ver o que ele é." style={{ fontSize: 12, fontWeight: 700, color: G.text, textTransform: 'uppercase', letterSpacing: '.06em', marginBottom: 8 }}>Documentos exigidos {proc.corredor_nome ? `· ${proc.corredor_nome}` : ''}</div>
           {checklist.length > 0 && <div style={{ fontSize: 12, color: G.subtle }}>Obrigatórios prontos: <b style={{ color: feitosObr === totalObr && totalObr > 0 ? G.green : G.mustard }}>{feitosObr}/{totalObr}</b></div>}
-        </div>
-        <div style={{ fontSize: 12, color: G.subtle, marginBottom: 9 }}>
-          <span style={{ color: G.green }}>● pronto</span> &nbsp; ○ pendente &nbsp; <span style={{ color: G.mustard }}>*</span> obrigatório &nbsp;·&nbsp; passe o mouse p/ ver o que é cada documento
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(172px, 1fr))', gap: 6 }}>
           {checklist.length === 0 && <div style={{ fontSize: 12, color: G.subtle }}>Defina um corredor no processo para gerar a lista de documentos.</div>}
@@ -2093,18 +2128,6 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
             );
           })}
         </div>
-        </div>
-
-        {/* Linha NF-e → DU-E → averbada: superfície MEIO-TOM (narrativa do processo). */}
-        <div className="id-cartao id-sup-meiotom" style={{ display: 'flex', alignItems: 'center', gap: 0, marginBottom: 10, padding: '7px 14px' }}>
-          {steps.map((s, i) => (
-            <div key={s.k} style={{ display: 'flex', alignItems: 'center', flex: i < steps.length - 1 ? 1 : '0 0 auto' }}>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 600, color: s.done ? G.green : G.subtle, whiteSpace: 'nowrap' }}>
-                <span style={{ width: 11, height: 11, borderRadius: 99, background: s.done ? G.green : 'transparent', border: s.done ? 'none' : '1px solid var(--id-fio)' }} />{s.l}
-              </span>
-              {i < steps.length - 1 && <span style={{ flex: 1, height: 1, margin: '0 10px', background: s.done ? G.accentEdge : G.border }} />}
-            </div>
-          ))}
         </div>
 
         {/* Itens (a grade rola; o resto fica fixo) */}
@@ -2161,42 +2184,25 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
             </div>} />
         </div>
 
-        {/* Ações / impressões */}
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span style={{ fontSize: 12, fontWeight: 600, color: G.subtle, textTransform: 'uppercase', letterSpacing: '.06em', marginRight: 2 }}>Documentos:</span>
-          {([
+        {/* Barra de baixo: as impressões viraram um menu (eram 8 botões); a ação principal fica sozinha e à direita. */}
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flex: 'none' }}>
+          <MenuImprimir itens={[
             { label: 'Carta', icon: I.file, onClick: () => setCarta(true) },
             { label: 'Espelho NF-e', icon: I.eye, onClick: () => setEspelho(true) },
             { label: 'Fatura Comercial', icon: I.file, onClick: () => setDocProc('fatura') },
             { label: 'Packing List', icon: I.file, onClick: () => setDocProc('packlist') },
             { label: 'Fatura Pallets', icon: I.file, onClick: () => setDocProc('pallets') },
-            { label: 'Memos/Data', icon: I.file, onClick: () => alert('Memos/Data: em breve') },
-          ] as const).map((d) => (
-            <button key={d.label} onClick={d.onClick} style={{ ...btnSec, padding: '5px 11px', fontSize: 12.5 }}><Ico d={d.icon} size={13} /> {d.label}</button>
-          ))}
-          {/* DANFE junto das outras impressões: depois de autorizar, o operador tinha de sair da
-              rotina e achar a nota em Fiscal → NF-e (UAT 05/08/2026). A rota resolve a nota pelo
-              processo, então o botão vale a qualquer momento — não só logo após emitir. */}
-          {docInfo('NFE_EXPORT')?.feito && (
-            <button onClick={() => abrirDanfeProcesso(proc.id)} title="DANFE gerado pela ACBr (uma unidade por item)"
-              style={{ ...btnSec, padding: '5px 11px', fontSize: 12.5 }}>
-              <Ico d={I.file} size={13} /> DANFE (ACBr)
-            </button>
-          )}
-          {/* DANFE da casa: o único que imprime as DUAS unidades (comercial e tributável) dentro
-              das colunas, como o despachante paraguaio exige. A ACBr não expõe essa opção na API
-              REST — ver docs/DANFE_PROPRIO.md. O botão da ACBr continua ao lado enquanto este
-              não estiver validado contra nota real em todos os casos. */}
-          {docInfo('NFE_EXPORT')?.feito && (
-            <button onClick={() => setDanfeProprio(true)} title="DANFE com as duas unidades (comercial e tributável) nas colunas UNID / QTDE / VALOR UNITÁRIO"
-              style={{ ...btnSec, padding: '5px 11px', fontSize: 12.5 }}>
-              <Ico d={I.file} size={13} /> DANFE 2 UNID.
-            </button>
-          )}
-          <button onClick={onReload} style={{ ...btnSec, marginLeft: 'auto', padding: '5px 11px', fontSize: 12.5 }}>Atualizar</button>
-          {/* UAT 2026-08-01/#7: só o rótulo mudou — "Finalizar Processo" soava destrutivo/irreversível
-              e o dono não o achava por causa disso. Mesmo title, cor, posição, ícone e comportamento. */}
-          <button onClick={() => setEditar(true)} title="Concluir a fase final (transporte, DU-E/CRT, volumes) e emitir a NF-e" style={{ ...btnPri, padding: '7px 16px' }}><Ico d={I.check} size={15} /> Dados do processo / Emitir NF-e</button>
+            // DANFE junto das outras impressões (UAT 05/08/2026); a rota resolve a nota pelo PROCESSO, então vale a qualquer momento.
+            ...(docInfo('NFE_EXPORT')?.feito ? [
+              { label: 'DANFE (ACBr)', icon: I.file, onClick: () => abrirDanfeProcesso(proc.id) },
+              // DANFE da casa: o único que imprime as DUAS unidades (comercial e tributável) nas colunas — ver docs/DANFE_PROPRIO.md.
+              { label: 'DANFE 2 unidades', icon: I.file, onClick: () => setDanfeProprio(true) },
+            ] : []),
+            { label: 'Memos/Data', icon: I.file },
+          ]} />
+          <button onClick={onReload} title="Atualizar os dados desta tela" aria-label="Atualizar" style={{ ...btnSec, padding: '8px 11px' }}><Ico d={I.refresh} size={14} /></button>
+          {/* UAT 2026-08-01/#7: só o rótulo mudou — "Finalizar Processo" soava destrutivo/irreversível. */}
+          <button onClick={() => setEditar(true)} title="Concluir a fase final (transporte, DU-E/CRT, volumes) e emitir a NF-e" style={{ ...btnPri, marginLeft: 'auto', padding: '9px 20px' }}><Ico d={I.check} size={15} /> Dados do processo / Emitir NF-e</button>
         </div>
       </div>
     </div>
