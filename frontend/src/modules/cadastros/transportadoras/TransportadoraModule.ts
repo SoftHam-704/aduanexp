@@ -29,6 +29,17 @@ export class TransportadoraModule extends CrudModule {
     { name: 'telefone2', label: 'Telefone 2', span: 4, section: 'Contato' },
     { name: 'fax', label: 'Fax', span: 4, section: 'Contato' },
     { name: 'observacoes', label: 'Observações', type: 'textarea', span: 12, section: 'Contato' },
+    // CCT — Portal Único (26/11/2026): dados do transportador na manifestação do MIC. A chave de acesso do
+    // Portal NÃO fica aqui — fica em Exportação → CCT → Chaves de acesso (cifrada, nunca volta para a tela).
+    { name: 'tipo_transporte', label: 'Tipo de transporte', type: 'select', span: 4, section: 'CCT — Portal Único', options: [
+      { value: 'REGULAR', label: 'Regular' }, { value: 'PROPRIO', label: 'Próprio' }, { value: 'OCASIONAL', label: 'Ocasional' },
+    ] },
+    { name: 'licenca_internacional', label: 'Licença TNTI / TETI (ANTT)', span: 4, section: 'CCT — Portal Único', mono: true, maxLength: 7, placeholder: 'NNNN/NN' },
+    { name: 'licenca_internacional_vencimento', label: 'Vencimento da licença', type: 'date', span: 4, section: 'CCT — Portal Único' },
+    { name: 'autorizacao_ocasional', label: 'Autorização ocasional', span: 4, section: 'CCT — Portal Único', mono: true, maxLength: 20, showWhen: { field: 'tipo_transporte', in: ['OCASIONAL'] } },
+    { name: 'autorizacao_ocasional_vencimento', label: 'Vencimento da autorização', type: 'date', span: 4, section: 'CCT — Portal Único', showWhen: { field: 'tipo_transporte', in: ['OCASIONAL'] } },
+    { name: 'apolice_seguro', label: 'Apólice de seguro (opcional)', span: 4, section: 'CCT — Portal Único', mono: true, maxLength: 20 },
+    { name: 'apolice_vencimento', label: 'Vencimento da apólice', type: 'date', span: 4, section: 'CCT — Portal Único' },
   ];
 
   columns: CrudColumn[] = [

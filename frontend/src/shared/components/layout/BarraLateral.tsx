@@ -71,6 +71,8 @@ const GROUPS: Group[] = [
     { label: 'Chaveamento', to: '/exportacao/chaveamento' },
     { label: 'Auditoria Trib.', to: '/exportacao/auditoria-trib' },
     { label: 'DU-E', to: '/exportacao/due' },
+    // CCT (26/11/2026): manifestação de carga do MIC pelo transportador + chaves de acesso TRANSPORT.
+    { label: 'CCT', to: '/exportacao/cct' },
   ] },
   { key: 'fiscal', label: 'Fiscal', items: [
     { label: 'NF-e Exportação', to: '/fiscal/nfe' },

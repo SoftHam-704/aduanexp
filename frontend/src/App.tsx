@@ -33,6 +33,7 @@ import { MdfePage } from '@/modules/mdfe/pages/MdfePage';
 import { ProformaPage } from '@/modules/proforma/pages/ProformaPage';
 import { CrtPage } from '@/modules/crt/pages/CrtPage';
 import { DuePage } from '@/modules/due/pages/DuePage';
+import { CctPage } from '@/modules/cct/pages/CctPage';
 import { FaturaPage } from '@/modules/fatura/pages/FaturaPage';
 import { ChaveamentoPage } from '@/modules/chaveamento/pages/ChaveamentoPage';
 import { AuditoriaTribPage } from '@/modules/chaveamento/pages/AuditoriaTribPage';
@@ -104,6 +105,7 @@ function AppShell() {
           <Route path="/exportacao/mic" element={<MicPage />} />
           <Route path="/exportacao/crt" element={<CrtPage />} />
           <Route path="/exportacao/due" element={<DuePage />} />
+          <Route path="/exportacao/cct" element={<CctPage />} />
           <Route path="/exportacao/proforma" element={<ProformaPage />} />
           <Route path="/exportacao/fatura-agregada" element={<FaturaPage />} />
           <Route path="/exportacao/chaveamento" element={<ChaveamentoPage />} />

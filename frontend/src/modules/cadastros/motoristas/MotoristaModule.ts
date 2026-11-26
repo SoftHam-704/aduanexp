@@ -15,6 +15,11 @@ export class MotoristaModule extends CrudModule {
     // `mask: 'cpf'` corta em 11 dígitos e deformaria uma cédula de 7 (06/08/2026).
     // Vai no campo 36 do MIC, que a aduana paraguaia confere.
     { name: 'rg_cedula', label: 'RG / Cédula Identidad', span: 4, section: 'Dados', mono: true, placeholder: 'RG ou Cédula (PY)' },
+    // CCT (26/11/2026): tipo do documento acima — condutor estrangeiro vai no XML como nome + documento + tipo.
+    { name: 'documento_tipo', label: 'Tipo do documento', type: 'select', span: 4, section: 'Dados', options: [
+      { value: 'RG', label: 'RG / Cédula' }, { value: 'CI', label: 'CI (Cédula de Identidad)' },
+      { value: 'PAS', label: 'Passaporte' }, { value: 'DNI', label: 'DNI' },
+    ] },
     { name: 'telefone', label: 'Telefone', span: 4, section: 'Dados', placeholder: '(00) 00000-0000' },
     { name: 'ativo', label: 'Situação', type: 'switch', span: 12, section: 'Dados' },
     { name: 'cnh', label: 'CNH', span: 5, section: 'Dados', mono: true, placeholder: 'Nº do documento' },

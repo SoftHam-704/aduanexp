@@ -275,17 +275,50 @@ async function salvarFilhos(c: any, micId: string, body: any) {
     await c.query(`DELETE FROM mic_nfes_saida WHERE mic_id = $1`, [micId]);
     for (const nid of body.nfe_ids) await c.query(`INSERT INTO mic_nfes_saida (mic_id, nfe_saida_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [micId, nid]);
   }
+  // CCT (26/11/2026): `lacres` (mic_veiculos) e `documento_tipo` (mic_motoristas) entram na manifestação.
+  // Estas listas são apagadas e reinseridas a cada salvar — se a tela não mandar o campo, PRESERVA o valor
+  // anterior da mesma placa/papel (senão um "salvar" comum apagaria os lacres já informados).
+  // Tenant ainda sem db/cct_manifestacao_tenant.sql: grava como antes (o MIC não pode parar por causa do CCT).
+  const cct = (await c.query(`SELECT count(*)::int AS n FROM information_schema.columns
+     WHERE table_schema = current_schema() AND ((table_name = 'mic_veiculos' AND column_name = 'lacres')
+        OR (table_name = 'mic_motoristas' AND column_name = 'documento_tipo'))`)).rows[0].n === 2;
+  if (!cct) {
+    if (Array.isArray(body.veiculos)) {
+      await c.query(`DELETE FROM mic_veiculos WHERE mic_id = $1`, [micId]);
+      for (const v of body.veiculos) if (v && v.papel) await c.query(
+        `INSERT INTO mic_veiculos (mic_id, papel, veiculo_id, placa, marca, ano) VALUES ($1,$2,$3,$4,$5,$6)`,
+        [micId, v.papel, norm(v.veiculo_id), norm(v.placa), norm(v.marca), norm(v.ano)]);
+    }
+    if (Array.isArray(body.motoristas)) {
+      await c.query(`DELETE FROM mic_motoristas WHERE mic_id = $1`, [micId]);
+      for (const mo of body.motoristas) if (mo && mo.papel && (mo.motorista_id || mo.nome)) await c.query(
+        `INSERT INTO mic_motoristas (mic_id, papel, motorista_id, nome, documento) VALUES ($1,$2,$3,$4,$5)`,
+        [micId, mo.papel, norm(mo.motorista_id), norm(mo.nome), norm(mo.documento)]);
+    }
+    return;
+  }
   if (Array.isArray(body.veiculos)) {
+    const antes = new Map<string, string[] | null>(
+      (await c.query(`SELECT papel, upper(placa) AS placa, lacres FROM mic_veiculos WHERE mic_id = $1`, [micId])).rows
+        .map((r: any) => [`${r.papel}|${r.placa}`, r.lacres]));
     await c.query(`DELETE FROM mic_veiculos WHERE mic_id = $1`, [micId]);
-    for (const v of body.veiculos) if (v && v.papel) await c.query(
-      `INSERT INTO mic_veiculos (mic_id, papel, veiculo_id, placa, marca, ano) VALUES ($1,$2,$3,$4,$5,$6)`,
-      [micId, v.papel, norm(v.veiculo_id), norm(v.placa), norm(v.marca), norm(v.ano)]);
+    for (const v of body.veiculos) if (v && v.papel) {
+      const lacres = Array.isArray(v.lacres)
+        ? v.lacres.map((l: any) => String(l || '').toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 15)).filter(Boolean).slice(0, 4)
+        : (antes.get(`${v.papel}|${String(v.placa || '').toUpperCase()}`) ?? null);
+      await c.query(
+        `INSERT INTO mic_veiculos (mic_id, papel, veiculo_id, placa, marca, ano, lacres) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+        [micId, v.papel, norm(v.veiculo_id), norm(v.placa), norm(v.marca), norm(v.ano), lacres && lacres.length ? lacres : null]);
+    }
   }
   if (Array.isArray(body.motoristas)) {
+    const antes = new Map<string, string | null>(
+      (await c.query(`SELECT papel, documento_tipo FROM mic_motoristas WHERE mic_id = $1`, [micId])).rows.map((r: any) => [r.papel, r.documento_tipo]));
     await c.query(`DELETE FROM mic_motoristas WHERE mic_id = $1`, [micId]);
     for (const mo of body.motoristas) if (mo && mo.papel && (mo.motorista_id || mo.nome)) await c.query(
-      `INSERT INTO mic_motoristas (mic_id, papel, motorista_id, nome, documento) VALUES ($1,$2,$3,$4,$5)`,
-      [micId, mo.papel, norm(mo.motorista_id), norm(mo.nome), norm(mo.documento)]);
+      `INSERT INTO mic_motoristas (mic_id, papel, motorista_id, nome, documento, documento_tipo) VALUES ($1,$2,$3,$4,$5,$6)`,
+      [micId, mo.papel, norm(mo.motorista_id), norm(mo.nome), norm(mo.documento),
+        mo.documento_tipo !== undefined ? norm(String(mo.documento_tipo || '').toUpperCase().slice(0, 3)) : (antes.get(mo.papel) ?? null)]);
   }
 }
 
@@ -325,6 +358,8 @@ export async function createMic(req: Request, res: Response, next: NextFunction)
 export async function updateMic(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const db = req.db!; const { id } = req.params; const body = req.body || {};
+    const travaCct = await manifestacaoCctViva(db, id);
+    if (travaCct) { res.status(409).json({ success: false, message: travaCct }); return; }
     const errT = await checarTransportador(db, body.nfe_ids); if (errT) { res.status(400).json({ success: false, message: errT }); return; }
     const cols = HEADER_COLS.filter((k) => body[k] !== undefined);
     await db.transaction(async (c: any) => {
@@ -609,7 +644,28 @@ export async function getMicPrint(req: Request, res: Response, next: NextFunctio
 /** DELETE /api/mic/:id — exclui (cascade nos filhos). */
 export async function deleteMic(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
+    const travaCct = await manifestacaoCctViva(req.db!, req.params.id);
+    if (travaCct) { res.status(409).json({ success: false, message: travaCct }); return; }
     await req.db!.query(`DELETE FROM mic WHERE id = $1`, [req.params.id]);
     res.json({ success: true });
-  } catch (e) { next(e); }
+  } catch (e: any) {
+    // 23001 = trigger mic_manif_cct_guarda (manifestação viva de produção não pode sumir com o MIC).
+    if (e?.code === '23001') { res.status(409).json({ success: false, message: 'Este MIC já foi manifestado no CCT em produção — não pode ser excluído.' }); return; }
+    next(e);
+  }
+}
+
+/** CCT (26/11/2026): MIC com manifestação viva (enviada, em dúvida ou manifestada) não muda mais — o que
+ *  está no Portal tem de bater com o que está aqui. Tenant sem a migration (42P01) = sem trava. */
+async function manifestacaoCctViva(db: any, micId: string): Promise<string | null> {
+  try {
+    // Só PRODUÇÃO trava: um teste no ambiente de validação não pode congelar um MIC real.
+    const r = (await db.query(`SELECT status FROM mic_manifestacoes_cct WHERE mic_id = $1 AND viva AND ambiente = 'producao' ORDER BY enviado_em DESC LIMIT 1`, [micId])).rows[0];
+    if (!r) return null;
+    if (r.status === 'MANIFESTADA') return 'Este MIC já foi manifestado no CCT (produção) — não pode mais ser alterado.';
+    return `Este MIC tem uma manifestação no CCT em andamento (produção, ${r.status}). Resolva em Exportação → CCT antes de alterar.`;
+  } catch (e: any) {
+    if (e?.code === '42P01') return null;
+    throw e;
+  }
 }

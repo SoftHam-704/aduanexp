@@ -8,6 +8,8 @@ const COLS = [
   'proprietario_nome', 'proprietario_cpf_cnpj', 'proprietario_ie', 'proprietario_rntrc',
   'proprietario_tipo', 'proprietario_uf', 'proprietario_cidade', 'proprietario_pais',
   'proprietario_responsavel', 'ativo',
+  // CCT (26/11/2026, db/cct_manifestacao_tenant.sql): unidade no NOME — `tara`/`capacidade` antigos misturam kg/t.
+  'chassi', 'tara_kg', 'capacidade_tracao_t', 'proprietario_pais_id', 'proprietario_endereco',
 ];
 
 class VeiculosController extends BaseController {

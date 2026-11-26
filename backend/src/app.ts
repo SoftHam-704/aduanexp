@@ -81,6 +81,9 @@ import relatoriosRoutes from './modules/relatorios/relatorios.routes';
 app.use('/api/relatorios', relatoriosRoutes);
 import dueRoutes from './modules/due/due.routes';
 app.use('/api/due', dueRoutes);
+// CCT (26/11/2026): manifestação dos dados de embarque do MIC pelo transportador — docs/due/CCT_MANIFESTACAO_2026-11-26.md
+import cctRoutes from './modules/cct/cct.routes';
+app.use('/api/cct', cctRoutes);
 
 // Demais módulos de negócio entram aqui:
 //   import memorandosRoutes from './modules/memorandos/memorandos.routes';
