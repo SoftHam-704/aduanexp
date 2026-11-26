@@ -20,13 +20,13 @@ export async function listNfes(req: Request, res: Response, next: NextFunction):
     if (operacao === 'EXPORTACAO' || operacao === 'LOCAL') cond.push(`ns.tipo = '${operacao}'`);
     const params: any[] = [];
     if (status && ['AUTORIZADA', 'REJEITADA', 'PROCESSANDO', 'CANCELADA'].includes(status)) { params.push(status); cond.push(`ns.status = $${params.length}`); }
-    if (de) { params.push(de); cond.push(`ns.criado_em >= $${params.length}::date`); }
-    if (ate) { params.push(ate); cond.push(`ns.criado_em < ($${params.length}::date + interval '1 day')`); }
+    if (de) { params.push(de); cond.push(`(ns.criado_em AT TIME ZONE 'America/Sao_Paulo') >= $${params.length}::date`); }
+    if (ate) { params.push(ate); cond.push(`(ns.criado_em AT TIME ZONE 'America/Sao_Paulo') < ($${params.length}::date + interval '1 day')`); }
     if (q) { params.push(`%${q}%`); const i = params.length; cond.push(`(p.numero::text ILIKE $${i} OR c.razao_social ILIKE $${i} OR ns.chave_acesso ILIKE $${i} OR ns.numero::text ILIKE $${i})`); }
     const where = cond.length ? `WHERE ${cond.join(' AND ')}` : '';
     const rows = (await db.query(`
       SELECT ns.id, ns.numero, ns.tipo, ns.status, ns.acbr_status, ns.acbr_id, ns.acbr_environment, ns.chave_acesso, ns.motivo_rejeicao,
-             to_char(ns.criado_em,'DD/MM/YYYY HH24:MI') AS emitida_em, ns.criado_em,
+             to_char(ns.criado_em AT TIME ZONE 'America/Sao_Paulo','DD/MM/YYYY HH24:MI') AS emitida_em, ns.criado_em,
              p.id AS processo_id, p.numero AS processo_numero, p.total_nota AS valor,
              c.razao_social AS dest_nome
       FROM nfes_saida ns

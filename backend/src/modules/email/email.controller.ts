@@ -81,7 +81,7 @@ export async function listarEnviados(req: Request, res: Response, next: NextFunc
   try {
     const rows = (await req.db!.query(`
       SELECT e.id, e.destinatario, e.cc, e.assunto, e.anexos, e.status, e.erro,
-             to_char(e.criado_em,'DD/MM/YYYY HH24:MI') AS enviado_em, e.criado_em, ns.numero AS nfe_numero
+             to_char(e.criado_em AT TIME ZONE 'America/Sao_Paulo','DD/MM/YYYY HH24:MI') AS enviado_em, e.criado_em, ns.numero AS nfe_numero
       FROM emails_enviados e LEFT JOIN nfes_saida ns ON ns.id = e.nfe_saida_id
       ORDER BY e.criado_em DESC LIMIT 200`)).rows;
     res.json({ success: true, data: rows });

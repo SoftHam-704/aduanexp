@@ -61,7 +61,7 @@ export async function listarHistorico(req: Request, res: Response, next: NextFun
   try {
     const r = await req.db!.query(`
       SELECT id, data_de, data_ate, qtd_notas, nome_arquivo, destinatario, cc, status, erro,
-             to_char(criado_em,'DD/MM/YYYY HH24:MI') AS enviado_em, criado_em
+             to_char(criado_em AT TIME ZONE 'America/Sao_Paulo','DD/MM/YYYY HH24:MI') AS enviado_em, criado_em
         FROM envios_contador ORDER BY criado_em DESC LIMIT 100`);
     res.json({ success: true, data: r.rows });
   } catch (e) { next(e); }
