@@ -1199,10 +1199,21 @@ export async function aplicarConsultaDue(db: TenantDB, dueId: string, json: any)
          ev?.detalhes ? String(ev.detalhes).slice(0, 400) : null, ev?.informacoesAdicionais || null,
          ev?.responsavel ? String(ev.responsavel).slice(0, 100) : null, data, JSON.stringify(ev)]);
       if (!ultimo || String(data) >= String(ultimo.data)) ultimo = { evento: nome, data: String(data) };
-      // Datas de marcos: preenchidas UMA vez a partir do próprio evento (COALESCE preserva).
-      if (nome.includes('DESEMBARACADA')) await c.query(`UPDATE due SET data_desembaraco = COALESCE(data_desembaraco, $1) WHERE id = $2`, [data, dueId]);
-      if (nome.startsWith('AVERBADA')) await c.query(`UPDATE due SET data_averbacao = COALESCE(data_averbacao, $1) WHERE id = $2`, [data, dueId]);
+      // Datas de marcos pelo evento: só RESERVA — a fonte é o DTO (dataDoDesembaraco/dataDaAverbacao, abaixo).
+      // O Portal real manda nomes HUMANOS ("Desembaraço", "Averbação"); os de enum ficam para compatibilidade.
+      const up = nome.toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+      if (up.includes('DESEMBARACADA') || up === 'DESEMBARACO') await c.query(`UPDATE due SET data_desembaraco = COALESCE(data_desembaraco, $1) WHERE id = $2`, [data, dueId]);
+      if (up.startsWith('AVERBADA') || up === 'AVERBACAO') await c.query(`UPDATE due SET data_averbacao = COALESCE(data_averbacao, $1) WHERE id = $2`, [data, dueId]);
     }
+    // 26/11/2026 — validado com o JSON REAL de uma DU-E averbada (produção): o DTO traz as datas oficiais.
+    // Elas mandam sobre qualquer data deduzida de evento (antes a averbação vinha do ÚLTIMO evento, que
+    // erra se houver evento posterior; e o desembaraço nunca era preenchido, porque o evento real se chama
+    // "Desembaraço", não DESEMBARACADA). Ver docs/PLANO_DUE_E_DESPACHANTES.md, item 2.2.
+    const dataOficial = (v: any) => (typeof v === 'string' && !Number.isNaN(Date.parse(v.replace(/([+-]\d{2})(\d{2})$/, '$1:$2'))) ? v.replace(/([+-]\d{2})(\d{2})$/, '$1:$2') : null);
+    const dDesemb = dataOficial(json?.dataDoDesembaraco);
+    const dAverb = dataOficial(json?.dataDaAverbacao);
+    if (dDesemb) await c.query(`UPDATE due SET data_desembaraco = $1 WHERE id = $2`, [dDesemb, dueId]);
+    if (dAverb) await c.query(`UPDATE due SET data_averbacao = $1 WHERE id = $2`, [dAverb, dueId]);
     // 24/11/2026 — status ← `situacao` da consulta (enum DUEX: REGISTRADA, DESEMBARACADA,
     // AVERBADA_*, CANCELADA_*…). A 1ª consulta real (DU-E 26BR0000032954, validação) trouxe
     // `situacao: "REGISTRADA"` e eventos com nome HUMANO ("Registro"); gravar o nome do evento como
@@ -1211,7 +1222,7 @@ export async function aplicarConsultaDue(db: TenantDB, dueId: string, json: any)
     const sitTexto = typeof situacao === 'string' && /^[A-Z_]+$/.test(situacao.trim()) ? situacao.trim() : null;
     const novoStatus = sitTexto ?? (ultimo ? ultimo.evento : null);
     if (novoStatus) await c.query(`UPDATE due SET status = $1 WHERE id = $2`, [novoStatus.slice(0, 60), dueId]);
-    if (sitTexto?.startsWith('AVERBADA') && ultimo) {
+    if (sitTexto?.startsWith('AVERBADA') && ultimo && !dAverb) { // só sem a data oficial do DTO
       await c.query(`UPDATE due SET data_averbacao = COALESCE(data_averbacao, $1) WHERE id = $2`, [ultimo.data, dueId]);
     }
   });

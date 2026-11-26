@@ -17,7 +17,7 @@
 | # | Decisão | Por que agora | Situação |
 |---|---|---|---|
 | D1 | **[DONO]** O documento do levantamento fica no repositório? (ler antes os **termos de uso do FazComex** pela conta legítima) | O acesso foi feito com a conta de um cliente (Colorado); se houver violação, recai sobre ele. Os commits `cd98d08` e `c33aac5` estão só na máquina local — dá para decidir **antes** do push e do `sync-repo`. | ⬜ |
-| D2 | **[DONO]** Autorizar 1–2 consultas de **leitura** ao Portal Único com a credencial da Colorado em **produção** (item 2.1) | É o único jeito de validar a rotina de acompanhamento com dado real. | ⬜ |
+| D2 | **[DONO]** Autorizar 1–2 consultas de **leitura** ao Portal Único com a credencial da Colorado em **produção** (item 2.1) | É o único jeito de validar a rotina de acompanhamento com dado real. | ✅ autorizado 26/11 — feita **1** consulta (HTTP 200) |
 | D3 | **[DONO]** Não repetir sessão no FazComex com conta de cliente | Regra para o futuro. | ⬜ |
 
 ---
@@ -42,8 +42,8 @@ Memórias relacionadas: `due_cobranca_demonstracao`, `due_pesquisa_2026-11-24`, 
 
 | # | Passo | Evidência | Critério de pronto | Situação |
 |---|---|---|---|---|
-| 2.1 | **Validar com JSON real:** buscar a consulta de uma DU-E já averbada da Colorado (ex.: 26BR002119417-1, que tem 10 NF-es nossas) e passá-la por `aplicarConsultaDue` no `softhamdev`. Trocar o payload fictício de `due.check.ts` pelo real (sem dados pessoais). | `E2` — o check usa `situacao: 70`, `canal: 'verde'` e eventos com nome de enum; o Portal devolve texto | Check verde com o JSON real; divergências listadas e corrigidas | ⬜ (depende de **D2**) |
-| 2.2 | **Datas de desembaraço e averbação:** usar `dataDaAverbacao` do Portal em vez da data do último evento; corrigir o casamento de "desembaraçada" | `E2` — `due.controller.ts:1203-1215` | Datas iguais às do Portal na DU-E de teste | ⬜ |
+| 2.1 | **Validar com JSON real:** buscar a consulta de uma DU-E já averbada da Colorado (ex.: 26BR002119417-1, que tem 10 NF-es nossas) e passá-la por `aplicarConsultaDue` no `softhamdev`. Trocar o payload fictício de `due.check.ts` pelo real (sem dados pessoais). | `E2` — o check usa `situacao: 70`, `canal: 'verde'` e eventos com nome de enum; o Portal devolve texto | Check verde com o JSON real; divergências listadas e corrigidas | ✅ 26/11 (`E3`) — fixture `backend/src/modules/due/fixtures/due-consulta-averbada.json` (sem dados pessoais); `due.check.ts` 5b–5e verdes |
+| 2.2 | **Datas de desembaraço e averbação:** usar `dataDaAverbacao` do Portal em vez da data do último evento; corrigir o casamento de "desembaraçada" | `E2` — `due.controller.ts:1203-1215` | Datas iguais às do Portal na DU-E de teste | ✅ código 26/11 (`E3`); **falta publicar** |
 | 2.3 | **Sessão e trava de 60 s por pessoa, não por CNPJ:** a chave PF age por pessoa; hoje a chave da sessão é `cnpj:ambiente:credencial` e a trava/limite são por empresa. Mesma pessoa em dois tenants → o 2º leva PLAT-ER2033 e o cron pula a empresa inteira | `E2` — `siscomex.client.ts:56,61,173`; `consultar-dues.ts:32,62` | Cron agrupa por credencial; teste com 2 tenants e a mesma chave passa | ⬜ |
 | 2.4 | **Exigência depois da averbação:** o cron exclui `AVERBADA%`; uma exigência fiscal posterior nunca aparece | `E2` — `consultar-dues.ts:76` | Averbadas recentes (ex.: até 30 dias) seguem sendo consultadas com frequência menor | ⬜ |
 
@@ -102,3 +102,4 @@ Memórias relacionadas: `due_cobranca_demonstracao`, `due_pesquisa_2026-11-24`, 
 | Data | O quê |
 |---|---|
 | 26/11/2026 | Plano criado a partir do levantamento do FazComex e da auditoria do Fable. Defeitos 2.2–2.4 conferidos no código no mesmo dia. |
+| 26/11/2026 | **D2 autorizado.** 1 GET de leitura (DU-E 26BR002119417-1, Colorado, produção, averbada). Confirmado: `situacao` textual (`AVERBADA_SEM_DIVERGENCIA`), canal `"VERDE"`, 12 eventos com nome humano ("Desembaraço", "Averbação", "Manifestação de dados de embarque - Veículo …", "Entrega de carga …"), datas oficiais no DTO (`dataDoAcd`, `dataDoDesembaraco`, `dataDoCCE`, `dataDaAverbacao`) e os campos de alerta (`bloqueio`, `impedidoDeEmbarque`, `exigenciaAtiva`). Divergências corrigidas (2.2). **Observação:** `dataDeRegistro` veio = data da averbação (19/11 16:34), não a do evento "Registro" (18/11 10:57) — o código **não** usa esse campo; não passar a usar sem entender. |

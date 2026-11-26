@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
 // Aceite da Fase E (DU-E rotas/controller/estados) — DUE_BLUEPRINT.md §7 Fase E.
 // Roda no tenant DEV softhamdev (NUNCA colorado/cosmos) com o cliente mockado:
 //   DUE_MOCK=1 npx tsx src/modules/due/due.check.ts
@@ -314,21 +316,22 @@ async function semear(db: TenantDB): Promise<{ procId: string; proc2Id: string; 
   const jc = (await db.query(`SELECT json_consulta FROM due WHERE id = $1`, [dueId])).rows[0]?.json_consulta;
   check('5a. POST /:id/consultar (mock) → 200 e json_consulta gravado', r5.statusCode === 200 && !!jc, `status ${r5.statusCode}`);
   // O mock do cliente devolve sempre PucomexReturn (sem eventosDoHistorico) — a idempotência
-  // do upsert é verificada aplicando 2× um payload real de consulta (mesmo caminho de código).
-  const payload = {
-    situacao: 70, canal: 'verde',
-    eventosDoHistorico: [
-      { evento: 'REGISTRADA', dataEHoraDoEvento: '2026-07-19T10:00:00Z', responsavel: 'SISCOMEX' },
-      { evento: 'AVERBADA_SEM_DIVERGENCIA', dataEHoraDoEvento: '2026-07-19T12:00:00Z', responsavel: 'SISCOMEX' },
-    ],
-  };
+  // do upsert é verificada aplicando 2× um payload de consulta. Desde 26/11/2026 o payload é a FORMA REAL
+  // do Portal (DU-E averbada em produção, identificadores trocados): situação textual, canal "VERDE",
+  // eventos com nome humano e as datas oficiais no DTO.
+  const payload = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'due-consulta-averbada.json'), 'utf8'));
   await aplicarConsultaDue(db, dueId, payload);
   const n1 = Number((await db.query(`SELECT count(*) c FROM due_eventos WHERE due_id = $1 AND origem='CONSULTA'`, [dueId])).rows[0].c);
   await aplicarConsultaDue(db, dueId, payload); // repetição — UNIQUE deve ignorar
   const n2 = Number((await db.query(`SELECT count(*) c FROM due_eventos WHERE due_id = $1 AND origem='CONSULTA'`, [dueId])).rows[0].c);
-  const d5 = (await db.query(`SELECT status, situacao_siscomex, canal, data_averbacao FROM due WHERE id = $1`, [dueId])).rows[0];
-  check('5b. upsert de eventos: 2 na 1ª aplicação, 2 após repetir (sem duplicar)', n1 === 2 && n2 === 2, `${n1}/${n2}`);
-  check('5c. status ← último evento verbatim + situação/canal/data_averbacao', d5?.status === 'AVERBADA_SEM_DIVERGENCIA' && Number(d5?.situacao_siscomex) === 70 && d5?.canal === 'verde' && !!d5?.data_averbacao, JSON.stringify(d5));
+  const d5 = (await db.query(`SELECT status, canal, data_desembaraco, data_averbacao FROM due WHERE id = $1`, [dueId])).rows[0];
+  const nEv = payload.eventosDoHistorico.length;
+  check(`5b. upsert de eventos reais: ${nEv} na 1ª aplicação, ${nEv} após repetir (sem duplicar)`, n1 === nEv && n2 === nEv, `${n1}/${n2}`);
+  check('5c. status ← situação textual; canal VERDE gravado', d5?.status === 'AVERBADA_SEM_DIVERGENCIA' && d5?.canal === 'VERDE', JSON.stringify(d5));
+  check('5d. data de DESEMBARAÇO = dataDoDesembaraco do Portal (antes ficava nula)',
+    !!d5?.data_desembaraco && new Date(d5.data_desembaraco).getTime() === Date.parse('2026-11-19T16:06:17.000-03:00'), String(d5?.data_desembaraco));
+  check('5e. data de AVERBAÇÃO = dataDaAverbacao do Portal (não a do último evento)',
+    !!d5?.data_averbacao && new Date(d5.data_averbacao).getTime() === Date.parse('2026-11-19T16:34:33.000-03:00'), String(d5?.data_averbacao));
 
   // ── Aceite 6: retificação (25/11/2026) — editar DU-E registrada fica PENDENTE até o envio com motivo ──
   const snapAntes = (await db.query(`SELECT xml_enviado FROM due WHERE id = $1`, [dueId])).rows[0]?.xml_enviado;

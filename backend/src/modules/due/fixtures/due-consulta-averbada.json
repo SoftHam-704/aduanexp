@@ -1,0 +1,91 @@
+{
+  "_origem": "Forma real de GET /due/api/ext/due/numero-da-due/{n} (DU-E averbada, produção, 26/11/2026). Identificadores, placas e itens trocados por fictícios; estrutura, nomes de evento e datas preservados.",
+  "numero": "26BR0000000001",
+  "chaveDeAcesso": "26XXX000000000",
+  "ruc": "6BR00000000000000000000000000000000",
+  "situacao": "AVERBADA_SEM_DIVERGENCIA",
+  "canal": "VERDE",
+  "tipo": "NOTA_FISCAL_ELETRONICA",
+  "dataDeRegistro": "2026-11-19T16:34:33.000-0300",
+  "dataDoAcd": "2026-11-19T16:06:01.000-0300",
+  "dataDoDesembaraco": "2026-11-19T16:06:17.000-0300",
+  "dataDoCCE": "2026-11-19T16:34:33.000-0300",
+  "dataDaAverbacao": "2026-11-19T16:34:33.000-0300",
+  "bloqueio": false,
+  "impedidoDeEmbarque": false,
+  "exigenciaAtiva": false,
+  "situacaoDoTratamentoAdministrativo": "DISPENSADO",
+  "situacoesDaCarga": [
+    {
+      "codigo": 3,
+      "descricao": "Carga Completamente Exportada",
+      "cargaOperada": true
+    }
+  ],
+  "eventosDoHistorico": [
+    {
+      "dataEHoraDoEvento": "2026-11-18T10:57:15.849-0300",
+      "evento": "Registro",
+      "responsavel": "***000000**",
+      "informacoesAdicionais": "Origem: serviço"
+    },
+    {
+      "dataEHoraDoEvento": "2026-11-19T12:14:21.347-0300",
+      "evento": "Manifestação de dados de embarque - Veículo AAA1A11",
+      "responsavel": "***000000**"
+    },
+    {
+      "dataEHoraDoEvento": "2026-11-19T12:27:15.020-0300",
+      "evento": "Manifestação de dados de embarque - Veículo BBB2B22",
+      "responsavel": "***000000**"
+    },
+    {
+      "dataEHoraDoEvento": "2026-11-19T12:34:26.549-0300",
+      "evento": "Manifestação de dados de embarque - Veículo CCC3C33",
+      "responsavel": "***000000**"
+    },
+    {
+      "dataEHoraDoEvento": "2026-11-19T16:06:01.561-0300",
+      "evento": "Apresentação para despacho",
+      "responsavel": "Automático"
+    },
+    {
+      "dataEHoraDoEvento": "2026-11-19T16:06:16.679-0300",
+      "evento": "Liberação sem conferência aduaneira",
+      "responsavel": "Automático",
+      "informacoesAdicionais": "Canal Verde"
+    },
+    {
+      "dataEHoraDoEvento": "2026-11-19T16:06:18.177-0300",
+      "evento": "Desembaraço",
+      "responsavel": "Automático"
+    },
+    {
+      "dataEHoraDoEvento": "2026-11-19T16:32:56.296-0300",
+      "evento": "Entrega de carga - URF 147800 | RA 1941902",
+      "responsavel": "***000000**"
+    },
+    {
+      "dataEHoraDoEvento": "2026-11-19T16:33:40.280-0300",
+      "evento": "Entrega de carga - URF 147800 | RA 1941902",
+      "responsavel": "***000000**"
+    },
+    {
+      "dataEHoraDoEvento": "2026-11-19T16:34:27.148-0300",
+      "evento": "Entrega de carga - URF 147800 | RA 1941902",
+      "responsavel": "***000000**"
+    },
+    {
+      "dataEHoraDoEvento": "2026-11-19T16:34:33.632-0300",
+      "evento": "Carga Completamente Exportada",
+      "responsavel": "Automático",
+      "informacoesAdicionais": "Embarque da carga para o exterior: 19/11/2026"
+    },
+    {
+      "dataEHoraDoEvento": "2026-11-19T16:34:34.054-0300",
+      "evento": "Averbação",
+      "responsavel": "Automático"
+    }
+  ],
+  "itens": []
+}
