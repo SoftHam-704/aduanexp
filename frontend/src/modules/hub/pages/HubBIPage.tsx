@@ -77,15 +77,14 @@ const HUB_ID_CSS = `
 .id-hub .hub-sub{ font-size: 12.5px; color: var(--id-texto-3); margin-top: 3px; line-height: 1.4; }
 .id-hub .hub-rot{ font: 600 12px var(--id-f-texto); letter-spacing: 0.06em; text-transform: uppercase; color: var(--id-texto-3); }
 .id-hub .hub-grade-kpi{ display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
-.id-hub .hub-grade-5{ display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 14px; align-items: stretch; }
-.id-hub .hub-prazo{ display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px; align-items: start; }
-.id-hub .hub-prazo__notas{ border-left: 1px solid var(--id-borda); padding-left: 28px; }
+.id-hub .hub-grade-2{ display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 14px; align-items: stretch; }
+.id-hub .hub-prazo{ flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 16px; }
+.id-hub .hub-prazo__notas{ border-top: 1px solid var(--id-borda); padding-top: 12px; }
 .id-hub .hub-grade-3{ display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); gap: 14px; }
 .id-hub .hub-grade-4{ display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 14px; }
 @media (max-width: 1100px){
   .id-hub .hub-grade-kpi{ grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .id-hub .hub-grade-5, .id-hub .hub-prazo, .id-hub .hub-grade-3, .id-hub .hub-grade-4{ grid-template-columns: minmax(0, 1fr); }
-  .id-hub .hub-prazo__notas{ border-left: 0; padding-left: 0; border-top: 1px solid var(--id-borda); padding-top: 12px; }
+  .id-hub .hub-grade-2, .id-hub .hub-grade-3, .id-hub .hub-grade-4{ grid-template-columns: minmax(0, 1fr); }
 }
 `;
 
@@ -304,9 +303,10 @@ export function PainelBIView({ periodo, setPeriodo, op, bi, carregando, erro, on
         </section>
 
         {/* ── 2. O QUE CUSTA PRAZO (não depende do período) ──
-           Prazo do fim específico é o risco que tem dinheiro e lei: PAPEL, largura inteira, logo depois do período.
-           Abaixo, lado a lado: o que está travado (escuro) e a esteira (meio-tom — é narrativa). */}
-          <section className="id-cartao id-sup-papel" style={{ padding: '18px 22px' }}>
+           Arranjo APROVADO pelo dono em 26/11/2026 ("a melhor de todas"): Prazo do fim específico — o risco que tem
+           dinheiro e lei — em PAPEL, largo, à esquerda; à direita, empilhados, Ação agora (escuro) e Esteira (meio-tom). */}
+          <div className="hub-grade-2">
+        <section className="id-cartao id-sup-papel" style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column' }}>
             <Titulo t="Prazo do fim específico" sub={`saldo em estoque por faixa · pior caso ${prazo.dias_primario ?? 90} dias (primário/semi-elaborado)`}
               acao={<button type="button" className="id-btn id-btn--sec id-btn--compacto" onClick={() => irPara('/exportacao/mapa-entradas')}>Mapa de Entradas ›</button>} />
             {totFaixas <= 0 ? <div style={{ color: 'var(--id-texto-3)', fontSize: 13 }}>Nenhuma nota com saldo em aberto — nada correndo contra o prazo.</div> : (
@@ -322,7 +322,7 @@ export function PainelBIView({ periodo, setPeriodo, op, bi, carregando, erro, on
                     return (
                       <div key={f.k}>
                         <div style={{ fontSize: 12.5, color: 'var(--id-texto-2)' }}><span style={{ color: f.cor }}>■</span> {f.rot}</div>
-                        <div style={{ fontFamily: 'var(--id-f-titulo)', fontSize: 'clamp(16px, 1.55vw, 22px)', whiteSpace: 'nowrap', fontWeight: 700, marginTop: 2, color: (f.k === 'vencido' || f.k === 'critico') && v > 0 ? 'var(--id-risco)' : 'var(--id-forte)' }}>{compacto(v)}</div>
+                        <div style={{ fontFamily: 'var(--id-f-titulo)', fontSize: 'clamp(18px, 1.7vw, 24px)', whiteSpace: 'nowrap', fontWeight: 700, marginTop: 2, color: (f.k === 'vencido' || f.k === 'critico') && v > 0 ? 'var(--id-risco)' : 'var(--id-forte)' }}>{compacto(v)}</div>
                         <div style={{ fontSize: 12.5, color: 'var(--id-texto-3)' }}>{num(prazo?.[f.k]?.notas)} nota(s)</div>
                       </div>
                     );
@@ -345,8 +345,8 @@ export function PainelBIView({ periodo, setPeriodo, op, bi, carregando, erro, on
             )}
           </section>
 
-        <div className="hub-grade-5">
-            <section className="id-cartao" style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
+            <section className="id-cartao" style={{ padding: '16px 18px' }}>
               <Titulo t="Ação agora" sub="processos travados — sem NF-e ou com NF-e rejeitada"
                 acao={travado
                   ? <span className="id-situ id-situ--aviso"><span className="id-ponto" />{num(acao.total)} {Number(acao.total) === 1 ? 'travado' : 'travados'}</span>
@@ -367,9 +367,6 @@ export function PainelBIView({ periodo, setPeriodo, op, bi, carregando, erro, on
                   {Number(acao.total) > (acao.lista || []).length && <span style={{ fontSize: 12.5, color: 'var(--id-texto-3)', paddingLeft: 10 }}>+ {num(Number(acao.total) - (acao.lista || []).length)} outro(s)</span>}
                 </div>
               )}
-              <div style={{ marginTop: 'auto', paddingTop: 14 }}>
-                <button type="button" className="id-btn id-btn--sec id-btn--compacto" onClick={() => irPara('/exportacao/processos')}>Abrir Processos ›</button>
-              </div>
             </section>
 
             <section className="id-cartao id-sup-meiotom" style={{ padding: '16px 18px', flex: 1 }}>
@@ -389,6 +386,7 @@ export function PainelBIView({ periodo, setPeriodo, op, bi, carregando, erro, on
                 );
               })}
             </section>
+        </div>
         </div>
 
         {/* ── 3. TENDÊNCIA E COMPOSIÇÃO ── */}
