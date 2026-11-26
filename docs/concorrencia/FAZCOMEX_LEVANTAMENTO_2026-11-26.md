@@ -68,7 +68,7 @@ A Colorado **não usa** (0 processos) — usa só a DU-E.
 ## 5. Configurações (o que revela do modelo de negócio)
 Empresas, **unidades operacionais**, **usuários do cliente**, grupos, grupos econômicos, centro de custos, **despesas e serviços comerciais** (o despachante fatura o cliente pelo sistema), eventos de processo configuráveis, **deadlines**, feriados, justificativas, embalagens, templates e **templates de contrato**, textos padronizados, modelos de planilha, painéis, notificações, logs, **restrição de acesso por IP e horário**, **torre de controle** (não habilitada nesse plano), GenIA.
 
-**Assinatura da Colorado:** *"Licenciamento Módulo Exportação – 20 Processos — R$ 250,00"*, desde 21/10/2019. (Referência de preço para o nicho.)
+**Assinatura da Colorado:** *"Licenciamento Módulo Exportação – 20 Processos — R$ 250,00"*, desde 21/10/2019. (A tela não informa a periodicidade. Referência de preço para o nicho.)
 
 ## 6. O que NÃO foi visto
 Formulários de criação/edição (Processo, DU-E, LPCO, Follow Up, Operador) — evitados de propósito, para não criar rascunho em produção. Telas de "Preencher atributos com IA", "Classificação fiscal" e "Descrição por NCM" (podem disparar processamento). PDFs dos relatórios. Torre de controle (fora do plano). Conteúdo da documentação da API além da introdução.
@@ -82,4 +82,4 @@ Formulários de criação/edição (Processo, DU-E, LPCO, Follow Up, Operador) �
 4. **Relatório de Recepção de Carga** e **Anexação eletrônica (dossiê)**.
 5. **ETD/ETA/Deadline** e "Despachante/Parceiro" na DU-E; deadline e previsão de embarque no processo.
 
-**O nicho (despachantes):** o FazComex é DU-E-cêntrico e **multi-cliente** (pessoa do tipo Despachante, usuários do cliente, unidades operacionais, faturamento de serviços e numerário). A DU-E vive **sem processo**. Nossa vantagem é a cadeia inteira (memorando → processo → NF-e 7501 → MIC → CRT → DU-E) com fiscal próprio; para vender ao despachante faltariam: DU-E avulsa (de NF-e emitida fora), vários exportadores por login, e financeiro de serviços/numerário. Preço de referência: **R$ 250/mês por 20 processos** (plano antigo, 2019).
+**O nicho (despachantes):** o FazComex é DU-E-cêntrico e **multi-cliente** (pessoa do tipo Despachante, usuários do cliente, unidades operacionais, faturamento de serviços e numerário). A DU-E vive **sem processo**. Nossa vantagem é a cadeia inteira (memorando → processo → NF-e 7501 → MIC → CRT → DU-E) com fiscal próprio; para vender ao despachante faltariam: DU-E avulsa (de NF-e emitida fora), vários exportadores por login, e financeiro de serviços/numerário. Preço de referência: **R$ 250,00 pelo módulo Exportação – 20 processos** (a tela não diz se é mensal; plano de 2019).
