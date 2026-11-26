@@ -151,7 +151,7 @@ SELECT (SELECT count(*) FROM colorado.fin_contas_pagar   WHERE data_vencimento <
 
 
 -- =====================================================================================
--- OPCIONAL C — conta 1180 (SÓ com confirmação do dono/Colorado; rodar DEPOIS do bloco acima)
+-- OPCIONAL C — conta 1180 — ✅ APLICADO em 26/11/2026 com OK do dono (3 parcelas conforme o XML; soma 7500.73)
 -- A NF 913092 (XML) tem 3 duplicatas: 2500.24 em 18/11/2026, 2500.24 em 18/12/2026, 2500.25 em
 -- 17/01/2027. No banco ficou 1 parcela de 7500.73: o mesmo defeito de edição também derrubou o
 -- nº de parcelas para 1 (é a única conta, das 369 ligadas a XML, com nº de parcelas ≠ nº de <dup>).
