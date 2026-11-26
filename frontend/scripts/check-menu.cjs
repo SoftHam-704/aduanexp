@@ -18,7 +18,7 @@ const path = require('path');
 
 const SRC = path.join(__dirname, '..', 'src');
 const APP = path.join(SRC, 'App.tsx');
-const MENU = path.join(SRC, 'shared', 'components', 'layout', 'AppHeader.tsx');
+const MENU = path.join(SRC, 'shared', 'components', 'layout', 'BarraLateral.tsx');
 
 const app = fs.readFileSync(APP, 'utf8');
 const menu = fs.readFileSync(MENU, 'utf8');
@@ -46,7 +46,7 @@ if (orfaos.length) {
   console.error('\n✗ MENU ÓRFÃO — item aponta para caminho sem tela:\n');
   for (const o of orfaos) console.error(`    "${o.label}"  →  ${o.to}`);
   console.error('\n  Duas saídas: construir a tela e registrar a rota em App.tsx,');
-  console.error('  ou remover o item de AppHeader.tsx até a tela existir.');
+  console.error('  ou remover o item de BarraLateral.tsx até a tela existir.');
   console.error('  (o curinga ModulePlaceholder NÃO conta — é ele que esconde o problema)\n');
   process.exit(1);
 }

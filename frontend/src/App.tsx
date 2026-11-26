@@ -2,7 +2,7 @@ import { Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { lazy, Suspense } from 'react';
 import { IrisModal } from '@/shared/components/iris/IrisModal';
 import { useIris, useAtalhoIris } from '@/shared/components/iris/useIris';
-import { AppHeader } from '@/shared/components/layout/AppHeader';
+import { BarraLateral } from '@/shared/components/layout/BarraLateral';
 import { StatusBar } from '@/shared/components/layout/StatusBar';
 import { AuthGuard } from '@/shared/components/AuthGuard';
 import { AvisoNovaVersao } from '@/shared/components/AvisoNovaVersao';
@@ -68,9 +68,9 @@ function AppShell() {
   const irisAberta = useIris((s) => s.aberta);
   const fecharIris = useIris((s) => s.fechar);
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--ae-bg-grad)', color: 'var(--ae-text)' }}>
-      <AppHeader />
-      <main style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', paddingBottom: 38 }}>
+    <div style={{ height: '100%', display: 'flex', overflow: 'hidden', background: 'var(--ae-bg-grad)', color: 'var(--ae-text)' }}>
+      <BarraLateral />
+      <main style={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', paddingBottom: 38 }}>
         <Routes>
           <Route path="/" element={<HubRoot />} />
           <Route path="/cadastros/fornecedores" element={<FornecedoresPage />} />
