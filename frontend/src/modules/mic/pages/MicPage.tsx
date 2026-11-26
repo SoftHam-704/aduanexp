@@ -56,6 +56,7 @@ const I = {
   printer: '<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/>',
   enlastre: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 5 5v3"/>',
   doc: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
+  portal: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15 15 0 0 1 0 20a15 15 0 0 1 0-20"/>',
 };
 const fmtBRL = (v: any) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
 const lbl: React.CSSProperties = { fontSize: 10, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.06em', color: G.muted, display: 'block', marginBottom: 4 };
@@ -74,11 +75,75 @@ function NumMask({ value, onChange, dec = 2, style }: { value: any; onChange: (n
 const PAPEIS = [['cavalo', 'Cavalo'], ['reboque', 'Reboque'], ['semi', 'Semi-reboque'], ['substituto', 'Caminhão substituto']] as const;
 const Sec = ({ t }: { t: string }) => <div style={{ gridColumn: '1/-1', fontSize: 10.5, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.08em', color: G.accent, borderBottom: `1px solid ${G.border}`, paddingBottom: 5, marginTop: 6 }}>{t}</div>;
 
+// 26/11/2026 (plano DU-E, 3.4): situação do MIC no Portal Único (CCT) + divergências com o nosso MIC.
+// Só leitura — consulta na hora, nada é gravado. Escopo de módulo (regra da casa: nunca componente no render).
+function MicPortalModal({ mic, onClose }: { mic: { id: string; numero: string }; onClose: () => void }) {
+  const [d, setD] = useState<any>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    api.get(`/mic/${mic.id}/portal`).then((r) => setD(r.data.data)).catch((e) => setErr(e?.response?.data?.message || 'Não foi possível consultar o Portal.'));
+  }, [mic.id]);
+  const linha = (rot: string, val: any) => (
+    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '6px 0', borderBottom: `1px solid ${G.border}`, fontSize: 13 }}>
+      <span style={{ color: G.muted }}>{rot}</span><span style={{ color: G.text, fontFamily: mono, textAlign: 'right' }}>{val || '—'}</span>
+    </div>
+  );
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgb(0 8 9 / .62)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Situação do MIC ${mic.numero} no Portal`} style={{ width: 520, maxWidth: '100%', background: G.panelSolid || '#0b2a30', border: `1px solid ${G.border}`, borderRadius: 14, padding: 22, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+          <div>
+            <div style={{ fontSize: 18, fontWeight: 700, color: '#fff' }}>MIC {mic.numero} no Portal Único</div>
+            <div style={{ fontSize: 12.5, color: G.muted, marginTop: 3 }}>Consulta feita agora no CCT da Receita — nada é alterado.</div>
+          </div>
+          <button onClick={onClose} aria-label="Fechar" style={{ background: 'none', border: 'none', color: G.muted, cursor: 'pointer', padding: 4 }}><Ico d={I.x} size={16} /></button>
+        </div>
+        {!d && !err && <div style={{ fontSize: 13, color: G.muted, padding: '12px 0' }}>Consultando o Portal…</div>}
+        {err && <div style={{ fontSize: 13, color: G.red, lineHeight: 1.5 }}>⚠ {err}</div>}
+        {d && !d.encontrado && (
+          <div style={{ fontSize: 13, color: G.mustard, lineHeight: 1.6 }}>
+            O Portal não encontrou este MIC (número + data de emissão). Se o transportador ainda não registrou, é normal; se já registrou, confira o número e a data.
+            {(d.mensagens || []).map((m: string) => <div key={m} style={{ color: G.muted, fontSize: 12.5 }}>{m}</div>)}
+          </div>
+        )}
+        {d && d.encontrado && (<>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span style={{ fontSize: 12.5, color: G.muted }}>Situação no Portal</span>
+            <span style={{ fontSize: 15, fontWeight: 700, color: G.green }}>{d.situacao}</span>
+          </div>
+          <div>
+            {linha('RUT', d.rut)}
+            {linha('Emissão (Portal)', d.dataEmissao ? String(d.dataEmissao).split('-').reverse().join('/') : null)}
+            {linha('Transportador (CNPJ)', d.transportadorCnpj)}
+            {linha('Condutor', d.condutor)}
+            {linha('Cavalo', d.cavalo)}
+            {linha('Reboque / semi', (d.reboques || []).join(', '))}
+          </div>
+          {d.divergencias.length === 0 ? (
+            <div style={{ fontSize: 13, color: G.green }}>✓ Placas, condutor e transportador conferem com este MIC (o que está preenchido aqui).</div>
+          ) : (
+            <div style={{ border: `1px solid ${G.mustard}`, borderRadius: 10, padding: '10px 12px' }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: G.mustard, marginBottom: 6 }}>⚠ O Portal tem dados diferentes deste MIC</div>
+              {d.divergencias.map((x: any) => (
+                <div key={x.campo} style={{ fontSize: 13, color: G.text, lineHeight: 1.6 }}>
+                  <b>{x.campo}:</b> aqui <span style={{ fontFamily: mono }}>{x.aqui}</span> · no Portal <span style={{ fontFamily: mono }}>{x.portal}</span>
+                </div>
+              ))}
+              <div style={{ fontSize: 12.5, color: G.muted, marginTop: 6 }}>Quem registra o MIC no Portal é o transportador. Confira com ele qual está certo.</div>
+            </div>
+          )}
+        </>)}
+      </div>
+    </div>
+  );
+}
+
 export function MicPage() {
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<any>(null); // null = lista; {} = novo; {id..} = editar
   const [printDoc, setPrintDoc] = useState<{ id?: string; modo?: string } | null>(null);
+  const [noPortal, setNoPortal] = useState<{ id: string; numero: string } | null>(null);
   // 09/09/2026: seleção de linha — o operador clica no MIC pra se orientar na lista, e a
   // marcação precisa SOBREVIVER ao clique em Imprimir/Editar (senão ele perde a posição ao
   // voltar do modal). Guardado fora do DataGrid, só troca quando outra linha é clicada.
@@ -146,7 +211,7 @@ export function MicPage() {
               { key: 'valor', label: 'Valor', width: 120, align: 'right', sortValue: (m: any) => Number(m.valor), render: (m: any) => fmtBRL(m.valor) },
               { key: 'crt_numero', label: 'CRT', width: 100, mono: true, render: (m: any) => m.crt_numero || '—' },
             ]}
-            actionsWidth={185}
+            actionsWidth={215}
             // 09/09/2026: clicar direto num botão de ação (sem antes clicar na linha) NÃO
             // disparava onRowClick — stopPropagation impedia — então imprimir/editar sem marcar
             // a linha antes deixava a lista sem nenhuma seleção visível. Cada ação agora TAMBÉM
@@ -157,6 +222,7 @@ export function MicPage() {
                 <button onClick={() => { setSelId(m.id); setPrintDoc({ id: m.id }); }} title="Imprimir MIC/DTA" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.accent, padding: 4 }}><Ico d={I.printer} size={15} /></button>
                 <button onClick={() => { setSelId(m.id); setPrintDoc({ id: m.id, modo: 'enlastre' }); }} title="Imprimir Enlastre — cópia da ida para a aduana paraguaia (nº PY)" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.mustard, padding: 4 }}><Ico d={I.enlastre} size={15} /></button>
                 <button onClick={() => { setSelId(m.id); setPrintDoc({ id: m.id, modo: 'enlastre-branco' }); }} title="Enlastre em branco — retorno do veículo vazio (sem nº)" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted, padding: 4 }}><Ico d={I.doc} size={15} /></button>
+                <button onClick={() => { setSelId(m.id); setNoPortal({ id: m.id, numero: m.numero }); }} title="Situação no Portal Único (consulta o CCT da Receita)" aria-label="Situação no Portal Único" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.green, padding: 4 }}><Ico d={I.portal} size={15} /></button>
                 <button onClick={() => { setSelId(m.id); editar(m.id); }} title="Editar" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted, padding: 4 }}><Ico d={I.edit} size={15} /></button>
                 <button onClick={() => excluir(m.id, m.numero)} title="Excluir" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.red, padding: 4 }}><Ico d={I.trash} size={14} /></button>
               </div>
@@ -165,6 +231,7 @@ export function MicPage() {
         </div>
       </div>
       {printDoc && <MicPrintModal doc={printDoc} onClose={() => setPrintDoc(null)} />}
+      {noPortal && <MicPortalModal mic={noPortal} onClose={() => setNoPortal(null)} />}
     </div>
   );
 }
