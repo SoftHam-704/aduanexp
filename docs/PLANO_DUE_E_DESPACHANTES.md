@@ -110,6 +110,7 @@ Memórias relacionadas: `due_cobranca_demonstracao`, `due_pesquisa_2026-11-24`, 
 | 26/11/2026 | 3.4 pesquisado (sem chamar o Portal). A manifestação por veículo e as entregas **já chegam** nos eventos da consulta da DU-E; o CCT acrescentaria impedimento de embarque, saldo por NF-e e situação do MIC — se o perfil IMPEXP tiver acesso (não documentado). |
 | 26/11/2026 | **D2 estendido pelo dono: 3 GETs de leitura no CCT** (due-ruc, estoque por NF-e, MIC). Todos HTTP 200 — perfil IMPEXP tem acesso. Detalhes em `docs/due/CCT_PESQUISA_2026-11-26.md`. |
 | 26/11/2026 | **Situação do MIC no Portal** feita no código (só leitura, sob demanda): botão na lista do MIC → consulta o CCT e mostra situação, RUT, transportador, condutor e placas, apontando divergência de cavalo, reboque/semi, condutor titular e CNPJ do transportador. `mic-portal.check.ts` 11 ✓ (forma real); conferido com o MIC real BR630004123 × resposta real: encontrado, "Concluído", 0 divergências. Sem coluna nova no banco (guardar o resultado / cron fica para depois, com o DBA). Não publicado. |
+| 26/11/2026 ~10h40 BRT | **PUBLICADO** (deploy com os 9 commits de código: datas oficiais, trava por pessoa + segredo, cron das averbadas, itens do Portal, Procurar no Portal, alertas, situação do MIC e correções da revisão). Antes: verificação de atividade nos 3 tenants (nenhuma NF-e em transmissão, nada nos últimos 5 min). Supervisor avisado para publicar o Corpus. |
 
 ---
 
