@@ -1,10 +1,11 @@
 import { Routes, Route, Navigate, useParams } from 'react-router-dom';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, type ReactElement } from 'react';
 import { IrisModal } from '@/shared/components/iris/IrisModal';
 import { useIris, useAtalhoIris } from '@/shared/components/iris/useIris';
 import { BarraLateral } from '@/shared/components/layout/BarraLateral';
 import { StatusBar } from '@/shared/components/layout/StatusBar';
 import { AuthGuard } from '@/shared/components/AuthGuard';
+import { useAuthStore } from '@/shared/stores/useAuthStore';
 import { AvisoNovaVersao } from '@/shared/components/AvisoNovaVersao';
 import { useSobreStore } from '@/shared/stores/useSobreStore';
 import { LoginPage } from '@/modules/auth/pages/LoginPage';
@@ -49,6 +50,12 @@ import { VeiculosPage } from '@/modules/cadastros/veiculos/VeiculosPage';
 import { UsuariosPage } from '@/modules/cadastros/usuarios/UsuariosPage';
 
 const cap = (s = '') => s.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+/** Tela só para Gerência/Master (o servidor também barra a API; isto evita mostrar uma tela que só daria erro). */
+function SoGerencia({ children }: { children: ReactElement }) {
+  const role = useAuthStore((s) => s.user?.role);
+  return role === 'gerencia' || role === 'master' ? children : <Navigate to="/" replace />;
+}
 
 function ModulePlaceholder() {
   const { group, item } = useParams();
@@ -103,8 +110,8 @@ function AppShell() {
           <Route path="/exportacao/auditoria-trib" element={<AuditoriaTribPage />} />
           <Route path="/exportacao/mapa-entradas" element={<MapaEntradasPage />} />
           <Route path="/exportacao/devolucao" element={<DevolucaoPage />} />
-          <Route path="/relatorios" element={<RelatoriosPage />} />
-          <Route path="/relatorios/:rel" element={<RelatoriosPage />} />
+          <Route path="/relatorios" element={<SoGerencia><RelatoriosPage /></SoGerencia>} />
+          <Route path="/relatorios/:rel" element={<SoGerencia><RelatoriosPage /></SoGerencia>} />
           <Route path="/:group" element={<ModulePlaceholder />} />
           <Route path="/:group/:item" element={<ModulePlaceholder />} />
           <Route path="*" element={<Navigate to="/" replace />} />

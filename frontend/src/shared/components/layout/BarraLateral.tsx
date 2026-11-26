@@ -44,7 +44,7 @@ function InstalarApp({ expandida }: { expandida: boolean }) {
 }
 
 type Item = { label: string; to: string };
-type Group = { key: string; label: string; tone?: 'accent' | 'neutral'; items: Item[] };
+type Group = { key: string; label: string; tone?: 'accent' | 'neutral'; items: Item[]; /** nível mínimo para ver o grupo (o servidor também barra) */ minRole?: 'gerencia' };
 
 const GROUPS: Group[] = [
   { key: 'cadastros', label: 'Cadastros', items: [
@@ -89,7 +89,7 @@ const GROUPS: Group[] = [
   // RELATÓRIOS é grupo de topo (decisão do dono, 21/08/2026) — como era a aba própria no
   // ribbon do Delphi. Os cinco itens são os mesmos de lá; cada um abre a tela já com o
   // relatório escolhido, em vez de obrigar a escolher de novo depois de clicar.
-  { key: 'relatorios', label: 'Relatórios', tone: 'neutral', items: [
+  { key: 'relatorios', label: 'Relatórios', tone: 'neutral', minRole: 'gerencia', items: [
     { label: 'Notas de Entrada', to: '/relatorios/notas-entrada' },
     { label: 'Notas Exportadas', to: '/relatorios/notas-exportadas' },
     { label: 'Produtos Exportados', to: '/relatorios/produtos-exportados' },
@@ -123,7 +123,7 @@ export function BarraLateral() {
   const secoes: SidebarSection[] = useMemo(() => {
     const noHub = pathname === '/';
     const hub: SidebarSection = { id: 'hub', label: 'Hub', icon: <Svg d={ICONES.hub} size={18} />, items: [], direto: () => navigate('/'), ativa: noHub };
-    const grupos = GROUPS.map((g): SidebarSection => ({
+    const grupos = GROUPS.filter((g) => !g.minRole || user?.role === 'gerencia' || user?.role === 'master').map((g): SidebarSection => ({
       id: g.key,
       label: g.label,
       icon: <Svg d={ICONES[g.key]} size={18} />,
@@ -137,7 +137,7 @@ export function BarraLateral() {
       })),
     }));
     return [hub, ...grupos];
-  }, [pathname, navigate]);
+  }, [pathname, navigate, user?.role]);
 
   const nomeCompleto = user ? cap(`${user.nome} ${user.sobrenome || ''}`.trim()) : '';
   const cnpjFmt = (user?.cnpj || '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2}).*/, '$1.$2.$3/$4-$5');
