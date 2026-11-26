@@ -70,7 +70,8 @@ function AppShell() {
   return (
     <div style={{ height: '100%', display: 'flex', overflow: 'hidden', background: 'var(--ae-bg-grad)', color: 'var(--ae-text)' }}>
       <BarraLateral />
-      <main style={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', paddingBottom: 38 }}>
+      {/* A barra é fixa e o conteúdo se afasta dela pela variável --sb-w (64px no trilho, 260px fixa) — modelo do RepOne V2. */}
+      <main style={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', paddingBottom: 38, marginLeft: 'var(--sb-w, 64px)', transition: 'margin-left 200ms' }}>
         <Routes>
           <Route path="/" element={<HubRoot />} />
           <Route path="/cadastros/fornecedores" element={<FornecedoresPage />} />

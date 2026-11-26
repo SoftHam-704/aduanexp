@@ -246,6 +246,14 @@
 .id-raiz .id-chip--marca { background: var(--id-teal-marca); color: #fff; }
 .id-raiz .id-chip--escuro { background: rgba(4, 17, 19, 0.7); color: var(--id-texto); border-color: var(--id-contorno); }
 
+/* ───────────── abas LATERAIS (modal de dados do processo, 26/11/2026) — mesma pílula branca do menu ───────────── */
+.id-raiz .id-aba {
+  display: flex; align-items: center; gap: 10px; width: 100%; height: 42px; padding: 0 14px; border-radius: 11px; border: none;
+  background: transparent; color: var(--id-texto-2); font: 600 14px var(--id-f-texto); cursor: pointer; text-align: left; white-space: nowrap;
+}
+.id-raiz .id-aba:hover { background: rgba(255, 255, 255, 0.06); color: var(--id-texto); }
+.id-raiz .id-aba--ativa, .id-raiz .id-aba--ativa:hover { background: #fff; color: var(--id-tinta); }
+
 /* ───────────── selo de situação (sinal + texto) ───────────── */
 .id-raiz .id-situ {
   display: inline-flex; align-items: center; gap: 7px; height: 24px; padding: 0 10px 0 9px; border-radius: 99px;

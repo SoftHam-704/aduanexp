@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAuthStore } from '@/shared/stores/useAuthStore';
 import { useSobreStore } from '@/shared/stores/useSobreStore';
+import { toggleTheme, recargaForcada } from '@/shared/lib/acoes-app';
 
 const fmtCnpj = (d?: string | null) => {
   const x = (d || '').replace(/\D/g, '');
@@ -19,6 +20,17 @@ const ico = (path: string) => (
 );
 function Panel({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
   return <div style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '0 13px', height: '100%', borderLeft: '1px solid var(--ae-hairline, rgba(174,191,206,.12))', whiteSpace: 'nowrap', ...style }}>{children}</div>;
+}
+
+function BotaoStatus({ titulo, onClick, children }: { titulo: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} title={titulo} aria-label={titulo}
+      style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '0 13px', height: '100%', border: 'none', borderLeft: '1px solid var(--ae-hairline, rgba(174,191,206,.12))', background: 'transparent', cursor: 'pointer', color: 'inherit', font: 'inherit', whiteSpace: 'nowrap' }}
+      onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--ae-accent-soft, rgba(25,182,130,.14))')}
+      onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}>
+      {children}
+    </button>
+  );
 }
 
 /** Rodapé fixo estilo Delphi — info do sistema + botão "Sobre" (SoftHam). */
@@ -63,6 +75,16 @@ export function StatusBar() {
 
       <Panel style={{ marginLeft: 'auto' }}>{ico('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>')} {dataExtenso}</Panel>
       <Panel>{ico('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')} <span style={{ fontFamily: "'IBM Plex Mono',monospace", fontWeight: 600, color: 'var(--ae-text)' }}>{hora}</span></Panel>
+
+      {/* Ferramentas do app (antes ficavam no cabeçalho/menu): alternar tema e atualizar a versão. */}
+      <BotaoStatus titulo="Alternar tema (claro/escuro)" onClick={toggleTheme}>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        Tema
+      </BotaoStatus>
+      <BotaoStatus titulo="Atualizar a versão — recarrega limpando o cache (use quando o sistema parecer desatualizado depois de uma correção)" onClick={recargaForcada}>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3.5-7.1"/><path d="M21 3v6h-6"/></svg>
+        Atualizar versão
+      </BotaoStatus>
     </footer>
   );
 }

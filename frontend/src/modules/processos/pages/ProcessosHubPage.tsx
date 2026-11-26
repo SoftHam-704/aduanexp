@@ -504,37 +504,36 @@ function ProcessoEditModal({ proc, onClose, onSaved }: { proc: any; onClose: () 
     catch (e: any) { setErr(e?.response?.data?.message || 'Erro ao salvar antes de finalizar'); } finally { setSv(false); }
   }
 
-  const TabBtn = ({ id, label }: { id: typeof tab; label: string }) => (
-    <button type="button" className="id-pil" aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>
+  const TabBtn = ({ id, label, ico }: { id: typeof tab; label: string; ico: string }) => (
+    <button type="button" className={`id-aba ${tab === id ? 'id-aba--ativa' : ''}`} aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>
+      <Ico d={ico} size={17} />{label}
+    </button>
   );
+
 
 
   // UAT 2026-08-01: título alinhado ao rótulo do botão. "Finalizar Processo" sugeria ação
   // irreversível — o dono não encontrou esta tela justamente por isso, sendo que é aqui que
   // se editam desconto/frete/transporte/volumes e se emite a NF-e.
   return (
-    <Modal title={`Processo Nº ${proc.numero} · dados e emissão`} onClose={onClose} width={800}
+    <Modal title={`Processo Nº ${proc.numero} · dados e emissão`} onClose={onClose} width={980}
       selo={proc.bloqueado_fiscal
         ? <span className="id-situ id-situ--ok"><span className="id-ponto" />NF-e emitida</span>
-        : <span className="id-situ id-situ--aviso"><span className="id-ponto" />NF-e pendente</span>}
-      chips={<>
-        <span className="id-chip id-chip--branco">{f.tipo_exportacao === 'DIRETA' ? 'Direta · CFOP 7102' : 'Indireta · CFOP 7501'}</span>
-        {f.modal && <span className="id-chip id-chip--marca">{({ RODOVIARIO: 'Rodoviário', FLUVIAL: 'Fluvial', MULTIMODAL: 'Multimodal' } as Record<string, string>)[f.modal] || f.modal}</span>}
-        {f.incoterm_id && <span className="id-chip id-chip--escuro">{String(incoterms.find((o: any) => String(o.value) === String(f.incoterm_id))?.label || '').split(' - ')[0] || 'Incoterm'}</span>}
-        {f.pais_destino_id && <span className="id-chip id-chip--escuro">{(() => { const o = paises.find((x: any) => String(x.value ?? x.id) === String(f.pais_destino_id)); return o ? (o.label ?? o.nome_pt ?? o.nome) : 'Destino'; })()}</span>}
-      </>}>
+        : <span className="id-situ id-situ--aviso"><span className="id-ponto" />NF-e pendente</span>}>
       {err && <div style={{ background: 'rgba(249,63,78,.14)', color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 12 }}>{err}</div>}
-      <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
-        <TabBtn id="cab" label="Cabeçalho" /><TabBtn id="transp" label="Transportador" /><TabBtn id="due" label="DUE / CRT" /><TabBtn id="vol" label="Volumes" /><TabBtn id="obs" label="Dados adicionais" />
-      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '184px minmax(0, 1fr)', gap: 24 }}>
+      <nav aria-label="Seções do processo" style={{ display: 'flex', flexDirection: 'column', gap: 4, paddingRight: 16, borderRight: `1px solid ${G.border}` }}>
+        <TabBtn id="cab" label="Cabeçalho" ico={I.doc} /><TabBtn id="transp" label="Transportador" ico={I.truck} /><TabBtn id="due" label="DUE / CRT" ico={I.file} /><TabBtn id="vol" label="Volumes" ico={I.ship} /><TabBtn id="obs" label="Dados adicionais" ico={I.edit} />
+      </nav>
+      <div style={{ minWidth: 0 }}>
 
-      <div style={{ minHeight: 220 }}>
+      <div style={{ minHeight: 330 }}>
         {tab === 'cab' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-            <Secao n="01" t="Operação">
-            <div style={{ display: 'grid', gridTemplateColumns: '2.3fr 1fr 1fr', gap: 14 }}>
-              <label style={lbl}>Importador (cliente)<select value={f.cliente_id} onChange={(e) => set('cliente_id', e.target.value)} style={inp}><option value="">—</option>{clientes.map((o: any) => <option key={o.id} value={o.id}>{o.razao_social || o.nome}</option>)}</select></label>
-              <label style={lbl}>Data<input type="date" value={f.data} onChange={(e) => set('data', e.target.value)} style={inp} /></label>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12, minmax(0, 1fr))', gap: '14px' }}>
+            <div style={{ gridColumn: 'span 6' }}><label style={lbl}>Importador (cliente)<select value={f.cliente_id} onChange={(e) => set('cliente_id', e.target.value)} style={inp}><option value="">—</option>{clientes.map((o: any) => <option key={o.id} value={o.id}>{o.razao_social || o.nome}</option>)}</select></label></div>
+            <div style={{ gridColumn: 'span 3' }}><label style={lbl}>Data<input type="date" value={f.data} onChange={(e) => set('data', e.target.value)} style={inp} /></label></div>
+
+
               {/* 14/08/2026 — este campo mandava no nº da NF-e (`numero_nota || numero`) mas nascia
                   VAZIO, porque o processo novo só preenche `numero`. Na reemissão após cancelamento
                   o operador precisa trocar o número aqui e não tinha como saber disso: via um campo
@@ -550,31 +549,19 @@ function ProcessoEditModal({ proc, onClose, onSaved }: { proc: any; onClose: () 
                   o processo com cabeçalho "18019" saiu como NF-e 18018, sem nada de errado no
                   cálculo, só a dica prometendo um número que o momento da emissão desmentiu.
                   Marcado "sugestão" para não afirmar o que só se confirma no clique de emitir. */}
-              <label style={lbl}>Nº Nota Export.
+            <div style={{ gridColumn: 'span 3' }}><label style={lbl}>Nº Nota Export.
                 <input value={f.numero_nota} onChange={(e) => set('numero_nota', e.target.value)}
                   placeholder={`sugestão: ${proc.numero ?? ''}`} style={{ ...inp, fontFamily: mono }}
                   title={`Vazio = tenta o nº do processo (${proc.numero}) na hora de emitir — mas se outro processo emitir antes, o número real pode ser outro; a nota nunca sai com número repetido. Reemitindo após cancelamento? Digite aqui o próximo nº livre — o cancelado fica queimado.`} />
-              </label>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 14 }}>
-              <label style={lbl}>Corredor logístico<select value={f.corredor_codigo} onChange={(e) => onCorredor(e.target.value)} style={inp}><option value="">—</option>{corredores.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
-              <label style={lbl}>Modal<select value={f.modal} onChange={(e) => set('modal', e.target.value)} style={inp}><option value="">—</option><option value="RODOVIARIO">Rodoviário</option><option value="FLUVIAL">Fluvial</option><option value="MULTIMODAL">Multimodal</option></select></label>
-            </div>
-            <label style={lbl}>Tipo de exportação<select value={f.tipo_exportacao || 'INDIRETA'} onChange={(e) => set('tipo_exportacao', e.target.value)} disabled={!!proc.bloqueado_fiscal} title={proc.bloqueado_fiscal ? 'Há NF-e ativa: o CFOP já foi transmitido. Cancele a NF-e para trocar.' : undefined} style={inp}><option value="INDIRETA">Indireta — CFOP 7501 (fim específico, NF-e do fabricante)</option><option value="DIRETA">Direta — CFOP 7102 (mercadoria adquirida de terceiros)</option></select></label>
-            </Secao>
-            <Secao n="02" t="Condições da venda">
-            <div style={{ display: 'grid', gridTemplateColumns: '1.9fr 1fr 1.1fr', gap: 14 }}>
-              <label style={lbl}>Incoterm<select value={f.incoterm_id} onChange={(e) => set('incoterm_id', e.target.value)} style={inp}><option value="">—</option>{incoterms.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
-              <label style={lbl}>Regime<select value={f.regime} onChange={(e) => set('regime', e.target.value)} style={inp}><option value="DEFINITIVA">Definitiva</option><option value="FICTA">Ficta</option><option value="DRAWBACK">Drawback</option><option value="TRANSITO">Trânsito</option></select></label>
-              {paises.length > 0 && <label style={lbl}>País destino<select value={f.pais_destino_id} onChange={(e) => set('pais_destino_id', e.target.value)} style={inp}><option value="">—</option>{paises.map((o: any) => <option key={o.value ?? o.id} value={o.value ?? o.id}>{o.label ?? o.nome_pt ?? o.nome}</option>)}</select></label>}
-            </div>
-            </Secao>
-            <Secao n="03" t="Aduanas">
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-              <label style={lbl}>Aduana despacho<input value={f.aduana_despacho} onChange={(e) => set('aduana_despacho', e.target.value)} style={inp} /></label>
-              <label style={lbl}>Aduana saída<input value={f.aduana_saida} onChange={(e) => set('aduana_saida', e.target.value)} style={inp} /></label>
-            </div>
-            </Secao>
+              </label></div>
+            <div style={{ gridColumn: 'span 8' }}><label style={lbl}>Corredor logístico<select value={f.corredor_codigo} onChange={(e) => onCorredor(e.target.value)} style={inp}><option value="">—</option>{corredores.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label></div>
+            <div style={{ gridColumn: 'span 4' }}><label style={lbl}>Modal<select value={f.modal} onChange={(e) => set('modal', e.target.value)} style={inp}><option value="">—</option><option value="RODOVIARIO">Rodoviário</option><option value="FLUVIAL">Fluvial</option><option value="MULTIMODAL">Multimodal</option></select></label></div>
+            <div style={{ gridColumn: 'span 8' }}><label style={lbl}>Tipo de exportação<select value={f.tipo_exportacao || 'INDIRETA'} onChange={(e) => set('tipo_exportacao', e.target.value)} disabled={!!proc.bloqueado_fiscal} title={proc.bloqueado_fiscal ? 'Há NF-e ativa: o CFOP já foi transmitido. Cancele a NF-e para trocar.' : undefined} style={inp}><option value="INDIRETA">Indireta — CFOP 7501 (fim específico, NF-e do fabricante)</option><option value="DIRETA">Direta — CFOP 7102 (mercadoria adquirida de terceiros)</option></select></label></div>
+            <div style={{ gridColumn: 'span 4' }}><label style={lbl}>Regime<select value={f.regime} onChange={(e) => set('regime', e.target.value)} style={inp}><option value="DEFINITIVA">Definitiva</option><option value="FICTA">Ficta</option><option value="DRAWBACK">Drawback</option><option value="TRANSITO">Trânsito</option></select></label></div>
+            <div style={{ gridColumn: 'span 6' }}><label style={lbl}>Incoterm<select value={f.incoterm_id} onChange={(e) => set('incoterm_id', e.target.value)} style={inp}><option value="">—</option>{incoterms.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label></div>
+            {paises.length > 0 && <div style={{ gridColumn: 'span 6' }}><label style={lbl}>País destino<select value={f.pais_destino_id} onChange={(e) => set('pais_destino_id', e.target.value)} style={inp}><option value="">—</option>{paises.map((o: any) => <option key={o.value ?? o.id} value={o.value ?? o.id}>{o.label ?? o.nome_pt ?? o.nome}</option>)}</select></label></div>}
+            <div style={{ gridColumn: 'span 6' }}><label style={lbl}>Aduana despacho<input value={f.aduana_despacho} onChange={(e) => set('aduana_despacho', e.target.value)} style={inp} /></label></div>
+            <div style={{ gridColumn: 'span 6' }}><label style={lbl}>Aduana saída<input value={f.aduana_saida} onChange={(e) => set('aduana_saida', e.target.value)} style={inp} /></label></div>
           </div>
         )}
         {tab === 'transp' && (
@@ -677,6 +664,9 @@ function ProcessoEditModal({ proc, onClose, onSaved }: { proc: any; onClose: () 
               style={{ ...inp, height: 'auto', padding: '10px 12px', resize: 'vertical', fontFamily: mono, fontSize: 13, lineHeight: 1.55 }} />
           </div>
         )}
+      </div>
+
+      </div>
       </div>
 
       {/* Rodapé: totais com desconto */}
