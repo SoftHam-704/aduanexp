@@ -50,9 +50,11 @@ Ao lado, o aviso: *“O Portal é consultado toda manhã às 06:30 · para ver a
 | **CRTs sem DU-E** | CRTs com NF-e dos últimos 30 dias que ainda não têm DU-E aqui |
 
 ### Colunas
-**CRT · NF-e · Processos · Importador · Nº DU-E · Ambiente · Situação · Valor · Registro.** Todas ordenáveis pelo cabeçalho e com largura ajustável (padrão de todo grid do sistema). Clicar na linha abre a DU-E.
+**CRT · NF-e · Processos · Importador · Nº DU-E · Alerta · Ambiente · Situação · Valor · Registro.** Todas ordenáveis pelo cabeçalho e com largura ajustável (padrão de todo grid do sistema). Clicar na linha abre a DU-E.
 
 Em validação, o selo de Situação fica **neutro** (cinza): nada ali vale perante a Receita, não pode parecer que “anda”.
+
+A coluna **Alerta** mostra o que o Portal sinalizou na última consulta: **Impedida** (impedida de embarque) e **Bloqueio** em vermelho, **Exigência** (exigência fiscal ativa) em âmbar; “—” quando não há nada. Ordenar por ela traz as mais graves para cima.
 
 ### Ações no fim de cada linha
 - **✓ Informar DU-E registrada** — aparece só se a DU-E ainda **não tem número** e está em Rascunho, Rejeitada ou Erro. Veja a seção própria abaixo.
@@ -164,16 +166,36 @@ A **situação** aparece com rótulo legível — por exemplo *Registrada*, *Car
 
 **Averbada** é o fim feliz (teal): comprova a saída do país. “Averbada com divergência” aparece em âmbar.
 
+**Faixa de alerta:** se o Portal sinalizar *impedida de embarque*, *bloqueio* ou *exigência fiscal ativa*, aparece uma faixa vermelha acima do caminho, dizendo o quê. Confira no Portal Único — o AduanExp só avisa.
+
+**Itens de uma DU-E registrada fora do AduanExp:** depois do primeiro **Consultar** (ou do **Procurar no Portal**), a tabela mostra os itens **como foram registrados no Portal** — pesos e valores declarados por quem registrou —, com o aviso *“Itens como registrados no Portal Único”*. Antes disso, a tela avisa que os itens ainda são o rascunho daqui.
+
+**Datas:** as de **desembaraço** e **averbação** vêm das datas oficiais que o Portal devolve na consulta.
+
 **Histórico** (coluna da direita): os eventos do Portal e do AduanExp, **o mais recente no topo**. Eventos gravados pelo próprio sistema ganham texto de gente — *“Retificação enviada ao Portal”*, *“Retificação recusada pelo Portal”*, *“Alterada no AduanExp — retificação ainda não enviada”*, entre outros.
 
 ### Consultar e a consulta automática
 - **Consultar** (botão no cabeçalho de DU-E registrada) pergunta ao Portal **agora** e atualiza a situação, o RUC e os eventos.
-- A tela informa que o Portal é consultado **toda manhã às 06:30**; para DU-E de teste ela diz *“Ambiente de teste — a Receita não acompanha esta DU-E”*. A consulta é feita por uma rotina **agendada no servidor** (fora do código do sistema), **só para DU-E de PRODUÇÃO**; se a atualização não vier sozinha, use **Consultar**.
+- A tela informa que o Portal é consultado **toda manhã às 06:30**; para DU-E de teste ela diz *“Ambiente de teste — a Receita não acompanha esta DU-E”*. A consulta é feita por uma rotina **agendada no servidor** (`backend/scripts/consultar-dues.ts`), **só para DU-E de PRODUÇÃO**; se a atualização não vier sozinha, use **Consultar**.
+- A DU-E **averbada** continua sendo consultada **uma vez por semana durante 30 dias** — uma exigência fiscal pode chegar depois da averbação.
+- O Portal limita os acessos **por pessoa** (a dona da chave de acesso). Se a mesma pessoa responde por mais de uma empresa, a rotina divide o limite entre elas e, se o Portal bloquear essa pessoa, para em **todas** as empresas dela naquela manhã (insistir aumenta o bloqueio: 1 h → 6 h → 24 h).
 
 > **Em ambiente de validação o número NÃO entra no processo.** O painel não conta o processo como exportado e o MIC não imprime a DU-E de teste no campo 36. O número fica visível na tela da DU-E. Só DU-E de **produção** é espelhada no processo.
 
 ## Informar uma DU-E registrada pelo despachante
-Quando quem registrou foi o despachante (ou você, direto no Portal), use o ícone **✓ “Informar DU-E registrada”** na linha da lista. Abre a janela com:
+Quando quem registrou foi o despachante (ou você, direto no Portal), use o ícone **✓ “Informar DU-E registrada”** na linha da lista. A janela tem dois caminhos.
+
+### 1º — Procurar no Portal (automático)
+Clique em **Procurar no Portal**. O sistema pergunta ao Portal Único pela chave da **NF-e** desta DU-E e, se achar a DU-E, confere se as NF-e de lá são **exatamente** as daqui. Só então traz para o sistema: número, RUC, situação, canal, eventos e itens como registrados. Usa o **ambiente configurado** em Configurações › DU-E (em produção, o número vai para o processo, o Hub e o MIC).
+
+Quando **não** traz nada, a janela explica por quê:
+- *não tem DU-E com esta NF-e* — se foi registrada há pouco, tente de novo em alguns minutos;
+- *mais de uma DU-E com esta NF-e* — o número mais provável é preenchido abaixo; confira e use o caminho manual;
+- *a DU-E está cancelada* — nada é trazido;
+- *as NF-e não são as mesmas deste rascunho* — confira o rascunho (faltou ou sobrou nota) ou use o caminho manual.
+
+### 2º — Informar à mão
+Abaixo, em **“Ou informe o número à mão”**:
 
 - **Número da DU-E** (obrigatório; ex.: `26BR0000000000`, em maiúsculas, até 20 caracteres);
 - **Data do registro (opcional)**;
@@ -262,8 +284,10 @@ Em **validação** basta a chave da empresa. Em **produção**, que vale perante
 
 **Retificar não aparece.** A DU-E foi registrada fora do AduanExp, está cancelada ou ainda sem RUC (use **Consultar**).
 
+**“Os pesos da DU-E não batem com os do processo.”** Se a DU-E foi registrada fora, o que vale é o que foi declarado no Portal (quem registrou pode ter remanejado pesos entre itens). Depois do **Consultar**, a tela mostra os itens do Portal — compare por eles, não pelo rascunho.
+
 ---
 
-**Evidência:** `E2` — rótulos, regras e fluxos conferidos no código-fonte em 26/11/2026 (`DuePage.tsx`, `DueWizard.tsx`, `dueVisual.tsx`, `ConfiguracoesPage.tsx`, `due.controller.ts`, `due-peso.ts`, `due.routes.ts`). **Não** foi dirigido ao vivo. Limites desta revisão: (1) a rotina das **06:30** está descrita na tela, mas **não foi localizada no código do servidor**; (2) regras e prazos do Portal Único/Siscomex não foram confirmados aqui e **não** entram neste capítulo — consulte o manual oficial do Portal.
+**Evidência:** `E2` — rótulos, regras e fluxos conferidos no código-fonte em 26/11/2026 (`DuePage.tsx`, `DueWizard.tsx`, `dueVisual.tsx`, `ConfiguracoesPage.tsx`, `due.controller.ts`, `due-peso.ts`, `due.routes.ts`, `backend/scripts/consultar-dues.ts`). **Não** foi dirigido ao vivo. **Atualização de 26/11/2026 (tarde):** coluna Alerta, faixa de alerta, itens do Portal, datas oficiais, consulta das averbadas, limite por pessoa e **Procurar no Portal** — `E2`/`E3` em teste (Portal simulado e a forma real de uma DU-E averbada da Colorado); ainda não usados em operação. Limites desta revisão: (1) a rotina das **06:30** roda por agendamento no servidor (`consultar-dues.ts`); (2) regras e prazos do Portal Único/Siscomex não foram confirmados aqui e **não** entram neste capítulo — consulte o manual oficial do Portal.
 
 ⬅️ Anterior: [Chaveamento de Notas](11-chaveamento.md)  ·  ➡️ Próximo: [MDF-e](13-mdfe.md)

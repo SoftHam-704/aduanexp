@@ -100,6 +100,18 @@ carimba nele:
 trânsito carimba na **entrada** e na **saída**. São 6 quadros de assinatura ao todo. O verso é o
 mesmo para o MIC com carga e para os dois enlastres.
 
+## Situação do MIC no Portal Único
+Na lista de MIC, o ícone de **globo** (“Situação no Portal Único”) consulta **agora** o MIC no Portal da Receita (módulo CCT) e abre uma janela com:
+
+- a **situação** lá (por exemplo *Manifestado*, *Concluído*);
+- o **RUT**, a data de emissão, o **CNPJ do transportador**, o **condutor** e as placas do **cavalo** e do **reboque/semi**.
+
+Se algo no Portal for diferente deste MIC — **placa do cavalo**, **reboque/semi**, **documento do condutor titular** ou **CNPJ do transportador** — aparece um aviso âmbar com *“aqui X · no Portal Y”*. Diferença só de pontuação ou maiúscula (placa com hífen, CNPJ com pontos) não conta. Campo **vazio aqui** não é comparado — por isso vale preencher o documento do condutor.
+
+> Quem registra o MIC no Portal é o **transportador**. Divergência não é erro do sistema: é sinal para conferir com ele qual está certo.
+
+Se o Portal não encontrar o MIC (número + data de emissão), a janela diz isso — é normal enquanto o transportador ainda não registrou. A consulta **não grava nada** (nem aqui nem no Portal) e usa a mesma **chave de acesso de produção** cadastrada em Configurações › DU-E.
+
 ## Depois do MIC
 Os MICs são agrupados num **CRT** (a Carta de Porte). Veja o capítulo [CRT](07-crt.md).
 
@@ -108,6 +120,8 @@ Os MICs são agrupados num **CRT** (a Carta de Porte). Veja o capítulo [CRT](07
 **Nível de evidência: `E3`** — dirigido ao vivo no tenant `softhamdev` em 01/08/2026: dois MICs gravados (`BR000000001` com 2 notas e `BR000000002` com 1 nota), ambos abaixo do limite de peso.
 
 ⚠️ **Ainda não dirigido:** as impressões (MIC, Enlastre e Enlastre em branco) permanecem em `E2` — descritas a partir do código e dos modelos oficiais, não vistas na tela. A especificação campo a campo está em `docs/IMPRESSAO_MIC_CRT.md`.
+
+**Situação no Portal (26/11/2026):** `E2`/`E3` — a consulta ao CCT foi testada ao vivo com o perfil da exportadora (HTTP 200, MIC real "Concluído") e a comparação conferida contra esse resultado real (0 divergências); o botão na tela ainda não foi usado em operação.
 
 ---
 
