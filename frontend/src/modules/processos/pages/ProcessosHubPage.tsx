@@ -1836,7 +1836,7 @@ export function ProcessosHubPage() {
       {/* Hero — identidade nova: fios, grade de pontos e "+" (estáticos). Mesmos controles de sempre. */}
       <div className="id-hero" style={{ padding: '16px 28px' }}>
         <FundoHero />
-        <div style={{ maxWidth: 1560, margin: '0 auto', display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
           <div style={{ minWidth: 0 }}>
             <div className="id-sobretitulo" style={{ letterSpacing: '.16em' }}>Memorando → Processo</div>
             <h1 style={{ margin: '2px 0 0', fontSize: 26, fontWeight: 700, color: '#fff', fontFamily: titulo, letterSpacing: '-.01em', whiteSpace: 'nowrap' }}>Processos <span style={{ fontWeight: 400, fontSize: 18, color: 'var(--id-texto-2)' }}>de Exportação</span></h1>
@@ -1866,7 +1866,7 @@ export function ProcessosHubPage() {
       </div>
 
       {/* Corpo master-detail */}
-      <div style={{ flex: 1, minHeight: 0, width: '100%', maxWidth: 1560, margin: '0 auto', padding: 18, boxSizing: 'border-box', display: 'flex', gap: 16, alignItems: 'stretch', overflow: 'hidden' }}>
+      <div style={{ flex: 1, minHeight: 0, width: '100%', padding: '18px 28px', boxSizing: 'border-box', display: 'flex', gap: 16, alignItems: 'stretch', overflow: 'hidden' }}>
         {/* Rail Memorandos */}
         <div className="id-cartao" style={{ flex: '0 0 300px', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
           <div style={{ padding: '11px 14px', borderBottom: `1px solid ${G.border}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
