@@ -577,7 +577,7 @@ export async function listPendentesEmissao(req: Request, res: Response, next: Ne
   try {
     const db = req.db!;
     const r = await db.query(`
-      SELECT p.id, p.numero, p.numero_nota, p.data, p.total_nota,
+      SELECT p.id, p.numero, p.numero_nota, p.data, p.total_nota, p.memorando_id,
              m.referencia AS memorando_ref, f.nome AS fornecedor_nome,
              c.razao_social AS cliente_nome, cor.nome AS corredor_nome,
              (SELECT count(*) FROM itens_processo i WHERE i.processo_id = p.id)::int AS itens

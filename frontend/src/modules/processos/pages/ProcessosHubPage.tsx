@@ -1700,6 +1700,44 @@ const DOC_PARA_QUE: Record<string, string> = {
   CONHEC_AQUAV: 'Conhecimento de Transporte Aquaviário — equivale ao CRT, mas para a hidrovia (corredor fluvial).',
 };
 
+/** Tela inicial (nenhum memorando selecionado): em vez de um cartão vazio, a fila "precisa de você" —
+ *  os processos que já têm itens e ainda não têm NF-e de exportação. Clicar abre o processo direto. */
+function InicioProcessos({ onAbrir, onFila }: { onAbrir: (r: any) => void; onFila: () => void }) {
+  const [rows, setRows] = useState<any[] | null>(null);
+  useEffect(() => { api.get('/processos/pendentes-emissao').then((r) => setRows(r.data.data || [])).catch(() => setRows([])); }, []);
+  return (
+    <div className="id-cartao" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+      <div style={{ flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '14px 18px', borderBottom: `1px solid ${G.border}` }}>
+        <div>
+          <div style={{ fontSize: 18, fontWeight: 700, color: G.text, fontFamily: titulo }}>Precisa de você</div>
+          <div style={{ fontSize: 12.5, color: G.subtle }}>
+            {rows === null ? 'Carregando…' : rows.length ? `${rows.length} processo${rows.length > 1 ? 's' : ''} com itens, esperando a NF-e de exportação` : 'Nada esperando emissão agora.'}
+          </div>
+        </div>
+        <button onClick={onFila} style={{ ...btnSec, padding: '8px 14px' }}><Ico d={I.ship} size={14} /> Fila de Emissão</button>
+      </div>
+      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+        {rows !== null && rows.length === 0 && (
+          <div style={{ padding: 48, textAlign: 'center', color: G.subtle, fontSize: 13 }}>
+            <Ico d={I.check} size={28} color={G.green} />
+            <div style={{ marginTop: 10 }}>Tudo emitido. Escolha um memorando à esquerda para ver seus processos.</div>
+          </div>
+        )}
+        {(rows || []).map((r) => (
+          <button key={r.id} type="button" onClick={() => onAbrir(r)} className="id-menu-item" style={{ display: 'grid', gridTemplateColumns: '84px minmax(0,1.2fr) minmax(0,1.2fr) 150px 60px 120px', gap: 12, alignItems: 'center', padding: '11px 18px', borderRadius: 0, borderBottom: `1px solid ${G.hairline}`, fontSize: 13 }}>
+            <span style={{ fontFamily: mono, fontWeight: 700 }}>{r.memorando_ref}</span>
+            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: G.muted }} title={r.fornecedor_nome}>{r.fornecedor_nome}</span>
+            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: 600 }} title={r.cliente_nome}>{r.cliente_nome}</span>
+            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: G.subtle, fontSize: 12.5 }}>{r.corredor_nome || '—'}</span>
+            <span style={{ color: G.subtle, fontSize: 12.5 }}>{r.itens} it.</span>
+            <span style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{fmtBRL(r.total_nota)}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function ProcessosHubPage() {
   const [ano, setAno] = useState(new Date().getFullYear());
   const [q, setQ] = useState('');
@@ -1724,6 +1762,7 @@ export function ProcessosHubPage() {
   // Fila de emissão (06/10/2026) — pedido do Amarildo: 14 notas de fornecedores diferentes
   // num dia, sem trocar de memorando a cada uma.
   const [fila, setFila] = useState(false);
+  const abrirRef = useRef<string | null>(null); // processo a abrir assim que a lista do memorando carregar
   const [fornecedores, setFornecedores] = useState<Opt[]>([]); const [clientes, setClientes] = useState<Opt[]>([]); const [corredores, setCorredores] = useState<any[]>([]); const [incoterms, setIncoterms] = useState<Opt[]>([]); const [funcionarios, setFuncionarios] = useState<any[]>([]);
 
   function loadMemos() {
@@ -1746,7 +1785,7 @@ export function ProcessosHubPage() {
   useEffect(() => {
     if (!selMemo) { setProcs([]); return; }
     setLoadingP(true); setSelProc(null); setProc(null);
-    api.get('/processos', { params: { memorando_id: selMemo.id } }).then((r) => setProcs(r.data.data || [])).catch(() => {}).finally(() => setLoadingP(false));
+    api.get('/processos', { params: { memorando_id: selMemo.id } }).then((r) => { setProcs(r.data.data || []); if (abrirRef.current) { setSelProc(abrirRef.current); abrirRef.current = null; } }).catch(() => {}).finally(() => setLoadingP(false));
   }, [selMemo]);
   useEffect(() => { if (!selProc) { setProc(null); return; } api.get(`/processos/${selProc}`).then((r) => setProc(r.data.data)).catch(() => {}); }, [selProc]);
 
@@ -1842,9 +1881,11 @@ export function ProcessosHubPage() {
         {/* Main */}
         <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 16, overflow: 'hidden' }}>
           {!selMemo ? (
-            <div className="id-cartao id-sup-meiotom" style={{ padding: 60, textAlign: 'center', color: G.subtle }}>
-              <Ico d={I.doc} size={30} color={G.subtle} /><div style={{ marginTop: 10, fontSize: 13 }}>Selecione um memorando à esquerda para ver seus processos.</div>
-            </div>
+            <InicioProcessos onFila={() => setFila(true)} onAbrir={(r) => {
+              abrirRef.current = r.id;
+              const m = memos.find((x) => x.id === r.memorando_id);
+              setSelMemo(m || { id: r.memorando_id, referencia: r.memorando_ref, fornecedor_nome: r.fornecedor_nome });
+            }} />
           ) : (
             <>
               {/* Processos do memorando — oculto quando um processo está aberto (detalhe) ou em criação (modal) */}
@@ -2023,7 +2064,7 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
   const bloqueadoFiscal = !!proc.bloqueado_fiscal;
   const tituloBloqueado = 'Processo com NF-e de exportação autorizada não pode ter itens ou consumo alterados. Cancele a NF-e antes.';
   async function excluir() { if (!confirm(`Excluir o processo nº ${proc.numero}?`)) return; try { await api.delete(`/processos/${proc.id}`); onDeleted(); } catch (e: any) { alert(e?.response?.data?.message || 'Erro'); } }
-  const info = (label: string, val: any) => <div style={{ minWidth: 0 }}><div style={{ fontSize: 12, fontWeight: 600, color: 'var(--id-texto-3)', textTransform: 'uppercase', letterSpacing: '.06em' }}>{label}</div><div style={{ fontSize: 13.5, color: 'var(--id-forte)', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={typeof val === 'string' ? val : undefined}>{val || '—'}</div></div>;
+  const info = (label: string, val: any, quebra = false) => <div style={{ minWidth: 0 }}><div style={{ fontSize: 12, fontWeight: 600, color: 'var(--id-texto-3)', textTransform: 'uppercase', letterSpacing: '.06em' }}>{label}</div><div style={{ fontSize: 13.5, color: 'var(--id-forte)', fontWeight: 600, ...(quebra ? { whiteSpace: 'normal', wordBreak: 'break-word' } : { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }) }} title={typeof val === 'string' ? val : undefined}>{val || '—'}</div></div>;
   // checklist na ordem operacional do fluxo
   const checklist = [...(proc.checklist || [])].sort((a: any, b: any) => {
     const ia = DOC_ORDEM.indexOf(a.codigo), ib = DOC_ORDEM.indexOf(b.codigo);
@@ -2075,7 +2116,7 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
             Antes era uma faixa azul de largura inteira com 9–10 campos miúdos — parecia banner e empurrava os itens. */}
         <div style={{ display: 'flex', gap: 12, alignItems: 'stretch', marginBottom: 10, flex: 'none' }}>
           <div className="id-cartao" style={{ flex: 1, minWidth: 0, display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '10px 18px', padding: '12px 16px' }}>
-            {info('Corredor', proc.corredor_nome)}
+            {info('Corredor', proc.corredor_nome, true)}
             {info('Modal', proc.modal)}
             {info('Incoterm', proc.incoterm)}
             {info('País destino', proc.pais_destino)}
@@ -2088,7 +2129,7 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
             <div className="id-meiatinta" style={{ width: '70%' }} />
             <div style={{ fontSize: 13, fontWeight: 600, position: 'relative' }}>Total da nota</div>
             <div style={{ fontFamily: titulo, fontSize: 28, fontWeight: 700, lineHeight: 1.1, color: '#fff', letterSpacing: '-.01em', position: 'relative' }}>{fmtBRL(proc.total_nota)}</div>
-            {proc.numero_nota && <div style={{ fontSize: 12.5, position: 'relative' }}>NF-e nº {proc.numero_nota}</div>}
+            <div style={{ fontSize: 12.5, position: 'relative' }}>{proc.numero_nota ? `NF-e nº ${proc.numero_nota}` : 'NF-e ainda não emitida'}</div>
           </div>
         </div>
 
@@ -2099,7 +2140,7 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
           <div title="Círculo cheio = pronto · vazio = pendente · * = obrigatório. Passe o mouse em cada documento para ver o que ele é." style={{ fontSize: 12, fontWeight: 700, color: G.text, textTransform: 'uppercase', letterSpacing: '.06em', marginBottom: 8 }}>Documentos exigidos {proc.corredor_nome ? `· ${proc.corredor_nome}` : ''}</div>
           {checklist.length > 0 && <div style={{ fontSize: 12, color: G.subtle }}>Obrigatórios prontos: <b style={{ color: feitosObr === totalObr && totalObr > 0 ? G.green : G.mustard }}>{feitosObr}/{totalObr}</b></div>}
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(172px, 1fr))', gap: 6 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(132px, 1fr))', gap: 6 }}>
           {checklist.length === 0 && <div style={{ fontSize: 12, color: G.subtle }}>Defina um corredor no processo para gerar a lista de documentos.</div>}
           {checklist.map((d: any) => {
             const st = docInfo(d.codigo); const feito = !!st?.feito; const auto = !!st?.auto;
