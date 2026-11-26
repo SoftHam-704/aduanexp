@@ -476,7 +476,7 @@ export async function getMicPrint(req: Request, res: Response, next: NextFunctio
       WHERE m.id = $1`, [id])).rows[0];
     if (!m) { res.status(404).json({ success: false, message: 'MIC não encontrado.' }); return; }
     const veics = (await db.query(`
-      SELECT mv.papel, mv.placa, mv.marca, mv.ano, v.renavam, v.capacidade, v.tipo,
+      SELECT mv.papel, mv.placa, mv.marca, mv.ano, v.renavam, v.chassi, v.capacidade, v.tipo,
              v.proprietario_nome, v.proprietario_cpf_cnpj, v.proprietario_cidade, v.proprietario_uf, v.proprietario_pais
       FROM mic_veiculos mv LEFT JOIN veiculos v ON v.id = mv.veiculo_id WHERE mv.mic_id = $1`, [id])).rows;
     // O MIC copia nome/documento do motorista no momento da emissão (mic_motoristas), mas o
@@ -523,7 +523,15 @@ export async function getMicPrint(req: Request, res: Response, next: NextFunctio
     const titular = motos.find((x: any) => x.papel === 'titular') || {};
     const enLast = motos.find((x: any) => x.papel === 'en_lastre') || {};
     const trCidUF = [m.tr_cidade, m.tr_uf].filter(Boolean).join(' - ') + (m.tr_cidade || m.tr_uf ? ' / BRASIL' : '');
-    const marcaNum = (v: any) => [v.marca, v.renavam].filter(Boolean).join(' - ');
+    // Campo 12 "Marca e número": o NÚMERO é o chassi (26/11/2026 — Rubens/Aquidaban: "não está aparecendo o
+    // número do chassi das placas"). Cosmos e Aquidaban sempre guardaram o chassi colado na marca e não têm
+    // renavam; a Colorado usa o renavam. Ordem: chassi (campo próprio, criado para o CCT) → renavam. Se a
+    // marca do MIC já traz o número (cadastro antigo com o chassi colado), não repete.
+    const marcaNum = (v: any) => {
+      const num = String(v.chassi || v.renavam || '').trim();
+      const marca = String(v.marca || '').trim();
+      return marca && num && marca.toUpperCase().includes(num.toUpperCase()) ? marca : [marca, num].filter(Boolean).join(' - ');
+    };
     const propCid = (v: any) => [v.proprietario_cidade, v.proprietario_uf, v.proprietario_pais].filter(Boolean).join('/');
     const dataFmt = (d: any) => (d ? new Date(d).toLocaleDateString('pt-BR') : '');
     // EN LASTRE = viagem de retorno com o veículo VAZIO (sem carga): motorista de volta,
