@@ -106,7 +106,9 @@ Na lista de MIC, o ícone de **globo** (“Situação no Portal Único”) consu
 - a **situação** lá (por exemplo *Manifestado*, *Concluído*);
 - o **RUT**, a data de emissão, o **CNPJ do transportador**, o **condutor** e as placas do **cavalo** e do **reboque/semi**.
 
-Se algo no Portal for diferente deste MIC — **placa do cavalo**, **reboque/semi**, **documento do condutor titular** ou **CNPJ do transportador** — aparece um aviso âmbar com *“aqui X · no Portal Y”*. Diferença só de pontuação ou maiúscula (placa com hífen, CNPJ com pontos) não conta. Campo **vazio aqui** não é comparado — por isso vale preencher o documento do condutor.
+Se algo no Portal for diferente deste MIC — **placa do cavalo** (vale também o **caminhão substituto**), **reboque/semi**, **documento do condutor titular** (comparado com o documento do MIC **e** com o CPF e a cédula/RG do cadastro do motorista) ou **CNPJ do transportador** — aparece um aviso âmbar com *“aqui X · no Portal Y”*. Diferença só de pontuação ou maiúscula (placa com hífen, CNPJ com pontos) não conta.
+
+O que **não** deu para comparar (campo vazio neste MIC ou no Portal) aparece numa linha à parte — *“Não comparado: …”* — em vez de o sistema dizer que “tudo confere”. Por isso vale manter o cadastro do motorista com CPF e cédula.
 
 > Quem registra o MIC no Portal é o **transportador**. Divergência não é erro do sistema: é sinal para conferir com ele qual está certo.
 

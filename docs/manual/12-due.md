@@ -190,9 +190,9 @@ Clique em **Procurar no Portal**. O sistema pergunta ao Portal Único pela chave
 
 Quando **não** traz nada, a janela explica por quê:
 - *não tem DU-E com esta NF-e* — se foi registrada há pouco, tente de novo em alguns minutos;
-- *mais de uma DU-E com esta NF-e* — o número mais provável é preenchido abaixo; confira e use o caminho manual;
+- *mais de uma DU-E com esta NF-e* (por exemplo, uma cancelada e a refeita) — confira no Portal qual é a válida e digite o número no caminho manual (o sistema **não** preenche, de propósito);
 - *a DU-E está cancelada* — nada é trazido;
-- *as NF-e não são as mesmas deste rascunho* — confira o rascunho (faltou ou sobrou nota) ou use o caminho manual.
+- *as NF-e não são as mesmas deste rascunho* — confira o rascunho (faltou ou sobrou nota); nada é preenchido.
 
 ### 2º — Informar à mão
 Abaixo, em **“Ou informe o número à mão”**:
