@@ -1702,35 +1702,49 @@ const DOC_PARA_QUE: Record<string, string> = {
 
 /** Tela inicial (nenhum memorando selecionado): em vez de um cartão vazio, a fila "precisa de você" —
  *  os processos que já têm itens e ainda não têm NF-e de exportação. Clicar abre o processo direto. */
-function InicioProcessos({ onAbrir, onFila }: { onAbrir: (r: any) => void; onFila: () => void }) {
+function InicioProcessos({ memos, onAbrir, onAbrirMemo, onFila }: { memos: any[]; onAbrir: (r: any) => void; onAbrirMemo: (m: any) => void; onFila: () => void }) {
   const [rows, setRows] = useState<any[] | null>(null);
   useEffect(() => { api.get('/processos/pendentes-emissao').then((r) => setRows(r.data.data || [])).catch(() => setRows([])); }, []);
+  const linha: React.CSSProperties = { alignItems: 'center', gap: 12, padding: '11px 18px', borderRadius: 0, borderBottom: `1px solid ${G.hairline}`, fontSize: 13 };
+  const corta: React.CSSProperties = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
   return (
     <div className="id-cartao" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      <div style={{ flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '14px 18px', borderBottom: `1px solid ${G.border}` }}>
-        <div>
-          <div style={{ fontSize: 18, fontWeight: 700, color: G.text, fontFamily: titulo }}>Precisa de você</div>
-          <div style={{ fontSize: 12.5, color: G.subtle }}>
-            {rows === null ? 'Carregando…' : rows.length ? `${rows.length} processo${rows.length > 1 ? 's' : ''} com itens, esperando a NF-e de exportação` : 'Nada esperando emissão agora.'}
-          </div>
-        </div>
-        <button onClick={onFila} style={{ ...btnSec, padding: '8px 14px' }}><Ico d={I.ship} size={14} /> Fila de Emissão</button>
-      </div>
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-        {rows !== null && rows.length === 0 && (
-          <div style={{ padding: 48, textAlign: 'center', color: G.subtle, fontSize: 13 }}>
-            <Ico d={I.check} size={28} color={G.green} />
-            <div style={{ marginTop: 10 }}>Tudo emitido. Escolha um memorando à esquerda para ver seus processos.</div>
+        {rows && rows.length > 0 && (<>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '14px 18px', borderBottom: `1px solid ${G.border}` }}>
+            <div>
+              <div style={{ fontSize: 18, fontWeight: 700, color: G.text, fontFamily: titulo }}>Precisa de você</div>
+              <div style={{ fontSize: 12.5, color: G.subtle }}>{rows.length} processo{rows.length > 1 ? 's' : ''} com itens, esperando a NF-e de exportação</div>
+            </div>
+            <button onClick={onFila} style={{ ...btnSec, padding: '8px 14px' }}><Ico d={I.ship} size={14} /> Fila de Emissão</button>
           </div>
-        )}
-        {(rows || []).map((r) => (
-          <button key={r.id} type="button" onClick={() => onAbrir(r)} className="id-menu-item" style={{ display: 'grid', gridTemplateColumns: '84px minmax(0,1.2fr) minmax(0,1.2fr) 150px 60px 120px', gap: 12, alignItems: 'center', padding: '11px 18px', borderRadius: 0, borderBottom: `1px solid ${G.hairline}`, fontSize: 13 }}>
-            <span style={{ fontFamily: mono, fontWeight: 700 }}>{r.memorando_ref}</span>
-            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: G.muted }} title={r.fornecedor_nome}>{r.fornecedor_nome}</span>
-            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: 600 }} title={r.cliente_nome}>{r.cliente_nome}</span>
-            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: G.subtle, fontSize: 12.5 }}>{r.corredor_nome || '—'}</span>
-            <span style={{ color: G.subtle, fontSize: 12.5 }}>{r.itens} it.</span>
-            <span style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{fmtBRL(r.total_nota)}</span>
+          {rows.map((r) => (
+            <button key={r.id} type="button" onClick={() => onAbrir(r)} className="id-menu-item" style={{ ...linha, display: 'grid', gridTemplateColumns: '84px minmax(0,1.2fr) minmax(0,1.2fr) 150px 60px 120px' }}>
+              <span style={{ fontFamily: mono, fontWeight: 700 }}>{r.memorando_ref}</span>
+              <span style={{ ...corta, color: G.muted }} title={r.fornecedor_nome}>{r.fornecedor_nome}</span>
+              <span style={{ ...corta, fontWeight: 600 }} title={r.cliente_nome}>{r.cliente_nome}</span>
+              <span style={{ ...corta, color: G.subtle, fontSize: 12.5 }}>{r.corredor_nome || '—'}</span>
+              <span style={{ color: G.subtle, fontSize: 12.5 }}>{r.itens} it.</span>
+              <span style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{fmtBRL(r.total_nota)}</span>
+            </button>
+          ))}
+        </>)}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '14px 18px', borderBottom: `1px solid ${G.border}`, borderTop: rows && rows.length > 0 ? `1px solid ${G.border}` : 'none' }}>
+          <div>
+            <div style={{ fontSize: 18, fontWeight: 700, color: G.text, fontFamily: titulo }}>Memorandos</div>
+            <div style={{ fontSize: 12.5, color: G.subtle }}>
+              {rows === null ? 'Carregando…' : rows.length === 0 ? 'Nenhum processo esperando NF-e — tudo em dia. Escolha um memorando para abrir.' : 'Escolha um memorando para ver os processos.'}
+            </div>
+          </div>
+          {rows && rows.length === 0 && <button onClick={onFila} style={{ ...btnSec, padding: '8px 14px' }}><Ico d={I.ship} size={14} /> Fila de Emissão</button>}
+        </div>
+        {memos.map((m) => (
+          <button key={m.id} type="button" onClick={() => onAbrirMemo(m)} className="id-menu-item" style={{ ...linha, display: 'grid', gridTemplateColumns: '84px 92px minmax(0,1fr) 72px 130px' }}>
+            <span style={{ fontFamily: mono, fontWeight: 700 }}>{m.referencia}</span>
+            <span style={{ color: G.subtle, fontSize: 12.5 }}>{dBR(m.data)}</span>
+            <span style={{ ...corta, fontWeight: 600 }} title={m.fornecedor_nome}>{m.fornecedor_nome}</span>
+            <span className="id-situ id-situ--neutra" style={{ height: 22, justifySelf: 'start' }}>{m.processos} proc.</span>
+            <span style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{Number(m.valor) > 0 ? fmtBRL(m.valor) : '—'}</span>
           </button>
         ))}
       </div>
@@ -1881,7 +1895,7 @@ export function ProcessosHubPage() {
         {/* Main */}
         <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 16, overflow: 'hidden' }}>
           {!selMemo ? (
-            <InicioProcessos onFila={() => setFila(true)} onAbrir={(r) => {
+            <InicioProcessos memos={memos} onAbrirMemo={setSelMemo} onFila={() => setFila(true)} onAbrir={(r) => {
               abrirRef.current = r.id;
               const m = memos.find((x) => x.id === r.memorando_id);
               setSelMemo(m || { id: r.memorando_id, referencia: r.memorando_ref, fornecedor_nome: r.fornecedor_nome });
@@ -2155,7 +2169,7 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
                 </div>
                 {/* Ação compacta à direita */}
                 {auto ? (
-                  <span style={{ fontSize: 12, color: G.subtle, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.04em', flexShrink: 0 }}>{feito ? 'emitido' : 'auto'}</span>
+                  <span style={{ fontSize: 12, color: G.subtle, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.04em', flexShrink: 0 }}>{feito ? '' : 'auto'}</span>
                 ) : feito ? (
                   <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
                     {st.tem_arquivo && <button title="Ver anexo" onClick={() => verAnexo(d.codigo)} style={{ ...iconBtn, color: G.cyan }}><Ico d={I.file} size={14} /></button>}
@@ -2163,7 +2177,7 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
                     <button title="Remover marcação" onClick={() => desmarcar(d.codigo, d.sigla)} style={{ ...iconBtn, color: G.red }}><Ico d={I.x} size={14} /></button>
                   </div>
                 ) : (
-                  <button title="Marcar como pronto" onClick={() => setMarcarDoc({ ...d, status: st })} style={{ background: 'none', border: '1px solid var(--id-contorno)', color: G.text, cursor: 'pointer', fontSize: 12, fontWeight: 600, padding: '1px 8px', borderRadius: 99, flexShrink: 0 }}>Marcar</button>
+                  <button title="Marcar como pronto" onClick={() => setMarcarDoc({ ...d, status: st })} aria-label={`Marcar ${d.sigla} como pronto`} style={{ background: 'none', border: '1px solid var(--id-contorno)', color: G.text, cursor: 'pointer', fontSize: 14, lineHeight: 1, fontWeight: 600, width: 22, height: 22, borderRadius: 99, flexShrink: 0 }}>+</button>
                 )}
               </div>
             );
