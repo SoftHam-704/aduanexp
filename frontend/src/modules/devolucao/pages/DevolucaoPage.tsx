@@ -262,7 +262,7 @@ function Editor({ id, onClose, onSaved, onDanfe }: { id?: string; onClose: () =>
   };
 
   // ── Composição EXATA da nota (18/08: o rodapé mostrava só mercadoria + ST e omitia o IPI
-  //    devolvido — número plausível e errado. A SEFAZ valida vNF = vProd + vOutro + vIPIDevol.)
+  //    devolvido — número plausível e errado. A SEFAZ valida vNF = vProd + vST + vIPIDevol (a ST vai nos campos de ST, não em vOutro).)
   const selecionados = items.filter((i) => i.sel && Number(i.qtd) > 0);
   const frac = (i: any) => (Number(i.quantidade) ? Number(i.qtd) / Number(i.quantidade) : 0);
   const vMerc = selecionados.reduce((a, i) => a + Number(i.valor_total || 0) * frac(i), 0);
@@ -598,7 +598,7 @@ function Editor({ id, onClose, onSaved, onDanfe }: { id?: string; onClose: () =>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 22, alignItems: 'flex-end' }}>
                   <Linha t="Mercadoria (vProd)" v={vMerc} />
                   <Op>+</Op>
-                  <Linha t="ST retida (vOutro)" v={vST} cor={vST > 0 ? G.mustard : undefined} />
+                  <Linha t="ST retida (vST)" v={vST} cor={vST > 0 ? G.mustard : undefined} />
                   <Op>+</Op>
                   <Linha t="IPI devolvido" v={vIPI} cor={vIPI > 0 ? G.mustard : undefined} />
                   <Op>=</Op>
@@ -619,9 +619,10 @@ function Editor({ id, onClose, onSaved, onDanfe }: { id?: string; onClose: () =>
                   </div>
                 </div>
                 <div style={{ fontSize: 11, color: G.subtle, lineHeight: 1.55, marginTop: 12, paddingTop: 10, borderTop: `1px solid ${G.hairline}` }}>
-                  O ICMS-ST retido não é reproduzido nos campos de ST: entra em outras despesas e é declarado
-                  ao fisco no texto da nota (RICMS/2000 art. 127 §5º). O IPI devolvido vai no grupo próprio e
-                  compõe o total — é a fórmula que a SEFAZ confere (rejeição 610).
+                  O ICMS-ST retido é reproduzido nos campos de ST da nota (base, alíquota e valor), com o CST da
+                  origem preservado — o total é o mesmo, muda só a classificação. O IPI devolvido vai no grupo
+                  próprio e compõe o total (vNF = vProd + vST + IPI devolvido) — é a fórmula que a SEFAZ confere
+                  (rejeição 610).
                 </div>
               </div>
             </>

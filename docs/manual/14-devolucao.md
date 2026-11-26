@@ -67,9 +67,9 @@ Colunas: **Nº NF-e**, **Data**, **Fornecedor (destinatário)**, **Nota devolvid
 Ícones por linha: **Conferir DANFE** (sempre), e — enquanto **não** autorizada — **Editar rascunho**, **Emitir NF-e** e **Descartar rascunho**.
 
 ### Composição da NF-e de devolução
-O rodapé mostra exatamente o que será validado: **Mercadoria (vProd) + ST retida (vOutro) + IPI devolvido = Total da nota (vNF)**, e quantos itens (ex.: *3 de 5 itens*). Em **devolução total**, a tela confirma **"✓ bate com o total da origem"** ou avisa **"⚠ devolução total, mas difere da origem em R$ …"**.
+O rodapé mostra exatamente o que será validado: **Mercadoria (vProd) + ST retida (vST) + IPI devolvido = Total da nota (vNF)**, e quantos itens (ex.: *3 de 5 itens*). Em **devolução total**, a tela confirma **"✓ bate com o total da origem"** ou avisa **"⚠ devolução total, mas difere da origem em R$ …"**.
 
-> ⚠️ O texto de apoio dessa tela ainda diz que a ST entra em "outras despesas". O código de emissão foi **corrigido em 31/08/2026**: a ST vai **nos campos de ST** do ICMS (com o CST da origem), e o total não muda. O rodapé da tela não foi atualizado — vale o que está no DANFE.
+> 💡 A ST retida **vai nos campos de ST** do ICMS da nota (com o CST da origem); o total é o mesmo, muda só a classificação. O texto de apoio da tela foi corrigido em 26/11/2026 e agora diz isso.
 
 ### Avisos de conferência (em vermelho/amarelo)
 - **NF-e destinada a outro CNPJ** — *"Não se devolve mercadoria que não se comprou — confira o arquivo."*

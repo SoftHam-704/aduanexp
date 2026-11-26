@@ -596,10 +596,10 @@ export function ConfiguracoesPage() {
 
           <div style={{ ...card, opacity: 0.92 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
-              <div style={{ fontSize: 14, fontWeight: 700 }}>Central de E-mails — IMAP <span style={{ fontSize: 10.5, fontWeight: 600, color: C.info }}>· em breve</span></div>
+              <div style={{ fontSize: 14, fontWeight: 700 }}>Central de E-mails — IMAP</div>
               <button type="button" onClick={() => setMl('central_ativo', !mail.central_ativo)} style={{ padding: '6px 16px', borderRadius: 20, border: `1px solid ${mail.central_ativo ? C.accentEdge : C.border}`, background: mail.central_ativo ? C.accentSoft : 'transparent', color: mail.central_ativo ? C.accentBright : C.muted, fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}>{mail.central_ativo ? 'Central ativa' : 'Central inativa'}</button>
             </div>
-            <div style={{ fontSize: 11.5, color: C.subtle, marginBottom: 16, lineHeight: 1.5 }}>Recebimento de e-mails (caixa de entrada/saída) no sistema. Configure o IMAP aqui — a tela da central virá em seguida.</div>
+            <div style={{ fontSize: 11.5, color: C.subtle, marginBottom: 16, lineHeight: 1.5 }}>Recebimento de e-mails (caixa de entrada e histórico de saída) dentro do sistema. Configure o IMAP aqui e acompanhe em Utilitários › E-mails (abas Entrada e Saída).</div>
             <div style={grid}>
               <Field label="Servidor IMAP" span={6}><input value={mail.imap_host ?? ''} placeholder="imap.empresa.com (vazio = igual ao SMTP)" onChange={(e) => setMl('imap_host', e.target.value)} style={inputCss} /></Field>
               <Field label="Porta IMAP" span={3}><input type="number" value={mail.imap_porta ?? 993} onChange={(e) => setMl('imap_porta', Number(e.target.value) || 993)} style={{ ...inputCss, fontFamily: mono }} /></Field>

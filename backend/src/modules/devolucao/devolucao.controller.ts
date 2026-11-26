@@ -12,9 +12,11 @@ import { emitirNfe as acbrEmitir, consultarNfe as acbrConsultar, AcbrError, type
 // ainda não ligado — ver war game, Fase 4).
 //
 // Regras fiscais aplicadas (pesquisadas em fonte, ver devolucao-payload.ts):
-//   · ICMS-ST retido → vOutro + infAdFisco (RICMS/2000-SP art. 127 §5º), NUNCA vBCST/vICMSST
+//   · ICMS-ST retido → NOS CAMPOS DE ST (modBCST/vBCST/pICMSST/vICMSST), com o CST da origem — corrigido em
+//     31/08/2026 (a versão de 17/08 mandava a ST para vOutro e a nota não saía; ver devolucao-payload.ts)
 //   · IPI devolvido  → impostoDevol{pDevol, IPI.vIPIDevol} e compõe o vNF (Rej. 610/863)
-//   · NFref obrigatória, tPag 90 / vPag 0
+//   · referência à nota de origem ITEM A ITEM (det/DFeReferenciado, NT 2025.002); o NFref do cabeçalho NÃO é
+//     enviado; tPag 90 / vPag 0
 // ════════════════════════════════════════════════════════════════════════════
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
