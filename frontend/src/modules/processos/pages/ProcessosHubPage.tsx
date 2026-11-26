@@ -4,7 +4,8 @@ import { api } from '@/shared/lib/api';
 import { DanfeModal } from '../components/DanfeModal';
 import { DocsProcessoModal, type TipoDocProcesso } from '../components/DocsProcessoModal';
 import { DataGrid } from '@/shared/components/DataGrid';
-import { FundoHero, Fios } from '@/shared/components/IdentidadeFundo';
+import { Fios } from '@/shared/components/IdentidadeFundo';
+import { FotoHero } from '@/shared/components/FotoHero';
 
 // Identidade nova do AduanExp (25/11/2026 — mesma da DU-E): a página é renderizada dentro de `.id-raiz`
 // (shared/styles/identidade.css). Cor é SINAL — teal = ok, âmbar = atenção, vermelho = risco; o mostarda da
@@ -1835,7 +1836,7 @@ export function ProcessosHubPage() {
     <div className="id-raiz" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       {/* Hero — identidade nova: fios, grade de pontos e "+" (estáticos). Mesmos controles de sempre. */}
       <div className="id-hero" style={{ padding: '16px 28px' }}>
-        <FundoHero />
+        <FotoHero img="processos.webp" tom="abismo" forte />
         <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
           <div style={{ minWidth: 0 }}>
             <div className="id-sobretitulo" style={{ letterSpacing: '.16em' }}>Memorando → Processo</div>

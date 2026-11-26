@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DueDetail } from '../components/DueWizard';
-import { SeloSituacao, situacao, FundoHero, Ambiente } from '../components/dueVisual';
+import { SeloSituacao, situacao, Ambiente } from '../components/dueVisual';
+import { FotoHero } from '@/shared/components/FotoHero';
 import { DataGrid } from '@/shared/components/DataGrid';
 
 // DU-E (Declaração Única de Exportação — Siscomex Portal Único). Lista × detalhe (selectedId null = lista);
@@ -189,7 +190,7 @@ export function DuePage() {
   return (
     <div className="id-raiz" style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       <div className="id-hero" style={{ padding: '22px 32px 16px' }}>
-        <FundoHero />
+        <FotoHero img="due.webp" tom="abismo" />
         <div style={{ margin: '0 0', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 20 }}>
           <div style={{ minWidth: 0 }}>
             <div className="id-sobretitulo">Exportação · Portal Único Siscomex</div>

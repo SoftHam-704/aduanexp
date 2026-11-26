@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import type { CrudModule, CrudField } from './CrudModule';
+import { FotoHero } from '@/shared/components/FotoHero';
 
 const mono = "'IBM Plex Mono',monospace";
 const C = {
@@ -265,8 +266,7 @@ export function CrudPage({ module }: { module: CrudModule }) {
       {/* Cabeçalho — padrão RepOne v2 (Cadastro de Clientes): foto escura + degradê, sobretítulo, título grande,
           frase curta e o botão de novo à direita. Sem foto no módulo = fundo navy quadriculado. */}
       <div style={{ position: 'relative', overflow: 'hidden', flex: 'none', background: '#06243C', backgroundImage: module.heroImg ? undefined : GRID_BG, borderBottom: '1px solid rgba(255,255,255,.1)' }}>
-        {module.heroImg && <img src={`/cadastros-hero/${module.heroImg}`} alt="" aria-hidden style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center' }} />}
-        <div aria-hidden style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(6,36,60,.96) 0%, rgba(6,36,60,.7) 46%, rgba(6,36,60,.28) 100%)' }} />
+        {module.heroImg && <FotoHero img={module.heroImg} />}
         <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 14, padding: '22px 28px 16px' }}>
           <div style={{ minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontFamily: mono, fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.16em', color: 'rgba(255,255,255,.65)' }}>
