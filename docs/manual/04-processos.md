@@ -21,7 +21,7 @@ Em vez de uma área vazia, a direita mostra:
 ### Memorando selecionado
 Aparece a lista de **Processos** dele, com as colunas **Nº Processo**, **Cliente (importador)**, **Nº NF-e**, **Documentos**, **Data**, **Corredor**, **Valor** e **Status**. A coluna **Documentos** mostra **cinco marcas** por processo — **NF-e**, **Fatura**, **DU-E**, **MIC** e **CRT** — cada uma com **ponto + texto** (nunca só cor):
 - ponto cheio = **pronto**; ponto vazio/cinza = **pendente**; na NF-e, âmbar = **transmitindo à SEFAZ**.
-- Passar o mouse mostra o número (ex.: *MIC BR630004126*). A coluna ordena pela quantidade de documentos prontos.
+- Passar o mouse mostra o número (ex.: *MIC BR000000001*). A coluna ordena pela quantidade de documentos prontos.
 - As marcas seguem **a mesma regra do checklist** do processo (próxima seção): NF-e só conta se **autorizada**; MIC e CRT vêm da relação NF-e → MIC → CRT; **DU-E** conta com nº de DU-E registrada ou chave; **Fatura** conta quando a fatura comercial foi **marcada como pronta** no processo (o campo *Fatura comercial nº* sozinho não conta).
 
 ### Processo aberto (detalhe)
