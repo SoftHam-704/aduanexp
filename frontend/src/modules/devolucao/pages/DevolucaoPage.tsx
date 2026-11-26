@@ -119,7 +119,7 @@ export function DevolucaoPage() {
               ) },
               { key: 'itens', label: 'Itens', width: 64, align: 'right' },
               { key: 'total', label: 'Total', width: 120, align: 'right', sortValue: (d: any) => Number(d.total), render: (d: any) => fmtBRL(d.total) },
-              { key: 'nfe_status', label: 'Situação', width: 120, render: (d: any) => <Situacao s={d.nfe_status} /> },
+              { key: 'nfe_status', label: 'Situação', width: 140, render: (d: any) => <Situacao s={d.nfe_status} /> },
             ]}
             actions={(d: any) => {
               const emitida = d.nfe_status === 'AUTORIZADA';

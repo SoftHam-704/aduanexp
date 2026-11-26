@@ -147,11 +147,16 @@ export function DataGrid<T = any>({ columns, rows, rowKey, actions, actionsWidth
             return (
             <tr key={rowKey(row)} onClick={onRowClick ? () => onRowClick(row) : undefined}
               style={{ borderTop: '1px solid var(--ae-hairline, rgba(174,191,206,.08))', cursor: onRowClick ? 'pointer' : undefined, background: sel ? 'var(--ae-accent-soft, rgba(25,182,130,.14))' : undefined, boxShadow: sel ? 'inset 3px 0 0 var(--ae-accent, #19B682)' : undefined }}>
-              {columns.map((col) => (
-                <td key={col.key} style={{ padding: '10px 14px', textAlign: col.align || 'left', color: muted, whiteSpace: 'nowrap', overflow: col.noTruncate ? 'visible' : 'hidden', textOverflow: col.noTruncate ? 'clip' : 'ellipsis', borderRight: `1px solid var(--ae-grid, rgba(174,191,206,.06))`, fontFamily: col.mono ? mono : undefined }}>
+              {columns.map((col) => {
+                // Texto longo que não coube: o valor inteiro aparece ao passar o mouse (26/11/2026).
+                const cru = col.sortValue ? col.sortValue(row) : (row as any)[col.key];
+                const dica = typeof cru === 'string' && cru.length > 14 && !col.noTruncate ? cru : undefined;
+                return (
+                <td key={col.key} title={dica} style={{ padding: '10px 14px', textAlign: col.align || 'left', color: muted, whiteSpace: 'nowrap', overflow: col.noTruncate ? 'visible' : 'hidden', textOverflow: col.noTruncate ? 'clip' : 'ellipsis', borderRight: `1px solid var(--ae-grid, rgba(174,191,206,.06))`, fontFamily: col.mono ? mono : undefined }}>
                   {col.render ? col.render(row) : ((row as any)[col.key] ?? '—')}
                 </td>
-              ))}
+                );
+              })}
               {actions && <td style={{ padding: '8px 14px', textAlign: 'right', whiteSpace: 'nowrap', position: 'sticky', right: 0, zIndex: 1, background: 'var(--ae-panel-solid, #06243c)' }}>{actions(row)}</td>}
             </tr>
             );

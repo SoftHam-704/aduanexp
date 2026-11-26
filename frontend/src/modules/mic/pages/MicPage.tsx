@@ -229,7 +229,7 @@ export function MicPage() {
               { key: 'transportadora_nome', label: 'Transportadora', render: (m: any) => m.transportadora_nome || '—' },
               { key: 'notas', label: 'Notas', width: 70, align: 'right' },
               { key: 'valor', label: 'Valor', width: 120, align: 'right', sortValue: (m: any) => Number(m.valor), render: (m: any) => fmtBRL(m.valor) },
-              { key: 'crt_numero', label: 'CRT', width: 100, mono: true, render: (m: any) => m.crt_numero || '—' },
+              { key: 'crt_numero', label: 'CRT', width: 130, mono: true, noTruncate: true, render: (m: any) => m.crt_numero || '—' },
             ]}
             actionsWidth={215}
             // 09/09/2026: clicar direto num botão de ação (sem antes clicar na linha) NÃO

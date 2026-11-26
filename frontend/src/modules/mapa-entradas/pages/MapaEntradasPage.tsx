@@ -267,16 +267,16 @@ export function MapaEntradasPage() {
                 onRowClick={(l: any) => setSel(sel?.id === l.id ? null : l)} selectedKey={sel?.id ?? null}
                 emptyText={linhas.length ? 'Nenhuma nota com esse filtro.' : 'Nenhuma nota de entrada no período. Amplie o período ou tire o fornecedor.'}
                 columns={[
-                  { key: 'emissao', label: 'Emissão', width: 92, render: (l: any) => dBR(l.emissao) },
-                  { key: 'numero', label: 'NF entrada', width: 96, sortValue: (l: any) => Number(l.numero), render: (l: any) => `${l.numero}${l.serie ? '/' + l.serie : ''}` },
+                  { key: 'emissao', label: 'Emissão', width: 106, render: (l: any) => dBR(l.emissao) },
+                  { key: 'numero', label: 'NF entrada', width: 112, sortValue: (l: any) => Number(l.numero), render: (l: any) => `${l.numero}${l.serie ? '/' + l.serie : ''}` },
                   { key: 'fornecedor', label: 'Fornecedor', render: (l: any) => l.fornecedor || '—' },
-                  { key: 'v_comprado', label: 'Custo itens', align: 'right', width: 116, sortValue: (l: any) => l.v_comprado, render: (l: any) => fmtBRL(l.v_comprado) },
-                  { key: 'v_exportado', label: 'Exportado', align: 'right', width: 116, sortValue: (l: any) => l.v_exportado, render: (l: any) => <span style={{ color: l.v_exportado > 0.005 ? G.green : G.muted }}>{fmtBRL(l.v_exportado)}</span> },
-                  { key: 'v_interno', label: 'Venda int.', align: 'right', width: 104, sortValue: (l: any) => l.v_interno, render: (l: any) => <span style={{ color: l.v_interno > 0.005 ? G.mustard : G.muted }}>{fmtBRL(l.v_interno)}</span> },
-                  { key: 'v_estoque', label: 'Saldo', align: 'right', width: 112, sortValue: (l: any) => l.v_estoque, render: (l: any) => <span style={{ color: l.v_estoque > 0.005 ? G.blue : G.muted, fontWeight: l.v_estoque > 0.005 ? 700 : 400 }}>{fmtBRL(l.v_estoque)}</span> },
-                  { key: 'pct', label: '% exp.', align: 'right', width: 70, sortValue: (l: any) => (l.v_comprado > 0 ? l.v_exportado / l.v_comprado : 0), render: (l: any) => (l.v_comprado > 0 ? `${num((l.v_exportado / l.v_comprado) * 100, 0)}%` : '—') },
-                  { key: 'situacao', label: 'Situação', width: 100, render: (l: any) => <Badge s={l.situacao} /> },
-                  { key: 'dias', label: 'Dias', align: 'right', width: 60, sortValue: (l: any) => l.dias, render: (l: any) => <span style={{ color: l.v_estoque > 0.005 && l.dias > limiteDias ? G.red : G.muted, fontWeight: l.v_estoque > 0.005 && l.dias > limiteDias ? 700 : 400 }}>{l.dias}</span> },
+                  { key: 'v_comprado', label: 'Custo itens', align: 'right', width: 136, sortValue: (l: any) => l.v_comprado, render: (l: any) => fmtBRL(l.v_comprado) },
+                  { key: 'v_exportado', label: 'Exportado', align: 'right', width: 136, sortValue: (l: any) => l.v_exportado, render: (l: any) => <span style={{ color: l.v_exportado > 0.005 ? G.green : G.muted }}>{fmtBRL(l.v_exportado)}</span> },
+                  { key: 'v_interno', label: 'Venda int.', align: 'right', width: 116, sortValue: (l: any) => l.v_interno, render: (l: any) => <span style={{ color: l.v_interno > 0.005 ? G.mustard : G.muted }}>{fmtBRL(l.v_interno)}</span> },
+                  { key: 'v_estoque', label: 'Saldo', align: 'right', width: 130, sortValue: (l: any) => l.v_estoque, render: (l: any) => <span style={{ color: l.v_estoque > 0.005 ? G.blue : G.muted, fontWeight: l.v_estoque > 0.005 ? 700 : 400 }}>{fmtBRL(l.v_estoque)}</span> },
+                  { key: 'pct', label: '% exp.', align: 'right', width: 78, sortValue: (l: any) => (l.v_comprado > 0 ? l.v_exportado / l.v_comprado : 0), render: (l: any) => (l.v_comprado > 0 ? `${num((l.v_exportado / l.v_comprado) * 100, 0)}%` : '—') },
+                  { key: 'situacao', label: 'Situação', width: 118, render: (l: any) => <Badge s={l.situacao} /> },
+                  { key: 'dias', label: 'Dias', align: 'right', width: 64, sortValue: (l: any) => l.dias, render: (l: any) => <span style={{ color: l.v_estoque > 0.005 && l.dias > limiteDias ? G.red : G.muted, fontWeight: l.v_estoque > 0.005 && l.dias > limiteDias ? 700 : 400 }}>{l.dias}</span> },
                   { key: 'saidas', label: 'NF-e de saída', render: (l: any) => <span style={{ fontFamily: mono, fontSize: 11.5 }}>{l.saidas || '—'}</span> },
                 ]}
                 footer={(rs: any[]) => ({

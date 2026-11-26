@@ -221,7 +221,13 @@ export function DuePage() {
             columns={[
               { key: 'crt_numero', label: 'CRT', width: 112, mono: true, render: (d: any) => <span style={{ color: G.text }}>{d.crt_numero || '—'}</span> },
               { key: 'qtd_nfes', label: 'NF-e', width: 80, mono: true, align: 'right', render: (d: any) => d.qtd_nfes },
-              { key: 'processo', label: 'Processos', width: 104, mono: true, render: (d: any) => d.processo || '—' },
+              // Uma DU-E por CRT pode ter 10+ processos — nenhuma largura comporta a lista: mostra o 1º e quantos mais;
+              // a lista inteira fica no tooltip (26/11/2026, conferência dos grids).
+              { key: 'processo', label: 'Processos', width: 112, mono: true, render: (d: any) => {
+                const ps = String(d.processo || '').split(',').map((x) => x.trim()).filter(Boolean);
+                if (!ps.length) return '—';
+                return <span title={ps.join(', ')}>{ps[0]}{ps.length > 1 && <span style={{ color: 'var(--id-texto-3)' }}> +{ps.length - 1}</span>}</span>;
+              } },
               { key: 'cliente_nome', label: 'Importador', render: (d: any) => <span style={{ color: G.text }}>{d.cliente_nome || '—'}</span> },
               // Alerta do Portal (plano 3.2) DENTRO da coluna Nº DU-E: uma coluna própria estourava a lista na tela de
               // 1203 px (revisão 26/11/2026, achado 11). Sinal + texto curto; o detalhe está na faixa do acompanhamento.

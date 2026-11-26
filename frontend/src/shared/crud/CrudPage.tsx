@@ -139,6 +139,25 @@ export function CrudPage({ module }: { module: CrudModule }) {
 
   const filled = (fs: CrudField[]) => fs.filter((f) => isFilled(form?.[f.name])).length;
 
+  // 26/11/2026 — largura pelo CONTEÚDO (mesma regra do DataGrid): coluna curta (placa, tipo, situação) ganha a
+  // largura que precisa; coluna longa (nome, proprietário) divide o resto. Antes todas dividiam por igual.
+  const estimada = useMemo(() => {
+    const est: Record<string, number> = {};
+    for (const c of module.columns as any[]) {
+      let max = String(c.label || '').length * 1.15 + 2;
+      for (const r of rows.slice(0, 300)) {
+        const v = (r as any)[c.key];
+        if (v == null) continue;
+        const t = String(v);
+        const n = /^\d{4}-\d{2}-\d{2}/.test(t) ? 10 : t.length;
+        if (n > max) max = n;
+      }
+      est[c.key] = Math.min(480, Math.max(72, Math.round((max + 3) * 7.4 + 28)));
+    }
+    return est;
+  }, [module.columns, rows]);
+  const larguraCol = (k: string): number | undefined => widths[k] ?? ((estimada[k] ?? 999) <= 170 ? estimada[k] : undefined);
+
   const sortedRows = useMemo(() => {
     if (!sort) return rows;
     const { key, dir } = sort, m = dir === 'asc' ? 1 : -1;
@@ -251,13 +270,13 @@ export function CrudPage({ module }: { module: CrudModule }) {
         <div style={{ overflowX: 'auto' }}>
           {/* 26/11/2026: largura mínima por coluna (160 px, ou a que o usuário arrastou) + ações — com muitas colunas a
               tabela rola na horizontal em vez de espremer todas até cortar o texto (mesma regra do DataGrid). */}
-          <table style={{ width: '100%', minWidth: module.columns.reduce((t: number, c: any) => t + (widths[c.key] ?? 160), 0) + 172, borderCollapse: 'collapse', fontSize: 12.5, tableLayout: 'fixed' }}>
+          <table style={{ width: '100%', minWidth: module.columns.reduce((t: number, c: any) => t + (larguraCol(c.key) ?? 180), 0) + 172, borderCollapse: 'collapse', fontSize: 12.5, tableLayout: 'fixed' }}>
             <thead>
               <tr>
                 {module.columns.map((col) => {
                   const on = sort?.key === col.key;
                   return (
-                    <th key={col.key} style={{ padding: 0, borderBottom: `1px solid ${C.border}`, borderRight: `1px solid var(--ae-grid, rgba(174,191,206,.07))`, position: 'relative', width: widths[col.key] ? widths[col.key] : undefined }}>
+                    <th key={col.key} style={{ padding: 0, borderBottom: `1px solid ${C.border}`, borderRight: `1px solid var(--ae-grid, rgba(174,191,206,.07))`, position: 'relative', width: larguraCol(col.key) }}>
                       <div onClick={() => toggleSort(col.key)} title="Ordenar"
                         style={{ display: 'flex', alignItems: 'center', justifyContent: col.align === 'right' ? 'flex-end' : 'flex-start', gap: 5, padding: '11px 14px', cursor: 'pointer', userSelect: 'none', fontFamily: mono, fontSize: 9.5, textTransform: 'uppercase', letterSpacing: '.08em', color: on ? C.text : C.subtle }}>
                         {col.label}<span style={{ color: C.accentBright, fontSize: 10, width: 8 }}>{on ? (sort!.dir === 'asc' ? '▲' : '▼') : ''}</span>
@@ -278,7 +297,7 @@ export function CrudPage({ module }: { module: CrudModule }) {
               {!loading && sortedRows.map((row) => (
                 <tr key={row.id} style={{ borderBottom: '1px solid var(--ae-hairline, rgba(174,191,206,.08))' }}>
                   {module.columns.map((col) => (
-                    <td key={col.key} style={{ padding: '11px 14px', textAlign: col.align || 'left', color: C.muted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', borderRight: `1px solid var(--ae-grid, rgba(174,191,206,.06))` }}>
+                    <td key={col.key} title={typeof row[col.key] === 'string' && String(row[col.key]).length > 14 ? String(row[col.key]) : undefined} style={{ padding: '11px 14px', textAlign: col.align || 'left', color: C.muted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', borderRight: `1px solid var(--ae-grid, rgba(174,191,206,.06))` }}>
                       {col.render ? col.render(row) : (row[col.key] ?? '—')}
                     </td>
                   ))}
