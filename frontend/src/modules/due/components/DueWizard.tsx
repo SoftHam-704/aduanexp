@@ -549,7 +549,7 @@ function ResumoPesos({ itens, nfes }: { itens: any[]; nfes: any[] }) {
         </div>
       )}
       <div style={{ fontSize: 12, color: G.subtle, marginTop: 8, lineHeight: 1.5 }}>
-        Só conferência: o sistema <b>não altera pesos</b> — o ajuste entre itens é seu. O total dos itens deve fechar com o peso dos processos; o aviso de R$/kg é uma comparação com a média desta DU-E, não uma regra da Receita.
+        Só conferência: o sistema <b>não redistribui os pesos que você já informou</b> — o ajuste entre itens é seu. O total dos itens deve fechar com o peso dos processos; o aviso de R$/kg é uma comparação com a média desta DU-E, não uma regra da Receita.
       </div>
     </div>
   );
