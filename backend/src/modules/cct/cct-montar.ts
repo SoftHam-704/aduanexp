@@ -79,20 +79,43 @@ export async function montarManifestacao(db: TenantDB, micId: string, ambiente: 
   // ── veículos ──
   const vs = (await db.query(`
     SELECT mv.papel, upper(mv.placa) AS placa, mv.lacres, v.tipo, v.chassi, v.tara_kg, v.capacidade_tracao_t, v.marca, v.ano,
-           v.proprietario_cpf_cnpj
+           v.proprietario_cpf_cnpj, v.proprietario_nome, v.proprietario_endereco, pp.codigo_iso AS proprietario_pais
       FROM mic_veiculos mv LEFT JOIN veiculos v ON v.id = mv.veiculo_id
+      LEFT JOIN public.paises pp ON pp.id = v.proprietario_pais_id
      WHERE mv.mic_id = $1
      ORDER BY CASE mv.papel WHEN 'cavalo' THEN 0 WHEN 'reboque' THEN 1 WHEN 'semi' THEN 2 ELSE 3 END`, [micId])).rows;
+  // Revisão 26/11 (achado 2): só cavalo + reboque/semi viajam. O "substituto" é um cavalo ALTERNATIVO do MIC
+  // impresso — não vai no XML (entraria como reboque, ou transformaria um truck em cavalo com reboque).
   const trator = vs.find((v: any) => v.papel === 'cavalo');
-  const reboques = vs.filter((v: any) => v.papel !== 'cavalo' && v.placa);
+  const reboques = vs.filter((v: any) => (v.papel === 'reboque' || v.papel === 'semi') && v.placa);
   if (!trator) p.push('O MIC não tem o cavalo/caminhão.');
   const taraOk = (v: any) => v.tara_kg != null && Number(v.tara_kg) >= 500;
-  for (const v of vs) if (v.placa && !taraOk(v)) p.push(`Veículo ${v.placa}: falta a tara em kg — Cadastros → Veículos, seção CCT.`);
+  for (const v of [trator, ...reboques].filter(Boolean)) if (v.placa && !taraOk(v)) p.push(`Veículo ${v.placa}: falta a tara em kg — Cadastros → Veículos, seção CCT.`);
   if (trator) {
     if (vazio(trator.chassi)) p.push(`Veículo ${trator.placa}: falta o chassi — Cadastros → Veículos, seção CCT.`);
     if (trator.capacidade_tracao_t == null) p.push(`Veículo ${trator.placa}: falta a capacidade de tração (t) — Cadastros → Veículos, seção CCT.`);
     if (vazio(trator.marca)) p.push(`Veículo ${trator.placa}: falta a marca.`);
     if (!trator.ano) p.push(`Veículo ${trator.placa}: falta o ano de fabricação.`);
+  }
+  // Proprietário (revisão 26/11, achado 7): vazio NÃO pode virar "o transportador é o dono" por omissão.
+  let proprietario: any = undefined;
+  if (trator) {
+    const doc = soDigitos(trator.proprietario_cpf_cnpj);
+    const docBruto = String(trator.proprietario_cpf_cnpj || '').toUpperCase().replace(/[^0-9A-Z-]/g, '');
+    if (!docBruto) p.push(`Veículo ${trator.placa}: falta o CPF/CNPJ do proprietário (se for da própria transportadora, informe o CNPJ dela) — Cadastros → Veículos.`);
+    // CPF/CNPJ chega com qualquer pontuação ("015246280001-59", "01.524.628/0001-59"): só dígitos + . - / espaço.
+    const ehDocBr = /^[\d.\-/\s]+$/.test(String(trator.proprietario_cpf_cnpj || '').trim()) && (doc.length === 11 || doc.length === 14);
+    if (!docBruto) { /* pendência já registrada acima */ }
+    else if (doc && doc === soDigitos(m.t_cnpj)) proprietario = undefined;            // é o transportador → omitido
+    else if (ehDocBr && doc.length === 11) proprietario = { cpf: doc };
+    else if (ehDocBr && doc.length === 14) proprietario = { cnpj: doc };
+    else {
+      // Documento que não é CPF/CNPJ = proprietário estrangeiro: precisa de nome, endereço e país.
+      const falta = [!trator.proprietario_nome && 'nome', !trator.proprietario_endereco && 'endereço', !trator.proprietario_pais && 'país'].filter(Boolean);
+      if (falta.length) p.push(`Veículo ${trator.placa}: proprietário estrangeiro (${docBruto}) — falta ${falta.join(', ')} na seção CCT do cadastro.`);
+      else if (docBruto.length > 14) p.push(`Veículo ${trator.placa}: documento do proprietário estrangeiro com mais de 14 caracteres.`);
+      else proprietario = { idFiscal: docBruto, nome: String(trator.proprietario_nome).slice(0, 60), endereco: String(trator.proprietario_endereco).slice(0, 120), pais: trator.proprietario_pais };
+    }
   }
   const eTruck = trator && !reboques.length;
   if (trator && !eTruck && reboques.length > 3) p.push('O CCT aceita no máximo 3 reboques por caminhão.');
@@ -187,10 +210,8 @@ export async function montarManifestacao(db: TenantDB, micId: string, ambiente: 
         ? { truck: { placa: trator.placa, taraKg: trator.tara_kg, lacres: trator.lacres || undefined } }
         : { cavalo: { placa: trator.placa, taraKg: trator.tara_kg }, reboques: reboques.map((r: any) => ({ placa: r.placa, taraKg: r.tara_kg, lacres: r.lacres || undefined })) }),
       condutor,
-      // proprietário: só quando NÃO é o transportador
-      ...(soDigitos(trator.proprietario_cpf_cnpj) && soDigitos(trator.proprietario_cpf_cnpj) !== soDigitos(m.t_cnpj)
-        ? { proprietario: soDigitos(trator.proprietario_cpf_cnpj).length === 11 ? { cpf: soDigitos(trator.proprietario_cpf_cnpj) } : { cnpj: soDigitos(trator.proprietario_cpf_cnpj) } }
-        : {}),
+      // proprietário: só quando NÃO é o transportador (decidido acima, com pendência se faltar dado)
+      ...(proprietario ? { proprietario } : {}),
     },
     transportador: { apoliceSeguro: m.apolice_seguro ? { numero: m.apolice_seguro, vencimento: m.apolice_venc || undefined } : undefined, dados: transp },
     ...(temCrt

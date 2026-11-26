@@ -358,17 +358,22 @@ export async function createMic(req: Request, res: Response, next: NextFunction)
 export async function updateMic(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const db = req.db!; const { id } = req.params; const body = req.body || {};
-    const travaCct = await manifestacaoCctViva(db, id);
-    if (travaCct) { res.status(409).json({ success: false, message: travaCct }); return; }
     const errT = await checarTransportador(db, body.nfe_ids); if (errT) { res.status(400).json({ success: false, message: errT }); return; }
     const cols = HEADER_COLS.filter((k) => body[k] !== undefined);
+    let travaCct: string | null = null;
     await db.transaction(async (c: any) => {
+      // CCT (revisão 26/11, achado 6): trava a LINHA do MIC e confere a manifestação no MESMO passo — a
+      // manifestação também trava o MIC (FOR UPDATE) antes de montar, então não há janela entre os dois.
+      await c.query(`SELECT 1 FROM mic WHERE id = $1 FOR UPDATE`, [id]);
+      travaCct = await manifestacaoCctViva(c, id);
+      if (travaCct) return;
       if (cols.length) {
         const set = cols.map((k, i) => `${k} = $${i + 1}`).join(', ');
         await c.query(`UPDATE mic SET ${set}, atualizado_em = now() WHERE id = $${cols.length + 1}`, [...cols.map((k) => norm(body[k])), id]);
       }
       await salvarFilhos(c, id, body);
     });
+    if (travaCct) { res.status(409).json({ success: false, message: travaCct }); return; }
     const m = await carregarMic(db, id);
     if (!m) { res.status(404).json({ success: false, message: 'MIC não encontrado.' }); return; }
     res.json({ success: true, data: m });
@@ -658,6 +663,8 @@ export async function deleteMic(req: Request, res: Response, next: NextFunction)
 /** CCT (26/11/2026): MIC com manifestação viva (enviada, em dúvida ou manifestada) não muda mais — o que
  *  está no Portal tem de bater com o que está aqui. Tenant sem a migration (42P01) = sem trava. */
 async function manifestacaoCctViva(db: any, micId: string): Promise<string | null> {
+  // Chamada também DENTRO de transação (updateMic): lá um 42P01 abortaria tudo — checar sem gerar erro.
+  if (!(await db.query(`SELECT to_regclass('mic_manifestacoes_cct') IS NOT NULL AS ok`)).rows[0].ok) return null;
   try {
     // Só PRODUÇÃO trava: um teste no ambiente de validação não pode congelar um MIC real.
     const r = (await db.query(`SELECT status FROM mic_manifestacoes_cct WHERE mic_id = $1 AND viva AND ambiente = 'producao' ORDER BY enviado_em DESC LIMIT 1`, [micId])).rows[0];

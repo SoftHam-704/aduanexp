@@ -297,6 +297,25 @@ export async function getCrt(req: Request, res: Response, next: NextFunction): P
   } catch (e) { next(e); }
 }
 
+/** CCT (revisão 26/11/2026, achado 6): MIC manifestado (ou em andamento) no CCT em PRODUÇÃO leva o CRT junto
+ *  no XML — o CRT dele não pode mudar, sumir, nem o MIC ser religado a outro CRT. Tenant sem a migration = sem trava. */
+class TravaCct extends Error {}
+async function checarTravaCct(c: any, crtId: string | null, micIds: string[]): Promise<void> {
+  // Dentro de transação um 42P01 ABORTA tudo (25P02 depois) — checar a existência da tabela sem gerar erro.
+  if (!(await c.query(`SELECT to_regclass('mic_manifestacoes_cct') IS NOT NULL AS ok`)).rows[0].ok) return;
+  try {
+    const r = (await c.query(`
+      SELECT m.numero FROM mic m
+       WHERE (m.crt_id = $1 OR m.id = ANY($2::uuid[]))
+         AND EXISTS (SELECT 1 FROM mic_manifestacoes_cct z WHERE z.mic_id = m.id AND z.viva AND z.ambiente = 'producao')
+       FOR UPDATE OF m`, [crtId, micIds])).rows;
+    if (r.length) throw new TravaCct(`MIC ${r.map((x: any) => x.numero).join(', ')} já manifestado no CCT (produção) — o CRT dele não pode mais ser alterado, excluído nem trocado.`);
+  } catch (e: any) {
+    if (e instanceof TravaCct) throw e;
+    if (e?.code !== '42P01') throw e;
+  }
+}
+
 /** Vincula os MICs ao CRT (conhecimento + crt_id) e atualiza a aba DUE/CRT dos processos. */
 async function vincular(c: any, crtId: string, crtNumero: string, micIds: string[]) {
   // limpa processos dos MICs atualmente neste CRT
@@ -325,6 +344,7 @@ export async function createCrt(req: Request, res: Response, next: NextFunction)
     if (!String(body.numero || '').trim()) { res.status(400).json({ success: false, message: 'Informe o número do CRT.' }); return; }
     const cols = HEADER_COLS.filter((k) => body[k] !== undefined);
     const id = await db.transaction(async (c: any) => {
+      if (Array.isArray(body.mic_ids) && body.mic_ids.length) await checarTravaCct(c, null, body.mic_ids);
       const ins = await c.query(`INSERT INTO crt (${cols.join(', ')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id`, cols.map((k) => norm(body[k])));
       const crtId = ins.rows[0].id;
       if (Array.isArray(body.mic_ids)) await vincular(c, crtId, body.numero, body.mic_ids);
@@ -334,6 +354,7 @@ export async function createCrt(req: Request, res: Response, next: NextFunction)
     });
     res.json({ success: true, data: await carregarCrt(db, id) });
   } catch (e: any) {
+    if (e instanceof TravaCct) { res.status(409).json({ success: false, message: e.message }); return; }
   // A-10 (UAT 2026-08-01): sem esta tradução, número duplicado subia como 500 com a mensagem
   // crua do Postgres e o operador perdia o formulário inteiro (cabeçalho + veículos +
   // motoristas + notas). Aconteceu ao vivo: o contador de numeracao_fiscal estava em 1 e o
@@ -353,6 +374,7 @@ export async function updateCrt(req: Request, res: Response, next: NextFunction)
     const db = req.db!; const { id } = req.params; const body = req.body || {};
     const cols = HEADER_COLS.filter((k) => body[k] !== undefined);
     await db.transaction(async (c: any) => {
+      await checarTravaCct(c, id, Array.isArray(body.mic_ids) ? body.mic_ids : []);
       if (cols.length) {
         const set = cols.map((k, i) => `${k} = $${i + 1}`).join(', ');
         await c.query(`UPDATE crt SET ${set}, atualizado_em = now() WHERE id = $${cols.length + 1}`, [...cols.map((k) => norm(body[k])), id]);
@@ -362,7 +384,10 @@ export async function updateCrt(req: Request, res: Response, next: NextFunction)
     const c = await carregarCrt(db, id);
     if (!c) { res.status(404).json({ success: false, message: 'CRT não encontrado.' }); return; }
     res.json({ success: true, data: c });
-  } catch (e) { next(e); }
+  } catch (e) {
+    if (e instanceof TravaCct) { res.status(409).json({ success: false, message: e.message }); return; }
+    next(e);
+  }
 }
 
 /** DELETE /api/crt/:id — desvincula MICs/processos e exclui. */
@@ -370,11 +395,13 @@ export async function deleteCrt(req: Request, res: Response, next: NextFunction)
   try {
     const db = req.db!; const { id } = req.params;
     await db.transaction(async (c: any) => {
+      await checarTravaCct(c, id, []);
       await vincular(c, id, '', []); // limpa mics + processos
       await c.query(`DELETE FROM crt WHERE id = $1`, [id]);
     });
     res.json({ success: true });
   } catch (e: any) {
+    if (e instanceof TravaCct) { res.status(409).json({ success: false, message: e.message }); return; }
     // FK RESTRICT due.crt_id → crt (db/due_por_crt_2026-11-24.sql): CRT com DU-E (mesmo rascunho) não some.
     if (e?.code === '23503' && e?.constraint === 'fk_due_crt') {
       res.status(409).json({ success: false, error: 'CRT_COM_DUE', message: 'CRT tem DU-E vinculada — resolva/exclua a DU-E antes de excluir o CRT.' });

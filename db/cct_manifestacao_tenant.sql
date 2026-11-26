@@ -282,6 +282,12 @@ BEGIN
     RAISE EXCEPTION 'Manifestação CCT % já está MANIFESTADA no Portal — não volta de estado.', OLD.id
       USING ERRCODE = 'check_violation';
   END IF;
+  -- Revisão adversarial 26/11/2026 (achado 3): ERRO pode ter sido marcado por uma consulta que ainda não
+  -- via o MIC no Portal. Se uma consulta POSTERIOR o encontrar, a verdade é o Portal → ERRO → MANIFESTADA.
+  -- (O índice unq_mic_manif_cct_viva barra se já houver outra linha viva do mesmo MIC/ambiente.)
+  IF OLD.status = 'ERRO' AND NEW.status = 'MANIFESTADA' AND NEW.manifestado_em IS NOT NULL THEN
+    RETURN NEW;
+  END IF;
   IF OLD.status IN ('REJEITADA','ERRO') AND NEW.status <> OLD.status THEN
     RAISE EXCEPTION 'Manifestação CCT % está % (morta) — nova tentativa é nova linha.', OLD.id, OLD.status
       USING ERRCODE = 'check_violation';

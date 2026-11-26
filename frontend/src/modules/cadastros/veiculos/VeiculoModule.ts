@@ -47,7 +47,8 @@ export class VeiculoModule extends CrudModule {
     { name: 'chassi', label: 'Chassi', span: 4, section: 'CCT — Portal Único', mono: true, maxLength: 20, placeholder: 'Do documento do veículo' },
     { name: 'tara_kg', label: 'Tara (kg)', type: 'number', span: 3, section: 'CCT — Portal Único', placeholder: 'Ex.: 7900' },
     { name: 'capacidade_tracao_t', label: 'Capacidade de tração (t)', type: 'number', span: 3, section: 'CCT — Portal Único', showWhen: { field: 'tipo', in: ['Cavalo', 'Truck'] }, placeholder: 'Ex.: 40' },
-    { name: 'proprietario_endereco', label: 'Endereço do proprietário (se estrangeiro)', span: 12, section: 'CCT — Portal Único', maxLength: 120 },
+    { name: 'proprietario_pais_id', label: 'País do proprietário (se estrangeiro)', type: 'select', span: 4, section: 'CCT — Portal Único', optionsUrl: '/ref/paises' },
+    { name: 'proprietario_endereco', label: 'Endereço do proprietário (se estrangeiro)', span: 8, section: 'CCT — Portal Único', maxLength: 120 },
     // Proprietário
     { name: 'proprietario_nome', label: 'Nome / Razão Social', span: 6, section: 'Proprietário', maxLength: 120 },
     { name: 'proprietario_cpf_cnpj', label: 'CPF / CNPJ', span: 6, section: 'Proprietário', mono: true, maxLength: 18 },

@@ -47,8 +47,10 @@ function Selo({ status, situacao }: { status?: string | null; situacao?: string 
 function ConferenciaModal({ mic, tipos, ambiente, onClose, onEnviado }: { mic: any; tipos: any[]; ambiente: string; onClose: () => void; onEnviado: (r: any[]) => void }) {
   const [p, setP] = useState<any>(null);
   const [err, setErr] = useState('');
-  const [frete, setFrete] = useState(mic.frete_usd ?? '');
-  const [tipo, setTipo] = useState(mic.tipo_volume_codigo ?? '');
+  const [frete, setFreteRaw] = useState(mic.frete_usd ?? '');
+  const [tipo, setTipoRaw] = useState(mic.tipo_volume_codigo ?? '');
+  const setFrete = (v: string) => { setFreteRaw(v); setSalvos(false); setConfirmar(false); };
+  const setTipo = (v: string) => { setTipoRaw(v); setSalvos(false); setConfirmar(false); };
   const [sv, setSv] = useState(false);
   const [verXml, setVerXml] = useState(false);
   const [confirmar, setConfirmar] = useState(false);
@@ -59,15 +61,20 @@ function ConferenciaModal({ mic, tipos, ambiente, onClose, onEnviado }: { mic: a
   useEffect(() => { carregar(); }, [carregar]);
   async function salvarDados() {
     setSv(true); setErr('');
-    try { await api.put(`/cct/mics/${mic.id}/dados`, { frete_usd: frete === '' ? null : frete, tipo_volume_codigo: tipo || null }); carregar(); }
+    try { await api.put(`/cct/mics/${mic.id}/dados`, { frete_usd: frete === '' ? null : frete, tipo_volume_codigo: tipo || null }); setSalvos(true); carregar(); }
     catch (e) { setErr(erroMsg(e, 'Erro ao salvar.')); } finally { setSv(false); }
   }
   async function enviar() {
     setSv(true); setErr('');
-    try { const r = await api.post('/cct/manifestar', { mic_ids: [mic.id] }); onEnviado(r.data.data.resultados); }
-    catch (e) { setErr(erroMsg(e, 'Erro ao manifestar.')); setSv(false); }
+    // O ambiente que o operador VIU vai junto: se mudou no servidor, ele recusa (revisão 26/11, achado 5).
+    try { const r = await api.post('/cct/manifestar', { mic_ids: [mic.id], ambiente }); onEnviado(r.data.data.resultados); }
+    catch (e) { setErr(erroMsg(e, 'Erro ao manifestar.')); setSv(false); setConfirmar(false); }
   }
-  const ok = p && !p.pendencias?.length;
+  // Frete/tipo digitados e NÃO salvos não podem ser confundidos com o que vai no XML (achado 13).
+  const sujo = String(frete ?? '') !== String(mic.frete_usd ?? '') || String(tipo ?? '') !== String(mic.tipo_volume_codigo ?? '');
+  const [salvos, setSalvos] = useState(false);
+  const pendenteSalvar = sujo && !salvos;
+  const ok = p && !p.pendencias?.length && !pendenteSalvar;
   return (
     <div style={scrim}>
       <div style={{ ...janela, width: 720, maxWidth: '100%' }}>
@@ -120,7 +127,8 @@ function ConferenciaModal({ mic, tipos, ambiente, onClose, onEnviado }: { mic: a
             (chave de acesso dela).{ambiente === 'producao' ? ' Em produção isto vale perante a Receita e o MIC fica travado para edição.' : ''} Confirma?
           </div>
         )}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10 }}>
+          {pendenteSalvar && p && !p.pendencias?.length && <span style={{ fontSize: 12.5, color: G.amber, marginRight: 'auto' }}>Você alterou frete/tipo de volume — clique em “Salvar no MIC” antes de manifestar.</span>}
           <button onClick={onClose} disabled={sv} style={btn}>Fechar</button>
           {!confirmar
             ? <button onClick={() => setConfirmar(true)} disabled={!ok || sv} style={{ ...btnPri, opacity: ok ? 1 : 0.45, cursor: ok ? 'pointer' : 'not-allowed' }}>Manifestar no CCT</button>
@@ -151,6 +159,40 @@ function ResultadosModal({ resultados, onClose }: { resultados: any[]; onClose: 
           </div>
         ))}
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}><button onClick={onClose} style={btnPri}>OK</button></div>
+      </div>
+    </div>
+  );
+}
+
+// Saída humana para envio em dúvida (só master): quem conferiu no Portal decide, com motivo registrado.
+function ResolverModal({ mic, onClose, onSaved }: { mic: any; onClose: () => void; onSaved: () => void }) {
+  const [desfecho, setDesfecho] = useState<'manifestada' | 'nao_entrou' | ''>('');
+  const [motivo, setMotivo] = useState('');
+  const [err, setErr] = useState(''); const [sv, setSv] = useState(false);
+  async function salvar() {
+    setSv(true); setErr('');
+    try { await api.post(`/cct/manifestacoes/${mic.manif_id}/resolver`, { desfecho, motivo }); onSaved(); }
+    catch (e) { setErr(erroMsg(e, 'Erro ao resolver.')); } finally { setSv(false); }
+  }
+  return (
+    <div style={scrim}>
+      <div style={{ ...janela, width: 540, maxWidth: '100%' }}>
+        <div>
+          <div style={{ fontSize: 18, fontWeight: 700 }}>Resolver envio em dúvida — MIC {mic.numero}</div>
+          <div style={{ fontSize: 12.5, color: G.muted, marginTop: 4, lineHeight: 1.5 }}>
+            Use só se o “Consultar” não resolver. Antes, confira no Portal Único (Carga e Trânsito → Manifestação dos Dados de Embarque → Consultar) se este MIC aparece.
+          </div>
+        </div>
+        {err && <div style={{ color: G.red, fontSize: 13 }}>⚠ {err}</div>}
+        <label style={{ display: 'flex', gap: 8, fontSize: 13 }}><input type="radio" checked={desfecho === 'manifestada'} onChange={() => setDesfecho('manifestada')} /> Aparece no Portal — entrou</label>
+        <label style={{ display: 'flex', gap: 8, fontSize: 13 }}><input type="radio" checked={desfecho === 'nao_entrou'} onChange={() => setDesfecho('nao_entrou')} /> Não aparece no Portal — não entrou (libera enviar de novo)</label>
+        <label style={lbl}>Como você conferiu (fica registrado)
+          <input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: consultei pela DU-E no Portal às 15h, não há manifestação" style={inp} />
+        </label>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+          <button onClick={onClose} style={btn}>Cancelar</button>
+          <button onClick={salvar} disabled={sv || !desfecho || motivo.trim().length < 10} style={btnPri}>{sv ? 'Salvando…' : 'Registrar'}</button>
+        </div>
       </div>
     </div>
   );
@@ -262,8 +304,10 @@ function AbaConfig({ cfg, isMaster, onSaved }: { cfg: any; isMaster: boolean; on
   useEffect(() => { setF(cfg); }, [cfg]);
   const set = (k: string, v: any) => { setOk(false); setF((x: any) => ({ ...x, [k]: v })); };
   async function salvar() {
-    if (f.ambiente === 'producao' && f.manifestacao_habilitada && !cfg.manifestacao_habilitada
-      && !window.confirm('Ligar a manifestação em PRODUÇÃO? A partir daí o botão “Manifestar” transmite de verdade à Receita.')) return;
+    // Confirma sempre que o RESULTADO for "produção liberada" e antes não era — em qualquer ordem de cliques (achado 9).
+    const antes = cfg.ambiente === 'producao' && !!cfg.manifestacao_habilitada;
+    const depois = f.ambiente === 'producao' && !!f.manifestacao_habilitada;
+    if (depois && !antes && !window.confirm('Ligar a manifestação em PRODUÇÃO? A partir daí o botão “Manifestar” transmite de verdade à Receita.')) return;
     setSv(true); setErr('');
     try {
       await api.put('/cct/config', { ambiente: f.ambiente, manifestacao_habilitada: f.manifestacao_habilitada, tipo_volume_padrao: f.tipo_volume_padrao || null,
@@ -338,6 +382,8 @@ export function CctPage() {
   const [conferir, setConferir] = useState<any>(null);
   const [resultados, setResultados] = useState<any[] | null>(null);
   const [consultando, setConsultando] = useState<string | null>(null);
+  const [aviso, setAviso] = useState('');
+  const [resolvendo, setResolvendo] = useState<any>(null);
 
   const loadCfg = useCallback(() => api.get('/cct/config').then((r) => setCfg(r.data.data)).catch((e) => setErro(erroMsg(e, 'Erro ao carregar o CCT.'))), []);
   const load = useCallback(() => {
@@ -348,9 +394,13 @@ export function CctPage() {
   useEffect(() => { loadCfg(); load(); }, [loadCfg, load]);
 
   async function consultar(m: any) {
-    setConsultando(m.manif_id); setErro('');
-    try { await api.post(`/cct/manifestacoes/${m.manif_id}/consultar`); load(); }
-    catch (e) { setErro(erroMsg(e, 'Erro ao consultar o Portal.')); } finally { setConsultando(null); }
+    setConsultando(m.manif_id); setErro(''); setAviso('');
+    try {
+      const r = await api.post(`/cct/manifestacoes/${m.manif_id}/consultar`);
+      const d = r.data.data;
+      setAviso(d.aviso || (d.encontrado ? `MIC ${m.numero} consta no CCT: ${d.situacao}.` : `MIC ${m.numero}: consulta registrada.`));
+      load();
+    } catch (e) { setErro(erroMsg(e, 'Erro ao consultar o Portal.')); } finally { setConsultando(null); }
   }
 
   const rows = useMemo(() => {
@@ -395,6 +445,7 @@ export function CctPage() {
 
       <div style={{ padding: '16px 28px 24px', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
         {erro && <div style={{ color: G.red, fontSize: 13, flex: 'none' }}>⚠ {erro}</div>}
+        {aviso && !erro && <div style={{ color: G.amber, fontSize: 13, flex: 'none' }}>{aviso}</div>}
         {aba === 'manifestacoes' && (
           <>
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', flex: 'none' }}>
@@ -414,12 +465,14 @@ export function CctPage() {
                   { key: 'status', label: 'Situação no CCT', width: 300, sortValue: (m: any) => m.status || '', render: (m: any) => <Selo status={m.status} situacao={m.situacao_portal} /> },
                   { key: 'enviado_em', label: 'Enviado', width: 140, render: (m: any) => dhBR(m.enviado_em) },
                 ]}
-                actionsWidth={200}
+                actionsWidth={260}
                 actions={(m: any) => (
                   <span style={{ display: 'flex', gap: 6 }}>
                     {m.status !== 'MANIFESTADA' && m.status !== 'ENVIANDO' && m.status !== 'EM_DUVIDA' &&
                       <button onClick={(e) => { e.stopPropagation(); setConferir(m); }} style={{ ...btnPri, height: 28, fontSize: 12 }}>Conferir</button>}
                     {m.manif_id && <button onClick={(e) => { e.stopPropagation(); consultar(m); }} disabled={consultando === m.manif_id} style={{ ...btn, height: 28, fontSize: 12 }}>{consultando === m.manif_id ? 'Consultando…' : 'Consultar'}</button>}
+                    {isMaster && (m.status === 'EM_DUVIDA' || m.status === 'ENVIANDO') &&
+                      <button onClick={(e) => { e.stopPropagation(); setResolvendo(m); }} style={{ ...btn, height: 28, fontSize: 12, color: G.amber }}>Resolver</button>}
                   </span>
                 )} />
             </div>
@@ -432,6 +485,7 @@ export function CctPage() {
       {conferir && <ConferenciaModal mic={conferir} tipos={cfg?.tipos_embalagem || []} ambiente={ambiente} onClose={() => setConferir(null)}
         onEnviado={(r) => { setConferir(null); setResultados(r); load(); }} />}
       {resultados && <ResultadosModal resultados={resultados} onClose={() => setResultados(null)} />}
+      {resolvendo && <ResolverModal mic={resolvendo} onClose={() => setResolvendo(null)} onSaved={() => { setResolvendo(null); load(); }} />}
     </div>
   );
 }

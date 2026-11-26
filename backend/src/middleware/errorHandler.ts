@@ -100,6 +100,35 @@ export function errorHandler(err: AppError, req: Request, res: Response, _next: 
     return;
   }
 
+  // 23514 — regra (CHECK) violada. Os campos do CCT (26/11/2026) têm regras de formato/unidade que o operador
+  // esbarra no cadastro (ex.: tara "17" quando o campo é em kg). Mensagem de negócio; o técnico vai para o log.
+  if (err.code === '23514') {
+    const REGRAS: Record<string, string> = {
+      chk_veiculos_tara_kg: 'Tara em QUILOS: informe o peso do veículo vazio em kg (ex.: 7900), não em toneladas.',
+      chk_veiculos_capacidade_tracao_t: 'Capacidade de tração em TONELADAS, com até 1 casa (ex.: 40 ou 40,5) — não em kg.',
+      chk_veiculos_chassi: 'Chassi inválido: de 2 a 20 letras e números.',
+      chk_transportadoras_licenca_internacional: 'Licença TNTI/TETI no formato NNNN/NN (ex.: 6300/19).',
+      chk_transportadoras_tipo_transporte: 'Tipo de transporte: Regular, Próprio ou Ocasional.',
+      chk_transportadoras_autorizacao_ocasional: 'Autorização ocasional inválida (até 20 letras e números).',
+      chk_motoristas_documento_tipo: 'Tipo do documento do motorista: até 3 letras (RG, CI, PAS, DNI, CPF).',
+      chk_mic_motoristas_documento_tipo: 'Tipo do documento do motorista: até 3 letras (RG, CI, PAS, DNI, CPF).',
+      chk_mic_veiculos_lacres: 'Lacres: de 1 a 4 por placa, só letras e números (até 15).',
+      chk_mic_frete_usd: 'Frete em dólar não pode ser negativo.',
+      chk_crt_frete_forma_pagamento: 'Forma de pagamento do frete: Prepaid ou Collect.',
+    };
+    console.error(`[23514] ${req.method} ${req.path}: ${err.constraint} ${err.message}`);
+    res.status(400).json({ success: false, error: 'REGRA_DO_CAMPO',
+      message: (err.constraint && REGRAS[err.constraint]) || 'Um dos valores informados não segue a regra do campo. Confira e salve de novo.' });
+    return;
+  }
+  // 22003 — número grande demais para a coluna (ex.: capacidade 40000 num campo em toneladas).
+  if (err.code === '22003') {
+    console.error(`[22003] ${req.method} ${req.path}: ${err.message}`);
+    res.status(400).json({ success: false, error: 'NUMERO_GRANDE',
+      message: 'Um número passou do tamanho do campo — confira a unidade (kg × toneladas) e salve de novo.' });
+    return;
+  }
+
   const status = err.status || 500;
   const code = err.code || 'INTERNAL_ERROR';
   if (process.env.NODE_ENV !== 'production') {

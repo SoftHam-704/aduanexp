@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { authMiddleware } from '../../middleware/auth';
 import { tenantMiddleware } from '../../middleware/tenant';
 import { requireRole } from '../../middleware/requireRole';
-import { getConfig, putConfig, listarMics, previa, salvarDadosMic, manifestar, consultar } from './cct.controller';
+import { getConfig, putConfig, listarMics, previa, salvarDadosMic, manifestar, consultar, resolverDuvida } from './cct.controller';
 import { listarChaves, salvarChaveTransportadora, apagarChaveTransportadora, testarChaveTransportadora } from './cct-credencial';
 
 // CCT — manifestação dos dados de embarque do MIC/DTA (perfil TRANSPORT). Ver cct.controller.ts.
@@ -22,5 +22,7 @@ router.get('/mics/:id/previa', previa);
 router.put('/mics/:id/dados', salvarDadosMic);
 router.post('/manifestar', manifestar);
 router.post('/manifestacoes/:id/consultar', consultar);
+// Saída humana para envio em dúvida (como o resolver-duvida da DU-E) — só master, com motivo registrado.
+router.post('/manifestacoes/:id/resolver', requireRole('master'), resolverDuvida);
 
 export default router;
