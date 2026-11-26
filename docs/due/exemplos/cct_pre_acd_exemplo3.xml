@@ -1,0 +1,114 @@
+<ManifestacoesExportacaoPreACDMicDTO xsi:schemaLocation='http://www.pucomex.serpro.gov.br/cct ManifestacaoExportacaoPreACDMic.xsd'
+    xmlns='http://www.pucomex.serpro.gov.br/cct'
+    xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance'>
+    <manifestacao>
+        <identificacaoManifestacao>wSNUuslX</identificacaoManifestacao>
+        <infoGeral>
+            <cnpjManifestador>27657485000147</cnpjManifestador>
+            <paisDestino>AR</paisDestino>
+            <cidadeDestino>BUENOS AIRES</cidadeDestino>
+            <indTransitoAduaneiroInternacional>S</indTransitoAduaneiroInternacional>
+            <docTransporte>
+                <numero>BR337862839</numero>
+                <dataEmissao>2019-07-18</dataEmissao>
+            </docTransporte>
+            <localSaida>
+                <codigoURF>0717700</codigoURF>
+                <codigoRA>7911101</codigoRA>
+            </localSaida>
+            <observacoes>Teste via SOAP UI XML MIC/DTA Pre-ACD</observacoes>
+        </infoGeral>
+        <veiculo>
+            <chassi>ABDA333030030303300</chassi>
+            <anoFabricacao>2018</anoFabricacao>
+            <marca>Mercedes</marca>
+            <capacidadeTracao>9.0</capacidadeTracao>
+            <truck>
+                <placa>758i1rn</placa>
+                <tara>500.000</tara>
+                <lacres>
+                    <lacre>ATT122000</lacre>
+                    <lacre>ATT122001</lacre>
+                    <lacre>ATT122002</lacre>
+                    <lacre>ATT122003</lacre>
+                </lacres>
+            </truck>
+            <condutor>
+                <numeroCpf>07937471719</numeroCpf>
+                <tipoDocumento>CPF</tipoDocumento>
+            </condutor>
+            <proprietario>
+                <numeroCpf>07937471719</numeroCpf>
+                <codigoPais>BR</codigoPais>
+            </proprietario>
+            <observacoes>Veiculo informado via SOAP UI</observacoes>
+        </veiculo>
+        <transportador>
+            <numeroApoliceSeguro>3454098542</numeroApoliceSeguro>
+            <dataVencimentoApolice>2030-04-30</dataVencimentoApolice>
+            <brasileiroProprio>
+                <licencaTNTI>1234/17</licencaTNTI>
+                <dataVencimentoLicenca>2030-12-31</dataVencimentoLicenca>
+            </brasileiroProprio>
+        </transportador>
+        <carga>
+            <consignatario>
+                <indConsignadoAOrdem>N</indConsignadoAOrdem>
+                <nome>Jorge Luiz</nome>
+                <endereco>Rua B, casa 3</endereco>
+                <idEstrangeiro>ABC123456789</idEstrangeiro>
+            </consignatario>
+            <remetente>
+                <numeroCnpj>00000000000272</numeroCnpj>
+                <registroFiscal>6</registroFiscal>
+            </remetente>
+            <destinatario>
+                <numeroCnpj>00000000000191</numeroCnpj>
+            </destinatario>
+            <codigoAduanaDestino>1234567</codigoAduanaDestino>
+            <nomeAduanaDestino>Buenos Aires Aduana</nomeAduanaDestino>
+            <paisOrigemMercadorias>BR</paisOrigemMercadorias>
+            <valorFOTMercadorias>20000.00</valorFOTMercadorias>
+            <moedaValorFOT>220</moedaValorFOT>
+            <valorSeguro>1000.00</valorSeguro>
+            <moedaValorSeguro>220</moedaValorSeguro>
+            <codigoTiposVolumes>01</codigoTiposVolumes>
+            <qtdeVolumes>100</qtdeVolumes>
+            <pesoBruto>10000.000</pesoBruto>
+            <descricaoMercadorias>Caixa de papel</descricaoMercadorias>
+            <documentosAnexos>Certificado de Origem</documentosAnexos>
+            <nfes>
+                <nfe>
+                    <chaveAcesso>35190700000000002720550900015877031000000001</chaveAcesso>
+                </nfe>
+                <nfe>
+                    <chaveAcesso>35190700000000002720550900015877021000000004</chaveAcesso>
+                </nfe>
+            </nfes>
+        </carga>
+        <rota>
+            <tempoPercurso>100</tempoPercurso>
+            <descricaoRota>Teste Descrição</descricaoRota>
+            <codigoCidadePartida>BRRIO</codigoCidadePartida>
+            <codigoCidadeSaida>BRRIO</codigoCidadeSaida>
+            <codigoCidadeEntrada>ARAOL</codigoCidadeEntrada>
+            <codigoAduanaEntrada>003</codigoAduanaEntrada>
+            <codigoLugarOperativoEntrada>60001</codigoLugarOperativoEntrada>
+            <codigoCidadeDestino>ARAOL</codigoCidadeDestino>
+            <codigoAduanaDestino>003</codigoAduanaDestino>
+            <codigoLugarOperativoDestino>60001</codigoLugarOperativoDestino>
+            <rotasPassagem>
+                <rotaPassagem>
+                    <codigoPais>AR</codigoPais>
+                    <codigoCidadeEntrada>ARAOL</codigoCidadeEntrada>
+                    <codigoAduanaEntrada>003</codigoAduanaEntrada>
+                    <codigoLugarOperativoEntrada>60001</codigoLugarOperativoEntrada>
+                    <codigoCidadeSaida>ARAOL</codigoCidadeSaida>
+                    <codigoAduanaSaida>003</codigoAduanaSaida>
+                    <codigoLugarOperativoSaida>60001</codigoLugarOperativoSaida>
+                    <ordemPrecedencia>1</ordemPrecedencia>
+                </rotaPassagem>
+            </rotasPassagem>
+        </rota>
+    </manifestacao>
+</ManifestacoesExportacaoPreACDMicDTO>
