@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { authMiddleware } from '../../middleware/auth';
 import { tenantMiddleware } from '../../middleware/tenant';
 import {
-  listMdfe, proximoNumeroMdfe, nfesDisponiveisMdfe, sugestaoMdfe, getMdfe, previaMdfe,
+  listMdfe, proximoNumeroMdfe, nfesDisponiveisMdfe, localizarChavesMdfe, sugestaoMdfe, getMdfe, previaMdfe,
   createMdfe, updateMdfe, deleteMdfe,
   emitirMdfeCtrl, consultarMdfeCtrl, cancelarMdfeCtrl, encerrarMdfeCtrl, pdfMdfe,
   incluirCondutorCtrl, incluirDocumentoCtrl, trocarVeiculoCtrl, xmlMdfe, emailMdfe, getConfigMdfe, putConfigMdfe,
@@ -20,6 +20,7 @@ router.get('/nfes-disponiveis', nfesDisponiveisMdfe);
 // Padrões da empresa (seguradora/apólice/descarga) — antes de /:id; só master altera.
 router.get('/config', getConfigMdfe);
 router.put('/config', requireRole('master'), putConfigMdfe);
+router.post('/localizar-chaves', localizarChavesMdfe);   // digitar/bipar chave(s) no passo Documentos (27/11)
 router.post('/sugestao', sugestaoMdfe);   // antes de POST '/' não é necessário, mas mantém o par com o MIC
 router.get('/:id/previa', previaMdfe);
 router.get('/:id/pdf', pdfMdfe);

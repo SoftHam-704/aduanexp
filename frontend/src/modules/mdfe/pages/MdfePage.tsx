@@ -665,6 +665,29 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
     setSel((s) => { const ns = new Set(s); ns.has(id) ? ns.delete(id) : ns.add(id); return ns; });
   }
 
+  // ── Digitar ou BIPAR chave(s) (27/11, benchmark SimplesCTe) ──
+  // O leitor de código de barras do DANFE "digita" os 44 dígitos + Enter: cada linha é uma chave. O servidor só
+  // LOCALIZA no que o AduanExp já tem e diz, nota a nota, por que uma não pode entrar. Nada é importado daqui.
+  const [chavesTxt, setChavesTxt] = useState('');
+  const [chavesRes, setChavesRes] = useState<any[]>([]);
+  const [buscandoChaves, setBuscandoChaves] = useState(false);
+  async function localizarChaves() {
+    if (!chavesTxt.trim()) return;
+    setBuscandoChaves(true);
+    try {
+      const r = await api.post('/mdfe/localizar-chaves', { chaves: chavesTxt, mdfe_id: f.id || null });
+      const res: any[] = r.data.data || [];
+      const novas = res.filter((x) => x.situacao === 'disponivel').map((x) => x.doc);
+      setNfes((lista) => [...novas.filter((d) => !lista.some((n) => n.chave_acesso === d.chave_acesso)), ...lista]);
+      setSel((s) => { const ns = new Set(s); novas.forEach((d) => ns.add(d.chave_acesso)); return ns; });
+      setChavesRes(res);
+      // Mantém na caixa só o que NÃO entrou — o operador corrige e tenta de novo sem redigitar o resto.
+      setChavesTxt(res.filter((x) => x.situacao !== 'disponivel').map((x) => x.chave).join('\n'));
+    } catch (e: any) {
+      setChavesRes([{ chave: '', situacao: 'invalida', motivo: e?.response?.data?.message || 'Falha ao localizar as chaves.' }]);
+    } finally { setBuscandoChaves(false); }
+  }
+
   /**
    * Puxa do PROCESSO das notas escolhidas o que ele já sabe do transporte: veículo,
    * transportadora, RNTRC do proprietário, produto predominante (item de maior peso) e o
@@ -821,6 +844,33 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
           <Ico d={I.refresh} size={13} /> Preencher das NF-es
         </button>
       </div>
+      <details style={{ marginBottom: 12, padding: '8px 10px', borderRadius: 8, border: `1px dashed ${G.border}` }} open={chavesRes.length > 0 || undefined}>
+        <summary style={{ cursor: 'pointer', fontSize: 12, color: G.text, fontWeight: 600 }}>Tem a nota na mão? Digite ou bipe a chave de acesso</summary>
+        <div style={{ fontSize: 11, color: G.subtle, margin: '6px 0 8px', lineHeight: 1.5 }}>
+          Uma chave por linha — o leitor de código de barras do DANFE preenche sozinho. A nota precisa já estar no AduanExp (exportação autorizada ou compra importada).
+        </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+          <textarea value={chavesTxt} onChange={(e) => setChavesTxt(e.target.value)} rows={3} aria-label="Chaves de acesso, uma por linha"
+            placeholder="44 dígitos por linha (ex.: lidos do código de barras do DANFE)" style={{ ...inp, fontFamily: mono, resize: 'vertical', flex: 1 }} />
+          <button type="button" onClick={localizarChaves} disabled={buscandoChaves || !chavesTxt.trim()}
+            style={{ ...btnSec, flex: 'none', borderColor: G.accentEdge, color: G.accent, opacity: buscandoChaves || !chavesTxt.trim() ? .5 : 1 }}>
+            {buscandoChaves ? 'Localizando…' : 'Adicionar'}
+          </button>
+        </div>
+        {chavesRes.length > 0 && (
+          <div style={{ display: 'grid', gap: 4, marginTop: 8 }}>
+            {chavesRes.map((x, i) => (
+              <div key={x.chave + i} style={{ display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 11.5, color: x.situacao === 'disponivel' ? G.green : x.situacao === 'nao_importada' ? G.mustard : G.red }}>
+                <span style={{ fontFamily: mono, flex: 'none' }}>{x.chave ? `…${x.chave.slice(-10)}` : ''}</span>
+                <span style={{ flex: 1 }}>{x.situacao === 'disponivel' ? `✓ ${x.doc.origem === 'ENTRADA' ? 'Compra' : 'Exportação'} nº ${x.doc.numero} adicionada e marcada.` : x.motivo}</span>
+                {x.situacao === 'nao_importada' && (
+                  <a href={`/exportacao/nfe-compra?chave=${x.chave}`} target="_blank" rel="noopener noreferrer" style={{ flex: 'none', color: 'var(--ae-info)' }}>Importar em Compras ↗</a>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </details>
       {nfes.length === 0 && <div style={{ fontSize: 12, color: G.subtle }}>Nenhuma NF-e disponível.</div>}
       <div style={{ display: 'grid', gap: 6 }}>
         {nfes.map((n) => (

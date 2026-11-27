@@ -144,6 +144,12 @@ export function ComprasPage() {
       .then((r) => setRows(r.data.data || [])).catch(() => {}).finally(() => setLoading(false));
   }
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); /* eslint-disable-next-line */ }, [q, dataDe, dataAte]);
+  // Vindo do MDF-e (27/11): "?chave=" abre a importação pela chave JÁ PREENCHIDA — o operador confere e confirma aqui,
+  // onde a conta a pagar é criada à vista dele. Nada é importado sozinho.
+  useEffect(() => {
+    const c = new URLSearchParams(window.location.search).get('chave')?.replace(/\D/g, '') || '';
+    if (c.length === 44) { setChave(c); setChaveOpen(true); }
+  }, []);
   useEffect(() => { api.get('/financeiro/plano-contas').then((r) => setPlanos((r.data.data || []).filter((p: Opt) => p.tipo === 'D'))).catch(() => {}); api.get('/financeiro/centro-custo').then((r) => setCentros(r.data.data || [])).catch(() => {});
     // Margem padrão da empresa. Falha silenciosa de propósito: se a rota não responder, o campo
     // fica em 0 e o operador digita — não vale travar a importação por causa de uma sugestão.

@@ -115,19 +115,100 @@ export async function proximoNumeroMdfe(req: Request, res: Response, next: NextF
   } catch (e) { next(e); }
 }
 
+// Colunas das notas que o MDF-e manifesta — UMA definição para a lista e para a busca por chave (27/11), para a nota
+// "bipada" chegar com exatamente os mesmos dados (peso do XML, CEPs, NCM) da nota ticada na lista.
+// qCarga é PESO BRUTO (revisão 27/11: somava o líquido da exportação com o bruto da compra).
+const COLS_EXPORTACAO = `n.id, n.numero, n.chave_acesso, p.total_nota AS valor, c.razao_social AS cliente, 'EXPORTACAO' AS origem,
+             (SELECT SUM(i.peso_bruto) FROM itens_processo i WHERE i.processo_id = p.id) AS peso,
+             NULL::text AS modalidade_frete, NULL::text AS cep_emit, NULL::text AS cep_dest, NULL::text AS ncm
+        FROM nfes_saida n
+        JOIN processos p ON p.id = n.processo_id
+        LEFT JOIN clientes c ON c.id = p.cliente_id`;
+const COLS_ENTRADA = `ne.id, ne.numero, ne.chave AS chave_acesso, ne.valor_total AS valor, ne.emitente_nome AS cliente, 'ENTRADA' AS origem,
+             ne.modalidade_frete,
+             (SELECT SUM(x::text::numeric) FROM unnest(xpath('//*[local-name()="vol"]/*[local-name()="pesoB"]/text()', x.doc)) AS x) AS peso,
+             (xpath('//*[local-name()="enderEmit"]/*[local-name()="CEP"]/text()', x.doc))[1]::text AS cep_emit,
+             (xpath('//*[local-name()="enderDest"]/*[local-name()="CEP"]/text()', x.doc))[1]::text AS cep_dest,
+             (xpath('//*[local-name()="det"][1]/*[local-name()="prod"]/*[local-name()="NCM"]/text()', x.doc))[1]::text AS ncm
+        FROM notas_entrada ne
+        CROSS JOIN LATERAL (SELECT CASE WHEN xml_is_well_formed_document(ne.xml_conteudo) THEN ne.xml_conteudo::xml END AS doc) x`;
+/** Manifesto ATIVO (não cancelado/rejeitado) que já leva a chave — exceto o próprio rascunho em edição ($2). */
+const emMdfe = (col: string) => `(SELECT m.serie || '/' || m.numero FROM mdfe_documentos d JOIN mdfe m ON m.id = d.mdfe_id
+            WHERE d.chave = ${col} AND m.ativo AND m.status NOT IN ('CANCELADO','REJEITADO')
+              AND ($2::uuid IS NULL OR d.mdfe_id <> $2::uuid) LIMIT 1)`;
+
+/** DV da chave de acesso (módulo 11, pesos 2..9 da direita para a esquerda; resto 0 ou 1 → DV 0). */
+export function chaveDvOk(chave: string): boolean {
+  if (!/^\d{44}$/.test(chave)) return false;
+  let soma = 0, peso = 2;
+  for (let i = 42; i >= 0; i--) { soma += Number(chave[i]) * peso; peso = peso === 9 ? 2 : peso + 1; }
+  const r = soma % 11;
+  return (r < 2 ? 0 : 11 - r) === Number(chave[43]);
+}
+
+const FRETE_POR_CONTA: Record<string, string> = { '0': 'do fornecedor (remetente)', '2': 'de terceiros', '3': 'do fornecedor, em veículo próprio', '9': 'de ninguém (sem frete)' };
+
+/**
+ * POST /api/mdfe/localizar-chaves { chaves: string[] | texto, mdfe_id? } — digitar ou BIPAR (leitor de código de barras
+ * do DANFE) as chaves das notas da carga (27/11, benchmark SimplesCTe). Só LOCALIZA no que o AduanExp já tem e diz,
+ * nota a nota, se pode entrar e por que não. NÃO importa nada: nota de compra que ainda não está no sistema vai por
+ * Compras (que cria a conta a pagar à vista do operador) — o MDF-e não dispara efeito financeiro escondido.
+ * Mesmas regras da lista (exportação AUTORIZADA; compra com frete do destinatário 1/4; fora de MDF-e ativo), sem o
+ * recorte de 90 dias — quem bipa a chave já sabe qual nota quer.
+ */
+export async function localizarChavesMdfe(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const b = req.body as Record<string, any>;
+    const mdfeId = norm(b.mdfe_id) || null;
+    const brutas: string[] = Array.isArray(b.chaves) ? b.chaves.map(String) : String(b.chaves || '').split(/[\n,;]+/);
+    const chaves = [...new Set(brutas.map((c) => c.replace(/\D/g, '')).filter(Boolean))].slice(0, 100);
+    const out: any[] = [];
+    const validas: string[] = [];
+    for (const c of chaves) {
+      if (c.length !== 44) out.push({ chave: c, situacao: 'invalida', motivo: `A chave tem ${c.length} dígitos — são 44.` });
+      else if (!chaveDvOk(c)) out.push({ chave: c, situacao: 'invalida', motivo: 'O dígito verificador não confere — confira a digitação ou a leitura.' });
+      else if (c.slice(20, 22) !== '55') out.push({ chave: c, situacao: 'invalida', motivo: c.slice(20, 22) === '57' ? 'É um CT-e (modelo 57), não uma NF-e.' : `Não é NF-e (modelo ${c.slice(20, 22)}).` });
+      else validas.push(c);
+    }
+    if (validas.length) {
+      const db = req.db!;
+      const exp = (await db.query(
+        `SELECT n.status, n.tipo, ${emMdfe('n.chave_acesso')} AS em_mdfe, ${COLS_EXPORTACAO}
+          WHERE n.chave_acesso = ANY($1)`, [validas, mdfeId])).rows;
+      const ent = (await db.query(
+        `SELECT ${emMdfe('ne.chave')} AS em_mdfe, ${COLS_ENTRADA}
+          WHERE ne.chave = ANY($1) AND ne.ativo IS NOT FALSE`, [validas, mdfeId])).rows;
+      for (const c of validas) {
+        const e = exp.find((r: any) => r.chave_acesso === c);
+        const n = ent.find((r: any) => r.chave_acesso === c);
+        if (e) {
+          const { status, tipo, em_mdfe, ...doc } = e;
+          if (tipo !== 'EXPORTACAO') out.push({ chave: c, situacao: 'bloqueada', motivo: `É uma NF-e de ${String(tipo).toLowerCase()}, não de exportação.` });
+          else if (status !== 'AUTORIZADA') out.push({ chave: c, situacao: 'bloqueada', motivo: `A NF-e ${doc.numero} ainda não está autorizada (situação: ${status}).` });
+          else if (em_mdfe) out.push({ chave: c, situacao: 'bloqueada', motivo: `A NF-e ${doc.numero} já está no MDF-e ${em_mdfe}.` });
+          else out.push({ chave: c, situacao: 'disponivel', doc });
+        } else if (n) {
+          const { em_mdfe, ...doc } = n;
+          const mf = String(n.modalidade_frete ?? '');
+          if (!['1', '4'].includes(mf)) out.push({ chave: c, situacao: 'bloqueada', motivo: `Nota ${doc.numero}: frete por conta ${FRETE_POR_CONTA[mf] || `não informado (modFrete ${mf || 'vazio'})`} — não é carga que a empresa transporta.` });
+          else if (em_mdfe) out.push({ chave: c, situacao: 'bloqueada', motivo: `A nota ${doc.numero} já está no MDF-e ${em_mdfe}.` });
+          else out.push({ chave: c, situacao: 'disponivel', doc });
+        } else {
+          out.push({ chave: c, situacao: 'nao_importada', motivo: 'Ainda não está no AduanExp. Se é nota de compra, importe em Compras pela chave e volte.' });
+        }
+      }
+    }
+    res.json({ success: true, data: out });
+  } catch (e) { next(e); }
+}
+
 /** GET /api/mdfe/nfes-disponiveis[?mdfe_id=] — NF-es de exportação AUTORIZADAS.
  *  Mesma regra do MIC: nota já manifestada em OUTRO MDF-e não aparece; as do próprio, sim. */
 export async function nfesDisponiveisMdfe(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const mdfeId = String(req.query.mdfe_id || '') || null;
     const rows = (await req.db!.query(`
-      SELECT n.id, n.numero, n.chave_acesso, p.total_nota AS valor, c.razao_social AS cliente, 'EXPORTACAO' AS origem,
-             -- qCarga é PESO BRUTO (revisão 27/11: somava o líquido da exportação com o bruto da compra).
-             (SELECT SUM(i.peso_bruto) FROM itens_processo i WHERE i.processo_id = p.id) AS peso,
-             NULL::text AS modalidade_frete, NULL::text AS cep_emit, NULL::text AS cep_dest, NULL::text AS ncm
-        FROM nfes_saida n
-        JOIN processos p ON p.id = n.processo_id
-        LEFT JOIN clientes c ON c.id = p.cliente_id
+      SELECT ${COLS_EXPORTACAO}
        WHERE n.tipo = 'EXPORTACAO' AND n.status = 'AUTORIZADA' AND n.chave_acesso IS NOT NULL
          AND NOT EXISTS (
            SELECT 1 FROM mdfe_documentos d JOIN mdfe m ON m.id = d.mdfe_id
@@ -142,14 +223,7 @@ export async function nfesDisponiveisMdfe(req: Request, res: Response, next: Nex
     // que a empresa transporta — manifestá-la como "carga própria" afirmaria fato falso. XML conferido linha a linha
     // (xml_is_well_formed_document): uma nota com XML ruim não apaga a lista inteira.
     const entradas = (await req.db!.query(`
-      SELECT ne.id, ne.numero, ne.chave AS chave_acesso, ne.valor_total AS valor, ne.emitente_nome AS cliente, 'ENTRADA' AS origem,
-             ne.modalidade_frete,
-             (SELECT SUM(x::text::numeric) FROM unnest(xpath('//*[local-name()="vol"]/*[local-name()="pesoB"]/text()', x.doc)) AS x) AS peso,
-             (xpath('//*[local-name()="enderEmit"]/*[local-name()="CEP"]/text()', x.doc))[1]::text AS cep_emit,
-             (xpath('//*[local-name()="enderDest"]/*[local-name()="CEP"]/text()', x.doc))[1]::text AS cep_dest,
-             (xpath('//*[local-name()="det"][1]/*[local-name()="prod"]/*[local-name()="NCM"]/text()', x.doc))[1]::text AS ncm
-        FROM notas_entrada ne
-        CROSS JOIN LATERAL (SELECT CASE WHEN xml_is_well_formed_document(ne.xml_conteudo) THEN ne.xml_conteudo::xml END AS doc) x
+      SELECT ${COLS_ENTRADA}
        WHERE ne.ativo IS NOT FALSE AND length(ne.chave) = 44 AND ne.xml_conteudo IS NOT NULL
          AND ne.modalidade_frete IN ('1','4')
          AND ne.data_emissao >= CURRENT_DATE - 90
