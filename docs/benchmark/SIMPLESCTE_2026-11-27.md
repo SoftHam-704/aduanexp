@@ -96,7 +96,7 @@ MDF-e de prestador, seguro preenchido). Os caminhões da exportação são de **
 
 ## 4. Propostas, por prioridade
 
-### P1 — rápidas (só front, ou front + coluna simples)
+### P1 — rápidas (só front, ou front + coluna simples) — ✅ FEITAS em 27/11 (commits dd1f611, c0232e6, 981fec8, dc7941e)
 1. **Lista de MDF-e com seleção e ações em lote por interseção** — "Concluir viagem (encerrar)" em lote; e-mail/PDF/XML em lote. Encerramento pré-preenche o município de descarga de cada uma.
 2. **Linguagem**: "Concluir viagem (encerrar MDF-e)" no lugar de só "Encerrar"; na escolha do emitente, legenda *"mercadoria própria"* / *"frete para terceiros"* junto do termo fiscal.
 3. **Card no Hub: "MDF-e autorizadas e não encerradas"** (com idade em dias) — esquecer de encerrar trava o próximo manifesto do mesmo veículo.
