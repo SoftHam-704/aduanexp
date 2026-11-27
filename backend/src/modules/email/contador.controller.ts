@@ -2,7 +2,13 @@ import { Request, Response, NextFunction } from 'express';
 import type { ZipArchive as ZipArchiveType } from 'archiver';
 import { PassThrough } from 'stream';
 import { enviar, erroAmigavel, type EmailConfig } from './email.service';
-import { getNfeXml, type Ambiente } from '../../services/acbr.service';
+import { getNfeXml, getMdfeXml, type Ambiente } from '../../services/acbr.service';
+
+// 27/11/2026 (benchmark SimplesCTe — "Meu contador"): o envio passa a levar também os MDF-e autorizados/encerrados do
+// período. Tenant ainda sem db/envios_contador_mdfes_2026-11-27.sql: segue só com NF-e (o envio não para).
+async function temMdfeNoEnvio(db: any): Promise<boolean> {
+  return (await db.query(`SELECT to_regclass(format('%I.envios_contador_mdfes', current_schema())) IS NOT NULL AS ok`)).rows[0]?.ok === true;
+}
 
 /**
  * Envio de XML das NF-es de EXPORTAÇÃO ao contador, por período — port da rotina do sistema
@@ -41,7 +47,17 @@ export async function listarPendentes(req: Request, res: Response, next: NextFun
        WHERE ns.tipo = 'EXPORTACAO' AND ns.status = 'AUTORIZADA'
          AND ns.criado_em::date BETWEEN $1 AND $2
        ORDER BY ns.criado_em`, [dataDe, dataAte]);
-    res.json({ success: true, data: r.rows });
+    let mdfes: any[] = [];
+    if (await temMdfeNoEnvio(db)) {
+      mdfes = (await db.query(`
+        SELECT m.id, m.serie, m.numero, m.chave, m.status, m.data_emissao::date AS data,
+               m.uf_inicio, m.uf_fim, v.placa,
+               EXISTS (SELECT 1 FROM envios_contador_mdfes ecm WHERE ecm.mdfe_id = m.id) AS ja_enviada
+          FROM mdfe m LEFT JOIN veiculos v ON v.id = m.veiculo_id
+         WHERE m.ativo AND m.status IN ('AUTORIZADO','ENCERRADO') AND m.data_emissao::date BETWEEN $1 AND $2
+         ORDER BY m.data_emissao, m.numero`, [dataDe, dataAte])).rows;
+    }
+    res.json({ success: true, data: r.rows, mdfes });
   } catch (e) { next(e); }
 }
 
@@ -74,10 +90,13 @@ export async function listarHistorico(req: Request, res: Response, next: NextFun
 export async function enviarContador(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const db = req.db!;
-    const { data_de, data_ate, nfe_ids, to, cc, mensagem } = req.body as Record<string, any>;
+    const { data_de, data_ate, to, cc, mensagem } = req.body as Record<string, any>;
+    const nfe_ids: any[] = Array.isArray((req.body as any).nfe_ids) ? (req.body as any).nfe_ids : [];
+    const mdfe_ids: any[] = Array.isArray((req.body as any).mdfe_ids) ? (req.body as any).mdfe_ids : [];
     const to_ = String(to || '').trim();
     if (!/.+@.+\..+/.test(to_)) { res.status(400).json({ success: false, message: 'Informe um e-mail de destinatário válido.' }); return; }
-    if (!Array.isArray(nfe_ids) || !nfe_ids.length) { res.status(400).json({ success: false, message: 'Selecione ao menos uma NF-e.' }); return; }
+    if (!nfe_ids.length && !mdfe_ids.length) { res.status(400).json({ success: false, message: 'Selecione ao menos um documento (NF-e ou MDF-e).' }); return; }
+    const comMdfe = mdfe_ids.length > 0 && await temMdfeNoEnvio(db);
     if (!data_de || !data_ate) { res.status(400).json({ success: false, message: 'Informe o período (data de/até).' }); return; }
 
     const cfg = (await db.query(`SELECT * FROM config_email WHERE singleton = true LIMIT 1`)).rows[0] as EmailConfig | undefined;
@@ -88,7 +107,11 @@ export async function enviarContador(req: Request, res: Response, next: NextFunc
         FROM nfes_saida ns
        WHERE ns.id = ANY($1::uuid[]) AND ns.tipo = 'EXPORTACAO' AND ns.status = 'AUTORIZADA'
        ORDER BY ns.numero`, [nfe_ids])).rows;
-    if (!notas.length) { res.status(404).json({ success: false, message: 'Nenhuma das NF-es selecionadas está autorizada.' }); return; }
+    // MDF-e: XML local (preservado como emitido) vale mais que ir à ACBr — mesma regra da tela do MDF-e.
+    const manifestos = comMdfe ? (await db.query(`
+      SELECT id, serie, numero, chave, ambiente, resposta, xml FROM mdfe
+       WHERE id = ANY($1::uuid[]) AND status IN ('AUTORIZADO','ENCERRADO') ORDER BY numero`, [mdfe_ids])).rows : [];
+    if (!notas.length && !manifestos.length) { res.status(404).json({ success: false, message: 'Nenhum dos documentos selecionados está autorizado.' }); return; }
 
     // Monta o .zip em memória (buffer) — volume esperado (dezenas de XMLs/mês) não justifica
     // streaming direto pro SMTP; nodemailer aceita Buffer como anexo, é o caminho mais simples.
@@ -120,14 +143,24 @@ export async function enviarContador(req: Request, res: Response, next: NextFunc
             archive.append(Buffer.from(xml, 'utf-8'), { name: `NFe-${n.numero}-${n.chave_acesso || n.id}.xml` });
           } catch { /* uma nota sem XML disponível não derruba o envio das demais */ }
         }
+        for (const m of manifestos) {
+          try {
+            let xml: string | null = m.xml ? String(m.xml) : null;
+            if (!xml && m.resposta?.id) xml = await getMdfeXml((m.ambiente === 'producao' ? 'producao' : 'homologacao') as Ambiente, String(m.resposta.id));
+            if (xml) archive.append(Buffer.from(xml, 'utf-8'), { name: `MDFe-${m.serie}-${m.numero}-${m.chave || m.id}.xml` });
+          } catch { /* idem: um manifesto sem XML não derruba o envio */ }
+        }
         await archive.finalize();
       })().catch(reject);
     });
 
     const nomeArquivo = `XML-Contador-${data_de}_a_${data_ate}.zip`;
-    const assunto = `XML das NF-es de Exportação — período de ${data_de} a ${data_ate}`;
+    const partes = [notas.length ? `${notas.length} NF-e(s) de exportação` : '', manifestos.length ? `${manifestos.length} MDF-e(s)` : ''].filter(Boolean).join(' e ');
+    const assunto = manifestos.length
+      ? `XML das NF-es de Exportação e MDF-es — período de ${data_de} a ${data_ate}`
+      : `XML das NF-es de Exportação — período de ${data_de} a ${data_ate}`;
     const corpo = String(mensagem || '').trim()
-      || `Segue em anexo o .zip com o XML das ${notas.length} NF-e(s) de exportação autorizadas no período de ${data_de} a ${data_ate}.`;
+      || `Segue em anexo o .zip com o XML de ${partes} autorizado(s) no período de ${data_de} a ${data_ate}.`;
 
     // O JWT traz `userId`, não `id` — com `.id` o envio nunca gravava quem mandou (cosmos: 10 envios, 0 com usuário; achado do DBA 27/11).
     const usuarioId = (req as any).user?.userId || null;
@@ -145,9 +178,15 @@ export async function enviarContador(req: Request, res: Response, next: NextFunc
         for (const n of notas) {
           await c.query(`INSERT INTO envios_contador_nfes (envio_id, nfe_saida_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [envioId, n.id]);
         }
+        if (manifestos.length) {
+          await c.query(`UPDATE envios_contador SET qtd_mdfes = $1 WHERE id = $2`, [manifestos.length, envioId]);
+          for (const m of manifestos) {
+            await c.query(`INSERT INTO envios_contador_mdfes (envio_id, mdfe_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [envioId, m.id]);
+          }
+        }
         return envioId;
       });
-      res.json({ success: true, message: `${notas.length} NF-e(s) enviada(s) ao contador (${to_}).`, data: { envio_id: envio } });
+      res.json({ success: true, message: `${partes} enviado(s) ao contador (${to_}).`, data: { envio_id: envio } });
     } catch (sendErr: any) {
       await db.query(`
         INSERT INTO envios_contador (data_de, data_ate, qtd_notas, nome_arquivo, destinatario, cc, assunto, corpo, status, erro, enviado_por)

@@ -270,6 +270,23 @@ async function checarTransportador(db: any, nfeIds: any[]): Promise<string | nul
   return tr.length > 1 ? 'As notas selecionadas têm transportadores diferentes — um MIC = um caminhão = um transportador.' : null;
 }
 
+// ── Regra 4 (documento preservado como emitido) — 27/11/2026, Fase 0 da proposta dos proprietários ──
+// A reimpressão do MIC lia RENAVAM, chassi, capacidade e o PROPRIETÁRIO ao vivo do cadastro: corrigir o nome de um dono
+// hoje mudava MIC antigo. Agora, quando o MIC grava a lista de veículos, copia esses dados para mic_veiculos e a
+// impressão lê a cópia. Tenant ainda sem db/mic_veiculos_snapshot_2026-11-27.sql: segue lendo ao vivo (não para o MIC).
+const COLS_CONGELADAS = ['renavam', 'chassi', 'capacidade', 'proprietario_nome', 'proprietario_cpf_cnpj',
+  'proprietario_cidade', 'proprietario_uf', 'proprietario_pais'];
+async function temCongelamento(c: any): Promise<boolean> {
+  return (await c.query(`SELECT 1 FROM information_schema.columns
+     WHERE table_schema = current_schema() AND table_name = 'mic_veiculos' AND column_name = 'dados_congelados_em'`)).rows.length > 0;
+}
+async function congelarVeiculosMic(c: any, micId: string): Promise<void> {
+  if (!(await temCongelamento(c))) return;
+  await c.query(
+    `UPDATE mic_veiculos mv SET ${COLS_CONGELADAS.map((k) => `${k} = v.${k}`).join(', ')}, dados_congelados_em = now()
+       FROM veiculos v WHERE mv.mic_id = $1 AND v.id = mv.veiculo_id`, [micId]);
+}
+
 async function salvarFilhos(c: any, micId: string, body: any) {
   if (Array.isArray(body.nfe_ids)) {
     await c.query(`DELETE FROM mic_nfes_saida WHERE mic_id = $1`, [micId]);
@@ -288,6 +305,7 @@ async function salvarFilhos(c: any, micId: string, body: any) {
       for (const v of body.veiculos) if (v && v.papel) await c.query(
         `INSERT INTO mic_veiculos (mic_id, papel, veiculo_id, placa, marca, ano) VALUES ($1,$2,$3,$4,$5,$6)`,
         [micId, v.papel, norm(v.veiculo_id), norm(v.placa), norm(v.marca), norm(v.ano)]);
+      await congelarVeiculosMic(c, micId);
     }
     if (Array.isArray(body.motoristas)) {
       await c.query(`DELETE FROM mic_motoristas WHERE mic_id = $1`, [micId]);
@@ -310,6 +328,7 @@ async function salvarFilhos(c: any, micId: string, body: any) {
         `INSERT INTO mic_veiculos (mic_id, papel, veiculo_id, placa, marca, ano, lacres) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
         [micId, v.papel, norm(v.veiculo_id), norm(v.placa), norm(v.marca), norm(v.ano), lacres && lacres.length ? lacres : null]);
     }
+    await congelarVeiculosMic(c, micId);
   }
   if (Array.isArray(body.motoristas)) {
     const antes = new Map<string, string | null>(
@@ -475,9 +494,12 @@ export async function getMicPrint(req: Request, res: Response, next: NextFunctio
       LEFT JOIN public.moedas mo ON mo.id = m.moeda_id
       WHERE m.id = $1`, [id])).rows[0];
     if (!m) { res.status(404).json({ success: false, message: 'MIC não encontrado.' }); return; }
+    // Regra 4 (27/11): com cópia congelada, imprime A CÓPIA (inclusive vazio — é o que o MIC tinha); sem cópia
+    // (tenant sem a migration, ou veículo sem cadastro), lê do cadastro como antes.
+    const congelado = await temCongelamento(db);
+    const campo = (k: string) => congelado ? `CASE WHEN mv.dados_congelados_em IS NOT NULL THEN mv.${k} ELSE v.${k} END AS ${k}` : `v.${k}`;
     const veics = (await db.query(`
-      SELECT mv.papel, mv.placa, mv.marca, mv.ano, v.renavam, v.chassi, v.capacidade, v.tipo,
-             v.proprietario_nome, v.proprietario_cpf_cnpj, v.proprietario_cidade, v.proprietario_uf, v.proprietario_pais
+      SELECT mv.papel, mv.placa, mv.marca, mv.ano, v.tipo, ${COLS_CONGELADAS.map(campo).join(', ')}
       FROM mic_veiculos mv LEFT JOIN veiculos v ON v.id = mv.veiculo_id WHERE mv.mic_id = $1`, [id])).rows;
     // O MIC copia nome/documento do motorista no momento da emissão (mic_motoristas), mas o
     // RG/Cédula mora no CADASTRO — daí o LEFT JOIN. Campo 36 imprime "RG x  CPF: y", e para

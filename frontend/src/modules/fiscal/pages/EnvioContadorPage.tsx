@@ -56,10 +56,19 @@ export function EnvioContadorPage() {
     setLoading(true); setMsg(''); setErr('');
     api.get('/email/contador/pendentes', { params: { data_de: dataDe, data_ate: dataAte } })
       .then((r) => {
-        const rows = r.data.data || []; setPendentes(rows);
-        // Pré-seleciona só as que NUNCA foram enviadas — quem quiser reenviar uma já mandada
+        // 27/11/2026: NF-es de exportação + MDF-es do período numa lista só (um .zip único ao contador).
+        // `key` = tipo + id, porque os ids das duas tabelas não se distinguem entre si.
+        const rows = [
+          ...(r.data.data || []).map((n: any) => ({ ...n, tipo: 'NFE', key: `NFE:${n.id}` })),
+          ...(r.data.mdfes || []).map((m: any) => ({
+            ...m, tipo: 'MDFE', key: `MDFE:${m.id}`, numero: `${m.serie}/${m.numero}`, processo_numero: null,
+            cliente_nome: `${m.placa || 'sem placa'} · ${m.uf_inicio} → ${m.uf_fim}${m.status === 'ENCERRADO' ? ' · encerrado' : ''}`,
+          })),
+        ];
+        setPendentes(rows);
+        // Pré-seleciona só os que NUNCA foram enviados — quem quiser reenviar um já mandado
         // marca à mão, olhando a badge de aviso.
-        setSel(new Set(rows.filter((n: any) => !n.ja_enviada).map((n: any) => n.id)));
+        setSel(new Set(rows.filter((n: any) => !n.ja_enviada).map((n: any) => n.key)));
       })
       .catch(() => setPendentes([]))
       .finally(() => setLoading(false));
@@ -72,16 +81,17 @@ export function EnvioContadorPage() {
   }, []);
 
   function toggle(id: string) { setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; }); }
-  function toggleTudo() { setSel((s) => s.size === pendentes.length ? new Set() : new Set(pendentes.map((n) => n.id))); }
-  const qtdJaEnviadasSelecionadas = pendentes.filter((n) => sel.has(n.id) && n.ja_enviada).length;
+  function toggleTudo() { setSel((s) => s.size === pendentes.length ? new Set() : new Set(pendentes.map((n) => n.key))); }
+  const qtdJaEnviadasSelecionadas = pendentes.filter((n) => sel.has(n.key) && n.ja_enviada).length;
+  const idsDo = (tipo: string) => [...sel].filter((k) => k.startsWith(`${tipo}:`)).map((k) => k.slice(tipo.length + 1));
 
   async function enviar() {
     if (!to.trim()) { setErr('Informe o e-mail do contador.'); return; }
-    if (!sel.size) { setErr('Selecione ao menos uma NF-e.'); return; }
+    if (!sel.size) { setErr('Selecione ao menos um documento.'); return; }
     setEnviando(true); setErr(''); setMsg('');
     try {
       const { data } = await api.post('/email/contador', {
-        data_de: dataDe, data_ate: dataAte, nfe_ids: [...sel], to: to.trim(), cc: cc.trim() || undefined, mensagem: mensagem.trim() || undefined,
+        data_de: dataDe, data_ate: dataAte, nfe_ids: idsDo('NFE'), mdfe_ids: idsDo('MDFE'), to: to.trim(), cc: cc.trim() || undefined, mensagem: mensagem.trim() || undefined,
       });
       setMsg(data.message || 'Enviado.'); carregar();
     } catch (e: any) { setErr(e?.response?.data?.message || 'Falha ao enviar.'); }
@@ -101,7 +111,7 @@ export function EnvioContadorPage() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Ico d={I.mail} size={22} color={G.mustard} />
             <div><h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#fff' }}>Envio de XML ao Contador</h1>
-              <p style={{ margin: 0, fontSize: 12, color: 'rgba(255,255,255,.5)' }}>NF-es de exportação autorizadas no período, em um .zip único</p></div>
+              <p style={{ margin: 0, fontSize: 12, color: 'rgba(255,255,255,.5)' }}>NF-es de exportação e MDF-es autorizados no período, em um .zip único</p></div>
           </div>
           <button onClick={abrirHistorico} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.25)' }}><Ico d={I.history} size={14} /> Histórico</button>
         </div>
@@ -112,23 +122,24 @@ export function EnvioContadorPage() {
         <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 16, display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <div><span style={lbl}>De</span><input type="date" value={dataDe} onChange={(e) => setDataDe(e.target.value)} style={inp} /></div>
           <div><span style={lbl}>Até</span><input type="date" value={dataAte} onChange={(e) => setDataAte(e.target.value)} style={inp} /></div>
-          <span style={{ marginLeft: 'auto', fontSize: 11.5, color: G.muted }}>{loading ? 'Buscando…' : `${pendentes.length} NF-e(s) autorizada(s) no período`}</span>
+          <span style={{ marginLeft: 'auto', fontSize: 11.5, color: G.muted }}>{loading ? 'Buscando…' : `${pendentes.filter((n) => n.tipo === 'NFE').length} NF-e(s) e ${pendentes.filter((n) => n.tipo === 'MDFE').length} MDF-e(s) no período`}</span>
         </div>
 
         {/* Lista de NF-es do período */}
         <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', flex: 1, minHeight: 220, display: 'flex', flexDirection: 'column' }}>
           <DataGrid
-            rows={pendentes} loading={loading} rowKey={(n: any) => n.id} fill
-            emptyText="Nenhuma NF-e de exportação autorizada neste período."
+            rows={pendentes} loading={loading} rowKey={(n: any) => n.key} fill
+            emptyText="Nenhuma NF-e de exportação nem MDF-e autorizado neste período."
             columns={[
               {
                 key: 'sel', label: '', width: 36, sortable: false,
-                render: (n: any) => <input type="checkbox" checked={sel.has(n.id)} onChange={() => toggle(n.id)} />,
+                render: (n: any) => <input type="checkbox" checked={sel.has(n.key)} onChange={() => toggle(n.key)} aria-label={`Selecionar ${n.tipo === 'MDFE' ? 'MDF-e' : 'NF-e'} ${n.numero}`} />,
               },
-              { key: 'numero', label: 'NF-e', width: 90, mono: true, noTruncate: true },
+              { key: 'tipo', label: 'Documento', width: 90, render: (n: any) => <span style={{ fontFamily: 'IBM Plex Mono, monospace', fontSize: 10.5, fontWeight: 700, color: n.tipo === 'MDFE' ? G.mustard : G.text }}>{n.tipo === 'MDFE' ? 'MDF-e' : 'NF-e'}</span> },
+              { key: 'numero', label: 'Número', width: 90, mono: true, noTruncate: true },
               { key: 'processo_numero', label: 'Processo', width: 90, mono: true },
               { key: 'data', label: 'Data', width: 100, render: (n: any) => dBR(n.data) },
-              { key: 'cliente_nome', label: 'Cliente', render: (n: any) => n.cliente_nome || '—' },
+              { key: 'cliente_nome', label: 'Cliente / viagem', render: (n: any) => n.cliente_nome || '—' },
               {
                 key: 'ja_enviada', label: '', width: 130, sortable: false,
                 render: (n: any) => n.ja_enviada

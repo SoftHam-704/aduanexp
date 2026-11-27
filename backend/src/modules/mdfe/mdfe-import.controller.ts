@@ -10,7 +10,8 @@ import { lerMdfeXml, camposDoVeiculo, compararCampos, separarForaDaFaixa, type M
  *    XML vem sem; buscar `placa = $1` criaria 733 duplicados. Motorista: CPF só dígitos.
  *  - registro novo nasce normalizado (placa sem hífen, CPF só dígitos);
  *  - só PREENCHE campo vazio; nunca troca tipo, próprio, ativo, placa nem nome do motorista; não vincula motorista ao veículo;
- *  - advisory lock por tenant enquanto não houver índice UNIQUE pela expressão normalizada (duas importações simultâneas).
+ *  - advisory lock por tenant (duas importações simultâneas) — desde 27/11 há também UNIQUE pela expressão normalizada
+ *    (uq_veiculos_placa_norm / uq_motoristas_cpf_norm); o lock evita que a 2ª importação aborte com 23505.
  */
 const dig = (v: any) => String(v ?? '').replace(/\D/g, '');
 const PLACA_NORM = `upper(regexp_replace(placa, '[^A-Za-z0-9]', '', 'g'))`;

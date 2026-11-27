@@ -27,6 +27,9 @@ const UNICIDADE: Record<string, string> = {
   uq_transportadoras_cnpj:    'Já existe uma transportadora cadastrada com este CNPJ.',
   uq_veiculos_placa:          'Já existe um veículo cadastrado com esta placa.',
   uq_motoristas_cpf:          'Já existe um motorista cadastrado com este CPF.',
+  // 27/11/2026 — comparam o valor NORMALIZADO (placa sem hífen/espaço; CPF só dígitos): "ABC-1234" e "ABC1234" são o mesmo.
+  uq_veiculos_placa_norm:     'Já existe um veículo cadastrado com esta placa (com ou sem hífen, é a mesma placa).',
+  uq_motoristas_cpf_norm:     'Já existe um motorista cadastrado com este CPF (com ou sem pontuação, é o mesmo CPF).',
   unq_processos_numero:       'Já existe um processo com este número.',
   unq_processos_numero_nota:  'Já existe um processo com este número de nota.',
   uq_mic_numero:              'Já existe um MIC com o número informado. Ajuste "Próximo nº do MIC" em Configurações → Transporte.',
