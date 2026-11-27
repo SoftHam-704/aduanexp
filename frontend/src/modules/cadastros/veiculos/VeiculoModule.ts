@@ -7,11 +7,14 @@ const TIPO = [
   { value: 'Semi-reboque', label: 'Semi-reboque' },
   { value: 'Truck', label: 'Truck / VUC' },
 ];
+// 27/11/2026 — o MDF-e exige saber se o TAC é AGREGADO ou INDEPENDENTE (tpProp 0/1); "TAC" sozinho não diz,
+// e o sistema não escolhe por palpite. Empresa (ETC) e cooperativa (CTC) são "outros" (tpProp 2).
 const PROP_TIPO = [
-  { value: 'TAC', label: 'TAC' },
-  { value: 'ETC', label: 'ETC' },
-  { value: 'CTC', label: 'CTC' },
+  { value: 'TAC', label: 'TAC (não diz se agregado ou independente — o MDF-e recusa)' },
   { value: 'TAC-Agregado', label: 'TAC-Agregado' },
+  { value: 'TAC-Independente', label: 'TAC-Independente' },
+  { value: 'ETC', label: 'ETC (empresa)' },
+  { value: 'CTC', label: 'CTC (cooperativa)' },
 ];
 
 export class VeiculoModule extends CrudModule {

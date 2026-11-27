@@ -227,11 +227,15 @@ export function encerrarMdfe(amb: Ambiente, id: string, dados: Record<string, un
 export function incluirCondutorMdfe(amb: Ambiente, id: string, dados: { cpf_condutor: string; nome_condutor: string }) {
   return request(amb, 'POST', `/mdfe/${id}/inclusao-condutor`, dados);
 }
-/** Evento INCLUSÃO DE DF-e (110115). `codigo_municipio_carrega`/`municipio_carrega` são STRING
- *  (número é recusado) e a lista se chama `documentos`. */
+/** Evento INCLUSÃO DE DF-e (110115). Contrato do swagger público da ACBr (`MdfePedidoInclusaoDfe`, conferido
+ *  27/11/2026): municípios como STRING e cada documento = { codigo_municipio_descarga, municipio_descarga,
+ *  chave_acesso_nfe } — antes ia `{ chave }`, nome que o DTO não tem (nunca tinha sido exercitado). */
 export function incluirDfeMdfe(
   amb: Ambiente, id: string,
-  dados: { codigo_municipio_carrega: string; municipio_carrega: string; documentos: { chave: string }[] },
+  dados: {
+    codigo_municipio_carrega: string; municipio_carrega: string; protocolo_autorizacao?: string;
+    documentos: { codigo_municipio_descarga: string; municipio_descarga: string; chave_acesso_nfe: string }[];
+  },
 ) {
   return request(amb, 'POST', `/mdfe/${id}/inclusao-dfe`, dados);
 }

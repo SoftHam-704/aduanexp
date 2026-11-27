@@ -23,17 +23,19 @@ const base = (): MdfeInput => ({
     serie: 1, numero: 150, tipo_emitente: 2, uf_inicio: 'SP', uf_fim: 'MS',
     municipio_carga_ibge: '3550308', municipio_carga_nome: 'SAO PAULO',
     municipio_descarga_ibge: '5006606', municipio_descarga_nome: 'PONTA PORA',
-    produto_predominante: 'MERCADORIAS DIVERSAS', valor_carga: 100000, peso_carga: 29920, unidade_peso: 1,
+    municipio_carga_uf: 'SP', municipio_descarga_uf: 'MS',
+    produto_predominante: 'MERCADORIAS DIVERSAS', tipo_carga: '05', ncm_predominante: '22021000', cep_carrega: '01001000', cep_descarrega: '79906072',
+    valor_carga: 100000, peso_carga: 29920, unidade_peso: 1,
     seguro: { resp: 2, resp_doc: TRANSP_CNPJ, seguradora_nome: 'SEGUROS FICTICIOS S/A', seguradora_cnpj: SEG_CNPJ, apolice: '123456', averbacoes: ['AVB0001'] },
     ciot: { numero: '520.050.255.088/1234', doc: TRANSP_CNPJ },
   },
   emitente: { razao_social: 'EXPORTADORA FICTICIA LTDA', cnpj: EMIT_CNPJ, inscricao_estadual: '283586010', endereco: 'RUA A', numero: '751', bairro: 'CENTRO', cidade_nome: 'PONTA PORA', cidade_ibge: '5006606', cep: '79906072', uf: 'MS' },
   veiculo: { placa: 'atx-7758', uf: 'MS', tara_kg: 7900, tipo_rodado: 'CAMINHAO TRATOR', tipo_carroceria: null,
-    proprietario_nome: 'TRANSPORTADORA FICTICIA LTDA', proprietario_doc: TRANSP_CNPJ, proprietario_rntrc: '12345678', proprietario_tipo: 'TAC' },
+    proprietario_nome: 'TRANSPORTADORA FICTICIA LTDA', proprietario_doc: TRANSP_CNPJ, proprietario_rntrc: '12345678', proprietario_tipo: 'ETC' },
   reboques: [{ placa: 'HTS5897', uf: 'MS', tara_kg: 7040, capacidade_kg: 33000, tipo_carroceria: 'C. ABERTA',
-    proprietario_nome: 'TRANSPORTADORA FICTICIA LTDA', proprietario_doc: TRANSP_CNPJ, proprietario_rntrc: '12345678', proprietario_tipo: 'TAC' }],
+    proprietario_nome: 'TRANSPORTADORA FICTICIA LTDA', proprietario_doc: TRANSP_CNPJ, proprietario_rntrc: '12345678', proprietario_tipo: 'ETC' }],
   condutores: [{ nome: 'CONDUTOR FICTICIO', cpf: '11144477735' }],
-  documentos: [{ tipo: 'NFE', chave: chave('3526115532598900010355000003422149154133742') }],
+  documentos: [{ tipo: 'NFE', chave: chave('3526115532598900010355000003422149154133742'), peso: 29920 }],
 });
 
 ok('CNPJs de teste têm DV válido', [EMIT_CNPJ, TRANSP_CNPJ, SEG_CNPJ].every(cnpjValido));
@@ -56,6 +58,12 @@ ok('reboque presente com tara/capKG/tpCar', rodo.veicReboque?.[0]?.placa === 'HT
 ok('tração: tara do cadastro, tpRod 03, tpCar 00, placa sem hífen', rodo.veicTracao.tara === 7900 && rodo.veicTracao.tpRod === '03' && rodo.veicTracao.tpCar === '00' && rodo.veicTracao.placa === 'ATX7758');
 ok('prop do terceiro com RNTRC', rodo.veicTracao.prop?.CNPJ === TRANSP_CNPJ && rodo.veicTracao.prop.RNTRC === '12345678' && rodo.veicTracao.prop.tpProp === 2);
 ok('descarga = Ponta Porã (não o município de carga)', p.infMDFe.infDoc.infMunDescarga[0].cMunDescarga === '5006606');
+
+ok('prodPred com tpCarga/xProd/NCM e lotação (1 documento)', p.infMDFe.prodPred?.tpCarga === '05' && p.infMDFe.prodPred.xProd === 'MERCADORIAS DIVERSAS' && p.infMDFe.prodPred.NCM === '22021000' && p.infMDFe.prodPred.infLotacao?.infLocalCarrega?.CEP === '01001000' && p.infMDFe.prodPred.infLotacao.infLocalDescarrega.CEP === '79906072');
+ok('sem data de início informada: dhIniViagem omitido (não presume)', p.infMDFe.ide.dhIniViagem === undefined);
+ok('ETC = tpProp 2 (empresa)', rodo.veicTracao.prop.tpProp === 2);
+{ const t = base(); t.cab.unidade_peso = 2; ok('TON converte kg→t (29920 kg = 29.92 t)', (buildMdfePayload(t) as any).infMDFe.tot.qCarga === 29.92); }
+{ const t = base(); t.documentos.push({ tipo: 'NFE', chave: chave('3526115532598900010355000003422149154133743'), peso: 100 }); ok('2 documentos: sem infLotacao', !(buildMdfePayload(t) as any).infMDFe.prodPred.infLotacao); }
 
 // Sem seguro em carga própria: simplesmente não vai (nada de fallback).
 const semSeg = base(); semSeg.cab.seguro = null;
@@ -81,6 +89,12 @@ pend((x) => { x.cab.seguro!.seguradora_cnpj = '11111111111111'; }, /CNPJ da segu
 pend((x) => { x.cab.ciot = { numero: '123', doc: TRANSP_CNPJ }; }, /12 dígitos/, 'CIOT curto → barra');
 pend((x) => { x.cab.tipo_emitente = 1; x.cab.rntrc = '12345678'; }, /CONTRATANTE real/, 'prestador sem contratante → barra (antes: o próprio emitente)');
 pend((x) => { x.cab.tipo_emitente = 1; }, /CT-e, não NF-e/, 'prestador com NF-e → barra (638)');
+pend((x) => { x.veiculo.proprietario_tipo = 'TAC'; }, /agregado, TAC independente/, '"TAC" sem qualificação → barra (antes: virava "Outros")');
+pend((x) => { x.documentos[0].peso = null; }, /sem peso bruto/, 'documento sem peso → barra (antes: somava zero)');
+pend((x) => { x.cab.municipio_carga_uf = 'MS'; }, /não é da UF de início/, 'município de carga de outra UF → barra');
+pend((x) => { x.cab.tipo_carga = null; }, /tipo de carga/, 'sem tipo de carga → barra');
+pend((x) => { x.cab.cep_descarrega = ''; }, /DESCARREGAMENTO/, '1 documento sem CEP de descarga → barra');
+pend((x) => { x.veiculo.proprietario_rntrc = '046276758'; }, /8 dígitos/, 'RNTRC com 9 dígitos → barra');
 
 // O builder também recusa (defesa em profundidade), nunca preenche
 try { const x = base(); x.veiculo.tara_kg = null; buildMdfePayload(x); ok('builder recusa sem tara', false); }

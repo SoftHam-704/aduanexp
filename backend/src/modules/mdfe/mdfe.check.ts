@@ -87,8 +87,9 @@ function chaveComDv(base43: string): string {
   };
   await limpar();
   const semear = async (numero: number) => (await um(
-    `INSERT INTO mdfe (serie, numero, tipo_emitente, uf_inicio, uf_fim, municipio_carga_id, municipio_carga_nome, veiculo_id, status, ambiente, resposta, valor_carga, peso_carga)
-     VALUES (1,$1,2,'MS','MS',$2,'CIDADE TESTE',$3,'AUTORIZADO','homologacao','{"id":"mdf_check"}',0,0) RETURNING id`,
+    // 27/11/2026: com município de DESCARGA — a inclusão de documento agora o exige (antes usava o de carga).
+    `INSERT INTO mdfe (serie, numero, tipo_emitente, uf_inicio, uf_fim, municipio_carga_id, municipio_carga_nome, municipio_descarga_id, veiculo_id, status, ambiente, resposta, valor_carga, peso_carga)
+     VALUES (1,$1,2,'MS','MS',$2,'CIDADE TESTE',$2,$3,'AUTORIZADO','homologacao','{"id":"mdf_check"}',0,0) RETURNING id`,
     [numero, cidade.id, veic[0].id])).id as string;
 
   const erros: string[] = []; const ce = console.error;

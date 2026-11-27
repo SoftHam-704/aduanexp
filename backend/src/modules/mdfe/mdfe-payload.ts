@@ -77,7 +77,7 @@ export function codigoCarroceria(raw: unknown, tpRod?: string | null): string | 
   const s = String(raw ?? '').trim().toUpperCase();
   if (!s) return tpRod === '03' ? '00' : null;
   if (/^0?[0-5]$/.test(s)) return s.padStart(2, '0');
-  if (/N[AÃ]O\s*APLIC/.test(s)) return '00';
+  if (/N[AÃ]O\s*(SE\s*)?APLIC/.test(s)) return '00';
   if (/ABERT/.test(s)) return '01';
   if (/FECHAD|BA[UÚ]/.test(s)) return '02';
   if (/GRANEL/.test(s)) return '03';
@@ -86,12 +86,15 @@ export function codigoCarroceria(raw: unknown, tpRod?: string | null): string | 
   return null;
 }
 
-/** `tpProp`: 0 TAC Agregado · 1 TAC Independente · 2 Outros. "TAC" sem qualificação NÃO é 0 nem 1 — é 2. */
-export function tpProp(tipo?: string | null): number {
+/** `tpProp`: 0 TAC Agregado · 1 TAC Independente · 2 Outros (empresa ETC, cooperativa CTC…).
+ *  Revisão 27/11: só traduz o que o cadastro AFIRMA. "TAC" sem dizer se é agregado ou independente, ou vazio,
+ *  devolve null (o validador barra) — mandar 2 seria contradizer o cadastro. */
+export function tpProp(tipo?: string | null): number | null {
   const t = String(tipo || '').toUpperCase();
   if (t.includes('AGREGAD')) return 0;
   if (t.includes('INDEPEND')) return 1;
-  return 2;
+  if (/\bETC\b|\bCTC\b|OUTRO|EMPRESA|COOPERATIV/.test(t)) return 2;
+  return null;
 }
 
 // ── Tipos de entrada ─────────────────────────────────────────────────────────────────────────
@@ -130,7 +133,12 @@ export interface MdfeCabecalho {
   municipio_carga_ibge?: string | null; municipio_carga_nome?: string | null;
   /** Município de descarregamento do manifesto (docs sem o próprio herdam este). */
   municipio_descarga_ibge?: string | null; municipio_descarga_nome?: string | null;
+  /** UF de cada município (coerência com UFIni/UFFim — revisão 27/11). */
+  municipio_carga_uf?: string | null; municipio_descarga_uf?: string | null;
   produto_predominante?: string | null;
+  /** prodPred: tpCarga oficial 01..12 (Res. ANTT 5.849/2019), NCM opcional, CEPs da lotação (1 documento). */
+  tipo_carga?: string | null; ncm_predominante?: string | null; cep_carrega?: string | null; cep_descarrega?: string | null;
+  /** `peso_carga` é SEMPRE em kg (soma dos documentos); `unidade_peso` só diz em que unidade declarar. */
   valor_carga: number; peso_carga: number; unidade_peso: 1 | 2;
   rntrc?: string | null;
   data_emissao?: Date | null; data_inicio_viagem?: Date | null;
@@ -168,7 +176,7 @@ function grupoProp(v: MdfeVeiculo, cnpjEmit: string): Record<string, unknown> | 
     xNome: String(v.proprietario_nome || '').trim() || falta(`nome do proprietário do veículo ${v.placa}`),
     ...(v.proprietario_ie ? { IE: dig(v.proprietario_ie) } : {}),
     ...(v.proprietario_uf ? { UF: String(v.proprietario_uf).toUpperCase() } : {}),
-    tpProp: tpProp(v.proprietario_tipo),
+    tpProp: tpProp(v.proprietario_tipo) ?? falta(`tipo do proprietário do veículo ${v.placa} (TAC agregado, TAC independente ou outros)`),
   };
 }
 
@@ -199,7 +207,8 @@ export function buildMdfePayload(input: MdfeInput): Record<string, unknown> {
     verProc: 'AduanExp 1.0',
     UFIni: cab.uf_inicio.toUpperCase(),
     UFFim: cab.uf_fim.toUpperCase(),
-    dhIniViagem: cab.data_inicio_viagem ? dhLocal(uf, cab.data_inicio_viagem) : dhEmi,
+    // Revisão 27/11: previsão de início da viagem só se o operador informou — não se presume = emissão.
+    ...(cab.data_inicio_viagem ? { dhIniViagem: dhLocal(uf, cab.data_inicio_viagem) } : {}),
     infMunCarrega: [{
       cMunCarrega: cab.municipio_carga_ibge || falta('município de carregamento'),
       xMunCarrega: cab.municipio_carga_nome || falta('nome do município de carregamento'),
@@ -308,12 +317,29 @@ export function buildMdfePayload(input: MdfeInput): Record<string, unknown> {
   }] : undefined;
   if (cab.tipo_emitente === 1 && !seg) falta('seguro da carga (rejeição 698)');
 
+  // Peso chega em kg; se o operador escolheu declarar em TON, converte (antes declarava o número em kg como t).
+  const pesoKg = Number(cab.peso_carga || 0);
   const tot = {
     qCTe: documentos.filter((d) => d.tipo === 'CTE').length || undefined,
     qNFe: documentos.filter((d) => d.tipo === 'NFE').length || undefined,
     vCarga: Number(cab.valor_carga || 0),
     cUnid: String(cab.unidade_peso ?? 1).padStart(2, '0'),   // 01=KG · 02=TON
-    qCarga: Number(cab.peso_carga || 0),
+    qCarga: Number(cab.unidade_peso) === 2 ? Number((pesoKg / 1000).toFixed(4)) : pesoKg,
+  };
+
+  // Produto predominante (prodPred) — revisão 27/11: era exigido na tela e DESCARTADO. tpCarga é escolha do
+  // operador (nada fixo); NCM só se informado; infLotacao só com 1 documento (carga lotação), com os CEPs reais.
+  const cepC = dig(cab.cep_carrega); const cepD = dig(cab.cep_descarrega);
+  const prodPred = {
+    tpCarga: String(cab.tipo_carga || '').padStart(2, '0').replace(/^00$/, '') || falta('tipo de carga (prodPred)'),
+    xProd: String(cab.produto_predominante || '').trim() || falta('produto predominante'),
+    ...(dig(cab.ncm_predominante) ? { NCM: dig(cab.ncm_predominante) } : {}),
+    ...(documentos.length === 1 ? {
+      infLotacao: {
+        infLocalCarrega: { CEP: cepC || falta('CEP do local de carregamento (MDF-e com 1 documento)') },
+        infLocalDescarrega: { CEP: cepD || falta('CEP do local de descarregamento (MDF-e com 1 documento)') },
+      },
+    } : {}),
   };
 
   // Responsável técnico (NT 2018.005) — a SoftHam, que desenvolve o sistema.
@@ -334,6 +360,7 @@ export function buildMdfePayload(input: MdfeInput): Record<string, unknown> {
       infModal: { versaoModal: '3.00', rodo },
       infDoc,
       ...(seg ? { seg } : {}),
+      prodPred,
       tot,
       ...(cab.observacoes ? { infAdic: { infCpl: String(cab.observacoes).slice(0, 5000) } } : {}),
       infRespTec,

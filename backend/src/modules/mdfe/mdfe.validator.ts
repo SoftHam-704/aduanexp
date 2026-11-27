@@ -13,7 +13,7 @@
  *   · tpEmit = 1 aceita CT-e, não NF-e; carga própria (2) é o inverso.
  */
 import type { MdfeInput, MdfeVeiculo } from './mdfe-payload';
-import { codigoRodado, codigoCarroceria, descargaDo, normalizarCiot } from './mdfe-payload';
+import { codigoRodado, codigoCarroceria, descargaDo, normalizarCiot, tpProp } from './mdfe-payload';
 
 /** CNPJ com dígito verificador (a SEFAZ confere o DV — inclusive o da seguradora). */
 export function cnpjValido(v: unknown): boolean {
@@ -90,6 +90,13 @@ export function validarMdfe(input: MdfeInput): MdfeErro[] {
   exige(cab.uf_inicio, 'uf_inicio', 'UF de início do percurso');
   exige(cab.uf_fim, 'uf_fim', 'UF de fim do percurso');
   if (!cab.municipio_carga_ibge) e.push({ campo: 'municipio_carga_id', mensagem: 'Informe o município de carregamento.' });
+  // Revisão 27/11: município tem de ser da UF declarada (trocar a UF na tela não limpava o município).
+  if (cab.municipio_carga_uf && cab.uf_inicio && cab.municipio_carga_uf.toUpperCase() !== cab.uf_inicio.toUpperCase()) {
+    e.push({ campo: 'municipio_carga_id', mensagem: `Município de carregamento (${cab.municipio_carga_nome}/${cab.municipio_carga_uf}) não é da UF de início ${cab.uf_inicio}.` });
+  }
+  if (cab.municipio_descarga_uf && cab.uf_fim && cab.municipio_descarga_uf.toUpperCase() !== cab.uf_fim.toUpperCase()) {
+    e.push({ campo: 'municipio_descarga_id', mensagem: `Município de descarregamento (${cab.municipio_descarga_nome}/${cab.municipio_descarga_uf}) não é da UF de fim ${cab.uf_fim}.` });
+  }
 
   // ── Veículos (tração + reboques): tudo do cadastro, nada presumido ──
   exige(veiculo?.placa, 'veiculo_id', 'Veículo de tração');
@@ -116,6 +123,8 @@ export function validarMdfe(input: MdfeInput): MdfeErro[] {
         e.push({ campo: 'veiculo_id', mensagem: `Veículo ${placa}: CPF/CNPJ do proprietário ${v?.proprietario_doc} é inválido (dígito verificador).` });
       }
       if (!so(v?.proprietario_rntrc)) e.push({ campo: 'veiculo_id', mensagem: `Veículo ${placa} é de terceiro (${v?.proprietario_nome || '—'}): falta o RNTRC do proprietário — Cadastros → Veículos.` });
+      else if (so(v?.proprietario_rntrc).length !== 8) e.push({ campo: 'veiculo_id', mensagem: `Veículo ${placa}: RNTRC do proprietário deve ter 8 dígitos (tem ${so(v?.proprietario_rntrc).length}).` });
+      if (tpProp(v?.proprietario_tipo) === null) e.push({ campo: 'veiculo_id', mensagem: `Veículo ${placa}: tipo do proprietário "${v?.proprietario_tipo || '—'}" não diz se é TAC agregado, TAC independente ou empresa/outros — corrija em Cadastros → Veículos (o MDF-e exige).` });
       if (!String(v?.proprietario_nome || '').trim()) e.push({ campo: 'veiculo_id', mensagem: `Veículo ${placa} é de terceiro: falta o nome do proprietário — Cadastros → Veículos.` });
     }
   };
@@ -143,6 +152,13 @@ export function validarMdfe(input: MdfeInput): MdfeErro[] {
 
   // ── Carga ──
   exige(cab.produto_predominante, 'produto_predominante', 'Produto predominante');
+  if (!/^(0[1-9]|1[0-2])$/.test(String(cab.tipo_carga || ''))) e.push({ campo: 'tipo_carga', mensagem: 'Escolha o tipo de carga (granel, carga geral, conteinerizada…) — vai no produto predominante do MDF-e.' });
+  if (cab.ncm_predominante && !/^\d{2,8}$/.test(so(cab.ncm_predominante))) e.push({ campo: 'ncm_predominante', mensagem: 'NCM do produto predominante: de 2 a 8 dígitos.' });
+  if (documentos?.length === 1) {
+    if (so(cab.cep_carrega).length !== 8) e.push({ campo: 'cep_carrega', mensagem: 'MDF-e com 1 documento (lotação) exige o CEP do local de CARREGAMENTO.' });
+    if (so(cab.cep_descarrega).length !== 8) e.push({ campo: 'cep_descarrega', mensagem: 'MDF-e com 1 documento (lotação) exige o CEP do local de DESCARREGAMENTO.' });
+  }
+  if (cab.rntrc && so(cab.rntrc).length !== 8) e.push({ campo: 'rntrc', mensagem: `RNTRC do emitente deve ter 8 dígitos (tem ${so(cab.rntrc).length}).` });
   if (!(Number(cab.valor_carga) > 0)) e.push({ campo: 'valor_carga', mensagem: 'Valor total da carga deve ser maior que zero.' });
   if (!(Number(cab.peso_carga) > 0)) e.push({ campo: 'peso_carga', mensagem: 'Peso da carga deve ser maior que zero.' });
 
@@ -158,6 +174,9 @@ export function validarMdfe(input: MdfeInput): MdfeErro[] {
         e.push({ campo: `documentos[${i}].chave`, mensagem: `Documento ${i + 1}: a chave ${ch.slice(0, 8)}…${ch.slice(-6)} tem dígito verificador inválido (rejeição 604 da SEFAZ).` });
       }
     });
+    // Revisão 27/11: documento sem peso somava como zero e o manifesto declarava peso a menos.
+    const semPeso = documentos.filter((d) => !(Number(d.peso) > 0));
+    if (semPeso.length) e.push({ campo: 'documentos', mensagem: `${semPeso.length} documento(s) sem peso bruto (ex.: …${so(semPeso[0].chave).slice(-8)}) — o peso da carga sairia menor que o real. Confira a nota.` });
     if (documentos.some((d) => !descargaDo(d, cab).ibge)) {
       e.push({ campo: 'municipio_descarga_id', mensagem: 'Informe o município de DESCARREGAMENTO (onde a carga será entregue) — não é o de carregamento.' });
     }

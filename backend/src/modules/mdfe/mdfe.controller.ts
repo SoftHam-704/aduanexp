@@ -29,6 +29,7 @@ const COLS = [
   // 27/11/2026 — dados REAIS que antes eram inventados (db/mdfe_dados_reais_2026-11-27.sql).
   'municipio_descarga_id', 'seg_resp', 'seg_resp_doc', 'seg_nome', 'seg_cnpj', 'seg_apolice', 'seg_averbacoes',
   'contratante_nome', 'contratante_doc', 'ciot', 'ciot_doc',
+  'tipo_carga', 'ncm_predominante', 'cep_carrega', 'cep_descarrega',
 ];
 const norm = (v: any) => (v === '' ? null : v);
 
@@ -48,6 +49,8 @@ function sanear(b: Record<string, any>): Record<string, any> {
     o.seg_averbacoes = lista.length ? lista : null;
   }
   if (tem('municipio_descarga_id')) o.municipio_descarga_id = Number(o.municipio_descarga_id) || null;
+  for (const k of ['ncm_predominante', 'cep_carrega', 'cep_descarrega']) if (tem(k)) o[k] = String(o[k] ?? '').replace(/\D/g, '') || null;
+  if (tem('tipo_carga')) o.tipo_carga = /^\d{1,2}$/.test(String(o.tipo_carga ?? '')) ? String(o.tipo_carga).padStart(2, '0') : null;
   return o;
 }
 
@@ -113,29 +116,42 @@ export async function nfesDisponiveisMdfe(req: Request, res: Response, next: Nex
     const mdfeId = String(req.query.mdfe_id || '') || null;
     const rows = (await req.db!.query(`
       SELECT n.id, n.numero, n.chave_acesso, p.total_nota AS valor, c.razao_social AS cliente, 'EXPORTACAO' AS origem,
-             (SELECT SUM(i.peso_liquido) FROM itens_processo i WHERE i.processo_id = p.id) AS peso
+             -- qCarga é PESO BRUTO (revisão 27/11: somava o líquido da exportação com o bruto da compra).
+             (SELECT SUM(i.peso_bruto) FROM itens_processo i WHERE i.processo_id = p.id) AS peso,
+             NULL::text AS modalidade_frete, NULL::text AS cep_emit, NULL::text AS cep_dest, NULL::text AS ncm
         FROM nfes_saida n
         JOIN processos p ON p.id = n.processo_id
         LEFT JOIN clientes c ON c.id = p.cliente_id
        WHERE n.tipo = 'EXPORTACAO' AND n.status = 'AUTORIZADA' AND n.chave_acesso IS NOT NULL
          AND NOT EXISTS (
-           SELECT 1 FROM mdfe_documentos d
-            WHERE d.nfe_saida_id = n.id AND ($1::uuid IS NULL OR d.mdfe_id <> $1::uuid))
+           SELECT 1 FROM mdfe_documentos d JOIN mdfe m ON m.id = d.mdfe_id
+            WHERE d.chave = n.chave_acesso AND m.ativo AND m.status NOT IN ('CANCELADO','REJEITADO')
+              AND ($1::uuid IS NULL OR d.mdfe_id <> $1::uuid))
        ORDER BY n.numero DESC`, [mdfeId])).rows;
     // 27/11/2026 — NF-e de COMPRA (entrada): é o trecho fornecedor → exportadora (ex.: MDF-e 149 da Aquidaban,
     // SP → Ponta Porã, nota do fornecedor). Carga própria (tpEmit 2) manifesta NF-e de terceiro de que a empresa é
     // dona. Peso = soma de <vol><pesoB> do XML importado (dado da própria nota, não estimativa); sem <vol>, fica vazio.
+    // Revisão 27/11: SÓ frete por conta do DESTINATÁRIO (modFrete 1 = contratado pelo destinatário; 4 = transporte
+    // próprio do destinatário). Nota com frete do fornecedor (0/3), de terceiro (2) ou sem frete (9) NÃO é carga
+    // que a empresa transporta — manifestá-la como "carga própria" afirmaria fato falso. XML conferido linha a linha
+    // (xml_is_well_formed_document): uma nota com XML ruim não apaga a lista inteira.
     const entradas = (await req.db!.query(`
       SELECT ne.id, ne.numero, ne.chave AS chave_acesso, ne.valor_total AS valor, ne.emitente_nome AS cliente, 'ENTRADA' AS origem,
-             (SELECT SUM(x::text::numeric) FROM unnest(xpath('//*[local-name()="vol"]/*[local-name()="pesoB"]/text()', ne.xml_conteudo::xml)) AS x) AS peso
+             ne.modalidade_frete,
+             (SELECT SUM(x::text::numeric) FROM unnest(xpath('//*[local-name()="vol"]/*[local-name()="pesoB"]/text()', x.doc)) AS x) AS peso,
+             (xpath('//*[local-name()="enderEmit"]/*[local-name()="CEP"]/text()', x.doc))[1]::text AS cep_emit,
+             (xpath('//*[local-name()="enderDest"]/*[local-name()="CEP"]/text()', x.doc))[1]::text AS cep_dest,
+             (xpath('//*[local-name()="det"][1]/*[local-name()="prod"]/*[local-name()="NCM"]/text()', x.doc))[1]::text AS ncm
         FROM notas_entrada ne
+        CROSS JOIN LATERAL (SELECT CASE WHEN xml_is_well_formed_document(ne.xml_conteudo) THEN ne.xml_conteudo::xml END AS doc) x
        WHERE ne.ativo IS NOT FALSE AND length(ne.chave) = 44 AND ne.xml_conteudo IS NOT NULL
+         AND ne.modalidade_frete IN ('1','4')
          AND ne.data_emissao >= CURRENT_DATE - 90
          AND NOT EXISTS (
            SELECT 1 FROM mdfe_documentos d JOIN mdfe m ON m.id = d.mdfe_id
             WHERE d.chave = ne.chave AND m.ativo AND m.status NOT IN ('CANCELADO','REJEITADO')
               AND ($1::uuid IS NULL OR d.mdfe_id <> $1::uuid))
-       ORDER BY ne.data_emissao DESC, ne.numero DESC`, [mdfeId]).catch(() => ({ rows: [] }))).rows;
+       ORDER BY ne.data_emissao DESC, ne.numero DESC`, [mdfeId])).rows;
     res.json({ success: true, data: [...rows, ...entradas] });
   } catch (e) { next(e); }
 }
@@ -196,7 +212,8 @@ export async function sugestaoMdfe(req: Request, res: Response, next: NextFuncti
     res.json({ success: true, data: {
       veiculo_id: veiculos.length === 1 ? veiculos[0] : null,
       transportadora_id: transps.length === 1 ? transps[0] : null,
-      rntrc: primeiro.proprietario_rntrc || null,
+      // Revisão 27/11: o RNTRC do infANTT é do EMITENTE — o do proprietário do veículo não serve aqui.
+      rntrc: null,
       produto_predominante: pred?.descricao || null,
       condutores,
       // As alfândegas do processo dizem de onde sai e por onde cruza — a UF vem daí quando dá.
@@ -370,7 +387,7 @@ async function montarInput(db: any, id: string): Promise<MdfeInput> {
   const rebs = (await db.query(`SELECT ${COLS_VEIC.split(',').map((x) => `v.${x.trim()}`).join(', ')}
       FROM mdfe_reboques r JOIN veiculos v ON v.id = r.veiculo_id WHERE r.mdfe_id=$1 ORDER BY r.ordem`, [id])).rows;
   const mdesc = (await db.query(
-    `SELECT nome, codigo_ibge FROM public.cidades WHERE id=$1`, [m.municipio_descarga_id])).rows[0] || {};
+    `SELECT nome, codigo_ibge, uf FROM public.cidades WHERE id=$1`, [m.municipio_descarga_id])).rows[0] || {};
   const veic = (x: any) => ({
     placa: x.placa || '', uf: x.uf, renavam: x.renavam,
     tara_kg: x.tara_kg != null ? Number(x.tara_kg) : null,
@@ -389,7 +406,7 @@ async function montarInput(db: any, id: string): Promise<MdfeInput> {
       LEFT JOIN public.cidades ci ON ci.id = d.municipio_descarga_id
      WHERE d.mdfe_id=$1 ORDER BY d.criado_em`, [id])).rows;
   const mcarga = (await db.query(
-    `SELECT nome, codigo_ibge FROM public.cidades WHERE id=$1`, [m.municipio_carga_id])).rows[0] || {};
+    `SELECT nome, codigo_ibge, uf FROM public.cidades WHERE id=$1`, [m.municipio_carga_id])).rows[0] || {};
 
   return {
     cab: {
@@ -400,7 +417,9 @@ async function montarInput(db: any, id: string): Promise<MdfeInput> {
       municipio_carga_nome: m.municipio_carga_nome || mcarga.nome || null,
       municipio_descarga_ibge: mdesc.codigo_ibge ? String(mdesc.codigo_ibge) : null,
       municipio_descarga_nome: mdesc.nome || null,
+      municipio_carga_uf: mcarga.uf || null, municipio_descarga_uf: mdesc.uf || null,
       produto_predominante: m.produto_predominante,
+      tipo_carga: m.tipo_carga, ncm_predominante: m.ncm_predominante, cep_carrega: m.cep_carrega, cep_descarrega: m.cep_descarrega,
       valor_carga: Number(m.valor_carga || 0), peso_carga: Number(m.peso_carga || 0),
       unidade_peso: Number(m.unidade_peso) === 2 ? 2 : 1,
       rntrc: m.rntrc, data_emissao: m.data_emissao, data_inicio_viagem: m.data_inicio_viagem,
@@ -468,6 +487,12 @@ export async function emitirMdfeCtrl(req: Request, res: Response, next: NextFunc
 
     const input = await montarInput(db, id);
     const pend = validarMdfe(input);
+    // Revisão 27/11: a mesma NF-e não pode estar em dois manifestos vivos (A rejeitado → B autorizado → A retransmitido).
+    const outro = (await db.query(
+      `SELECT d.chave, m2.serie, m2.numero, m2.status FROM mdfe_documentos d JOIN mdfe m2 ON m2.id = d.mdfe_id
+        WHERE d.mdfe_id <> $1 AND m2.status IN ('AUTORIZADO','PROCESSANDO')
+          AND d.chave IN (SELECT chave FROM mdfe_documentos WHERE mdfe_id = $1)`, [id])).rows;
+    for (const o of outro) pend.push({ campo: 'documentos', mensagem: `A NF-e …${String(o.chave).slice(-8)} já está no MDF-e ${o.serie}/${o.numero} (${o.status}). Encerre ou cancele aquele antes.` });
     if (pend.length) {
       res.status(400).json({ success: false, error: 'PENDENCIAS', message: 'O MDF-e não está pronto para transmitir.', data: { pendencias: pend } });
       return;
@@ -764,9 +789,16 @@ export async function incluirDocumentoCtrl(req: Request, res: Response, next: Ne
     if (outro.length) throw new ErroMdfe(409, `Nota já está em outro MDF-e ativo: ${outro.map((o: any) => `${o.chave} (MDF-e ${o.serie}/${o.numero})`).join('; ')}`);
 
     const tipo = Number(m.tipo_emitente) === 1 ? 'CTE' : 'NFE';
-    // ⚠️ STRING nos dois campos de município: a ACBr recusa número aqui ("Invalid string JSON value").
+    // Descarga: a do manifesto (ou a informada no pedido) — nunca o município de carga.
+    const descId = Number(b.municipio_descarga_id) || (await db.query(`SELECT municipio_descarga_id FROM mdfe WHERE id=$1`, [id])).rows[0]?.municipio_descarga_id;
+    const desc = descId ? (await db.query(`SELECT nome, codigo_ibge FROM public.cidades WHERE id=$1`, [descId])).rows[0] : null;
+    if (!desc?.codigo_ibge) throw new ErroMdfe(409, 'Informe o município de DESCARREGAMENTO dos documentos incluídos (o manifesto não tem).');
+    const prot = (await db.query(`SELECT protocolo FROM mdfe WHERE id=$1`, [id])).rows[0]?.protocolo;
+    // ⚠️ STRING nos campos de município: a ACBr recusa número aqui ("Invalid string JSON value").
     const r: any = await acbrIncluirDfe(amb, acbrId, {
-      codigo_municipio_carrega: ibge, municipio_carrega: nomeMun, documentos: chaves.map((chave) => ({ chave })),
+      codigo_municipio_carrega: ibge, municipio_carrega: nomeMun,
+      ...(prot ? { protocolo_autorizacao: String(prot) } : {}),
+      documentos: chaves.map((chave) => ({ codigo_municipio_descarga: String(desc.codigo_ibge), municipio_descarga: String(desc.nome), chave_acesso_nfe: chave })),
     });
     const recusa = eventoRecusado(r);
     if (recusa) throw new ErroMdfe(422, recusa);
@@ -775,8 +807,8 @@ export async function incluirDocumentoCtrl(req: Request, res: Response, next: Ne
         // Se a nota é nossa, guarda o vínculo; se é de terceiro, fica só a chave.
         const nf = (await c.query(`SELECT id FROM nfes_saida WHERE chave_acesso = $1 LIMIT 1`, [chave])).rows[0];
         await c.query(
-          `INSERT INTO mdfe_documentos (mdfe_id, tipo, chave, nfe_saida_id) VALUES ($1,$2,$3,$4)`,
-          [id, tipo, chave, nf?.id ?? null]);
+          `INSERT INTO mdfe_documentos (mdfe_id, tipo, chave, nfe_saida_id, municipio_descarga_id, municipio_descarga_nome) VALUES ($1,$2,$3,$4,$5,$6)`,
+          [id, tipo, chave, nf?.id ?? null, descId, desc.nome]);
       }
       await c.query(
         `INSERT INTO mdfe_eventos (mdfe_id, evento, sequencia, protocolo, codigo_status, resposta)
@@ -821,8 +853,11 @@ export async function trocarVeiculoCtrl(req: Request, res: Response, next: NextF
         [serie, numero, orig.tipo_emitente, orig.uf_inicio, orig.uf_fim, orig.municipio_carga_id, orig.municipio_carga_nome,
          orig.transportadora_id, veiculoId, orig.rntrc, orig.produto_predominante, orig.valor_carga, orig.peso_carga,
          orig.unidade_peso, orig.observacoes, orig.municipio_descarga_id, orig.seg_resp, orig.seg_resp_doc, orig.seg_nome,
-         orig.seg_cnpj, orig.seg_apolice, orig.seg_averbacoes, orig.contratante_nome, orig.contratante_doc, orig.ciot,
-         orig.ciot_doc])).rows[0];
+         // CIOT NÃO acompanha (revisão 27/11): é do contrato com o dono do caminhão ANTERIOR — o novo informa o dele.
+         orig.seg_cnpj, orig.seg_apolice, orig.seg_averbacoes, orig.contratante_nome, orig.contratante_doc, null,
+         null])).rows[0];
+      await c.query(`UPDATE mdfe SET tipo_carga=$2, ncm_predominante=$3, cep_carrega=$4, cep_descarrega=$5 WHERE id=$1`,
+        [ins.id, orig.tipo_carga, orig.ncm_predominante, orig.cep_carrega, orig.cep_descarrega]);
       // Mesma carreta, outro cavalo: os reboques acompanham (menos se o novo tração for um deles).
       await c.query(`INSERT INTO mdfe_reboques (mdfe_id, veiculo_id, ordem)
                      SELECT $1, veiculo_id, ordem FROM mdfe_reboques WHERE mdfe_id=$2 AND veiculo_id <> $3`, [ins.id, id, veiculoId]);
@@ -935,13 +970,13 @@ export async function pdfMdfe(req: Request, res: Response, next: NextFunction): 
 // ── Padrões do MDF-e por empresa (config_mdfe, 27/11/2026) ─────────────────────────────────────
 // A Aquidaban usa sempre a mesma seguradora/apólice e descarrega em Ponta Porã: o padrão vem preenchido no
 // manifesto NOVO, e o operador confere/ajusta. Dado real cadastrado UMA vez — nunca inventado.
-const CFG_MDFE_COLS = ['seg_resp', 'seg_resp_doc', 'seg_nome', 'seg_cnpj', 'seg_apolice', 'municipio_descarga_padrao_id'];
+const CFG_MDFE_COLS = ['seg_resp', 'seg_resp_doc', 'seg_nome', 'seg_cnpj', 'seg_apolice', 'municipio_descarga_padrao_id', 'tipo_carga_padrao'];
 
 /** GET /api/mdfe/config */
 export async function getConfigMdfe(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const r = (await req.db!.query(`
-      SELECT c.seg_resp, c.seg_resp_doc, c.seg_nome, c.seg_cnpj, c.seg_apolice, c.municipio_descarga_padrao_id,
+      SELECT c.seg_resp, c.seg_resp_doc, c.seg_nome, c.seg_cnpj, c.seg_apolice, c.municipio_descarga_padrao_id, c.tipo_carga_padrao,
              ci.nome AS municipio_descarga_padrao_nome, ci.uf AS municipio_descarga_padrao_uf
         FROM config_mdfe c LEFT JOIN public.cidades ci ON ci.id = c.municipio_descarga_padrao_id
        WHERE c.singleton LIMIT 1`)).rows[0] || {};
@@ -958,6 +993,7 @@ export async function putConfigMdfe(req: Request, res: Response, next: NextFunct
     const corpo = req.body || {};
     const b = sanear(corpo);
     if (Object.prototype.hasOwnProperty.call(corpo, 'municipio_descarga_padrao_id')) b.municipio_descarga_padrao_id = Number(corpo.municipio_descarga_padrao_id) || null;
+    if (Object.prototype.hasOwnProperty.call(corpo, 'tipo_carga_padrao')) b.tipo_carga_padrao = /^\d{1,2}$/.test(String(corpo.tipo_carga_padrao ?? '')) ? String(corpo.tipo_carga_padrao).padStart(2, '0') : null;
     const presentes = CFG_MDFE_COLS.filter((k) => Object.prototype.hasOwnProperty.call(b, k));
     if (!presentes.length) { res.status(400).json({ success: false, message: 'Nada para salvar.' }); return; }
     await req.db!.query(`UPDATE config_mdfe SET ${presentes.map((k, i) => `${k} = $${i + 1}`).join(', ')}, atualizado_em = now() WHERE singleton`,

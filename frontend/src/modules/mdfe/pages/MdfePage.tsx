@@ -54,6 +54,12 @@ const ST: Record<string, { c: string; t: string }> = {
   ENCERRADO:   { c: '#5FD0E8', t: 'Encerrado' },
 };
 
+// tpCarga oficial (Res. ANTT 5.849/2019, swagger ACBr) — escolha do operador, nada fixo.
+const TIPOS_CARGA: [string, string][] = [
+  ['01', 'Granel sólido'], ['02', 'Granel líquido'], ['03', 'Frigorificada'], ['04', 'Conteinerizada'], ['05', 'Carga geral'],
+  ['06', 'Neogranel'], ['07', 'Perigosa (granel sólido)'], ['08', 'Perigosa (granel líquido)'], ['09', 'Perigosa (frigorificada)'],
+  ['10', 'Perigosa (conteinerizada)'], ['11', 'Perigosa (carga geral)'], ['12', 'Granel pressurizada'],
+];
 const UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
 
 export function MdfePage() {
@@ -430,7 +436,7 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
   const isMaster = useAuthStore((s) => s.user?.role) === 'master';
   const soDig = (v: string) => String(v || '').replace(/\D/g, '');
   // Trava do CIOT (mesma do MeuDFe): corta a verificação depois da barra e deixa só os 12 dígitos.
-  const ciotLimpo = (v: string) => soDig(String(v || '').split('/')[0]).slice(0, 12);
+  const ciotLimpo = (v: string) => soDig(String(v || '').split('/')[0]);
 
   useEffect(() => {
     Promise.all([
@@ -439,7 +445,11 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
       api.get('/cadastros/motoristas').then((r) => r.data.data || []).catch(() => []),
       api.get('/cadastros/transportadoras').then((r) => r.data.data || []).catch(() => []),
     ]).then(([n, veiculos, motoristas, transportadoras]) => {
-      setNfes(n); setRefs({ veiculos, motoristas, transportadoras, cidades: [] });
+      // Revisão 27/11: documento já no rascunho que saiu da lista (ex.: nota de compra com mais de 90 dias) NÃO some.
+      const ja = new Set((n as any[]).map((x) => x.chave_acesso));
+      const fora = (editing.documentos || []).filter((d: any) => d.chave && !ja.has(d.chave))
+        .map((d: any) => ({ id: d.nfe_saida_id || d.id, numero: `…${String(d.chave).slice(-9, -1)}`, chave_acesso: d.chave, valor: d.valor, peso: d.peso, cliente: '(já no manifesto)', origem: d.nfe_saida_id ? 'EXPORTACAO' : 'ENTRADA' }));
+      setNfes([...fora, ...n]); setRefs({ veiculos, motoristas, transportadoras, cidades: [] });
     });
   }, [editing.id]);
   // Município de carga é da UF de INÍCIO e o de descarga é da UF de FIM (a carga da 149 foi em SP).
@@ -456,6 +466,7 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
         seg_nome: o.seg_nome ?? c.seg_nome ?? '', seg_cnpj: o.seg_cnpj ?? c.seg_cnpj ?? '', seg_apolice: o.seg_apolice ?? c.seg_apolice ?? '',
         municipio_descarga_id: o.municipio_descarga_id ?? c.municipio_descarga_padrao_id ?? null,
         uf_fim: c.municipio_descarga_padrao_uf || o.uf_fim,
+        tipo_carga: o.tipo_carga ?? c.tipo_carga_padrao ?? null,
       }));
     }).catch(() => {});
   }, [editing._novo]);
@@ -463,8 +474,9 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
     setMsgPadrao('');
     try {
       await api.put('/mdfe/config', { seg_resp: f.seg_resp || null, seg_resp_doc: f.seg_resp_doc || null, seg_nome: f.seg_nome || null,
-        seg_cnpj: f.seg_cnpj || null, seg_apolice: f.seg_apolice || null, municipio_descarga_padrao_id: f.municipio_descarga_id || null });
-      setMsgPadrao('✓ Seguro e município de descarga salvos como padrão da empresa.');
+        seg_cnpj: f.seg_cnpj || null, seg_apolice: f.seg_apolice || null, municipio_descarga_padrao_id: f.municipio_descarga_id || null,
+        tipo_carga_padrao: f.tipo_carga || null });
+      setMsgPadrao('✓ Seguro, município de descarga e tipo de carga salvos como padrão da empresa.');
     } catch (e: any) { setMsgPadrao(e?.response?.data?.message || 'Falha ao salvar o padrão.'); }
   }
   /** Ao escolher o cavalo, sugere a(s) carreta(s) vinculada(s) no cadastro — só se ainda não há reboque escolhido. */
@@ -477,6 +489,18 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
   // Somatória automática: o manifesto declara valor e peso da carga, e os dois já existem nas
   // notas selecionadas. Digitar à mão aqui é convite a divergência com o que foi manifestado.
   const selecionadas = nfes.filter((n) => sel.has(n.chave_acesso));
+  // Uma nota de COMPRA só: os CEPs de carga/descarga e o NCM saem do próprio XML dela (dado do documento) —
+  // preenche só o que estiver vazio; o operador confere.
+  useEffect(() => {
+    if (selecionadas.length !== 1 || selecionadas[0].origem !== 'ENTRADA') return;
+    const n = selecionadas[0];
+    setF((o: any) => ({
+      ...o,
+      cep_carrega: o.cep_carrega || soDig(n.cep_emit || '') || o.cep_carrega,
+      cep_descarrega: o.cep_descarrega || soDig(n.cep_dest || '') || o.cep_descarrega,
+      ncm_predominante: o.ncm_predominante || soDig(n.ncm || '') || o.ncm_predominante,
+    }));
+  }, [selecionadas.length === 1 ? selecionadas[0].chave_acesso : '']); // eslint-disable-line react-hooks/exhaustive-deps
   const totalValor = selecionadas.reduce((a, n) => a + Number(n.valor || 0), 0);
   const totalPeso = selecionadas.reduce((a, n) => a + Number(n.peso || 0), 0);
 
@@ -585,8 +609,8 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
                   <option value={1}>Prestador de serviço — manifesta CT-es</option>
                 </select>
               </div>
-              <div style={{ gridColumn: 'span 2' }}><span style={lbl}>UF início</span><select value={f.uf_inicio || 'MS'} onChange={(e) => set('uf_inicio', e.target.value)} style={inp}>{UFS.map((u) => <option key={u} value={u}>{u}</option>)}</select></div>
-              <div style={{ gridColumn: 'span 2' }}><span style={lbl}>UF fim</span><select value={f.uf_fim || 'MS'} onChange={(e) => set('uf_fim', e.target.value)} style={inp}>{UFS.map((u) => <option key={u} value={u}>{u}</option>)}</select></div>
+              <div style={{ gridColumn: 'span 2' }}><span style={lbl}>UF início</span><select value={f.uf_inicio || 'MS'} onChange={(e) => { set('uf_inicio', e.target.value); set('municipio_carga_id', null); }} style={inp}>{UFS.map((u) => <option key={u} value={u}>{u}</option>)}</select></div>
+              <div style={{ gridColumn: 'span 2' }}><span style={lbl}>UF fim</span><select value={f.uf_fim || 'MS'} onChange={(e) => { set('uf_fim', e.target.value); set('municipio_descarga_id', null); }} style={inp}>{UFS.map((u) => <option key={u} value={u}>{u}</option>)}</select></div>
 
               <div style={{ gridColumn: 'span 4' }}>
                 <span style={lbl}>Município de carregamento</span>
@@ -612,7 +636,18 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
                 </select>
               </div>
 
-              <div style={{ gridColumn: 'span 6' }}><span style={lbl}>Produto predominante</span><input value={f.produto_predominante || ''} onChange={(e) => set('produto_predominante', e.target.value)} placeholder="ex.: PORTAS E JANELAS DE FERRO" style={inp} /></div>
+              <div style={{ gridColumn: 'span 6' }}><span style={lbl}>Produto predominante</span><input value={f.produto_predominante || ''} maxLength={120} onChange={(e) => set('produto_predominante', e.target.value)} placeholder="ex.: PORTAS E JANELAS DE FERRO" style={inp} /></div>
+              <div style={{ gridColumn: 'span 4' }}><span style={lbl}>Tipo de carga (prodPred)</span>
+                <select value={f.tipo_carga || ''} onChange={(e) => set('tipo_carga', e.target.value || null)} style={inp}>
+                  <option value="">— escolha —</option>
+                  {TIPOS_CARGA.map(([c, t]) => <option key={c} value={c}>{c} · {t}</option>)}
+                </select>
+              </div>
+              <div style={{ gridColumn: 'span 2' }}><span style={lbl}>NCM predominante</span><input value={f.ncm_predominante || ''} onChange={(e) => set('ncm_predominante', soDig(e.target.value).slice(0, 8))} placeholder="opcional" style={{ ...inp, fontFamily: mono }} /></div>
+              {selecionadas.length === 1 && <>
+                <div style={{ gridColumn: 'span 3' }}><span style={lbl}>CEP de carregamento (1 nota = lotação)</span><input value={f.cep_carrega || ''} onChange={(e) => set('cep_carrega', soDig(e.target.value).slice(0, 8))} style={{ ...inp, fontFamily: mono }} /></div>
+                <div style={{ gridColumn: 'span 3' }}><span style={lbl}>CEP de descarregamento</span><input value={f.cep_descarrega || ''} onChange={(e) => set('cep_descarrega', soDig(e.target.value).slice(0, 8))} style={{ ...inp, fontFamily: mono }} /></div>
+              </>}
               <div style={{ gridColumn: 'span 3' }}><span style={lbl}>RNTRC (se prestador)</span><input value={f.rntrc || ''} onChange={(e) => set('rntrc', e.target.value)} style={{ ...inp, fontFamily: mono }} /></div>
               <div style={{ gridColumn: 'span 3' }}>
                 <span style={lbl}>Unidade do peso</span>
@@ -736,7 +771,7 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
                   <span style={{ fontFamily: mono, fontSize: 10, fontWeight: 700, color: n.origem === 'ENTRADA' ? G.mustard : G.accent }}>{n.origem === 'ENTRADA' ? 'COMPRA' : 'EXPORT.'}</span>
                   <span style={{ fontFamily: mono, fontSize: 12.5, fontWeight: 700, color: G.text }}>{n.numero}</span>
                   <span style={{ fontSize: 12, color: G.muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{n.cliente || '—'}</span>
-                  <span style={{ fontFamily: mono, fontSize: 11.5, textAlign: 'right', color: G.muted }}>{q4(n.peso)} kg</span>
+                  <span style={{ fontFamily: mono, fontSize: 11.5, textAlign: 'right', color: Number(n.peso) > 0 ? G.muted : G.red }}>{Number(n.peso) > 0 ? `${q4(n.peso)} kg` : 'SEM PESO'}</span>
                   <span style={{ fontFamily: mono, fontSize: 11.5, textAlign: 'right', color: G.text }}>{fmtBRL(n.valor)}</span>
                 </label>
               ))}
