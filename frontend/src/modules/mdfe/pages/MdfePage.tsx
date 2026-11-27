@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
 import { FotoHero } from '@/shared/components/FotoHero';
+import { useAuthStore } from '@/shared/stores/useAuthStore';
 
 // MDF-e (modelo 58) — módulo DFe. Cobre o trecho BRASILEIRO do transporte; MIC e CRT cobrem o
 // internacional. Padrões visuais copiados do CRT/MIC para a tela não parecer de outro sistema.
@@ -415,10 +416,21 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
   const [f, setF] = useState<any>(editing);
   const [nfes, setNfes] = useState<any[]>([]);
   const [refs, setRefs] = useState<{ veiculos: any[]; motoristas: any[]; transportadoras: any[]; cidades: any[] }>({ veiculos: [], motoristas: [], transportadoras: [], cidades: [] });
-  const [sel, setSel] = useState<Set<string>>(new Set((editing.documentos || []).map((d: any) => d.nfe_saida_id).filter(Boolean)));
+  // Seleção pela CHAVE (serve às NF-es de exportação e às de compra/entrada — 27/11/2026).
+  const [sel, setSel] = useState<Set<string>>(new Set((editing.documentos || []).map((d: any) => d.chave).filter(Boolean)));
   const [cond, setCond] = useState<any[]>(editing.condutores?.length ? editing.condutores : []);
   const [err, setErr] = useState(''); const [sv, setSv] = useState(false);
   const set = (k: string, v: any) => setF((o: any) => ({ ...o, [k]: v }));
+  // 27/11/2026 — dados REAIS que antes eram inventados (reboque, descarga, seguro, CIOT, contratante).
+  const [reb, setReb] = useState<string[]>((editing.reboques || []).map((r: any) => r.veiculo_id));
+  const [cidCarga, setCidCarga] = useState<any[]>([]);
+  const [cidDesc, setCidDesc] = useState<any[]>([]);
+  const [averbTxt, setAverbTxt] = useState<string>((editing.seg_averbacoes || []).join('\n'));
+  const [msgPadrao, setMsgPadrao] = useState('');
+  const isMaster = useAuthStore((s) => s.user?.role) === 'master';
+  const soDig = (v: string) => String(v || '').replace(/\D/g, '');
+  // Trava do CIOT (mesma do MeuDFe): corta a verificação depois da barra e deixa só os 12 dígitos.
+  const ciotLimpo = (v: string) => soDig(String(v || '').split('/')[0]).slice(0, 12);
 
   useEffect(() => {
     Promise.all([
@@ -426,15 +438,45 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
       api.get('/cadastros/veiculos').then((r) => r.data.data || []).catch(() => []),
       api.get('/cadastros/motoristas').then((r) => r.data.data || []).catch(() => []),
       api.get('/cadastros/transportadoras').then((r) => r.data.data || []).catch(() => []),
-      api.get('/ref/cidades?uf=MS').then((r) => r.data.data || []).catch(() => []),
-    ]).then(([n, veiculos, motoristas, transportadoras, cidades]) => {
-      setNfes(n); setRefs({ veiculos, motoristas, transportadoras, cidades });
+    ]).then(([n, veiculos, motoristas, transportadoras]) => {
+      setNfes(n); setRefs({ veiculos, motoristas, transportadoras, cidades: [] });
     });
   }, [editing.id]);
+  // Município de carga é da UF de INÍCIO e o de descarga é da UF de FIM (a carga da 149 foi em SP).
+  useEffect(() => { api.get(`/ref/cidades?uf=${f.uf_inicio || 'MS'}`).then((r) => setCidCarga(r.data.data || [])).catch(() => setCidCarga([])); }, [f.uf_inicio]);
+  useEffect(() => { api.get(`/ref/cidades?uf=${f.uf_fim || 'MS'}`).then((r) => setCidDesc(r.data.data || [])).catch(() => setCidDesc([])); }, [f.uf_fim]);
+  // Manifesto NOVO vem com os padrões da empresa (seguradora/apólice/descarga) — dado real cadastrado uma vez.
+  useEffect(() => {
+    if (!editing._novo) return;
+    api.get('/mdfe/config').then((r) => {
+      const c = r.data.data || {};
+      setF((o: any) => ({
+        ...o,
+        seg_resp: o.seg_resp ?? c.seg_resp ?? null, seg_resp_doc: o.seg_resp_doc ?? c.seg_resp_doc ?? '',
+        seg_nome: o.seg_nome ?? c.seg_nome ?? '', seg_cnpj: o.seg_cnpj ?? c.seg_cnpj ?? '', seg_apolice: o.seg_apolice ?? c.seg_apolice ?? '',
+        municipio_descarga_id: o.municipio_descarga_id ?? c.municipio_descarga_padrao_id ?? null,
+        uf_fim: c.municipio_descarga_padrao_uf || o.uf_fim,
+      }));
+    }).catch(() => {});
+  }, [editing._novo]);
+  async function salvarPadrao() {
+    setMsgPadrao('');
+    try {
+      await api.put('/mdfe/config', { seg_resp: f.seg_resp || null, seg_resp_doc: f.seg_resp_doc || null, seg_nome: f.seg_nome || null,
+        seg_cnpj: f.seg_cnpj || null, seg_apolice: f.seg_apolice || null, municipio_descarga_padrao_id: f.municipio_descarga_id || null });
+      setMsgPadrao('✓ Seguro e município de descarga salvos como padrão da empresa.');
+    } catch (e: any) { setMsgPadrao(e?.response?.data?.message || 'Falha ao salvar o padrão.'); }
+  }
+  /** Ao escolher o cavalo, sugere a(s) carreta(s) vinculada(s) no cadastro — só se ainda não há reboque escolhido. */
+  function escolherTracao(id: string | null) {
+    set('veiculo_id', id);
+    const v = refs.veiculos.find((x) => x.id === id);
+    if (v && !reb.length) setReb([v.reboque_id, v.semi_reboque_id].filter(Boolean));
+  }
 
   // Somatória automática: o manifesto declara valor e peso da carga, e os dois já existem nas
   // notas selecionadas. Digitar à mão aqui é convite a divergência com o que foi manifestado.
-  const selecionadas = nfes.filter((n) => sel.has(n.id));
+  const selecionadas = nfes.filter((n) => sel.has(n.chave_acesso));
   const totalValor = selecionadas.reduce((a, n) => a + Number(n.valor || 0), 0);
   const totalPeso = selecionadas.reduce((a, n) => a + Number(n.peso || 0), 0);
 
@@ -453,8 +495,9 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
    */
   async function preencherDasNfes() {
     setErr('');
-    if (!sel.size) { setErr('Selecione as NF-es primeiro.'); return; }
-    const s = await api.post('/mdfe/sugestao', { nfe_ids: [...sel] })
+    const exp = selecionadas.filter((n) => n.origem !== 'ENTRADA').map((n) => n.id);
+    if (!exp.length) { setErr('“Preencher das NF-es” usa o processo das notas de EXPORTAÇÃO — selecione ao menos uma.'); return; }
+    const s = await api.post('/mdfe/sugestao', { nfe_ids: exp })
       .then((r) => r.data.data)
       .catch((e: any) => { setErr(e?.response?.data?.message || 'Falha ao buscar os dados das notas.'); return null; });
     if (!s) return;
@@ -486,14 +529,20 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
     setErr('');
     if (!f.uf_inicio || !f.uf_fim) { setErr('Informe as UFs de início e fim do percurso.'); return; }
     if (!sel.size) { setErr('Selecione ao menos uma NF-e para manifestar.'); return; }
+    const temSeguro = !!(f.seg_nome || f.seg_cnpj || f.seg_apolice || averbTxt.trim());
+    if (temSeguro && !f.seg_resp) { setErr('Seguro: escolha quem é o responsável (emitente ou contratante).'); return; }
     setSv(true);
     const payload = {
       ...f,
       valor_carga: totalValor, peso_carga: totalPeso,
       condutores: cond.filter((c) => String(c.nome || '').trim()),
+      reboques: reb.filter(Boolean).map((id) => ({ veiculo_id: id })),
+      seg_averbacoes: averbTxt.split('\n'),
+      ciot: ciotLimpo(f.ciot || ''),
+      // Documentos herdam o município de DESCARGA do manifesto — nunca o de carga (27/11/2026).
       documentos: selecionadas.map((n) => ({
-        tipo: 'NFE', chave: n.chave_acesso, nfe_saida_id: n.id, valor: n.valor, peso: n.peso,
-        municipio_descarga_id: f.municipio_carga_id || null,
+        tipo: 'NFE', chave: n.chave_acesso, nfe_saida_id: n.origem === 'ENTRADA' ? null : n.id, valor: n.valor, peso: n.peso,
+        municipio_descarga_id: f.municipio_descarga_id || null,
       })),
     };
     try {
@@ -543,12 +592,12 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
                 <span style={lbl}>Município de carregamento</span>
                 <select value={f.municipio_carga_id || ''} onChange={(e) => set('municipio_carga_id', e.target.value ? Number(e.target.value) : null)} style={inp}>
                   <option value="">—</option>
-                  {refs.cidades.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+                  {cidCarga.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
                 </select>
               </div>
               <div style={{ gridColumn: 'span 4' }}>
                 <span style={lbl}>Veículo de tração</span>
-                <select value={f.veiculo_id || ''} onChange={(e) => set('veiculo_id', e.target.value || null)} style={inp}>
+                <select value={f.veiculo_id || ''} onChange={(e) => escolherTracao(e.target.value || null)} style={inp}>
                   <option value="">—</option>
                   {refs.veiculos.filter((v) => !v.tipo || /cavalo|tra/i.test(v.tipo)).map((v) => (
                     <option key={v.id} value={v.id}>{v.placa}{v.proprietario_nome ? ` · ${v.proprietario_nome}` : ''}</option>
@@ -569,13 +618,74 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
                 <span style={lbl}>Unidade do peso</span>
                 <select value={f.unidade_peso ?? 1} onChange={(e) => set('unidade_peso', Number(e.target.value))} style={inp}><option value={1}>KG</option><option value={2}>TON</option></select>
               </div>
-              <div style={{ gridColumn: 'span 12' }}><span style={lbl}>Observações</span><input value={f.observacoes || ''} onChange={(e) => set('observacoes', e.target.value)} style={inp} /></div>
+              <div style={{ gridColumn: 'span 6' }}>
+                <span style={lbl}>Município de DESCARREGAMENTO (UF fim) — onde a carga é entregue</span>
+                <select value={f.municipio_descarga_id || ''} onChange={(e) => set('municipio_descarga_id', e.target.value ? Number(e.target.value) : null)} style={inp}>
+                  <option value="">—</option>
+                  {cidDesc.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+                </select>
+              </div>
+              <div style={{ gridColumn: 'span 6' }}><span style={lbl}>Observações</span><input value={f.observacoes || ''} onChange={(e) => set('observacoes', e.target.value)} style={inp} /></div>
             </div>
             {Number(f.tipo_emitente) === 1 && (
               <div style={{ marginTop: 12, padding: '9px 12px', borderRadius: 8, background: 'rgba(255,210,0,.1)', color: G.mustard, fontSize: 11.5, lineHeight: 1.5 }}>
                 Como <b>prestador de serviço</b> o manifesto leva <b>CT-es</b>, não NF-es, e o <b>RNTRC é obrigatório</b> (rejeição 578). Se a carga é da própria empresa, use “Carga própria”.
               </div>
             )}
+          </div>
+
+          {/* Reboques — a carreta é quem leva a carga; manifesto sem ela não descreve o veículo real */}
+          <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 16 }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>Reboques / semirreboques</div>
+            <div style={{ fontSize: 11, color: G.subtle, margin: '2px 0 10px' }}>Até 3. Tara, capacidade (kg) e carroceria vêm do cadastro do veículo.</div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10 }}>
+              {[0, 1, 2].map((i) => (
+                <select key={i} value={reb[i] || ''} onChange={(e) => setReb((arr) => { const n = [...arr]; n[i] = e.target.value; return n.filter((x, j) => x || j < i); })} style={inp}>
+                  <option value="">— {i === 0 ? 'sem reboque' : 'nenhum'} —</option>
+                  {refs.veiculos.filter((v) => /reboque/i.test(v.tipo || '') && v.id !== f.veiculo_id).map((v) => <option key={v.id} value={v.id}>{v.placa}{v.proprietario_nome ? ` · ${v.proprietario_nome}` : ''}</option>)}
+                </select>
+              ))}
+            </div>
+          </div>
+
+          {/* Seguro da carga — real ou nenhum (nada de apólice fictícia) */}
+          <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 16 }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>Seguro da carga</div>
+            <div style={{ fontSize: 11, color: G.subtle, margin: '2px 0 10px' }}>
+              Obrigatório para prestador de serviço; em carga própria, informe se a viagem tem seguro (ex.: o da apólice do transportador). Os dados vão para o MDF-e exatamente como digitados.
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12,1fr)', gap: 12 }}>
+              <div style={{ gridColumn: 'span 3' }}><span style={lbl}>Responsável pelo seguro</span>
+                <select value={f.seg_resp ?? ''} onChange={(e) => set('seg_resp', e.target.value ? Number(e.target.value) : null)} style={inp}>
+                  <option value="">— sem seguro —</option><option value={1}>Emitente do MDF-e</option><option value={2}>Contratante do serviço</option>
+                </select>
+              </div>
+              {Number(f.seg_resp) === 2 && <div style={{ gridColumn: 'span 3' }}><span style={lbl}>CPF/CNPJ do responsável</span><input value={f.seg_resp_doc || ''} onChange={(e) => set('seg_resp_doc', soDig(e.target.value).slice(0, 14))} style={{ ...inp, fontFamily: mono }} /></div>}
+              <div style={{ gridColumn: 'span 3' }}><span style={lbl}>Seguradora (até 30)</span><input value={f.seg_nome || ''} maxLength={30} onChange={(e) => set('seg_nome', e.target.value)} placeholder="ex.: SEGUROS SURA S/A" style={inp} /></div>
+              <div style={{ gridColumn: 'span 3' }}><span style={lbl}>CNPJ da seguradora</span><input value={f.seg_cnpj || ''} onChange={(e) => set('seg_cnpj', soDig(e.target.value).slice(0, 14))} style={{ ...inp, fontFamily: mono }} /></div>
+              <div style={{ gridColumn: 'span 3' }}><span style={lbl}>Nº da apólice</span><input value={f.seg_apolice || ''} maxLength={20} onChange={(e) => set('seg_apolice', e.target.value)} style={{ ...inp, fontFamily: mono }} /></div>
+              <div style={{ gridColumn: 'span 9' }}><span style={lbl}>Averbações (uma por linha)</span><textarea value={averbTxt} onChange={(e) => setAverbTxt(e.target.value)} rows={2} style={{ ...inp, fontFamily: mono, resize: 'vertical' }} /></div>
+            </div>
+            {isMaster && (
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 10 }}>
+                <button type="button" onClick={salvarPadrao} style={{ ...btnSec, padding: '6px 12px' }}>Salvar seguro e descarga como padrão da empresa</button>
+                {msgPadrao && <span style={{ fontSize: 11.5, color: msgPadrao.startsWith('✓') ? G.green : G.red }}>{msgPadrao}</span>}
+              </div>
+            )}
+          </div>
+
+          {/* CIOT e contratante */}
+          <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 16 }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>CIOT e contratante</div>
+            <div style={{ fontSize: 11, color: G.subtle, margin: '2px 0 10px' }}>CIOT: frete contratado de transportador autônomo/TAC. Contratante: obrigatório quando o emitente é prestador de serviço.</div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12,1fr)', gap: 12 }}>
+              <div style={{ gridColumn: 'span 3' }}><span style={lbl}>CIOT (12 dígitos)</span>
+                <input value={f.ciot || ''} onChange={(e) => set('ciot', ciotLimpo(e.target.value))} placeholder="ex.: 520.050.255.088" style={{ ...inp, fontFamily: mono }} />
+              </div>
+              <div style={{ gridColumn: 'span 3' }}><span style={lbl}>CPF/CNPJ de quem gerou o CIOT</span><input value={f.ciot_doc || ''} onChange={(e) => set('ciot_doc', soDig(e.target.value).slice(0, 14))} style={{ ...inp, fontFamily: mono }} /></div>
+              <div style={{ gridColumn: 'span 3' }}><span style={lbl}>Contratante — nome</span><input value={f.contratante_nome || ''} maxLength={60} onChange={(e) => set('contratante_nome', e.target.value)} style={inp} /></div>
+              <div style={{ gridColumn: 'span 3' }}><span style={lbl}>Contratante — CPF/CNPJ</span><input value={f.contratante_doc || ''} onChange={(e) => set('contratante_doc', soDig(e.target.value).slice(0, 14))} style={{ ...inp, fontFamily: mono }} /></div>
+            </div>
           </div>
 
           {/* Condutores */}
@@ -607,9 +717,9 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
           <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 16 }}>
             <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
               <div>
-                <div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>NF-es de exportação a manifestar</div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>NF-es a manifestar</div>
                 <div style={{ fontSize: 11, color: G.subtle, marginTop: 2 }}>
-                  Só notas <b>autorizadas</b> e ainda não manifestadas em outro MDF-e. Valor e peso da carga são somados daqui — não se digita.
+                  <b>Exportação</b> (autorizadas) e <b>compra</b> (notas de entrada dos últimos 90 dias — o trecho fornecedor → empresa), ainda não manifestadas. Valor e peso são somados daqui — não se digita.
                 </div>
               </div>
               <button type="button" onClick={preencherDasNfes} disabled={!sel.size}
@@ -621,8 +731,9 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
             {nfes.length === 0 && <div style={{ fontSize: 12, color: G.subtle }}>Nenhuma NF-e autorizada disponível.</div>}
             <div style={{ display: 'grid', gap: 6 }}>
               {nfes.map((n) => (
-                <label key={n.id} style={{ display: 'grid', gridTemplateColumns: '24px 90px 1fr 130px 120px', gap: 10, alignItems: 'center', padding: '8px 10px', borderRadius: 8, cursor: 'pointer', border: `1px solid ${sel.has(n.id) ? G.accentEdge : G.border}`, background: sel.has(n.id) ? G.accentSoft : 'transparent' }}>
-                  <input type="checkbox" checked={sel.has(n.id)} onChange={() => toggleNfe(n.id)} />
+                <label key={n.chave_acesso} style={{ display: 'grid', gridTemplateColumns: '24px 70px 90px 1fr 130px 120px', gap: 10, alignItems: 'center', padding: '8px 10px', borderRadius: 8, cursor: 'pointer', border: `1px solid ${sel.has(n.chave_acesso) ? G.accentEdge : G.border}`, background: sel.has(n.chave_acesso) ? G.accentSoft : 'transparent' }}>
+                  <input type="checkbox" checked={sel.has(n.chave_acesso)} onChange={() => toggleNfe(n.chave_acesso)} />
+                  <span style={{ fontFamily: mono, fontSize: 10, fontWeight: 700, color: n.origem === 'ENTRADA' ? G.mustard : G.accent }}>{n.origem === 'ENTRADA' ? 'COMPRA' : 'EXPORT.'}</span>
                   <span style={{ fontFamily: mono, fontSize: 12.5, fontWeight: 700, color: G.text }}>{n.numero}</span>
                   <span style={{ fontSize: 12, color: G.muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{n.cliente || '—'}</span>
                   <span style={{ fontFamily: mono, fontSize: 11.5, textAlign: 'right', color: G.muted }}>{q4(n.peso)} kg</span>

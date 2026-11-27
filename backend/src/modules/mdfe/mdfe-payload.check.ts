@@ -1,0 +1,90 @@
+// Testes do builder/validador do MDF-e SEM DADO INVENTADO (27/11/2026) — roda com:
+//   npx tsx src/modules/mdfe/mdfe-payload.check.ts
+// Dados FICTÍCIOS (CNPJs/CPFs com DV válido gerados para teste; nenhuma chave real).
+import { buildMdfePayload, MdfeInput, MdfePayloadError, codigoRodado, codigoCarroceria, normalizarCiot } from './mdfe-payload';
+import { validarMdfe, cnpjValido } from './mdfe.validator';
+
+let falhas = 0;
+const ok = (n: string, c: boolean, x = '') => { console.log(`${c ? '✓' : '✗'} ${n}${c ? '' : ` — ${x}`}`); if (!c) falhas++; };
+
+// Chave de NF-e com DV válido (módulo 11) a partir de 43 dígitos.
+function chave(base43: string): string {
+  let soma = 0; let peso = 2;
+  for (let i = 42; i >= 0; i--) { soma += Number(base43[i]) * peso; peso = peso === 9 ? 2 : peso + 1; }
+  const r = soma % 11; return base43 + String(r < 2 ? 0 : 11 - r);
+}
+const EMIT_CNPJ = '11222333000181';        // DV válido
+const TRANSP_CNPJ = '45997418000153';      // DV válido (terceiro, dono do cavalo e da carreta)
+const SEG_CNPJ = '33065699000127';         // DV válido (seguradora fictícia)
+
+const base = (): MdfeInput => ({
+  ambiente: 'homologacao',
+  cab: {
+    serie: 1, numero: 150, tipo_emitente: 2, uf_inicio: 'SP', uf_fim: 'MS',
+    municipio_carga_ibge: '3550308', municipio_carga_nome: 'SAO PAULO',
+    municipio_descarga_ibge: '5006606', municipio_descarga_nome: 'PONTA PORA',
+    produto_predominante: 'MERCADORIAS DIVERSAS', valor_carga: 100000, peso_carga: 29920, unidade_peso: 1,
+    seguro: { resp: 2, resp_doc: TRANSP_CNPJ, seguradora_nome: 'SEGUROS FICTICIOS S/A', seguradora_cnpj: SEG_CNPJ, apolice: '123456', averbacoes: ['AVB0001'] },
+    ciot: { numero: '520.050.255.088/1234', doc: TRANSP_CNPJ },
+  },
+  emitente: { razao_social: 'EXPORTADORA FICTICIA LTDA', cnpj: EMIT_CNPJ, inscricao_estadual: '283586010', endereco: 'RUA A', numero: '751', bairro: 'CENTRO', cidade_nome: 'PONTA PORA', cidade_ibge: '5006606', cep: '79906072', uf: 'MS' },
+  veiculo: { placa: 'atx-7758', uf: 'MS', tara_kg: 7900, tipo_rodado: 'CAMINHAO TRATOR', tipo_carroceria: null,
+    proprietario_nome: 'TRANSPORTADORA FICTICIA LTDA', proprietario_doc: TRANSP_CNPJ, proprietario_rntrc: '12345678', proprietario_tipo: 'TAC' },
+  reboques: [{ placa: 'HTS5897', uf: 'MS', tara_kg: 7040, capacidade_kg: 33000, tipo_carroceria: 'C. ABERTA',
+    proprietario_nome: 'TRANSPORTADORA FICTICIA LTDA', proprietario_doc: TRANSP_CNPJ, proprietario_rntrc: '12345678', proprietario_tipo: 'TAC' }],
+  condutores: [{ nome: 'CONDUTOR FICTICIO', cpf: '11144477735' }],
+  documentos: [{ tipo: 'NFE', chave: chave('3526115532598900010355000003422149154133742') }],
+});
+
+ok('CNPJs de teste têm DV válido', [EMIT_CNPJ, TRANSP_CNPJ, SEG_CNPJ].every(cnpjValido));
+ok('CIOT com máscara e verificação vira 12 dígitos', normalizarCiot('520.050.255.088/1234') === '520050255088');
+ok('"CAMINHAO TRATOR" = tpRod 03', codigoRodado('CAMINHAO TRATOR') === '03');
+ok('cavalo sem carroceria = tpCar 00 (não aplicável)', codigoCarroceria(null, '03') === '00');
+ok('"C. ABERTA" = tpCar 01', codigoCarroceria('C. ABERTA') === '01');
+ok('texto desconhecido NÃO vira código', codigoRodado('XYZ') === null && codigoCarroceria('XYZ') === null);
+
+const inp = base();
+ok('caso completo: sem pendências', validarMdfe(inp).length === 0, JSON.stringify(validarMdfe(inp)));
+const p: any = buildMdfePayload(inp);
+const txt = JSON.stringify(p);
+const rodo = p.infMDFe.infModal.rodo;
+ok('nenhum dado fictício (Bradesco/0000000000/NAO INFORMADO/9999999/ISENTO)', !/BRADESCO|0000000000|NAO INFORMADO|9999999|ISENTO/.test(txt));
+ok('seguro REAL vai no XML', p.infMDFe.seg?.[0]?.infSeg?.CNPJ === SEG_CNPJ && p.infMDFe.seg[0].nApol === '123456' && p.infMDFe.seg[0].nAver[0] === 'AVB0001' && p.infMDFe.seg[0].infResp.respSeg === 2 && p.infMDFe.seg[0].infResp.CNPJ === TRANSP_CNPJ);
+ok('CIOT em infANTT.infCIOT com 12 dígitos', rodo.infANTT?.infCIOT?.[0]?.CIOT === '520050255088' && rodo.infANTT.infCIOT[0].CNPJ === TRANSP_CNPJ);
+ok('sem contratante inventado (carga própria)', !rodo.infANTT?.infContratante);
+ok('reboque presente com tara/capKG/tpCar', rodo.veicReboque?.[0]?.placa === 'HTS5897' && rodo.veicReboque[0].tara === 7040 && rodo.veicReboque[0].capKG === 33000 && rodo.veicReboque[0].tpCar === '01');
+ok('tração: tara do cadastro, tpRod 03, tpCar 00, placa sem hífen', rodo.veicTracao.tara === 7900 && rodo.veicTracao.tpRod === '03' && rodo.veicTracao.tpCar === '00' && rodo.veicTracao.placa === 'ATX7758');
+ok('prop do terceiro com RNTRC', rodo.veicTracao.prop?.CNPJ === TRANSP_CNPJ && rodo.veicTracao.prop.RNTRC === '12345678' && rodo.veicTracao.prop.tpProp === 2);
+ok('descarga = Ponta Porã (não o município de carga)', p.infMDFe.infDoc.infMunDescarga[0].cMunDescarga === '5006606');
+
+// Sem seguro em carga própria: simplesmente não vai (nada de fallback).
+const semSeg = base(); semSeg.cab.seguro = null;
+ok('carga própria sem seguro: sem grupo seg', !(buildMdfePayload(semSeg) as any).infMDFe.seg);
+
+// Pendências (o que antes era inventado agora é barrado)
+const pend = (mut: (x: MdfeInput) => void, re: RegExp, nome: string) => {
+  const x = base(); mut(x);
+  const e = validarMdfe(x).map((m) => m.mensagem).join(' | ');
+  ok(nome, re.test(e), e || '(nenhuma pendência)');
+};
+pend((x) => { x.veiculo.tara_kg = null; }, /TARA em kg/, 'sem tara → barra (antes: 1.000 kg inventados)');
+pend((x) => { x.veiculo.tara_kg = 17; }, /TARA em kg/, 'tara "17" → barra (antes: virava 17.000 kg por palpite)');
+pend((x) => { x.veiculo.tipo_rodado = null; }, /tipo de rodado/, 'sem tipo de rodado → barra (antes: Truck)');
+pend((x) => { x.reboques[0].tipo_carroceria = null; }, /carroceria/, 'reboque sem carroceria → barra (antes: Aberta)');
+pend((x) => { x.reboques[0].capacidade_kg = null; }, /CAPACIDADE/, 'reboque sem capacidade → barra');
+pend((x) => { x.cab.municipio_descarga_ibge = null; }, /DESCARREGAMENTO/, 'sem município de descarga → barra (antes: copiava o de carga)');
+pend((x) => { x.emitente.inscricao_estadual = ''; }, /Inscrição estadual/, 'sem IE → barra (antes: "ISENTO")');
+pend((x) => { x.emitente.bairro = ''; }, /Bairro/, 'sem bairro → barra (antes: "NAO INFORMADO")');
+pend((x) => { x.veiculo.proprietario_rntrc = ''; }, /RNTRC do proprietário/, 'terceiro sem RNTRC → barra');
+pend((x) => { x.cab.seguro!.seguradora_nome = 'NOME DE SEGURADORA COM MAIS DE TRINTA CARACTERES'; }, /até 30/, 'nome da seguradora > 30 → barra (não corta sozinho)');
+pend((x) => { x.cab.seguro!.seguradora_cnpj = '11111111111111'; }, /CNPJ da seguradora/, 'CNPJ de seguradora inválido → barra');
+pend((x) => { x.cab.ciot = { numero: '123', doc: TRANSP_CNPJ }; }, /12 dígitos/, 'CIOT curto → barra');
+pend((x) => { x.cab.tipo_emitente = 1; x.cab.rntrc = '12345678'; }, /CONTRATANTE real/, 'prestador sem contratante → barra (antes: o próprio emitente)');
+pend((x) => { x.cab.tipo_emitente = 1; }, /CT-e, não NF-e/, 'prestador com NF-e → barra (638)');
+
+// O builder também recusa (defesa em profundidade), nunca preenche
+try { const x = base(); x.veiculo.tara_kg = null; buildMdfePayload(x); ok('builder recusa sem tara', false); }
+catch (e) { ok('builder recusa sem tara (MdfePayloadError)', e instanceof MdfePayloadError); }
+
+console.log(falhas ? `\n${falhas} FALHA(S)` : '\nTodos os testes passaram.');
+process.exit(falhas ? 1 : 0);

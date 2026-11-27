@@ -5,8 +5,9 @@ import {
   listMdfe, proximoNumeroMdfe, nfesDisponiveisMdfe, sugestaoMdfe, getMdfe, previaMdfe,
   createMdfe, updateMdfe, deleteMdfe,
   emitirMdfeCtrl, consultarMdfeCtrl, cancelarMdfeCtrl, encerrarMdfeCtrl, pdfMdfe,
-  incluirCondutorCtrl, incluirDocumentoCtrl, trocarVeiculoCtrl, xmlMdfe, emailMdfe,
+  incluirCondutorCtrl, incluirDocumentoCtrl, trocarVeiculoCtrl, xmlMdfe, emailMdfe, getConfigMdfe, putConfigMdfe,
 } from './mdfe.controller';
+import { requireRole } from '../../middleware/requireRole';
 
 const router = Router();
 router.use(authMiddleware, tenantMiddleware);
@@ -16,6 +17,9 @@ router.use(authMiddleware, tenantMiddleware);
 router.get('/', listMdfe);
 router.get('/proximo-numero', proximoNumeroMdfe);
 router.get('/nfes-disponiveis', nfesDisponiveisMdfe);
+// Padrões da empresa (seguradora/apólice/descarga) — antes de /:id; só master altera.
+router.get('/config', getConfigMdfe);
+router.put('/config', requireRole('master'), putConfigMdfe);
 router.post('/sugestao', sugestaoMdfe);   // antes de POST '/' não é necessário, mas mantém o par com o MIC
 router.get('/:id/previa', previaMdfe);
 router.get('/:id/pdf', pdfMdfe);

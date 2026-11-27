@@ -1,17 +1,21 @@
 /**
  * Builder do payload MDF-e 3.00 (modelo 58), modal RODOVIÁRIO.
  *
- * ORIGEM: portado de `MeuDFe/backend/src/lib/mdfe-payload.ts`, que tem MDF-e autorizado em
- * SEFAZ-MS desde 30/05/2026 — as regras fiscais vêm de lá e da skill `mdfe-routines`, não de
- * dedução. O que MUDOU na portabilidade: lá a entrada é um `form` jsonb; aqui é o registro
- * relacional (`mdfe` + `mdfe_condutores` + `mdfe_documentos`) e o `config_emitente`, porque o
- * AduanExp já tem frota, motoristas e NF-es como tabelas. Nada de segunda verdade sobre a frota.
+ * ORIGEM: portado de `MeuDFe/backend/src/lib/mdfe-payload.ts` (MDF-e autorizado em SEFAZ-MS desde 30/05/2026)
+ * e da skill `mdfe-routines`. A entrada é o registro relacional (`mdfe` + filhas) e o `config_emitente`.
  *
- * REJEIÇÕES JÁ MAPEADAS (preservadas do original):
- *   407 — `enderEmit.cMun` precisa ser coerente com `ide.cUF`
- *   578 — `tpEmit = 1` exige `infContratante`
- *   740/745 — veículo próprio NUNCA envia `prop`/`tpTransp`
- *   638/698/699 — datas/hora fora da janela aceita pela SEFAZ
+ * 🔴 27/11/2026 — REGRA DO DONO: "não vamos fazer gambiarras, estamos lidando com documentos fiscais
+ * importantes". Este builder NÃO INVENTA DADO. Antes ele mandava seguro fictício (Bradesco, apólice
+ * 0000000000), o próprio emitente como contratante, tara de 1.000 kg, "Truck/Aberta", "NAO INFORMADO",
+ * IE "ISENTO", o município de carga como descarga e nenhum reboque. Agora:
+ *   · tudo o que vai no XML vem do cadastro ou do que o operador informou no manifesto;
+ *   · o que faltar é barrado ANTES pelo `mdfe.validator.ts` (mensagem em português, dizendo onde preencher);
+ *   · se mesmo assim faltar algo aqui, o builder LANÇA (`MdfePayloadError`) — nunca preenche sozinho.
+ * A única dedução permitida é TRADUÇÃO determinística do cadastro para o código oficial (ex.: "CAMINHAO
+ * TRATOR" → tpRod 03; cavalo mecânico → tpCar 00 "não aplicável"), sem palpite.
+ *
+ * REJEIÇÕES MAPEADAS: 407 (cMun × cUF), 578 (tpEmit=1 exige contratante), 638 (prestador só CT-e),
+ * 698/699 (seguro completo p/ tpEmit=1), 740/745 (prop só p/ veículo de terceiro).
  */
 
 const UF_CODE: Record<string, number> = {
@@ -20,16 +24,11 @@ const UF_CODE: Record<string, number> = {
   RJ: 33, RN: 24, RS: 43, RO: 11, RR: 14, SC: 42, SP: 35, SE: 28, TO: 17,
 };
 
-// Fuso por UF: o MDF-e é rejeitado por data fora da janela (638/698/699), e MS é -04:00.
-// Manter a tabela do original — Campo Grande não é Brasília.
+// Fuso por UF: o MDF-e é rejeitado por data fora da janela, e MS é -04:00.
 const UF_OFFSET: Record<string, number> = { AC: -300, AM: -240, MS: -240, MT: -240, RO: -240, RR: -240 };
 const ufOffset = (uf: string) => UF_OFFSET[uf] ?? -180;
 
-/**
- * Data-hora de emissão no fuso da UF do emitente, com 2 minutos de recuo.
- * O recuo é deliberado: relógio do servidor adiantado em relação ao da SEFAZ derruba a emissão
- * por "data de emissão futura". Dois minutos cobrem a deriva normal sem sair da janela.
- */
+/** Data-hora no fuso da UF do emitente, com 2 minutos de recuo (relógio adiantado = "emissão futura"). */
 function dhLocal(uf: string, base?: Date): string {
   const offsetMin = ufOffset(uf);
   const offsetH = Math.floor(Math.abs(offsetMin) / 60);
@@ -42,6 +41,60 @@ function dhLocal(uf: string, base?: Date): string {
 
 const dig = (v: unknown) => String(v ?? '').replace(/\D/g, '');
 const placaLimpa = (v: unknown) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const docGrupo = (doc: string) => (doc.length === 14 ? { CNPJ: doc } : { CPF: doc });
+
+/**
+ * CIOT como a SEFAZ quer: 12 dígitos (mesma trava do MeuDFe, pedido do dono 27/11/2026). A Instituição de
+ * Pagamento entrega "520.049.774.343/6918" — máscara + barra + 4 dígitos de VERIFICAÇÃO, que não vão no
+ * MDF-e. Corta na barra e tira a máscara. Caso real no MeuDFe (24/11/2026): com máscara, ACBr 400 "^[0-9]{12}$".
+ */
+export function normalizarCiot(v: unknown): string {
+  return dig(String(v ?? '').split('/')[0]);
+}
+
+export class MdfePayloadError extends Error {}
+const falta = (o: string): never => { throw new MdfePayloadError(`MDF-e sem ${o} — o validador deveria ter barrado. Nada foi transmitido.`); };
+
+// ── Tradução do cadastro para os códigos oficiais (sem palpite) ──────────────────────────────
+
+/** tpRod: 01 Truck · 02 Toco · 03 Cavalo mecânico · 04 VAN · 05 Utilitário · 06 Outros.
+ *  Aceita o código (1..6) ou o texto do cadastro (a Aquidaban guarda "CAMINHAO TRATOR"). null = não reconhecido. */
+export function codigoRodado(raw: unknown): string | null {
+  const s = String(raw ?? '').trim().toUpperCase();
+  if (!s) return null;
+  if (/^0?[1-6]$/.test(s)) return s.padStart(2, '0');
+  if (/CAVALO|TRATOR/.test(s)) return '03';
+  if (/TRUCK/.test(s)) return '01';
+  if (/TOCO/.test(s)) return '02';
+  if (/\bVAN\b/.test(s)) return '04';
+  if (/UTILIT/.test(s)) return '05';
+  return null;
+}
+
+/** tpCar: 00 Não aplicável · 01 Aberta · 02 Fechada/Baú · 03 Granelera · 04 Porta-contêiner · 05 Sider.
+ *  Cavalo mecânico (tpRod 03) sem carroceria cadastrada = 00 — é o fato (cavalo não tem carroceria), não palpite. */
+export function codigoCarroceria(raw: unknown, tpRod?: string | null): string | null {
+  const s = String(raw ?? '').trim().toUpperCase();
+  if (!s) return tpRod === '03' ? '00' : null;
+  if (/^0?[0-5]$/.test(s)) return s.padStart(2, '0');
+  if (/N[AÃ]O\s*APLIC/.test(s)) return '00';
+  if (/ABERT/.test(s)) return '01';
+  if (/FECHAD|BA[UÚ]/.test(s)) return '02';
+  if (/GRANEL/.test(s)) return '03';
+  if (/CONT[AEÊ]I?NER/.test(s)) return '04';
+  if (/SIDER/.test(s)) return '05';
+  return null;
+}
+
+/** `tpProp`: 0 TAC Agregado · 1 TAC Independente · 2 Outros. "TAC" sem qualificação NÃO é 0 nem 1 — é 2. */
+export function tpProp(tipo?: string | null): number {
+  const t = String(tipo || '').toUpperCase();
+  if (t.includes('AGREGAD')) return 0;
+  if (t.includes('INDEPEND')) return 1;
+  return 2;
+}
+
+// ── Tipos de entrada ─────────────────────────────────────────────────────────────────────────
 
 export interface MdfeEmitente {
   razao_social: string; nome_fantasia?: string | null; cnpj: string; inscricao_estadual?: string | null;
@@ -55,175 +108,177 @@ export interface MdfeDocumentoRow {
   valor?: number | string | null; peso?: number | string | null;
   municipio_descarga_ibge?: string | null; municipio_descarga_nome?: string | null;
 }
+/** Veículo (tração ou reboque) como está no cadastro. Tara/capacidade nas colunas com a UNIDADE no nome. */
 export interface MdfeVeiculo {
-  placa: string; uf?: string | null; tara?: number | null; renavam?: string | null;
-  tipo_rodado?: number | null; tipo_carroceria?: number | null;
-  // Proprietário — preenchido SÓ quando o veículo não é do emitente (ver `prop` abaixo).
+  placa: string; uf?: string | null; renavam?: string | null;
+  tara_kg?: number | null; capacidade_kg?: number | null;
+  tipo_rodado?: string | number | null; tipo_carroceria?: string | number | null;
   proprietario_nome?: string | null; proprietario_doc?: string | null;
   proprietario_ie?: string | null; proprietario_rntrc?: string | null;
   proprietario_tipo?: string | null; proprietario_uf?: string | null;
 }
-
-/**
- * `tpProp` do grupo `prop` — quem é o dono do veículo de terceiro:
- *   0 = TAC Agregado · 1 = TAC Independente · 2 = Outros
- * O cadastro guarda texto ("TAC-Agregado"), porque foi preenchido por humano. O default é 2
- * ("Outros"): na dúvida, a classificação menos específica é a que não afirma o que não se sabe.
- */
-function tpProp(tipo?: string | null): number {
-  const t = String(tipo || '').toUpperCase();
-  if (t.includes('AGREGAD')) return 0;
-  if (t.includes('INDEPEND')) return 1;
-  return 2;
-}
-
-/**
- * Tara em QUILOS, como o XML exige.
- *
- * 🔴 A frota da Colorado guarda tara em TONELADA ("17.00"). Mandar 17 como tara de um cavalo
- * mecânico é absurdo e a SEFAZ recusa. Mesma armadilha já encontrada em `veiculos.capacidade`
- * no campo 13 do MIC (06/08/2026), onde o cadastro mistura 40.00 e 32000.00 na mesma coluna.
- * Critério: valor abaixo de 1000 só pode ser tonelada — nenhum veículo rodoviário pesa menos de
- * uma tonelada vazio.
- */
-function taraKg(tara?: number | null): number | null {
-  const t = Number(tara || 0);
-  if (!t) return null;
-  return t < 1000 ? Math.round(t * 1000) : Math.round(t);
+export interface MdfeSeguro {
+  /** 1 = emitente do MDF-e · 2 = contratante do serviço de transporte. */
+  resp: 1 | 2; resp_doc?: string | null;
+  seguradora_nome?: string | null; seguradora_cnpj?: string | null;
+  apolice?: string | null; averbacoes?: string[] | null;
 }
 export interface MdfeCabecalho {
   serie: number; numero: number;
   tipo_emitente: 1 | 2;
   uf_inicio: string; uf_fim: string;
   municipio_carga_ibge?: string | null; municipio_carga_nome?: string | null;
+  /** Município de descarregamento do manifesto (docs sem o próprio herdam este). */
+  municipio_descarga_ibge?: string | null; municipio_descarga_nome?: string | null;
   produto_predominante?: string | null;
   valor_carga: number; peso_carga: number; unidade_peso: 1 | 2;
   rntrc?: string | null;
   data_emissao?: Date | null; data_inicio_viagem?: Date | null;
   observacoes?: string | null;
+  seguro?: MdfeSeguro | null;
+  contratante?: { nome?: string | null; doc?: string | null } | null;
+  ciot?: { numero?: string | null; doc?: string | null } | null;
 }
 
 export interface MdfeInput {
   cab: MdfeCabecalho;
   emitente: MdfeEmitente;
   veiculo: MdfeVeiculo;
+  reboques: MdfeVeiculo[];
   condutores: MdfeCondutorRow[];
   documentos: MdfeDocumentoRow[];
   ambiente: 'homologacao' | 'producao';
 }
 
+/** Município de descarga efetivo de cada documento: o do documento, senão o do manifesto. Nunca o de carga. */
+export function descargaDo(d: MdfeDocumentoRow, cab: MdfeCabecalho): { ibge: string | null; nome: string | null } {
+  return {
+    ibge: d.municipio_descarga_ibge || cab.municipio_descarga_ibge || null,
+    nome: d.municipio_descarga_nome || cab.municipio_descarga_nome || null,
+  };
+}
+
+/** Grupo `prop` — só para veículo de TERCEIRO (documento ≠ CNPJ do emitente; regras 740/745). */
+function grupoProp(v: MdfeVeiculo, cnpjEmit: string): Record<string, unknown> | null {
+  const doc = dig(v.proprietario_doc);
+  if (!doc || doc === cnpjEmit) return null;
+  return {
+    ...docGrupo(doc),
+    RNTRC: dig(v.proprietario_rntrc) || falta(`RNTRC do proprietário do veículo ${v.placa}`),
+    xNome: String(v.proprietario_nome || '').trim() || falta(`nome do proprietário do veículo ${v.placa}`),
+    ...(v.proprietario_ie ? { IE: dig(v.proprietario_ie) } : {}),
+    ...(v.proprietario_uf ? { UF: String(v.proprietario_uf).toUpperCase() } : {}),
+    tpProp: tpProp(v.proprietario_tipo),
+  };
+}
+
+const kgInteiro = (v: unknown, o: string) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 1 ? Math.round(n) : falta(o);
+};
+
 export function buildMdfePayload(input: MdfeInput): Record<string, unknown> {
-  const { cab, emitente, veiculo, condutores, documentos, ambiente } = input;
-  const uf = (emitente.uf || 'MS').toUpperCase();
+  const { cab, emitente, veiculo, reboques, condutores, documentos, ambiente } = input;
+  const uf = String(emitente.uf || '').toUpperCase() || falta('UF do emitente');
   const cnpj = dig(emitente.cnpj);
   const dhEmi = dhLocal(uf, cab.data_emissao || undefined);
-
-  // `cMDF` é o código numérico aleatório da chave — 8 dígitos. Aleatório de propósito:
-  // é o que impede colisão de chave quando série+número se repetem entre ambientes.
-  const cMDF = String(Math.floor(10_000_000 + Math.random() * 89_999_999));
+  const cMDF = String(Math.floor(10_000_000 + Math.random() * 89_999_999));   // aleatório de propósito (chave)
 
   const ide: Record<string, unknown> = {
-    cUF: UF_CODE[uf] ?? 50,
+    cUF: UF_CODE[uf] ?? falta(`código da UF ${uf}`),
     tpAmb: ambiente === 'producao' ? 1 : 2,
     tpEmit: cab.tipo_emitente,
     mod: 58,
     serie: cab.serie,
     nMDF: cab.numero,
     cMDF,
-    modal: 1,          // rodoviário — único modal deste módulo
+    modal: 1,
     dhEmi,
-    tpEmis: 1,         // normal (sem contingência)
+    tpEmis: 1,
     procEmi: '0',
     verProc: 'AduanExp 1.0',
     UFIni: cab.uf_inicio.toUpperCase(),
     UFFim: cab.uf_fim.toUpperCase(),
     dhIniViagem: cab.data_inicio_viagem ? dhLocal(uf, cab.data_inicio_viagem) : dhEmi,
     infMunCarrega: [{
-      cMunCarrega: cab.municipio_carga_ibge || '9999999',
-      xMunCarrega: cab.municipio_carga_nome || 'NAO INFORMADO',
+      cMunCarrega: cab.municipio_carga_ibge || falta('município de carregamento'),
+      xMunCarrega: cab.municipio_carga_nome || falta('nome do município de carregamento'),
     }],
   };
 
-  // Rejeição 407: o município do emitente tem de pertencer à UF de `ide.cUF`. Por isso o IBGE
-  // vem do cadastro (public.cidades) e não é digitado à mão em nenhum ponto da tela.
   const emit = {
     CNPJ: cnpj,
-    IE: dig(emitente.inscricao_estadual) || 'ISENTO',
+    IE: dig(emitente.inscricao_estadual) || falta('inscrição estadual do emitente'),
     xNome: emitente.razao_social,
     ...(emitente.nome_fantasia ? { xFant: emitente.nome_fantasia } : {}),
     enderEmit: {
-      xLgr: emitente.endereco || 'NAO INFORMADO',
+      xLgr: emitente.endereco || falta('logradouro do emitente'),
+      // "S/N" é a convenção oficial para endereço SEM número — não é dado inventado.
       nro: emitente.numero || 'S/N',
-      xBairro: emitente.bairro || 'NAO INFORMADO',
-      cMun: emitente.cidade_ibge || '9999999',
-      xMun: emitente.cidade_nome || 'NAO INFORMADO',
-      CEP: dig(emitente.cep),
+      xBairro: emitente.bairro || falta('bairro do emitente'),
+      cMun: emitente.cidade_ibge || falta('código IBGE do município do emitente'),
+      xMun: emitente.cidade_nome || falta('município do emitente'),
+      ...(dig(emitente.cep) ? { CEP: dig(emitente.cep) } : {}),
       UF: uf,
       ...(emitente.telefone ? { fone: dig(emitente.telefone).slice(0, 14) } : {}),
     },
   };
 
-  // ── Veículo de tração ────────────────────────────────────────────────────────────────────
-  // Rejeições 740/745 são as duas metades da MESMA regra:
-  //   · veículo PRÓPRIO do emitente  → NUNCA enviar `prop`
-  //   · veículo de TERCEIRO          → OBRIGATÓRIO enviar `prop`
-  // O original só tratava a primeira metade, porque no MeuDFe a frota é própria. Aqui a maioria
-  // dos veículos é de terceiro (dono, 07/08/2026: "a frota é pequena, quase sempre transportadora
-  // contratada"), e os 16 veículos da Colorado estão todos com proprietário externo.
-  //
-  // ⚠️ O discriminador é o DOCUMENTO, não o flag `veiculos.proprio`. Motivo concreto: a placa
-  // BWY8015 está com `proprio = false` e proprietário `01.524.628/0001-59` — que é o CNPJ da
-  // própria exportadora. Confiar no flag mandaria `prop` num veículo próprio → rejeição 740.
-  // Comparar documento com documento acerta nos dois casos e não depende de alguém manter o
-  // checkbox coerente.
-  const docProp = dig(veiculo.proprietario_doc);
-  const ehTerceiro = !!docProp && docProp !== cnpj;
-
+  // ── Veículo de tração ──
+  const tpRod = codigoRodado(veiculo.tipo_rodado) || falta(`tipo de rodado do veículo ${veiculo.placa}`);
+  const propTracao = grupoProp(veiculo, cnpj);
   const veicTracao: Record<string, unknown> = {
     placa: placaLimpa(veiculo.placa),
-    tara: taraKg(veiculo.tara) ?? 1000,
-    tpRod: String(veiculo.tipo_rodado ?? 1).padStart(2, '0'),
-    tpCar: String(veiculo.tipo_carroceria ?? 1).padStart(2, '0'),
     ...(veiculo.renavam ? { RENAVAM: dig(veiculo.renavam) } : {}),
-    ...(veiculo.uf ? { UF: String(veiculo.uf).toUpperCase() } : {}),
-    ...(ehTerceiro ? {
-      prop: {
-        // 14 dígitos = CNPJ · 11 = CPF. Documento estrangeiro não cabe aqui e é barrado no
-        // validador antes de chegar neste ponto.
-        ...(docProp.length === 14 ? { CNPJ: docProp } : { CPF: docProp }),
-        ...(veiculo.proprietario_rntrc ? { RNTRC: dig(veiculo.proprietario_rntrc) } : {}),
-        xNome: veiculo.proprietario_nome || 'NAO INFORMADO',
-        ...(veiculo.proprietario_ie ? { IE: dig(veiculo.proprietario_ie) } : {}),
-        ...(veiculo.proprietario_uf ? { UF: String(veiculo.proprietario_uf).toUpperCase() } : {}),
-        tpProp: tpProp(veiculo.proprietario_tipo),
-      },
-    } : {}),
+    tara: kgInteiro(veiculo.tara_kg, `tara (kg) do veículo ${veiculo.placa}`),
+    ...(veiculo.capacidade_kg ? { capKG: Math.round(Number(veiculo.capacidade_kg)) } : {}),
+    ...(propTracao ? { prop: propTracao } : {}),
     condutor: condutores
       .filter((c) => String(c.nome || '').trim())
       .map((c) => ({ xNome: c.nome, CPF: dig(c.cpf) })),
+    tpRod,
+    tpCar: codigoCarroceria(veiculo.tipo_carroceria, tpRod) || falta(`tipo de carroceria do veículo ${veiculo.placa}`),
+    ...(veiculo.uf ? { UF: String(veiculo.uf).toUpperCase() } : {}),
   };
 
-  const rodo: Record<string, unknown> = { veicTracao };
-  // RNTRC é o registro da ANTT do transportador. Obrigatório quando o emitente é PRESTADOR de
-  // serviço (tpEmit=1); em carga própria (tpEmit=2) só vai se existir.
-  const rntrc = dig(cab.rntrc);
-  if (cab.tipo_emitente === 1) {
-    // Rejeição 578: prestador de serviço exige o grupo do contratante. Sem contratante externo
-    // cadastrado, o fallback é o próprio emitente — mesma escolha do original.
-    rodo.infANTT = {
-      ...(rntrc ? { RNTRC: rntrc } : {}),
-      infContratante: [{ CNPJ: cnpj }],
+  // ── Reboques (até 3) — a carreta é quem leva a carga; manifesto sem ela não descreve o veículo real ──
+  const veicReboque = (reboques || []).map((r) => {
+    const prop = grupoProp(r, cnpj);
+    return {
+      placa: placaLimpa(r.placa),
+      ...(r.renavam ? { RENAVAM: dig(r.renavam) } : {}),
+      tara: kgInteiro(r.tara_kg, `tara (kg) do reboque ${r.placa}`),
+      capKG: kgInteiro(r.capacidade_kg, `capacidade (kg) do reboque ${r.placa}`),
+      ...(prop ? { prop } : {}),
+      tpCar: codigoCarroceria(r.tipo_carroceria) || falta(`tipo de carroceria do reboque ${r.placa}`),
+      ...(r.uf ? { UF: String(r.uf).toUpperCase() } : {}),
     };
-  } else if (rntrc) {
-    rodo.infANTT = { RNTRC: rntrc };
-  }
+  });
 
-  // Documentos por município de descarga. O XML agrupa por município (infMunDescarga), e cada
-  // grupo lista as chaves — não é uma lista plana.
+  // ── infANTT: RNTRC, CIOT, contratante — só o que existe de verdade ──
+  const rntrc = dig(cab.rntrc);
+  const ciot = normalizarCiot(cab.ciot?.numero);
+  const ciotDoc = dig(cab.ciot?.doc);
+  const contrDoc = dig(cab.contratante?.doc);
+  const infANTT: Record<string, unknown> = {
+    ...(rntrc ? { RNTRC: rntrc } : {}),
+    ...(ciot ? { infCIOT: [{ CIOT: ciot, ...docGrupo(ciotDoc || falta('CPF/CNPJ do responsável pelo CIOT')) }] } : {}),
+    ...(contrDoc ? { infContratante: [{ ...(cab.contratante?.nome ? { xNome: String(cab.contratante.nome).slice(0, 60) } : {}), ...docGrupo(contrDoc) }] } : {}),
+  };
+  if (cab.tipo_emitente === 1 && !contrDoc) falta('contratante do serviço de transporte (rejeição 578)');
+
+  const rodo: Record<string, unknown> = {
+    ...(Object.keys(infANTT).length ? { infANTT } : {}),
+    veicTracao,
+    ...(veicReboque.length ? { veicReboque } : {}),
+  };
+
+  // ── Documentos por município de DESCARGA (nunca o de carga) ──
   const porMunicipio = new Map<string, { ibge: string; nome: string; docs: MdfeDocumentoRow[] }>();
   for (const d of documentos) {
-    const ibge = d.municipio_descarga_ibge || cab.municipio_carga_ibge || '9999999';
-    const nome = d.municipio_descarga_nome || cab.municipio_carga_nome || 'NAO INFORMADO';
+    const m = descargaDo(d, cab);
+    const ibge = m.ibge || falta(`município de descarga do documento ${dig(d.chave).slice(-8)}`);
+    const nome = m.nome || falta(`nome do município de descarga do documento ${dig(d.chave).slice(-8)}`);
     if (!porMunicipio.has(ibge)) porMunicipio.set(ibge, { ibge, nome, docs: [] });
     porMunicipio.get(ibge)!.docs.push(d);
   }
@@ -231,14 +286,27 @@ export function buildMdfePayload(input: MdfeInput): Record<string, unknown> {
     infMunDescarga: [...porMunicipio.values()].map((m) => ({
       cMunDescarga: m.ibge,
       xMunDescarga: m.nome,
-      ...(m.docs.some((d) => d.tipo === 'NFE')
-        ? { infNFe: m.docs.filter((d) => d.tipo === 'NFE').map((d) => ({ chNFe: dig(d.chave) })) }
-        : {}),
-      ...(m.docs.some((d) => d.tipo === 'CTE')
-        ? { infCTe: m.docs.filter((d) => d.tipo === 'CTE').map((d) => ({ chCTe: dig(d.chave) })) }
-        : {}),
+      ...(m.docs.some((d) => d.tipo === 'NFE') ? { infNFe: m.docs.filter((d) => d.tipo === 'NFE').map((d) => ({ chNFe: dig(d.chave) })) } : {}),
+      ...(m.docs.some((d) => d.tipo === 'CTE') ? { infCTe: m.docs.filter((d) => d.tipo === 'CTE').map((d) => ({ chCTe: dig(d.chave) })) } : {}),
     })),
   };
+
+  // ── Seguro da carga — REAL ou nenhum (obrigatório e completo p/ tpEmit=1: regras 698/699) ──
+  const s = cab.seguro;
+  const averb = (s?.averbacoes || []).map((a) => String(a || '').trim()).filter(Boolean);
+  const seg = s ? [{
+    infResp: { respSeg: s.resp, ...(s.resp === 2 ? docGrupo(dig(s.resp_doc) || falta('CPF/CNPJ do responsável pelo seguro')) : {}) },
+    ...(s.seguradora_nome || s.seguradora_cnpj ? {
+      infSeg: {
+        // Sem cortar: nome acima de 30 caracteres é barrado no validador (o operador abrevia, não o sistema).
+        xSeg: String(s.seguradora_nome || '').trim() || falta('nome da seguradora'),
+        CNPJ: dig(s.seguradora_cnpj) || falta('CNPJ da seguradora'),
+      },
+    } : {}),
+    ...(s.apolice ? { nApol: String(s.apolice).trim() } : {}),
+    ...(averb.length ? { nAver: averb } : {}),
+  }] : undefined;
+  if (cab.tipo_emitente === 1 && !seg) falta('seguro da carga (rejeição 698)');
 
   const tot = {
     qCTe: documentos.filter((d) => d.tipo === 'CTE').length || undefined,
@@ -248,7 +316,7 @@ export function buildMdfePayload(input: MdfeInput): Record<string, unknown> {
     qCarga: Number(cab.peso_carga || 0),
   };
 
-  // Responsável técnico — obrigatório no DTO da ACBr, mesmo padrão já usado na NF-e 7501.
+  // Responsável técnico (NT 2018.005) — a SoftHam, que desenvolve o sistema.
   const infRespTec = {
     CNPJ: dig(process.env.RESP_TEC_CNPJ || '17504829000124'),
     xContato: (process.env.RESP_TEC_CONTATO || 'HAMILTON LUIZ R SILVA').slice(0, 60),
@@ -256,22 +324,7 @@ export function buildMdfePayload(input: MdfeInput): Record<string, unknown> {
     fone: dig(process.env.RESP_TEC_FONE || '67996078885').slice(0, 14),
   };
 
-  // Rejeições 698/699: `tpEmit = 1` (prestador de serviço) + modal rodoviário exige o grupo de
-  // SEGURO da carga, com averbação. Enquanto a tela não coleta apólice real, vai o mesmo
-  // fallback do MeuDFe — e SÓ quando a regra exige, nunca em carga própria.
-  const seg = cab.tipo_emitente === 1 ? [{
-    infResp: { respSeg: 1, CNPJ: cnpj },
-    infSeg: { xSeg: 'BRADESCO AUTO/RE SEGUROS', CNPJ: '92682038000100' },
-    nApol: '0000000000',
-    nAver: ['0000000000'],
-  }] : undefined;
-
-  // 🔴 O ENVELOPE. A primeira transmissão devolveu:
-  //   [ACBr 400] InvalidJsonProperty: Property "ide" does not refer to a known property in type
-  //   "Mdfe.DTO.TMdfePedidoEmissao"
-  // O DTO REST da ACBr NÃO aceita o XML cru na raiz — ele quer `{ ambiente, infMDFe: { versao, … } }`.
-  // Mesma classe do erro do RNTRC na NF-e (06/08): o corpo REST é parecido com o XML, não igual.
-  // Formato confirmado contra o MeuDFe, que emite MDF-e autorizado em SEFAZ-MS desde 30/05/2026.
+  // O DTO REST da ACBr quer `{ ambiente, infMDFe: { versao, … } }` (não o XML cru na raiz).
   return {
     ambiente,
     infMDFe: {

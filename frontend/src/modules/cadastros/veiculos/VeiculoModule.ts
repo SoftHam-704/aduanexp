@@ -44,11 +44,13 @@ export class VeiculoModule extends CrudModule {
     { name: 'descricao', label: 'Descrição', span: 12, section: 'Identificação', maxLength: 120 },
     // CCT — Portal Único (26/11/2026): dados que a manifestação de carga exige. Unidade no nome da coluna,
     // porque `tara`/`capacidade` acima são legado com kg e t misturados (ficam para o MDF-e/impressão).
-    { name: 'chassi', label: 'Chassi', span: 4, section: 'CCT — Portal Único', mono: true, maxLength: 20, placeholder: 'Do documento do veículo' },
-    { name: 'tara_kg', label: 'Tara (kg)', type: 'number', span: 3, section: 'CCT — Portal Único', placeholder: 'Ex.: 7900' },
-    { name: 'capacidade_tracao_t', label: 'Capacidade de tração (t)', type: 'number', span: 3, section: 'CCT — Portal Único', showWhen: { field: 'tipo', in: ['Cavalo', 'Truck'] }, placeholder: 'Ex.: 40' },
-    { name: 'proprietario_pais_id', label: 'País do proprietário (se estrangeiro)', type: 'select', span: 4, section: 'CCT — Portal Único', optionsUrl: '/ref/paises' },
-    { name: 'proprietario_endereco', label: 'Endereço do proprietário (se estrangeiro)', span: 8, section: 'CCT — Portal Único', maxLength: 120 },
+    { name: 'chassi', label: 'Chassi', span: 4, section: 'CCT / MDF-e — Portal Único e SEFAZ', mono: true, maxLength: 20, placeholder: 'Do documento do veículo' },
+    { name: 'tara_kg', label: 'Tara (kg)', type: 'number', span: 3, section: 'CCT / MDF-e — Portal Único e SEFAZ', placeholder: 'Ex.: 7900' },
+    { name: 'capacidade_tracao_t', label: 'Capacidade de tração (t)', type: 'number', span: 3, section: 'CCT / MDF-e — Portal Único e SEFAZ', showWhen: { field: 'tipo', in: ['Cavalo', 'Truck'] }, placeholder: 'Ex.: 40' },
+    // MDF-e (27/11/2026): o reboque exige a capacidade de CARGA em kg — campo próprio, porque `capacidade` mistura t e kg.
+    { name: 'capacidade_kg', label: 'Capacidade de carga (kg)', type: 'number', span: 3, section: 'CCT / MDF-e — Portal Único e SEFAZ', placeholder: 'Ex.: 33000' },
+    { name: 'proprietario_pais_id', label: 'País do proprietário (se estrangeiro)', type: 'select', span: 4, section: 'CCT / MDF-e — Portal Único e SEFAZ', optionsUrl: '/ref/paises' },
+    { name: 'proprietario_endereco', label: 'Endereço do proprietário (se estrangeiro)', span: 8, section: 'CCT / MDF-e — Portal Único e SEFAZ', maxLength: 120 },
     // Proprietário
     { name: 'proprietario_nome', label: 'Nome / Razão Social', span: 6, section: 'Proprietário', maxLength: 120 },
     { name: 'proprietario_cpf_cnpj', label: 'CPF / CNPJ', span: 6, section: 'Proprietário', mono: true, maxLength: 18 },

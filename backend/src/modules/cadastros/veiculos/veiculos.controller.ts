@@ -10,6 +10,8 @@ const COLS = [
   'proprietario_responsavel', 'ativo',
   // CCT (26/11/2026, db/cct_manifestacao_tenant.sql): unidade no NOME — `tara`/`capacidade` antigos misturam kg/t.
   'chassi', 'tara_kg', 'capacidade_tracao_t', 'proprietario_pais_id', 'proprietario_endereco',
+  // MDF-e (27/11/2026, db/mdfe_dados_reais_2026-11-27.sql): capacidade de CARGA em kg — exigida em cada reboque.
+  'capacidade_kg',
 ];
 
 class VeiculosController extends BaseController {

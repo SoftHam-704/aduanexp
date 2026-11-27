@@ -16,7 +16,7 @@ import {
   emitirMdfe as acbrEmitir, consultarMdfe as acbrConsultar, cancelarMdfe as acbrCancelar,
   encerrarMdfe as acbrEncerrar, getMdfeXml as acbrXml, incluirCondutorMdfe as acbrIncluirCondutor, incluirDfeMdfe as acbrIncluirDfe, getMdfePdf as acbrPdf, configurarMdfeEmpresa as acbrConfigurarMdfe, AcbrError, Ambiente,
 } from '../../services/acbr.service';
-import { buildMdfePayload, MdfeInput } from './mdfe-payload';
+import { buildMdfePayload, MdfeInput, MdfePayloadError, normalizarCiot } from './mdfe-payload';
 import { enviar as enviarEmail, erroAmigavel } from '../email/email.service';
 import { validarMdfe, cpfValido, chaveValida } from './mdfe.validator';
 
@@ -26,8 +26,41 @@ const COLS = [
   'serie', 'tipo_emitente', 'uf_inicio', 'uf_fim', 'municipio_carga_id', 'municipio_carga_nome',
   'transportadora_id', 'veiculo_id', 'rntrc', 'produto_predominante', 'valor_carga', 'peso_carga',
   'unidade_peso', 'data_emissao', 'data_inicio_viagem', 'observacoes',
+  // 27/11/2026 — dados REAIS que antes eram inventados (db/mdfe_dados_reais_2026-11-27.sql).
+  'municipio_descarga_id', 'seg_resp', 'seg_resp_doc', 'seg_nome', 'seg_cnpj', 'seg_apolice', 'seg_averbacoes',
+  'contratante_nome', 'contratante_doc', 'ciot', 'ciot_doc',
 ];
 const norm = (v: any) => (v === '' ? null : v);
+
+/** Normaliza no SERVIDOR (defesa em profundidade — a tela também limpa): documentos só com dígitos,
+ *  CIOT com a trava do MeuDFe (12 dígitos, sem a verificação depois da barra), averbações sem vazios
+ *  (lista vazia vira NULL — o banco recusa array vazio). Só mexe nas chaves que vieram no corpo. */
+function sanear(b: Record<string, any>): Record<string, any> {
+  const o = { ...b };
+  const tem = (k: string) => Object.prototype.hasOwnProperty.call(o, k);
+  for (const k of ['seg_resp_doc', 'seg_cnpj', 'contratante_doc', 'ciot_doc']) if (tem(k)) o[k] = String(o[k] ?? '').replace(/\D/g, '') || null;
+  if (tem('ciot')) o.ciot = normalizarCiot(o.ciot) || null;
+  if (tem('seg_resp')) o.seg_resp = [1, 2].includes(Number(o.seg_resp)) ? Number(o.seg_resp) : null;
+  for (const k of ['seg_nome', 'seg_apolice', 'contratante_nome']) if (tem(k)) o[k] = String(o[k] ?? '').trim() || null;
+  if (tem('seg_averbacoes')) {
+    const lista = (Array.isArray(o.seg_averbacoes) ? o.seg_averbacoes : String(o.seg_averbacoes ?? '').split(/[\n;,]+/))
+      .map((a: any) => String(a ?? '').trim()).filter(Boolean);
+    o.seg_averbacoes = lista.length ? lista : null;
+  }
+  if (tem('municipio_descarga_id')) o.municipio_descarga_id = Number(o.municipio_descarga_id) || null;
+  return o;
+}
+
+/** Reboques do manifesto (até 3, na ordem informada). Nunca o próprio veículo de tração. */
+async function salvarReboques(c: any, mdfeId: string, reboques: any, tracaoId: any): Promise<void> {
+  if (!Array.isArray(reboques)) return;
+  await c.query(`DELETE FROM mdfe_reboques WHERE mdfe_id=$1`, [mdfeId]);
+  const ids = [...new Set(reboques.map((r: any) => String(r?.veiculo_id ?? r ?? '')).filter((x: string) => /^[0-9a-f-]{36}$/i.test(x) && x !== String(tracaoId || '')))];
+  if (ids.length > 3) throw Object.assign(new Error('O MDF-e aceita no máximo 3 reboques.'), { status: 400 });
+  for (let i = 0; i < ids.length; i++) {
+    await c.query(`INSERT INTO mdfe_reboques (mdfe_id, veiculo_id, ordem) VALUES ($1,$2,$3)`, [mdfeId, ids[i], i + 1]);
+  }
+}
 
 /**
  * Recorta do corpo só as colunas que o cliente REALMENTE enviou.
@@ -79,7 +112,7 @@ export async function nfesDisponiveisMdfe(req: Request, res: Response, next: Nex
   try {
     const mdfeId = String(req.query.mdfe_id || '') || null;
     const rows = (await req.db!.query(`
-      SELECT n.id, n.numero, n.chave_acesso, p.total_nota AS valor, c.razao_social AS cliente,
+      SELECT n.id, n.numero, n.chave_acesso, p.total_nota AS valor, c.razao_social AS cliente, 'EXPORTACAO' AS origem,
              (SELECT SUM(i.peso_liquido) FROM itens_processo i WHERE i.processo_id = p.id) AS peso
         FROM nfes_saida n
         JOIN processos p ON p.id = n.processo_id
@@ -89,7 +122,21 @@ export async function nfesDisponiveisMdfe(req: Request, res: Response, next: Nex
            SELECT 1 FROM mdfe_documentos d
             WHERE d.nfe_saida_id = n.id AND ($1::uuid IS NULL OR d.mdfe_id <> $1::uuid))
        ORDER BY n.numero DESC`, [mdfeId])).rows;
-    res.json({ success: true, data: rows });
+    // 27/11/2026 — NF-e de COMPRA (entrada): é o trecho fornecedor → exportadora (ex.: MDF-e 149 da Aquidaban,
+    // SP → Ponta Porã, nota do fornecedor). Carga própria (tpEmit 2) manifesta NF-e de terceiro de que a empresa é
+    // dona. Peso = soma de <vol><pesoB> do XML importado (dado da própria nota, não estimativa); sem <vol>, fica vazio.
+    const entradas = (await req.db!.query(`
+      SELECT ne.id, ne.numero, ne.chave AS chave_acesso, ne.valor_total AS valor, ne.emitente_nome AS cliente, 'ENTRADA' AS origem,
+             (SELECT SUM(x::text::numeric) FROM unnest(xpath('//*[local-name()="vol"]/*[local-name()="pesoB"]/text()', ne.xml_conteudo::xml)) AS x) AS peso
+        FROM notas_entrada ne
+       WHERE ne.ativo IS NOT FALSE AND length(ne.chave) = 44 AND ne.xml_conteudo IS NOT NULL
+         AND ne.data_emissao >= CURRENT_DATE - 90
+         AND NOT EXISTS (
+           SELECT 1 FROM mdfe_documentos d JOIN mdfe m ON m.id = d.mdfe_id
+            WHERE d.chave = ne.chave AND m.ativo AND m.status NOT IN ('CANCELADO','REJEITADO')
+              AND ($1::uuid IS NULL OR d.mdfe_id <> $1::uuid))
+       ORDER BY ne.data_emissao DESC, ne.numero DESC`, [mdfeId]).catch(() => ({ rows: [] }))).rows;
+    res.json({ success: true, data: [...rows, ...entradas] });
   } catch (e) { next(e); }
 }
 
@@ -165,11 +212,13 @@ export async function getMdfe(req: Request, res: Response, next: NextFunction): 
   try {
     const db = req.db!; const { id } = req.params;
     const m = (await db.query(`
-      SELECT m.*, t.nome AS transportadora_nome, v.placa, ci.nome AS municipio_carga_cidade
+      SELECT m.*, t.nome AS transportadora_nome, v.placa, ci.nome AS municipio_carga_cidade,
+             cd.nome AS municipio_descarga_cidade, cd.uf AS municipio_descarga_uf
         FROM mdfe m
         LEFT JOIN transportadoras t ON t.id = m.transportadora_id
         LEFT JOIN veiculos v ON v.id = m.veiculo_id
         LEFT JOIN public.cidades ci ON ci.id = m.municipio_carga_id
+        LEFT JOIN public.cidades cd ON cd.id = m.municipio_descarga_id
        WHERE m.id = $1`, [id])).rows[0];
     if (!m) { res.status(404).json({ success: false, message: 'MDF-e não encontrado.' }); return; }
     const condutores = (await db.query(
@@ -182,14 +231,17 @@ export async function getMdfe(req: Request, res: Response, next: NextFunction): 
     const eventos = (await db.query(
       `SELECT evento, sequencia, protocolo, codigo_status, justificativa, data_evento
          FROM mdfe_eventos WHERE mdfe_id = $1 ORDER BY data_evento DESC`, [id])).rows;
-    res.json({ success: true, data: { ...m, condutores, documentos, eventos } });
+    const reboques = (await db.query(
+      `SELECT r.veiculo_id, r.ordem, v.placa FROM mdfe_reboques r JOIN veiculos v ON v.id = r.veiculo_id
+        WHERE r.mdfe_id = $1 ORDER BY r.ordem`, [id])).rows;
+    res.json({ success: true, data: { ...m, condutores, documentos, eventos, reboques } });
   } catch (e) { next(e); }
 }
 
 /** POST /api/mdfe — cria RASCUNHO com condutores e documentos. */
 export async function createMdfe(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const db = req.db!; const b = req.body as Record<string, any>;
+    const db = req.db!; const b = sanear(req.body as Record<string, any>);
     const r = await db.transaction(async (c) => {
       // Número: da sequência fiscal, ou informado (o operador pode retomar numeração do legado).
       let numero = Number(b.numero) || 0;
@@ -223,6 +275,7 @@ export async function createMdfe(req: Request, res: Response, next: NextFunction
           [mdfeId, d.tipo || 'NFE', String(d.chave).replace(/\D/g, ''), norm(d.nfe_saida_id),
            norm(d.valor), norm(d.peso), norm(d.municipio_descarga_id), norm(d.municipio_descarga_nome)]);
       }
+      await salvarReboques(c, mdfeId, b.reboques, ins.rows[0].veiculo_id);
       // Contador avança só depois de gravar, e nunca retrocede (mesma regra do MIC).
       await c.query(
         `UPDATE numeracao_fiscal SET proximo_numero = $1, atualizado_em = now()
@@ -239,7 +292,7 @@ export async function createMdfe(req: Request, res: Response, next: NextFunction
 /** PUT /api/mdfe/:id — só RASCUNHO ou REJEITADO. Documento transmitido não se edita. */
 export async function updateMdfe(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const db = req.db!; const { id } = req.params; const b = req.body as Record<string, any>;
+    const db = req.db!; const { id } = req.params; const b = sanear(req.body as Record<string, any>);
     const cur = (await db.query(`SELECT status FROM mdfe WHERE id=$1`, [id])).rows[0];
     if (!cur) { res.status(404).json({ success: false, message: 'MDF-e não encontrado.' }); return; }
     if (!['RASCUNHO', 'REJEITADO'].includes(cur.status)) {
@@ -252,6 +305,10 @@ export async function updateMdfe(req: Request, res: Response, next: NextFunction
         const sets = rec.cols.map((k, i) => `${k} = $${i + 1}`).join(', ');
         await c.query(`UPDATE mdfe SET ${sets}, atualizado_em = now() WHERE id = $${rec.cols.length + 1}`,
           [...rec.vals, id]);
+      }
+      if (Array.isArray(b.reboques)) {
+        const tr = (await c.query(`SELECT veiculo_id FROM mdfe WHERE id=$1`, [id])).rows[0]?.veiculo_id;
+        await salvarReboques(c, id, b.reboques, tr);
       }
       if (Array.isArray(b.condutores)) {
         await c.query(`DELETE FROM mdfe_condutores WHERE mdfe_id=$1`, [id]);
@@ -304,11 +361,25 @@ async function montarInput(db: any, id: string): Promise<MdfeInput> {
      WHERE ce.singleton = true LIMIT 1`)).rows[0] || {};
   // `tara`, `tipo_rodado` e `tipo_carroceria` são campos próprios do cadastro — na primeira
   // versão eu li `capacidade` como tara, que é OUTRA coisa (capacidade de carga × peso vazio).
-  const v = (await db.query(`
-    SELECT placa, uf, tara, renavam, tipo, tipo_rodado, tipo_carroceria,
+  // 27/11/2026: tara e capacidade nas colunas com a UNIDADE no nome (`tara`/`capacidade` legadas misturam
+  // t e kg — a "conversão por palpite" saiu). Reboques vêm de mdfe_reboques, com os mesmos dados do cadastro.
+  const COLS_VEIC = `placa, uf, tara_kg, capacidade_kg, renavam, tipo, tipo_rodado, tipo_carroceria,
            proprietario_nome, proprietario_cpf_cnpj, proprietario_ie,
-           proprietario_rntrc, proprietario_tipo, proprietario_uf
-      FROM veiculos WHERE id=$1`, [m.veiculo_id])).rows[0] || {};
+           proprietario_rntrc, proprietario_tipo, proprietario_uf`;
+  const v = (await db.query(`SELECT ${COLS_VEIC} FROM veiculos WHERE id=$1`, [m.veiculo_id])).rows[0] || {};
+  const rebs = (await db.query(`SELECT ${COLS_VEIC.split(',').map((x) => `v.${x.trim()}`).join(', ')}
+      FROM mdfe_reboques r JOIN veiculos v ON v.id = r.veiculo_id WHERE r.mdfe_id=$1 ORDER BY r.ordem`, [id])).rows;
+  const mdesc = (await db.query(
+    `SELECT nome, codigo_ibge FROM public.cidades WHERE id=$1`, [m.municipio_descarga_id])).rows[0] || {};
+  const veic = (x: any) => ({
+    placa: x.placa || '', uf: x.uf, renavam: x.renavam,
+    tara_kg: x.tara_kg != null ? Number(x.tara_kg) : null,
+    capacidade_kg: x.capacidade_kg != null ? Number(x.capacidade_kg) : null,
+    tipo_rodado: x.tipo_rodado ?? null, tipo_carroceria: x.tipo_carroceria ?? null,
+    proprietario_nome: x.proprietario_nome, proprietario_doc: x.proprietario_cpf_cnpj,
+    proprietario_ie: x.proprietario_ie, proprietario_rntrc: x.proprietario_rntrc,
+    proprietario_tipo: x.proprietario_tipo, proprietario_uf: x.proprietario_uf,
+  });
   const condutores = (await db.query(
     `SELECT nome, cpf FROM mdfe_condutores WHERE mdfe_id=$1 ORDER BY criado_em`, [id])).rows;
   const documentos = (await db.query(`
@@ -327,11 +398,19 @@ async function montarInput(db: any, id: string): Promise<MdfeInput> {
       uf_inicio: m.uf_inicio, uf_fim: m.uf_fim,
       municipio_carga_ibge: mcarga.codigo_ibge ? String(mcarga.codigo_ibge) : null,
       municipio_carga_nome: m.municipio_carga_nome || mcarga.nome || null,
+      municipio_descarga_ibge: mdesc.codigo_ibge ? String(mdesc.codigo_ibge) : null,
+      municipio_descarga_nome: mdesc.nome || null,
       produto_predominante: m.produto_predominante,
       valor_carga: Number(m.valor_carga || 0), peso_carga: Number(m.peso_carga || 0),
       unidade_peso: Number(m.unidade_peso) === 2 ? 2 : 1,
       rntrc: m.rntrc, data_emissao: m.data_emissao, data_inicio_viagem: m.data_inicio_viagem,
       observacoes: m.observacoes,
+      seguro: m.seg_resp ? {
+        resp: Number(m.seg_resp) === 2 ? 2 : 1, resp_doc: m.seg_resp_doc,
+        seguradora_nome: m.seg_nome, seguradora_cnpj: m.seg_cnpj, apolice: m.seg_apolice, averbacoes: m.seg_averbacoes || [],
+      } : null,
+      contratante: m.contratante_doc ? { nome: m.contratante_nome, doc: m.contratante_doc } : null,
+      ciot: m.ciot || m.ciot_doc ? { numero: m.ciot, doc: m.ciot_doc } : null,
     },
     emitente: {
       razao_social: ce.razao_social || '', nome_fantasia: ce.nome_fantasia, cnpj: ce.cnpj || '',
@@ -339,17 +418,8 @@ async function montarInput(db: any, id: string): Promise<MdfeInput> {
       bairro: ce.bairro, cidade_nome: ce.cidade_nome, cidade_ibge: ce.cidade_ibge ? String(ce.cidade_ibge) : null,
       cep: ce.cep, uf: ce.uf, telefone: ce.telefone,
     },
-    veiculo: {
-      placa: v.placa || '', uf: v.uf,
-      // A conversão tonelada→quilo mora no builder (`taraKg`), perto da regra do XML.
-      tara: v.tara != null ? Number(v.tara) : null,
-      renavam: v.renavam,
-      tipo_rodado: v.tipo_rodado != null ? Number(v.tipo_rodado) : null,
-      tipo_carroceria: v.tipo_carroceria != null ? Number(v.tipo_carroceria) : null,
-      proprietario_nome: v.proprietario_nome, proprietario_doc: v.proprietario_cpf_cnpj,
-      proprietario_ie: v.proprietario_ie, proprietario_rntrc: v.proprietario_rntrc,
-      proprietario_tipo: v.proprietario_tipo, proprietario_uf: v.proprietario_uf,
-    },
+    veiculo: veic(v),
+    reboques: rebs.map(veic),
     condutores, documentos,
     ambiente: (ce.ambiente === 1 || ce.ambiente === '1' ? 'producao' : 'homologacao'),
   };
@@ -360,7 +430,13 @@ export async function previaMdfe(req: Request, res: Response, next: NextFunction
   try {
     const input = await montarInput(req.db!, req.params.id);
     const erros = validarMdfe(input);
-    res.json({ success: true, data: { pendencias: erros, payload: buildMdfePayload(input) } });
+    // Com pendência não há payload: o builder RECUSA dado faltante (27/11/2026) em vez de inventar.
+    let payload: any = null;
+    if (!erros.length) {
+      try { payload = buildMdfePayload(input); }
+      catch (e) { if (e instanceof MdfePayloadError) erros.push({ campo: 'payload', mensagem: e.message }); else throw e; }
+    }
+    res.json({ success: true, data: { pendencias: erros, payload } });
   } catch (e: any) {
     if (e?.message === 'NOT_FOUND') { res.status(404).json({ success: false, message: 'MDF-e não encontrado.' }); return; }
     next(e);
@@ -396,7 +472,12 @@ export async function emitirMdfeCtrl(req: Request, res: Response, next: NextFunc
       res.status(400).json({ success: false, error: 'PENDENCIAS', message: 'O MDF-e não está pronto para transmitir.', data: { pendencias: pend } });
       return;
     }
-    const payload = buildMdfePayload(input);
+    let payload: Record<string, unknown>;
+    try { payload = buildMdfePayload(input); }
+    catch (e) {
+      if (e instanceof MdfePayloadError) { res.status(400).json({ success: false, error: 'PENDENCIAS', message: e.message, data: { pendencias: [{ campo: 'payload', mensagem: e.message }] } }); return; }
+      throw e;
+    }
     const amb = input.ambiente as Ambiente;
 
     // Reserva atômica: PROCESSANDO antes de sair. Duplo-clique cai no UPDATE condicional.
@@ -734,11 +815,17 @@ export async function trocarVeiculoCtrl(req: Request, res: Response, next: NextF
       const ins = (await c.query(
         `INSERT INTO mdfe (serie, numero, tipo_emitente, uf_inicio, uf_fim, municipio_carga_id, municipio_carga_nome,
                            transportadora_id, veiculo_id, rntrc, produto_predominante, valor_carga, peso_carga,
-                           unidade_peso, observacoes)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
+                           unidade_peso, observacoes, municipio_descarga_id, seg_resp, seg_resp_doc, seg_nome, seg_cnpj,
+                           seg_apolice, seg_averbacoes, contratante_nome, contratante_doc, ciot, ciot_doc)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26) RETURNING *`,
         [serie, numero, orig.tipo_emitente, orig.uf_inicio, orig.uf_fim, orig.municipio_carga_id, orig.municipio_carga_nome,
          orig.transportadora_id, veiculoId, orig.rntrc, orig.produto_predominante, orig.valor_carga, orig.peso_carga,
-         orig.unidade_peso, orig.observacoes])).rows[0];
+         orig.unidade_peso, orig.observacoes, orig.municipio_descarga_id, orig.seg_resp, orig.seg_resp_doc, orig.seg_nome,
+         orig.seg_cnpj, orig.seg_apolice, orig.seg_averbacoes, orig.contratante_nome, orig.contratante_doc, orig.ciot,
+         orig.ciot_doc])).rows[0];
+      // Mesma carreta, outro cavalo: os reboques acompanham (menos se o novo tração for um deles).
+      await c.query(`INSERT INTO mdfe_reboques (mdfe_id, veiculo_id, ordem)
+                     SELECT $1, veiculo_id, ordem FROM mdfe_reboques WHERE mdfe_id=$2 AND veiculo_id <> $3`, [ins.id, id, veiculoId]);
       await c.query(`INSERT INTO mdfe_condutores (mdfe_id, motorista_id, nome, cpf)
                      SELECT $1, motorista_id, nome, cpf FROM mdfe_condutores WHERE mdfe_id=$2`, [ins.id, id]);
       await c.query(`INSERT INTO mdfe_documentos (mdfe_id, tipo, chave, nfe_saida_id, valor, peso, municipio_descarga_id, municipio_descarga_nome)
@@ -841,6 +928,43 @@ export async function pdfMdfe(req: Request, res: Response, next: NextFunction): 
     res.send(pdf);
   } catch (e: any) {
     if (e instanceof AcbrError) { res.status(502).json({ success: false, message: e.message }); return; }
+    next(e);
+  }
+}
+
+// ── Padrões do MDF-e por empresa (config_mdfe, 27/11/2026) ─────────────────────────────────────
+// A Aquidaban usa sempre a mesma seguradora/apólice e descarrega em Ponta Porã: o padrão vem preenchido no
+// manifesto NOVO, e o operador confere/ajusta. Dado real cadastrado UMA vez — nunca inventado.
+const CFG_MDFE_COLS = ['seg_resp', 'seg_resp_doc', 'seg_nome', 'seg_cnpj', 'seg_apolice', 'municipio_descarga_padrao_id'];
+
+/** GET /api/mdfe/config */
+export async function getConfigMdfe(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const r = (await req.db!.query(`
+      SELECT c.seg_resp, c.seg_resp_doc, c.seg_nome, c.seg_cnpj, c.seg_apolice, c.municipio_descarga_padrao_id,
+             ci.nome AS municipio_descarga_padrao_nome, ci.uf AS municipio_descarga_padrao_uf
+        FROM config_mdfe c LEFT JOIN public.cidades ci ON ci.id = c.municipio_descarga_padrao_id
+       WHERE c.singleton LIMIT 1`)).rows[0] || {};
+    res.json({ success: true, data: r });
+  } catch (e: any) {
+    if (e?.code === '42P01') { res.json({ success: true, data: {}, migracao_pendente: true }); return; }
+    next(e);
+  }
+}
+
+/** PUT /api/mdfe/config (master) */
+export async function putConfigMdfe(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const corpo = req.body || {};
+    const b = sanear(corpo);
+    if (Object.prototype.hasOwnProperty.call(corpo, 'municipio_descarga_padrao_id')) b.municipio_descarga_padrao_id = Number(corpo.municipio_descarga_padrao_id) || null;
+    const presentes = CFG_MDFE_COLS.filter((k) => Object.prototype.hasOwnProperty.call(b, k));
+    if (!presentes.length) { res.status(400).json({ success: false, message: 'Nada para salvar.' }); return; }
+    await req.db!.query(`UPDATE config_mdfe SET ${presentes.map((k, i) => `${k} = $${i + 1}`).join(', ')}, atualizado_em = now() WHERE singleton`,
+      presentes.map((k) => norm(b[k])));
+    res.json({ success: true });
+  } catch (e: any) {
+    if (e?.code === '42P01') { res.status(409).json({ success: false, message: 'Banco desta empresa ainda sem a estrutura nova do MDF-e (migration pendente).' }); return; }
     next(e);
   }
 }
