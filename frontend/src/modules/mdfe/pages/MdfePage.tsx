@@ -99,14 +99,11 @@ export function MdfePage() {
     } finally { load(); }
   }
 
-  async function emitir(m: any) {
-    // Prévia ANTES de transmitir: mostra as pendências sem gastar crédito da ACBr nem queimar número.
-    const prev = await api.get(`/mdfe/${m.id}/previa`).then((r) => r.data.data).catch(() => null);
-    if (prev?.pendencias?.length) {
-      setMsg({ tipo: 'erro', texto: `Faltam ${prev.pendencias.length} item(ns) antes de transmitir: ` + prev.pendencias.map((p: any) => p.mensagem).join(' · ') });
-      return;
-    }
-    await acao(m.id, 'emitir', {}, `Transmitir o MDF-e ${m.serie}/${m.numero} à SEFAZ?`);
+  // 27/11 (pedido do dono: "trave o botão de emitir caso esteja faltando o peso ou algo obrigatório"): a lista não
+  // transmite mais direto — abre o manifesto na CONFERÊNCIA, único lugar com o botão Transmitir, que só existe sem pendências.
+  async function conferirDaLista(id: string) {
+    const m = await api.get(`/mdfe/${id}`).then((r) => r.data.data).catch(() => null);
+    if (m) setEditing({ ...m, data_emissao: m.data_emissao ? String(m.data_emissao).slice(0, 10) : '', _conferir: true });
   }
   async function cancelar(m: any) {
     const j = prompt('Justificativa do cancelamento (mínimo 15 caracteres):');
@@ -248,7 +245,8 @@ export function MdfePage() {
                 {['RASCUNHO', 'REJEITADO'].includes(m.status) && (
                   <>
                     <button title="Editar" onClick={() => editar(m.id)} style={{ ...btnSec, padding: 6 }}><Ico d={I.edit} size={14} /></button>
-                    <button title="Transmitir à SEFAZ" onClick={() => emitir(m)} style={{ ...btnSec, padding: 6, borderColor: G.accentEdge, color: G.accent }}><Ico d={I.send} size={14} /></button>
+                    {/* 27/11: a lista NÃO transmite — abre a Conferência, que só mostra "Transmitir" sem pendências (peso, tara…). */}
+                    <button title="Conferir e transmitir (abre a Conferência — só transmite sem pendências)" onClick={() => conferirDaLista(m.id)} style={{ ...btnSec, padding: '6px 10px', borderColor: G.accentEdge, color: G.accent }}><Ico d={I.send} size={14} /> Conferir</button>
                   </>
                 )}
                 {m.status === 'RASCUNHO' && <button title="Excluir" onClick={() => excluir(m)} style={{ ...btnSec, padding: 6, color: G.red }}><Ico d={I.trash} size={14} /></button>}
@@ -738,6 +736,16 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
   const [busy, setBusy] = useState<'' | 'salvando' | 'conferindo' | 'transmitindo'>('');
   const [conf, setConf] = useState<{ pendencias: any[]; payload: any } | null>(null);
   const [resultado, setResultado] = useState<{ ok: boolean; texto: string; pend?: any[] } | null>(null);
+  // Vindo do botão "Conferir" da lista (27/11): abre DIRETO na Conferência, lendo o rascunho já salvo — sem regravar
+  // (regravar antes de a lista de notas carregar apagaria os documentos do rascunho).
+  useEffect(() => {
+    if (!editing._conferir || !editing.id) return;
+    setBusy('conferindo');
+    api.get(`/mdfe/${editing.id}/previa`)
+      .then((r) => { setConf(r.data.data); setStage('conferencia'); })
+      .catch((e) => setErr(e?.response?.data?.message || 'Falha ao conferir.'))
+      .finally(() => setBusy(''));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   function montarPayload() {
     return {
@@ -1106,7 +1114,9 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
               </div>
               <div style={{ display: 'flex', gap: 10 }}>
                 <button onClick={() => setStage('edit')} disabled={!!busy} style={btnSec}>‹ Voltar e editar</button>
-                <button onClick={transmitir} disabled={!!busy} style={{ ...btnPri, flex: 1, justifyContent: 'center', background: ambienteConf === 'PRODUÇÃO' ? G.mustard : btnPri.background, color: ambienteConf === 'PRODUÇÃO' ? '#1E2D3D' : btnPri.color }}>
+                {/* Trava (27/11, pedido do dono): só transmite com a Conferência LIMPA e o payload montado — o servidor
+                    ainda revalida tudo (peso relido das notas) e recusa com as pendências se algo mudou no meio. */}
+                <button onClick={transmitir} disabled={!!busy || !conf?.payload || !!conf?.pendencias?.length} style={{ ...btnPri, flex: 1, justifyContent: 'center', opacity: (!conf?.payload || conf?.pendencias?.length) ? .45 : 1, background: ambienteConf === 'PRODUÇÃO' ? G.mustard : btnPri.background, color: ambienteConf === 'PRODUÇÃO' ? '#1E2D3D' : btnPri.color }}>
                   {busy === 'transmitindo' ? 'Transmitindo…' : `Transmitir à SEFAZ (${ambienteConf})`}
                 </button>
               </div>

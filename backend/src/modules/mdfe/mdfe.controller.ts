@@ -118,8 +118,21 @@ export async function proximoNumeroMdfe(req: Request, res: Response, next: NextF
 // Colunas das notas que o MDF-e manifesta — UMA definição para a lista e para a busca por chave (27/11), para a nota
 // "bipada" chegar com exatamente os mesmos dados (peso do XML, CEPs, NCM) da nota ticada na lista.
 // qCarga é PESO BRUTO (revisão 27/11: somava o líquido da exportação com o bruto da compra).
+//
+// PESO DA NF-e DE EXPORTAÇÃO = o que a PRÓPRIA NOTA AUTORIZADA declara (soma de transp.vol[].pesoB do payload
+// transmitido — snapshot fiscal, nunca muda depois de emitido). Decidido em 27/11 com dados reais:
+//   · itens_processo.peso_bruto (fonte anterior) estava vazio em 100% das notas → o MDF-e de exportação nunca tinha peso;
+//   · processo_volumes.peso_bruto está preenchido, mas foi EDITADO DEPOIS da nota autorizada em 3 notas da Cosmos
+//     (18097/18098 trocaram peso entre si; 18157 caiu 41 kg) — usá-lo faria o MDF-e declarar peso diferente da NF-e
+//     que ele manifesta. A nota de compra já seguia esta regra (pesoB do XML dela).
+const PESO_NFE_EXPORTACAO = (alias: string) =>
+  `(SELECT SUM((v->>'pesoB')::numeric) FROM jsonb_array_elements(COALESCE(${alias}.payload->'infNFe'->'transp'->'vol', '[]'::jsonb)) v)`;
+/** Peso bruto da nota de COMPRA: soma de <vol><pesoB> do XML importado (XML ruim → NULL, nunca erro). */
+const PESO_NFE_ENTRADA = (alias: string) =>
+  `(SELECT SUM(x::text::numeric) FROM unnest(xpath('//*[local-name()="vol"]/*[local-name()="pesoB"]/text()',
+      CASE WHEN xml_is_well_formed_document(${alias}.xml_conteudo) THEN ${alias}.xml_conteudo::xml END)) AS x)`;
 const COLS_EXPORTACAO = `n.id, n.numero, n.chave_acesso, p.total_nota AS valor, c.razao_social AS cliente, 'EXPORTACAO' AS origem,
-             (SELECT SUM(i.peso_bruto) FROM itens_processo i WHERE i.processo_id = p.id) AS peso,
+             ${PESO_NFE_EXPORTACAO('n')} AS peso,
              NULL::text AS modalidade_frete, NULL::text AS cep_emit, NULL::text AS cep_dest, NULL::text AS ncm
         FROM nfes_saida n
         JOIN processos p ON p.id = n.processo_id
@@ -479,12 +492,21 @@ async function montarInput(db: any, id: string): Promise<MdfeInput> {
   });
   const condutores = (await db.query(
     `SELECT nome, cpf FROM mdfe_condutores WHERE mdfe_id=$1 ORDER BY criado_em`, [id])).rows;
+  // 27/11: o peso de cada documento é RELIDO DA NOTA aqui (Conferência e emissão passam por esta função) — o servidor
+  // não confia no peso que a tela gravou no rascunho. Só sem nota localizável cai no gravado (e o validador barra se 0).
   const documentos = (await db.query(`
-    SELECT d.tipo, d.chave, d.valor, d.peso, d.municipio_descarga_nome,
+    SELECT d.tipo, d.chave, d.valor,
+           COALESCE(
+             (SELECT ${PESO_NFE_EXPORTACAO('n')} FROM nfes_saida n WHERE n.chave_acesso = d.chave AND n.status = 'AUTORIZADA' LIMIT 1),
+             (SELECT ${PESO_NFE_ENTRADA('ne')} FROM notas_entrada ne WHERE ne.chave = d.chave AND ne.ativo IS NOT FALSE LIMIT 1),
+             d.peso) AS peso,
+           d.municipio_descarga_nome,
            ci.codigo_ibge AS municipio_descarga_ibge
       FROM mdfe_documentos d
       LEFT JOIN public.cidades ci ON ci.id = d.municipio_descarga_id
      WHERE d.mdfe_id=$1 ORDER BY d.criado_em`, [id])).rows;
+  // Peso total = soma dos documentos (a mesma fonte); sem documentos, fica o gravado (o validador exige > 0).
+  const pesoDocs = documentos.reduce((a: number, d: any) => a + (Number(d.peso) || 0), 0);
   const mcarga = (await db.query(
     `SELECT nome, codigo_ibge, uf FROM public.cidades WHERE id=$1`, [m.municipio_carga_id])).rows[0] || {};
 
@@ -500,7 +522,7 @@ async function montarInput(db: any, id: string): Promise<MdfeInput> {
       municipio_carga_uf: mcarga.uf || null, municipio_descarga_uf: mdesc.uf || null,
       produto_predominante: m.produto_predominante,
       tipo_carga: m.tipo_carga, ncm_predominante: m.ncm_predominante, cep_carrega: m.cep_carrega, cep_descarrega: m.cep_descarrega,
-      valor_carga: Number(m.valor_carga || 0), peso_carga: Number(m.peso_carga || 0),
+      valor_carga: Number(m.valor_carga || 0), peso_carga: documentos.length ? Number(pesoDocs.toFixed(4)) : Number(m.peso_carga || 0),
       unidade_peso: Number(m.unidade_peso) === 2 ? 2 : 1,
       rntrc: m.rntrc, data_emissao: m.data_emissao, data_inicio_viagem: m.data_inicio_viagem,
       observacoes: m.observacoes,
@@ -586,10 +608,11 @@ export async function emitirMdfeCtrl(req: Request, res: Response, next: NextFunc
     const amb = input.ambiente as Ambiente;
 
     // Reserva atômica: PROCESSANDO antes de sair. Duplo-clique cai no UPDATE condicional.
+    // peso_carga gravado = o que vai na SEFAZ (relido das notas em montarInput) — lista e DAMDFE não divergem do enviado.
     const rsv = await db.query(
-      `UPDATE mdfe SET status='PROCESSANDO', payload_enviado=$1, ambiente=$2, atualizado_em=now()
+      `UPDATE mdfe SET status='PROCESSANDO', payload_enviado=$1, ambiente=$2, peso_carga=$4, atualizado_em=now()
         WHERE id=$3 AND status IN ('RASCUNHO','REJEITADO') RETURNING id`,
-      [JSON.stringify(payload), amb, id]);
+      [JSON.stringify(payload), amb, id, input.cab.peso_carga]);
     if (!rsv.rows.length) {
       res.status(409).json({ success: false, error: 'EMISSAO_EM_ANDAMENTO', message: 'Este MDF-e já está sendo transmitido. Use Consultar para ver a situação.' });
       return;
