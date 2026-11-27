@@ -17,7 +17,7 @@ export interface FichaSection {
   content: ReactNode;
 }
 
-export function FichaShell({ sections, active, onActive, onSave, onCancel, saving, saveLabel = 'Salvar', footerInfo, footerActions }: {
+export function FichaShell({ sections, active, onActive, onSave, onCancel, saving, saveLabel = 'Salvar', footerInfo, footerActions, nota }: {
   sections: FichaSection[];
   active: string;
   onActive: (id: string) => void;
@@ -29,11 +29,13 @@ export function FichaShell({ sections, active, onActive, onSave, onCancel, savin
   footerInfo?: ReactNode;
   /** Ações extras no rodapé, depois de Salvar (ex.: "Conferir"). */
   footerActions?: ReactNode;
+  /** Texto curto no pé do trilho (padrão: aviso da Conferência do MDF-e). */
+  nota?: ReactNode;
 }) {
   const idx = Math.max(0, sections.findIndex((s) => s.id === active));
   const cur = sections[idx] ?? sections[0];
   const go = (d: number) => { const n = sections[idx + d]; if (n) onActive(n.id); };
-  const over: React.CSSProperties = { fontFamily: "'IBM Plex Mono',monospace", fontSize: 10.5, letterSpacing: '.1em', textTransform: 'uppercase', color: 'var(--ae-text-subtle)' };
+  const over: React.CSSProperties = { fontFamily: "var(--id-f-tecnica, 'IBM Plex Mono', monospace)", fontSize: 10.5, letterSpacing: '.1em', textTransform: 'uppercase', color: 'var(--ae-text-subtle)' };
   const btn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 14px', borderRadius: 9, border: '1px solid var(--ae-border)', background: 'transparent', color: 'var(--ae-text)', cursor: 'pointer', fontSize: 12, fontWeight: 600 };
 
   return (
@@ -55,7 +57,7 @@ export function FichaShell({ sections, active, onActive, onSave, onCancel, savin
                     background: on ? 'var(--ae-accent-bright, #19B682)' : 'transparent', color: on ? '#04121f' : 'var(--ae-text-subtle)',
                     boxShadow: on ? 'none' : 'inset 0 0 0 1px var(--ae-border)' }}>{i + 1}</span>
                   <span style={{ flex: 1, fontSize: 12.5, fontWeight: 600, color: on ? 'var(--ae-text)' : 'var(--ae-text-subtle)' }}>{sec.label}</span>
-                  <span style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 10, color: done ? 'var(--ae-accent-bright, #19B682)' : 'var(--ae-text-subtle)' }}>
+                  <span style={{ fontFamily: "var(--id-f-tecnica, 'IBM Plex Mono', monospace)", fontSize: 10, color: done ? 'var(--ae-accent-bright, #19B682)' : 'var(--ae-text-subtle)' }}>
                     {sec.total === 0 ? 'opc.' : `${sec.filled}/${sec.total}`}
                   </span>
                 </button>
@@ -63,7 +65,7 @@ export function FichaShell({ sections, active, onActive, onSave, onCancel, savin
             })}
           </div>
           <p style={{ margin: '14px 6px 0', fontSize: 10.5, color: 'var(--ae-text-subtle)', lineHeight: 1.5 }}>
-            O que faltar aparece na <b>Conferência</b>, antes de transmitir — nada é preenchido pelo sistema sem você ver.
+            {nota ?? <>O que faltar aparece na <b>Conferência</b>, antes de transmitir — nada é preenchido pelo sistema sem você ver.</>}
           </p>
         </aside>
 

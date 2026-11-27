@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { SeloSituacao, situacao, ETAPAS_CAMINHO, Ambiente } from './dueVisual';
+import { FichaShell } from '@/shared/components/FichaShell';
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
 // DU-E — WIZARD DE ETAPAS.
@@ -374,69 +375,60 @@ export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) 
         <Acompanhamento d={d} nfes={nfes} itens={itens} />
       ) : (
         <>
-          {/* ── Passos: pílulas numeradas, clicáveis. Estado por ÍCONE + cor, nunca só cor. ── */}
-          <div style={{ padding: '12px 32px', borderBottom: `1px solid ${G.border}`, display: 'flex', alignItems: 'center', gap: 8, flex: 'none' }}>
-            {ETAPAS.map((e, i) => {
-              const atual = e.n === passo;
-              return (
-                <Fragment key={e.n}>
-                  <button onClick={() => setPasso(e.n)} aria-current={atual ? 'step' : undefined}
-                    className={`id-passo ${atual ? 'id-passo--atual' : e.ok ? 'id-passo--feito' : ''}`}>
-                    <span className="id-passo__n">{e.ok && !atual ? '✓' : String(e.n).padStart(2, '0')}</span>{e.t}
-                  </button>
-                  {i < ETAPAS.length - 1 && <span className={`id-liga ${e.ok ? 'id-liga--feita' : ''}`} />}
-                </Fragment>
-              );
-            })}
-          </div>
-
-          {/* ── Corpo da etapa ──────────────────────────────────────────────────── */}
-          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '18px 32px 24px' }}>
-            <div style={{ maxWidth: 1240, margin: '0 auto' }}>
-              {passo === 1 && <Passo1 d={d} itens={itens} nfes={nfes} notasDoItem={notasDoItem} />}
-              {passo === 2 && <Passo2 nfes={nfes} itens={itens} editavel={!!editavel} setItemField={setItemField} semPeso={semPeso} dueId={id} onPesoDistribuido={load} />}
-              {passo === 3 && <Passo3 nfes={nfes} itens={itens} editavel={!!editavel} setItemField={setItemField} aplicarTodos={aplicarTodos} avancado={avancado} setAvancado={setAvancado} lpcos={lpcos} setLpcos={setLpcos} />}
-              {passo === 4 && !retificando && <Passo4 d={d} nfes={nfes} itens={itens} config={config} travado={travado} tudoPronto={tudoPronto} pendentes={pendentes} onIr={setPasso} />}
-              {passo === 4 && retificando && <Passo4Retificacao d={d} itens={itens} config={config} travado={travado} motivo={motivo} setMotivo={setMotivo} />}
-            </div>
-          </div>
-
-          {/* ── Rodapé: pendências de TODAS as etapas + navegação ───────────────── */}
-          <div style={{ flex: 'none', borderTop: `1px solid ${G.border}`, background: '#061012', padding: '10px 32px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14 }}>
-            <div style={{ minWidth: 0, fontSize: 12 }}>
-              {pendentes.length === 0 ? (
-                <span style={{ color: G.accent }}>✓ Tudo conferido — {retificando ? <>clique em <b>Enviar retificação</b>.</> : <>vá para <b>Registrar</b>.</>}</span>
-              ) : (
-                <span style={{ color: G.muted }}>
-                  Falta: {pendentes.map((p) => (
-                    <button key={p.n} onClick={() => setPasso(p.n)} style={{ background: 'none', border: 'none', color: G.mustard, cursor: 'pointer', padding: 0, marginRight: 10, fontSize: 12, textDecoration: 'underline' }}>
-                      {p.pend}
-                    </button>
-                  ))}
-                </span>
-              )}
-            </div>
-            <div style={{ display: 'flex', gap: 9, flex: 'none' }}>
-              <button onClick={() => setPasso((p) => Math.max(1, p - 1))} disabled={passo === 1} style={{ ...btnSec, opacity: passo === 1 ? .4 : 1 }}>
-                <Ico d={I.back} size={14} /> Voltar
+          {/* ── Trilho lateral de seções (27/11/2026, pedido do dono: "a tela fica menos poluída dessa forma") —
+              mesmo FichaShell do MDF-e, no modelo do MeuDFe. Dentro de .id-raiz os tokens --ae-* já são os da
+              identidade da DU-E (teal/petróleo), então o trilho herda a identidade sem nada à parte. As etapas,
+              o conteúdo de cada passo e as regras de registro/retificação são os mesmos de antes. ── */}
+          <FichaShell
+            sections={ETAPAS.map((e) => ({
+              id: String(e.n),
+              label: e.t,
+              total: e.n === 2 ? 3 : 1,
+              filled: e.n === 2
+                ? (itens.length ? [!semPeso.length, !semValor.length, !semQtd.length].filter(Boolean).length : 0)
+                : (e.ok ? 1 : 0),
+              content: (
+                <div style={{ maxWidth: 1240 }}>
+                  {e.n === 1 && <Passo1 d={d} itens={itens} nfes={nfes} notasDoItem={notasDoItem} />}
+                  {e.n === 2 && <Passo2 nfes={nfes} itens={itens} editavel={!!editavel} setItemField={setItemField} semPeso={semPeso} dueId={id} onPesoDistribuido={load} />}
+                  {e.n === 3 && <Passo3 nfes={nfes} itens={itens} editavel={!!editavel} setItemField={setItemField} aplicarTodos={aplicarTodos} avancado={avancado} setAvancado={setAvancado} lpcos={lpcos} setLpcos={setLpcos} />}
+                  {e.n === 4 && !retificando && <Passo4 d={d} nfes={nfes} itens={itens} config={config} travado={travado} tudoPronto={tudoPronto} pendentes={pendentes} onIr={setPasso} />}
+                  {e.n === 4 && retificando && <Passo4Retificacao d={d} itens={itens} config={config} travado={travado} motivo={motivo} setMotivo={setMotivo} />}
+                </div>
+              ),
+            }))}
+            active={String(passo)}
+            onActive={(sid) => setPasso(Number(sid))}
+            nota={<>As pendências de todas as etapas aparecem no rodapé — clique para ir até elas. Nada vai ao Portal antes de <b>{retificando ? 'Enviar retificação' : 'Registrar'}</b>.</>}
+            footerInfo={
+              <div style={{ minWidth: 0, fontSize: 12 }}>
+                {pendentes.length === 0 ? (
+                  <span style={{ color: G.accent }}>✓ Tudo conferido — {retificando ? <>clique em <b>Enviar retificação</b>.</> : <>vá para <b>Registrar</b>.</>}</span>
+                ) : (
+                  <span style={{ color: G.muted }}>
+                    Falta: {pendentes.map((p) => (
+                      <button key={p.n} onClick={() => setPasso(p.n)} style={{ background: 'none', border: 'none', color: G.mustard, cursor: 'pointer', padding: 0, marginRight: 10, fontSize: 12, textDecoration: 'underline' }}>
+                        {p.pend}
+                      </button>
+                    ))}
+                  </span>
+                )}
+              </div>
+            }
+            footerActions={passo === 4 ? (retificando ? (
+              <button onClick={enviarRetificacao} disabled={travado || !tudoPronto || tamMotivo(motivo) < MOTIVO_MIN || enviandoRetif || saving}
+                title={travado ? 'Envio desabilitado em Configurações › DU-E' : undefined}
+                style={{ ...btnMarca, opacity: (travado || !tudoPronto || tamMotivo(motivo) < MOTIVO_MIN) ? .45 : 1 }}>
+                <Ico d={I.send} size={14} color="#fff" /> {enviandoRetif ? 'Enviando…' : 'Enviar retificação'}
               </button>
-              {passo < 4 ? (
-                <button onClick={() => setPasso((p) => Math.min(4, p + 1))} style={btnPri}>Avançar <Ico d={I.next} size={14} color="#04231b" /></button>
-              ) : retificando ? (
-                <button onClick={enviarRetificacao} disabled={travado || !tudoPronto || tamMotivo(motivo) < MOTIVO_MIN || enviandoRetif || saving}
-                  title={travado ? 'Envio desabilitado em Configurações › DU-E' : undefined}
-                  style={{ ...btnMarca, opacity: (travado || !tudoPronto || tamMotivo(motivo) < MOTIVO_MIN) ? .45 : 1 }}>
-                  <Ico d={I.send} size={14} color="#fff" /> {enviandoRetif ? 'Enviando…' : 'Enviar retificação'}
-                </button>
-              ) : (
-                <button onClick={registrar} disabled={!podeRegistrar || travado || !tudoPronto || registrando}
-                  title={travado ? 'Registro desabilitado em Configurações › DU-E' : undefined}
-                  style={{ ...btnMarca, opacity: (!podeRegistrar || travado || !tudoPronto) ? .45 : 1 }}>
-                  <Ico d={I.send} size={14} color="#fff" /> {registrando ? 'Transmitindo…' : 'Registrar no Portal'}
-                </button>
-              )}
-            </div>
-          </div>
+            ) : (
+              <button onClick={registrar} disabled={!podeRegistrar || travado || !tudoPronto || registrando}
+                title={travado ? 'Registro desabilitado em Configurações › DU-E' : undefined}
+                style={{ ...btnMarca, opacity: (!podeRegistrar || travado || !tudoPronto) ? .45 : 1 }}>
+                <Ico d={I.send} size={14} color="#fff" /> {registrando ? 'Transmitindo…' : 'Registrar no Portal'}
+              </button>
+            )) : undefined}
+          />
         </>
       )}
 
