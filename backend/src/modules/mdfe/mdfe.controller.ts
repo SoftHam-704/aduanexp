@@ -90,10 +90,16 @@ export async function listMdfe(req: Request, res: Response, next: NextFunction):
              m.uf_inicio, m.uf_fim, m.valor_carga, m.peso_carga, m.veiculo_id,
              to_char(m.data_emissao, 'DD/MM/YYYY') AS data_fmt, m.data_emissao AS data_iso,
              m.encerrado_em, t.nome AS transportadora_nome, v.placa,
-             (SELECT COUNT(*)::int FROM mdfe_documentos d WHERE d.mdfe_id = m.id) AS documentos
+             (SELECT COUNT(*)::int FROM mdfe_documentos d WHERE d.mdfe_id = m.id) AS documentos,
+             -- 27/11 (benchmark SimplesCTe): o encerramento em lote pré-preenche o município de DESCARGA de cada
+             -- manifesto; a coluna Seguro e o alerta de "não encerrado há N dias" leem daqui.
+             m.municipio_descarga_id, cd.nome AS municipio_descarga_nome, cd.uf AS municipio_descarga_uf,
+             (m.seg_apolice IS NOT NULL) AS tem_seguro,
+             (CURRENT_DATE - m.data_emissao::date) AS dias_emitido
         FROM mdfe m
         LEFT JOIN transportadoras t ON t.id = m.transportadora_id
         LEFT JOIN veiculos v ON v.id = m.veiculo_id
+        LEFT JOIN public.cidades cd ON cd.id = m.municipio_descarga_id
        WHERE m.ativo
        ORDER BY m.criado_em DESC`)).rows;
     res.json({ success: true, data: rows });

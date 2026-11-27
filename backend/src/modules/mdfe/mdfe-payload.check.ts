@@ -43,6 +43,8 @@ ok('CIOT com máscara e verificação vira 12 dígitos', normalizarCiot('520.050
 ok('"CAMINHAO TRATOR" = tpRod 03', codigoRodado('CAMINHAO TRATOR') === '03');
 ok('cavalo sem carroceria = tpCar 00 (não aplicável)', codigoCarroceria(null, '03') === '00');
 ok('"C. ABERTA" = tpCar 01', codigoCarroceria('C. ABERTA') === '01');
+ok('cartões do cadastro de veículo viram código (Cavalo mecânico/Truck/Toco/VAN/Utilitário/Outros)', codigoRodado('Cavalo mecânico') === '03' && codigoRodado('Truck') === '01' && codigoRodado('Toco') === '02' && codigoRodado('VAN') === '04' && codigoRodado('Utilitário') === '05' && codigoRodado('Outros') === '06');
+ok('cartões de carroceria viram código', codigoCarroceria('Não aplicável') === '00' && codigoCarroceria('Aberta') === '01' && codigoCarroceria('Fechada/Baú') === '02' && codigoCarroceria('Granelera') === '03' && codigoCarroceria('Porta-contêiner') === '04' && codigoCarroceria('Sider') === '05');
 ok('texto desconhecido NÃO vira código', codigoRodado('XYZ') === null && codigoCarroceria('XYZ') === null);
 
 const inp = base();

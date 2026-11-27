@@ -68,6 +68,7 @@ export function codigoRodado(raw: unknown): string | null {
   if (/TOCO/.test(s)) return '02';
   if (/\bVAN\b/.test(s)) return '04';
   if (/UTILIT/.test(s)) return '05';
+  if (/^OUTROS?\b/.test(s)) return '06';   // cartão "Outros" do cadastro de veículo (27/11)
   return null;
 }
 

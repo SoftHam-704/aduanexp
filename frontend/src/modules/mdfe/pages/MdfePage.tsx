@@ -133,6 +133,26 @@ export function MdfePage() {
     }
   }
   const [eventoDe, setEventoDe] = useState<{ tipo: 'condutor' | 'documento' | 'veiculo'; mdfe: any } | null>(null);
+
+  // ── Seleção e ações em LOTE (27/11/2026, benchmark SimplesCTe) ──
+  // A barra mostra SÓ as ações válidas para TODOS os selecionados (interseção): todos autorizados → concluir
+  // viagem em lote; todos com documento na SEFAZ → XML/e-mail em lote. Misturou rascunho? A barra não oferece
+  // o que quebraria num deles. Cada item vai à SEFAZ pela MESMA rota individual — o lote é só a fila.
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [loteEncerrar, setLoteEncerrar] = useState<any[] | null>(null);
+  const [loteEmail, setLoteEmail] = useState<any[] | null>(null);
+  const selecionados = rows.filter((r) => sel.has(r.id));
+  const todos = (sts: string[]) => selecionados.length > 0 && selecionados.every((r) => sts.includes(r.status));
+  const podeConcluir = todos(['AUTORIZADO']);
+  const temDocumento = todos(['AUTORIZADO', 'ENCERRADO', 'CANCELADO']);
+  const alternar = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const abertos = rows.filter((r) => r.status === 'AUTORIZADO' && !r.encerrado_em);
+  const maisAntigoAberto = abertos.reduce((mx, r) => Math.max(mx, Number(r.dias_emitido) || 0), 0);
+  async function baixarXmls(lista: any[]) {
+    // Um download por manifesto, em sequência (o navegador bloqueia rajada de downloads simultâneos).
+    for (const m of lista) { await baixar(m, 'xml'); await new Promise((ok) => setTimeout(ok, 350)); }
+  }
+
   async function excluir(m: any) {
     if (!confirm(`Excluir o rascunho ${m.serie}/${m.numero}?`)) return;
     try { await api.delete(`/mdfe/${m.id}`); load(); }
@@ -165,9 +185,33 @@ export function MdfePage() {
           </div>
         )}
         {/* Aviso de pendência de encerramento: é o tropeço clássico do modelo 58. */}
-        {rows.some((r) => r.status === 'AUTORIZADO' && !r.encerrado_em) && (
-          <div style={{ padding: '10px 14px', borderRadius: 8, fontSize: 12.5, background: 'rgba(255,210,0,.12)', color: G.mustard, border: '1px solid rgba(255,210,0,.28)' }}>
-            ⚠️ {rows.filter((r) => r.status === 'AUTORIZADO' && !r.encerrado_em).length} manifesto(s) autorizado(s) e <b>não encerrado(s)</b>. MDF-e sem encerramento fica pendente na SEFAZ e pode impedir o próximo — encerre ao fim de cada viagem.
+        {abertos.length > 0 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', borderRadius: 8, fontSize: 12.5, background: 'rgba(255,210,0,.12)', color: G.mustard, border: '1px solid rgba(255,210,0,.28)' }}>
+            <span style={{ flex: 1 }}>
+              ⚠️ {abertos.length} manifesto(s) autorizado(s) e <b>viagem não concluída</b>{maisAntigoAberto > 0 && <> — o mais antigo foi emitido há <b>{maisAntigoAberto} dia(s)</b></>}. MDF-e sem encerramento fica pendente na SEFAZ e pode impedir o próximo.
+            </span>
+            <button onClick={() => { setSel(new Set(abertos.map((r) => r.id))); setLoteEncerrar(abertos); }}
+              style={{ ...btnSec, flex: 'none', padding: '6px 12px', borderColor: 'rgba(255,210,0,.4)', color: G.mustard }}>
+              <Ico d={I.flag} size={13} /> Concluir viagens…
+            </button>
+          </div>
+        )}
+        {/* Barra de lote — aparece com 1+ selecionado; só ações válidas para TODOS. */}
+        {sel.size > 0 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '8px 12px', borderRadius: 10, background: G.accentSoft, border: `1px solid ${G.accentEdge}` }}>
+            <span style={{ fontSize: 12.5, color: G.text, marginRight: 6 }}><b>{sel.size}</b> selecionado(s)</span>
+            {podeConcluir && (
+              <button onClick={() => setLoteEncerrar(selecionados)} style={{ ...btnSec, padding: '6px 12px', borderColor: 'rgba(95,208,232,.4)', color: '#5FD0E8' }}>
+                <Ico d={I.flag} size={13} /> Concluir viagem (encerrar MDF-e)
+              </button>
+            )}
+            {temDocumento && <button onClick={() => baixarXmls(selecionados)} style={{ ...btnSec, padding: '6px 12px' }}><Ico d={I.code} size={13} /> Baixar XMLs</button>}
+            {temDocumento && selecionados.every((r) => r.status !== 'CANCELADO') && (
+              <button onClick={() => setLoteEmail(selecionados)} style={{ ...btnSec, padding: '6px 12px' }}><Ico d={I.mail} size={13} /> Enviar por e-mail</button>
+            )}
+            {!podeConcluir && !temDocumento && <span style={{ fontSize: 11.5, color: G.muted }}>Nenhuma ação vale para todos os selecionados (há rascunho/rejeitado no meio).</span>}
+            <span style={{ flex: 1 }} />
+            <button onClick={() => setSel(new Set())} style={{ ...btnSec, padding: '6px 12px' }}>Limpar seleção</button>
           </div>
         )}
         <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
@@ -175,13 +219,27 @@ export function MdfePage() {
             rows={rows} loading={loading} rowKey={(m: any) => m.id} fill actionsWidth={370}
             emptyText="Nenhum MDF-e. Clique em “Novo MDF-e” para manifestar uma viagem."
             columns={[
+              { key: '_sel', label: '✓', width: 40, sortable: false, render: (m: any) => (
+                <input type="checkbox" checked={sel.has(m.id)} onChange={() => alternar(m.id)} aria-label={`Selecionar MDF-e ${m.serie}/${m.numero}`} style={{ cursor: 'pointer' }} />
+              ) },
               { key: 'numero', label: 'Série/Nº', width: 110, mono: true, sortValue: (m: any) => Number(m.numero), render: (m: any) => <span style={{ fontWeight: 700, color: G.text }}>{m.serie}/{m.numero}</span> },
               { key: 'data_fmt', label: 'Emissão', width: 100, mono: true, sortValue: (m: any) => m.data_iso || '' },
               { key: 'status', label: 'Situação', width: 120, render: (m: any) => { const s = ST[m.status] || { c: G.muted, t: m.status }; return <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontFamily: mono, fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: s.c }}><span style={{ width: 6, height: 6, borderRadius: '50%', background: s.c }} />{s.t}</span>; } },
-              { key: 'tipo_emitente', label: 'Emitente', width: 130, render: (m: any) => (Number(m.tipo_emitente) === 1 ? 'Prestador serviço' : 'Carga própria') },
+              { key: 'tipo_emitente', label: 'Operação', width: 140, render: (m: any) => (Number(m.tipo_emitente) === 1 ? 'Frete p/ terceiros' : 'Mercadoria própria') },
               { key: 'placa', label: 'Placa', width: 100, mono: true, render: (m: any) => m.placa || '—' },
               { key: 'percurso', label: 'Percurso', width: 100, render: (m: any) => `${m.uf_inicio} → ${m.uf_fim}` },
-              { key: 'documentos', label: 'Docs', width: 70, align: 'right', mono: true },
+              { key: 'documentos', label: 'Documentos', width: 100, sortValue: (m: any) => Number(m.documentos), render: (m: any) => {
+                const n = Number(m.documentos) || 0; const t = Number(m.tipo_emitente) === 1 ? 'CT-e' : (n === 1 ? 'NF-e' : 'NF-es');
+                return n ? `${n} ${t}` : '—';
+              } },
+              // Seguro: carga própria com NF-e (tpEmit 2) não exige — dizer isso evita o operador "inventar" apólice.
+              { key: 'tem_seguro', label: 'Seguro', width: 80, sortable: false, render: (m: any) => (
+                m.tem_seguro
+                  ? <span title="Seguro da carga informado" style={{ color: G.green }}>🛡 sim</span>
+                  : Number(m.tipo_emitente) === 1
+                    ? <span title="Prestador de serviço (CT-e): a SEFAZ exige o seguro da carga" style={{ color: G.red }}>falta</span>
+                    : <span title="Carga própria com NF-e: a SEFAZ não exige informar seguro" style={{ color: G.muted }}>não exige</span>
+              ) },
               { key: 'peso_carga', label: 'Peso (kg)', width: 120, align: 'right', mono: true, sortValue: (m: any) => Number(m.peso_carga), render: (m: any) => q4(m.peso_carga) },
               { key: 'valor_carga', label: 'Valor', width: 130, align: 'right', mono: true, sortValue: (m: any) => Number(m.valor_carga), render: (m: any) => fmtBRL(m.valor_carga) },
             ]}
@@ -202,7 +260,7 @@ export function MdfePage() {
                     <button title="Incluir condutor (motorista trocou na viagem)" onClick={() => setEventoDe({ tipo: 'condutor', mdfe: m })} style={{ ...btnSec, padding: 6 }}><Ico d={I.user} size={14} /></button>
                     <button title="Incluir documento (NF-e a mais na carga)" onClick={() => setEventoDe({ tipo: 'documento', mdfe: m })} style={{ ...btnSec, padding: 6 }}><Ico d={I.filePlus} size={14} /></button>
                     <button title="Trocar veículo (encerra este e abre rascunho novo)" onClick={() => setEventoDe({ tipo: 'veiculo', mdfe: m })} style={{ ...btnSec, padding: 6 }}><Ico d={I.swap} size={14} /></button>
-                    <button title="Encerrar a viagem" onClick={() => setEncerrarDe(m)} style={{ ...btnSec, padding: 6, borderColor: 'rgba(95,208,232,.4)', color: '#5FD0E8' }}><Ico d={I.flag} size={14} /></button>
+                    <button title="Concluir viagem (encerrar MDF-e)" onClick={() => setEncerrarDe(m)} style={{ ...btnSec, padding: 6, borderColor: 'rgba(95,208,232,.4)', color: '#5FD0E8' }}><Ico d={I.flag} size={14} /></button>
                     <button title="Cancelar o manifesto" onClick={() => cancelar(m)} style={{ ...btnSec, padding: 6, color: G.red }}><Ico d={I.x} size={14} /></button>
                   </>
                 )}
@@ -240,6 +298,103 @@ export function MdfePage() {
           }}
         />
       )}
+      {loteEncerrar && (
+        <EncerrarLoteModal
+          mdfes={loteEncerrar}
+          onClose={(houveEnvio) => { setLoteEncerrar(null); if (houveEnvio) { setSel(new Set()); load(); } }}
+        />
+      )}
+      {loteEmail && <EmailMdfeModal mdfes={loteEmail} onClose={() => setLoteEmail(null)} />}
+    </div>
+  );
+}
+
+// Cache de cidades por UF (as duas telas de encerramento pedem a mesma lista várias vezes).
+const cacheCidades: Record<string, Promise<any[]>> = {};
+function cidadesDa(uf: string): Promise<any[]> {
+  if (!cacheCidades[uf]) cacheCidades[uf] = api.get(`/ref/cidades?uf=${uf}`).then((r) => r.data.data || []).catch(() => { delete cacheCidades[uf]; return []; });
+  return cacheCidades[uf];
+}
+
+/** UF + município de encerramento, já preenchidos com a DESCARGA do manifesto (o caso de 100% das viagens normais). */
+function LocalEncerramento({ mdfe, valor, onChange, disabled }: {
+  mdfe: any; valor: { uf: string; id: string }; onChange: (v: { uf: string; id: string }) => void; disabled?: boolean;
+}) {
+  const [cidades, setCidades] = useState<any[]>([]);
+  useEffect(() => { let vivo = true; cidadesDa(valor.uf).then((c) => vivo && setCidades(c)); return () => { vivo = false; }; }, [valor.uf]);
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: '80px 1fr', gap: 8 }}>
+      <select disabled={disabled} value={valor.uf} onChange={(e) => onChange({ uf: e.target.value, id: '' })} style={inp} aria-label={`UF de encerramento do MDF-e ${mdfe.numero}`}>
+        {UFS.map((u) => <option key={u} value={u}>{u}</option>)}
+      </select>
+      <select disabled={disabled} value={valor.id} onChange={(e) => onChange({ ...valor, id: e.target.value })} style={inp} aria-label={`Município de encerramento do MDF-e ${mdfe.numero}`}>
+        <option value="">— selecione —</option>
+        {cidades.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+      </select>
+    </div>
+  );
+}
+const localInicial = (m: any) => ({ uf: m.municipio_descarga_uf || m.uf_fim || 'MS', id: m.municipio_descarga_id ? String(m.municipio_descarga_id) : '' });
+
+// ── Concluir viagem em LOTE ─────────────────────────────────────────────────────────────────
+// Uma linha por manifesto, município de descarga pré-preenchido (editável). Envia UM POR VEZ pela rota individual
+// e mostra o resultado de cada um — se um falhar, os outros não são afetados e o erro aparece na linha dele.
+function EncerrarLoteModal({ mdfes, onClose }: { mdfes: any[]; onClose: (houveEnvio: boolean) => void }) {
+  const [locais, setLocais] = useState<Record<string, { uf: string; id: string }>>(() => Object.fromEntries(mdfes.map((m) => [m.id, localInicial(m)])));
+  const [res, setRes] = useState<Record<string, { ok: boolean; texto: string } | 'enviando'>>({});
+  const [rodando, setRodando] = useState(false);
+  const [enviou, setEnviou] = useState(false);
+  const pendentes = mdfes.filter((m) => !(res[m.id] && res[m.id] !== 'enviando' && (res[m.id] as any).ok));
+  const prontos = pendentes.every((m) => locais[m.id]?.id);
+  async function concluir() {
+    if (!confirm(`Concluir a viagem de ${pendentes.length} MDF-e na SEFAZ? O encerramento não pode ser desfeito.`)) return;
+    setRodando(true); setEnviou(true);
+    for (const m of pendentes) {
+      setRes((r) => ({ ...r, [m.id]: 'enviando' }));
+      try {
+        const r = await api.post(`/mdfe/${m.id}/encerrar`, { municipio_id: Number(locais[m.id].id) });
+        setRes((x) => ({ ...x, [m.id]: { ok: r.data.success !== false, texto: r.data.message || 'Encerrado.' } }));
+      } catch (e: any) {
+        setRes((x) => ({ ...x, [m.id]: { ok: false, texto: e?.response?.data?.message || 'Erro ao encerrar.' } }));
+      }
+    }
+    setRodando(false);
+  }
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 20 }}>
+      <div style={{ width: 760, maxWidth: '100%', maxHeight: '86vh', display: 'flex', flexDirection: 'column', background: 'var(--ae-panel-solid, #06243c)', border: `1px solid ${G.border}`, borderRadius: 12, padding: 18 }}>
+        <div style={{ fontSize: 14, fontWeight: 700, color: G.text }}>Concluir viagem — encerrar {mdfes.length} MDF-e</div>
+        <div style={{ fontSize: 11.5, color: G.subtle, marginTop: 4, lineHeight: 1.5 }}>
+          O local de encerramento já vem com o <b>município de descarga</b> de cada manifesto — confira e ajuste se a viagem terminou em outro lugar. Cada um vai à SEFAZ separadamente.
+        </div>
+        <div style={{ marginTop: 14, overflowY: 'auto', display: 'grid', gap: 8 }}>
+          {mdfes.map((m) => {
+            const r = res[m.id];
+            const feito = r && r !== 'enviando' && r.ok;
+            return (
+              <div key={m.id} style={{ display: 'grid', gridTemplateColumns: '150px 1fr', gap: 10, alignItems: 'center', padding: 10, borderRadius: 8, border: `1px solid ${G.border}` }}>
+                <div>
+                  <div style={{ fontFamily: mono, fontWeight: 700, color: G.text }}>{m.serie}/{m.numero}</div>
+                  <div style={{ fontSize: 11, color: G.muted }}>{m.placa || '—'} · {m.uf_inicio} → {m.uf_fim}</div>
+                </div>
+                <div>
+                  <LocalEncerramento mdfe={m} valor={locais[m.id]} disabled={rodando || !!feito} onChange={(v) => setLocais((l) => ({ ...l, [m.id]: v }))} />
+                  {r === 'enviando' && <div style={{ fontSize: 11.5, color: G.mustard, marginTop: 5 }}>Enviando à SEFAZ…</div>}
+                  {r && r !== 'enviando' && <div style={{ fontSize: 11.5, color: r.ok ? G.green : G.red, marginTop: 5 }}>{r.ok ? '✓ ' : '✕ '}{r.texto}</div>}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 16 }}>
+          <button onClick={() => onClose(enviou)} disabled={rodando} style={btnSec}>{enviou ? 'Fechar' : 'Cancelar'}</button>
+          {pendentes.length > 0 && (
+            <button onClick={concluir} disabled={rodando || !prontos} style={{ ...btnPri, opacity: rodando || !prontos ? .5 : 1 }}>
+              <Ico d={I.flag} size={14} color="#04231b" /> {rodando ? 'Encerrando…' : `Concluir ${pendentes.length} viagem(ns)`}
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -248,33 +403,24 @@ export function MdfePage() {
 // Escopo de módulo (nunca dentro do render). O município vem de `public.cidades` filtrado pela
 // UF de fim do percurso, que é onde a viagem termina em 100% dos casos normais.
 function EncerrarModal({ mdfe, onClose, onConfirm }: { mdfe: any; onClose: () => void; onConfirm: (municipioId: number) => void }) {
-  const [cidades, setCidades] = useState<any[]>([]);
-  const [uf, setUf] = useState<string>(mdfe.uf_fim || 'MS');
-  const [id, setId] = useState<string>('');
-  useEffect(() => {
-    setId('');
-    api.get(`/ref/cidades?uf=${uf}`).then((r) => setCidades(r.data.data || [])).catch(() => setCidades([]));
-  }, [uf]);
+  // 27/11: pré-preenchido com o município de DESCARGA do manifesto → concluir a viagem normal é 1 clique.
+  const [local, setLocal] = useState(() => localInicial(mdfe));
+  const id = local.id;
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 20 }}>
       <div style={{ width: 460, background: 'var(--ae-panel-solid, #06243c)', border: `1px solid ${G.border}`, borderRadius: 12, padding: 18 }}>
-        <div style={{ fontSize: 14, fontWeight: 700, color: G.text }}>Encerrar MDF-e {mdfe.serie}/{mdfe.numero}</div>
+        <div style={{ fontSize: 14, fontWeight: 700, color: G.text }}>Concluir viagem — encerrar MDF-e {mdfe.serie}/{mdfe.numero}</div>
         <div style={{ fontSize: 11.5, color: G.subtle, marginTop: 4, lineHeight: 1.5 }}>
-          Informe onde a viagem terminou. <b>O encerramento é obrigatório</b>: manifesto autorizado e não encerrado fica pendente na SEFAZ e pode impedir o próximo.
+          Onde a viagem terminou? {mdfe.municipio_descarga_id ? <>Já preenchido com o <b>município de descarga</b> — ajuste se foi outro. </> : null}<b>O encerramento é obrigatório</b>: manifesto autorizado e não encerrado fica pendente na SEFAZ e pode impedir o próximo.
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr', gap: 10, marginTop: 14 }}>
-          <div><span style={lbl}>UF</span><select value={uf} onChange={(e) => setUf(e.target.value)} style={inp}>{UFS.map((u) => <option key={u} value={u}>{u}</option>)}</select></div>
-          <div><span style={lbl}>Município</span>
-            <select value={id} onChange={(e) => setId(e.target.value)} style={inp}>
-              <option value="">— selecione —</option>
-              {cidades.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
-            </select>
-          </div>
+        <div style={{ marginTop: 14 }}>
+          <span style={lbl}>UF · Município</span>
+          <LocalEncerramento mdfe={mdfe} valor={local} onChange={setLocal} />
         </div>
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 18 }}>
           <button onClick={onClose} style={btnSec}>Cancelar</button>
           <button onClick={() => id && onConfirm(Number(id))} disabled={!id} style={{ ...btnPri, opacity: id ? 1 : .5 }}>
-            <Ico d={I.flag} size={14} color="#04231b" /> Encerrar viagem
+            <Ico d={I.flag} size={14} color="#04231b" /> Concluir viagem
           </button>
         </div>
       </div>
@@ -283,21 +429,30 @@ function EncerrarModal({ mdfe, onClose, onConfirm }: { mdfe: any; onClose: () =>
 }
 
 // ── Envio por e-mail (DAMDFE + XML) ─────────────────────────────────────────────────────────
-function EmailMdfeModal({ mdfe, onClose }: { mdfe: any; onClose: () => void }) {
+function EmailMdfeModal({ mdfe, mdfes, onClose }: { mdfe?: any; mdfes?: any[]; onClose: () => void }) {
+  // Um ou vários (lote, 27/11): um e-mail por manifesto, para o mesmo destinatário — cada envio é independente.
+  const lista = mdfes ?? (mdfe ? [mdfe] : []);
   const [to, setTo] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [ok, setOk] = useState('');
   async function enviar() {
     if (!/.+@.+\..+/.test(to.trim())) { setErr('Informe um e-mail válido.'); return; }
     setBusy(true); setErr(''); setOk('');
-    try { const r = await api.post(`/mdfe/${mdfe.id}/email`, { to: to.trim(), mensagem: msg.trim() }); setOk(r.data.message || 'Enviado!'); setTimeout(onClose, 1400); }
-    catch (e: any) { setErr(e?.response?.data?.message || 'Falha ao enviar.'); } finally { setBusy(false); }
+    const falhas: string[] = [];
+    for (const m of lista) {
+      try { await api.post(`/mdfe/${m.id}/email`, { to: to.trim(), mensagem: msg.trim() }); }
+      catch (e: any) { falhas.push(`${m.serie}/${m.numero}: ${e?.response?.data?.message || 'falha ao enviar'}`); }
+    }
+    setBusy(false);
+    if (falhas.length) setErr(`${lista.length - falhas.length} de ${lista.length} enviado(s). ${falhas.join(' · ')}`);
+    else { setOk(lista.length === 1 ? 'Enviado!' : `${lista.length} e-mails enviados.`); setTimeout(onClose, 1400); }
   }
+  const titulo = lista.length === 1 ? `MDF-e ${lista[0].serie}/${lista[0].numero}` : `${lista.length} MDF-e`;
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 20 }}>
       <div style={{ width: 480, background: 'var(--ae-panel-solid, #06243c)', border: `1px solid ${G.border}`, borderRadius: 12, padding: 18 }}>
-        <div style={{ fontSize: 14, fontWeight: 700, color: G.text }}>Enviar MDF-e {mdfe.serie}/{mdfe.numero} por e-mail</div>
-        <div style={{ fontSize: 11.5, color: G.subtle, marginTop: 4, lineHeight: 1.5 }}>Anexa o <b>DAMDFE (PDF)</b> e o <b>XML</b>. Usa o SMTP de Configurações → E-mail.</div>
+        <div style={{ fontSize: 14, fontWeight: 700, color: G.text }}>Enviar {titulo} por e-mail</div>
+        <div style={{ fontSize: 11.5, color: G.subtle, marginTop: 4, lineHeight: 1.5 }}>Anexa o <b>DAMDFE (PDF)</b> e o <b>XML</b>{lista.length > 1 ? ' — um e-mail por manifesto' : ''}. Usa o SMTP de Configurações → E-mail.</div>
         {err && <div style={{ marginTop: 12, padding: '8px 10px', borderRadius: 8, fontSize: 12, background: 'rgba(242,96,107,.12)', color: G.red, border: '1px solid rgba(242,96,107,.3)' }}>{err}</div>}
         {ok && <div style={{ marginTop: 12, padding: '8px 10px', borderRadius: 8, fontSize: 12, background: G.accentSoft, color: G.green }}>✓ {ok}</div>}
         <div style={{ marginTop: 14, display: 'grid', gap: 10 }}>
@@ -637,12 +792,14 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
         <button type="button" onClick={() => set('tipo_emitente', 2)} style={escolha(Number(f.tipo_emitente ?? 2) === 2)}>
-          <div style={{ fontSize: 14, fontWeight: 700 }}>Carga própria</div>
-          <div style={{ fontSize: 11.5, color: G.subtle, marginTop: 4, lineHeight: 1.5 }}>A empresa é dona da mercadoria — inclusive quando o caminhão é da transportadora do grupo. Manifesta <b>NF-es</b> (exportação ou compra).</div>
+          <div style={{ fontSize: 14, fontWeight: 700 }}>Transportando mercadoria própria</div>
+          <div style={{ fontFamily: mono, fontSize: 10, color: G.subtle, marginTop: 2 }}>carga própria · NF-e</div>
+          <div style={{ fontSize: 11.5, color: G.subtle, marginTop: 4, lineHeight: 1.5 }}>A empresa é dona da mercadoria — mesmo com caminhão de terceiro (autônomo ou transportadora, inclusive a do grupo). Manifesta <b>NF-es</b> (exportação ou compra).</div>
         </button>
         <button type="button" onClick={() => set('tipo_emitente', 1)} style={escolha(Number(f.tipo_emitente) === 1)}>
-          <div style={{ fontSize: 14, fontWeight: 700 }}>Prestador de serviço</div>
-          <div style={{ fontSize: 11.5, color: G.subtle, marginTop: 4, lineHeight: 1.5 }}>Transportadora transportando carga de terceiros. Só aceita <b>CT-e</b>, exige RNTRC, contratante e seguro.</div>
+          <div style={{ fontSize: 14, fontWeight: 700 }}>Fazendo frete para terceiros</div>
+          <div style={{ fontFamily: mono, fontSize: 10, color: G.subtle, marginTop: 2 }}>prestador de serviço de transporte · CT-e</div>
+          <div style={{ fontSize: 11.5, color: G.subtle, marginTop: 4, lineHeight: 1.5 }}>A empresa é a transportadora e a carga é de outro. Só aceita <b>CT-e</b>, exige RNTRC, contratante e seguro.</div>
         </button>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '120px 160px', gap: 12 }}>
