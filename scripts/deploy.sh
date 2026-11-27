@@ -8,7 +8,8 @@
 #  DP1: extrai em staging + valida ANTES de tocar no que está no ar; backup
 #       (dist.bak) + swap atômico; health-check HTTP pós-restart com ROLLBACK
 #       automático se o app não subir. Nunca deixa o site sem dist válido.
-#  Config: scripts/deploy.env.  Uso: bash scripts/deploy.sh [--no-build]
+#  Config: scripts/deploy.env.  Uso: bash scripts/deploy.sh [--no-build] [--restart]
+#  --restart (27/11/2026, pedido do dono): pm2 restart em vez de reload — só fora do expediente.
 # ============================================================================
 set -e
 cd "$(dirname "$0")/.."
@@ -21,7 +22,9 @@ TARGET="$SSH_USER@$SSH_HOST"
 HEALTH_PORT="${HEALTH_PORT:-}"
 HEALTH_PATH="${HEALTH_PATH:-/health}"
 
-if [ "$1" != "--no-build" ]; then
+BUILD=1; PM2_VERB=reload
+for a in "$@"; do case "$a" in --no-build) BUILD=0;; --restart) PM2_VERB=restart;; esac; done
+if [ "$BUILD" = 1 ]; then
   echo "▶ build backend + frontend..."
   npm --prefix backend run build
   npm --prefix frontend run build
@@ -53,7 +56,7 @@ REMOTE_CMD="set -e; cd '$REMOTE_DIR';
   [ -d frontend/dist ] && mv frontend/dist frontend/dist.bak;
   # 3) swap atômico
   mv _stage/backend/dist backend/dist; mv _stage/frontend/dist frontend/dist; rm -rf _stage;
-  pm2 reload '$PM2_NAME';
+  pm2 $PM2_VERB '$PM2_NAME';
   # 4) descobre a porta REAL do app: HEALTH_PORT do deploy.env → PORT do backend/.env → 3001
   HP='$HEALTH_PORT';
   [ -z \"\$HP\" ] && HP=\$(grep -E '^PORT=' backend/.env 2>/dev/null | head -1 | cut -d= -f2 | tr -d '\r\" ');
@@ -68,7 +71,7 @@ REMOTE_CMD="set -e; cd '$REMOTE_DIR';
     rm -rf backend/dist frontend/dist;
     [ -d backend/dist.bak ] && mv backend/dist.bak backend/dist;
     [ -d frontend/dist.bak ] && mv frontend/dist.bak frontend/dist;
-    pm2 reload '$PM2_NAME';
+    pm2 $PM2_VERB '$PM2_NAME';
     echo DEPLOY-ROLLBACK; exit 1;
   fi;
   echo DEPLOY-OK"
