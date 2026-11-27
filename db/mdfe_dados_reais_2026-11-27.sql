@@ -98,9 +98,11 @@ BEGIN
   FOR r IN SELECT * FROM (VALUES ('mdfe', 'chk_mdfe_tipo_carga'),
                                  ('config_mdfe', 'chk_config_mdfe_tipo_carga_padrao')) v(tab, con)
   LOOP
-    IF to_regclass(r.tab) IS NOT NULL AND EXISTS (
+    -- to_regclass (e não r.tab::regclass): o PostgreSQL não garante curto-circuito no AND, e o cast
+    -- quebrava em tenant onde a tabela ainda não existe (achado ao aplicar nos tenants reais, 27/11/2026).
+    IF EXISTS (
          SELECT 1 FROM pg_constraint
-          WHERE conname = r.con AND conrelid = r.tab::regclass
+          WHERE conname = r.con AND conrelid = to_regclass(r.tab)
             AND pg_get_constraintdef(oid) NOT LIKE '%''12''%') THEN
       EXECUTE format('ALTER TABLE %I DROP CONSTRAINT %I', r.tab, r.con);
     END IF;
