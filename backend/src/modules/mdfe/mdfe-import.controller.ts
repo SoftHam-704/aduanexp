@@ -33,25 +33,40 @@ async function planejarDono(q: (sql: string, p?: any[]) => Promise<any>,
   const docGravar = /^\d+$/.test(dig(d.doc)) && [11, 14].includes(dig(d.doc).length) ? dig(d.doc) : String(d.doc).trim().toUpperCase();
   const ex = (await q(`SELECT id, nome, ie, uf, rntrc, tp_prop FROM proprietarios_veiculo WHERE doc_chave = ${DOC_CHAVE('$1')}`, [d.doc])).rows[0];
   if (!ex) {
-    if (!d.nome) return { id: null, acao: 'nada', avisos: [...avisos, 'proprietário sem nome no XML — não criado'] };
-    if (!aplicar) return { id: null, acao: 'criar', avisos };
+    if (!d.nome) return { id: null, acao: 'nada', avisos: [...avisos, 'proprietário sem nome no XML — não criado'], divergencias: [] };
+    if (!aplicar) return { id: null, acao: 'criar', avisos, divergencias: [] };
     const r = await q(`INSERT INTO proprietarios_veiculo (documento, nome, ie, uf, rntrc, tp_prop) VALUES ($1,$2,$3,$4,$5,$6)
                        ON CONFLICT (doc_chave) DO UPDATE SET documento = proprietarios_veiculo.documento RETURNING id`,
       [docGravar, String(d.nome).slice(0, 120), d.ie || null, d.uf ? String(d.uf).slice(0, 2) : null, rntrc, d.tp]);
-    return { id: r.rows[0].id, acao: 'criar', avisos };
+    return { id: r.rows[0].id, acao: 'criar', avisos, divergencias: [] };
   }
+  // Revisão 27/11 (I2): compara com o CADASTRO DO DONO (não com a view). Vazio → preenche; diferente → DIVERGÊNCIA,
+  // relatada e nunca trocada (o dono vale para todos os veículos dele).
   const vazio = (x: any) => x == null || String(x).trim() === '';
   const completa: Record<string, any> = {};
-  if (vazio(ex.ie) && d.ie) completa.ie = d.ie;
-  if (vazio(ex.uf) && d.uf) completa.uf = String(d.uf).slice(0, 2);
-  if (vazio(ex.rntrc) && rntrc) completa.rntrc = rntrc;
-  if (ex.tp_prop == null && d.tp != null) completa.tp_prop = d.tp;
+  const divergencias: { campo: string; cadastro: any; xml: any }[] = [];
+  const confere = (campo: string, col: string, atual: any, novo: any, igual: (a: any, b: any) => boolean) => {
+    if (novo == null || String(novo).trim() === '') return;
+    if (vazio(atual)) completa[col] = novo;
+    else if (!igual(atual, novo)) divergencias.push({ campo, cadastro: atual, xml: novo });
+  };
+  const txt = (a: any, b: any) => String(a).trim().toUpperCase() === String(b).trim().toUpperCase();
+  const digi = (a: any, b: any) => dig(a) === dig(b) && dig(a) !== '' ? true : txt(a, b);
+  confere('proprietario_nome', 'nome', ex.nome, d.nome, txt);
+  confere('proprietario_ie', 'ie', ex.ie, d.ie, digi);
+  confere('proprietario_uf', 'uf', ex.uf, d.uf ? String(d.uf).slice(0, 2) : null, txt);
+  confere('proprietario_rntrc', 'rntrc', ex.rntrc, rntrc, digi);
+  if (d.tp != null) {
+    if (ex.tp_prop == null) completa.tp_prop = d.tp;
+    else if (Number(ex.tp_prop) !== d.tp) divergencias.push({ campo: 'proprietario_tipo', cadastro: ex.tp_prop, xml: d.tp });
+  }
+  delete completa.nome;   // nome existente nunca é trocado; vazio não existe (NOT NULL)
   if (aplicar) {
     for (const [k, val] of Object.entries(completa)) {
       await q(`UPDATE proprietarios_veiculo SET ${k} = $1, atualizado_em = now() WHERE id = $2 AND (${k} IS NULL ${k === 'tp_prop' ? '' : `OR trim(${k}::text) = ''`})`, [val, ex.id]);
     }
   }
-  return { id: ex.id, acao: Object.keys(completa).length ? 'completar' : 'nada', avisos };
+  return { id: ex.id, acao: Object.keys(completa).length ? 'completar' : 'nada', avisos, divergencias };
 }
 
 interface VeicPlano { placa: string; campos: Record<string, any>; mdfes: number; ultimo: string; avisos: string[] }
@@ -67,7 +82,13 @@ function consolidar(lidos: MdfeXml[]) {
     const ja = veics.get(v.placa);
     if (!ja) { veics.set(v.placa, { placa: v.placa, campos, mdfes: 1, ultimo: dh.slice(0, 10), avisos: [] }); return; }
     ja.mdfes++;
-    for (const [k, val] of Object.entries(campos)) if (ja.campos[k] == null) ja.campos[k] = val;
+    // Revisão 27/11 (I3): o <prop> (ou a AUSÊNCIA dele) é um bloco só, do MDF-e mais recente. Um MDF-e mais antigo só
+    // completa dado do dono se for o MESMO documento — senão misturaria dois donos (ou "veículo do emitente" com outro dono).
+    const mesmoDono = !!dig(ja.campos.proprietario_cpf_cnpj) && dig(ja.campos.proprietario_cpf_cnpj) === dig(campos.proprietario_cpf_cnpj);
+    for (const [k, val] of Object.entries(campos)) {
+      if ((k === 'proprio' || k === 'proprietario_cpf_cnpj') || (CAMPOS_DONO.has(k) && !mesmoDono)) continue;
+      if (ja.campos[k] == null) ja.campos[k] = val;
+    }
   };
   for (const m of ordenados) {
     const tpRodTracao = m.tracao?.tpRod || '';
@@ -107,20 +128,30 @@ export async function importarXmlMdfeCtrl(req: Request, res: Response, next: Nex
       for (const v of veics) {
         // Lê da view: os campos do dono já vêm do cadastro de proprietários (27/11).
         const cad = (await q(`SELECT id, proprietario_id, ${COLS_VEIC.join(', ')} FROM veiculos_com_dono WHERE ${PLACA_NORM} = $1 ORDER BY ativo DESC, criado_em LIMIT 1`, [v.placa])).rows[0] || null;
-        const { preencher, divergencias } = compararCampos(v.campos, cad, cnpj);
-        // Dados do DONO vão para proprietarios_veiculo; os do VEÍCULO, para veiculos.
-        const doVeiculo = Object.fromEntries(Object.entries(preencher).filter(([k]) => !CAMPOS_DONO.has(k)));
+        // Revisão 27/11 (I2): o VEÍCULO é comparado com o cadastro do veículo; o DONO, com o cadastro de proprietários
+        // (planejarDono). Comparar o dono pela view relatava "divergência — não alterado" e preenchia mesmo assim.
+        const camposVeiculo = Object.fromEntries(Object.entries(v.campos).filter(([k]) => !CAMPOS_DONO.has(k)));
+        const { preencher, divergencias } = compararCampos(camposVeiculo, cad, cnpj);
+        const doVeiculo = preencher;
         // Dono que o XML afirma: o <prop>; sem <prop>, o próprio emitente (regra 740/745: veículo dele).
         const donoXml = v.campos.proprietario_cpf_cnpj
           ? { doc: String(v.campos.proprietario_cpf_cnpj), nome: v.campos.proprietario_nome, ie: v.campos.proprietario_ie, uf: v.campos.proprietario_uf,
               rntrc: v.campos.proprietario_rntrc, tp: TP_DO_TIPO[String(v.campos.proprietario_tipo)] ?? null }
           : (v.campos.proprio === true ? { doc: cnpj, nome: emit.razao_social, ie: emit.inscricao_estadual, uf: emit.uf, rntrc: null, tp: null } : null);
-        const vincular = !!donoXml && !cad?.proprietario_id && !(cad && dig(cad.proprietario_cpf_cnpj) && dig(cad.proprietario_cpf_cnpj) !== dig(donoXml.doc));
-        const mudaDono = donoXml ? await planejarDono(q, donoXml, false) : null;
+        // Cadastro aponta OUTRO dono (vinculado, ou nas colunas antigas)? Não mexe em dono nenhum: relata e segue
+        // (antes criava um dono solto sem veículo — M2). Sem <prop> e dono ≠ emitente: compararCampos já relatou.
+        const docCad = dig(cad?.proprietario_cpf_cnpj);
+        const outroDono = !!donoXml && !!docCad && docCad !== dig(donoXml.doc);
+        if (outroDono && v.campos.proprietario_cpf_cnpj) {
+          divergencias.push({ campo: 'proprietario_cpf_cnpj', cadastro: cad.proprietario_cpf_cnpj, xml: donoXml!.doc });
+        }
+        const vincular = !!donoXml && !outroDono && !cad?.proprietario_id;
+        const mudaDono = donoXml && !outroDono ? await planejarDono(q, donoXml, false) : null;
+        if (mudaDono?.divergencias?.length) divergencias.push(...mudaDono.divergencias);
         const temAlgo = Object.keys(doVeiculo).length > 0 || vincular || (mudaDono && mudaDono.acao !== 'nada');
         const acao = !cad ? 'criar' : (temAlgo ? 'completar' : 'nada');
         if (aplicar && acao !== 'nada') {
-          const donoId = donoXml ? (await planejarDono(q, donoXml, true))?.id ?? null : null;
+          const donoId = donoXml && !outroDono ? (await planejarDono(q, donoXml, true))?.id ?? null : null;
           if (acao === 'criar') {
             const campos: Record<string, any> = { ...doVeiculo, ...(donoId ? { proprietario_id: donoId } : {}) };
             const cols = ['placa', ...Object.keys(campos)];

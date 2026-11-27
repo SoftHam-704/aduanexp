@@ -144,10 +144,17 @@ const CAMPOS = ['TRIM(TRU_PLACA)', 'COALESCE(TRU_TIPO,\'\')', 'COALESCE(TRIM(TRU
   // documento sem pontuação (doc_chave) ou cria só com documento + nome (o resto se completa na tela/importação de
   // XML), e grava o VÍNCULO. As colunas antigas continuam preenchidas (inofensivo; saem na Fase 5 da proposta).
   const temDono = (await c.query("SELECT to_regclass(format('%I.proprietarios_veiculo', current_schema())) IS NOT NULL AS ok")).rows[0].ok;
+  const semVinculo = [];
   for (const v of inserir) {
     let donoId = null;
     const docK = String(v.proprietario_cpf_cnpj || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
-    if (temDono && docK && String(v.proprietario_nome || '').trim()) {
+    // Revisão 27/11 (I4): PROCURA o dono pelo documento primeiro (o Delphi pode mandar o CPF sem o nome de um dono
+    // que já existe); o nome só é exigido para CRIAR. Quem ficar sem vínculo vai para o log.
+    if (temDono && docK) {
+      donoId = (await c.query("SELECT id FROM proprietarios_veiculo WHERE doc_chave = $1", [docK])).rows[0]?.id || null;
+    }
+    if (temDono && docK && !donoId && !String(v.proprietario_nome || '').trim()) semVinculo.push(v.placa + ' (doc ' + docK + ' sem nome no Delphi)');
+    if (temDono && docK && !donoId && String(v.proprietario_nome || '').trim()) {
       const dig = docK.replace(/\D/g, '');
       const docGravar = /^\d+$/.test(docK) && (dig.length === 11 || dig.length === 14)
         ? dig : String(v.proprietario_cpf_cnpj).trim().toUpperCase().replace(/\s+/g, '');
@@ -162,6 +169,10 @@ const CAMPOS = ['TRIM(TRU_PLACA)', 'COALESCE(TRU_TIPO,\'\')', 'COALESCE(TRIM(TRU
       'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,true' + (temDono ? ',$10' : '') + ')',
       [v.placa, v.tipo, v.uf, v.marca, v.ano, v.renavam, v.descricao, v.proprietario_nome, v.proprietario_cpf_cnpj, ...(temDono ? [donoId] : [])]);
     ins++;
+  }
+  if (semVinculo.length) {
+    console.log('VEÍCULOS SEM PROPRIETÁRIO VINCULADO (' + semVinculo.length + ') — completar em Cadastros → Proprietários:');
+    for (const x of semVinculo) console.log('   ' + x);
   }
   // ── COMPOSICAO: reboque e semi-reboque (02/09/2026) ──────────────────────────────────────
   // A carga de julho trouxe os veiculos mas NAO o vinculo entre eles: 313 cavalos tem reboque

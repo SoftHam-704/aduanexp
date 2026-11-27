@@ -9,8 +9,11 @@ const router = Router();
 
 const schema = z.object({
   // máx. 18: a cópia congelada no MIC (mic_veiculos.proprietario_cpf_cnpj) é varchar(18) — o maior documento real tem 14.
-  documento: z.string().min(1, 'Documento (CPF/CNPJ ou documento estrangeiro) obrigatório').max(18, 'Documento com no máximo 18 caracteres'),
-  nome: z.string().min(1, 'Nome obrigatório'),
+  documento: z.string().min(1, 'Documento (CPF/CNPJ ou documento estrangeiro) obrigatório').max(18, 'Documento com no máximo 18 caracteres')
+    .regex(/[0-9A-Za-z]/, 'Documento sem letras nem números — informe o CPF/CNPJ ou o documento estrangeiro'),
+  nome: z.string().trim().min(1, 'Nome obrigatório'),
+  // validado DEPOIS da normalização (só dígitos): vazio ou exatamente 8
+  rntrc: z.string().regex(/^(\d{8})?$/, 'RNTRC deve ter exatamente 8 dígitos (consulte na ANTT)').nullable().optional(),
 }).passthrough();
 
 /** Normaliza ANTES de gravar: CPF/CNPJ brasileiro → só dígitos (a chave de unicidade é sem pontuação de qualquer jeito);
@@ -31,8 +34,8 @@ function normalizar(req: Request, _res: Response, next: NextFunction) {
 router.use(authMiddleware, tenantMiddleware);
 router.get('/', c.list);
 router.get('/:id', c.get);
-router.post('/', validate(schema), normalizar, c.create);
-router.put('/:id', validate(schema), normalizar, c.update);
+router.post('/', normalizar, validate(schema), c.create);
+router.put('/:id', normalizar, validate(schema), c.update);
 router.delete('/:id', c.remove);
 
 export default router;

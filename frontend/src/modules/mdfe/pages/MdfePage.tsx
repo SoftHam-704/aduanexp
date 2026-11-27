@@ -441,7 +441,7 @@ function ImportarXmlModal({ onClose }: { onClose: () => void }) {
                 {plano.ignorados.map((x: any, i: number) => <div key={i}>✕ {x.nome}: {x.motivo}</div>)}
               </div>
             )}
-            {plano.veiculos.filter((v: any) => v.acao !== 'nada' || v.divergencias?.length).map((v: any) => (
+            {plano.veiculos.filter((v: any) => v.acao !== 'nada' || v.divergencias?.length || v.avisos?.length).map((v: any) => (
               <div key={v.placa} style={{ padding: 10, borderRadius: 8, border: `1px solid ${G.border}` }}>
                 <div style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}>
                   <span style={{ fontFamily: mono, fontWeight: 700, color: G.text }}>{v.placa}</span>
@@ -455,6 +455,15 @@ function ImportarXmlModal({ onClose }: { onClose: () => void }) {
                 )}
                 {v.divergencias?.map((d: any, i: number) => (
                   <div key={i} style={{ fontSize: 11.5, color: G.mustard, marginTop: 3 }}>≠ {ROTULO_CAMPO[d.campo] || d.campo}: cadastro <b>{String(d.cadastro)}</b> · XML <b>{String(d.xml)}</b> — não alterado</div>
+                ))}
+                {/* Revisão 27/11 (M1): o que acontece com o PROPRIETÁRIO e os avisos (ex.: RNTRC fora de 8 dígitos) aparecem. */}
+                {v.dono && v.dono.acao !== 'nada' && (
+                  <div style={{ fontSize: 11.5, color: G.accent, marginTop: 3 }}>
+                    Proprietário {v.dono.doc}: {v.dono.acao === 'criar' ? 'será cadastrado em Cadastros → Proprietários' : 'terá campos vazios completados'}
+                  </div>
+                )}
+                {v.avisos?.map((a: string, i: number) => (
+                  <div key={`av${i}`} style={{ fontSize: 11.5, color: G.red, marginTop: 3 }}>⚠ {a}</div>
                 ))}
               </div>
             ))}

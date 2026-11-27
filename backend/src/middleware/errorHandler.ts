@@ -111,6 +111,11 @@ export function errorHandler(err: AppError, req: Request, res: Response, _next: 
       chk_veiculos_tara_kg: 'Tara em QUILOS: informe o peso do veículo vazio em kg (ex.: 7900), não em toneladas.',
       chk_veiculos_capacidade_tracao_t: 'Capacidade de tração em TONELADAS, com até 1 casa (ex.: 40 ou 40,5) — não em kg.',
       chk_veiculos_chassi: 'Chassi inválido: de 2 a 20 letras e números.',
+      // Proprietários de veículo (27/11/2026)
+      chk_propv_doc: 'Documento do proprietário inválido: informe o CPF/CNPJ (ou o documento estrangeiro) com letras ou números.',
+      chk_propv_nome: 'Informe o nome do proprietário.',
+      chk_propv_rntrc: 'RNTRC do proprietário deve ter exatamente 8 dígitos (consulte na ANTT).',
+      chk_propv_tpprop: 'Tipo do proprietário: TAC agregado, TAC independente ou empresa/cooperativa.',
       chk_transportadoras_licenca_internacional: 'Licença TNTI/TETI no formato NNNN/NN (ex.: 6300/19).',
       chk_transportadoras_tipo_transporte: 'Tipo de transporte: Regular, Próprio ou Ocasional.',
       chk_transportadoras_autorizacao_ocasional: 'Autorização ocasional inválida (até 20 letras e números).',

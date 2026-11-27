@@ -78,8 +78,14 @@ export async function montarManifestacao(db: TenantDB, micId: string, ambiente: 
 
   // ── veículos ──
   const vs = (await db.query(`
-    SELECT mv.papel, upper(mv.placa) AS placa, mv.lacres, v.tipo, v.chassi, v.tara_kg, v.capacidade_tracao_t, v.marca, v.ano,
-           v.proprietario_cpf_cnpj, v.proprietario_nome, v.proprietario_endereco, pp.codigo_iso AS proprietario_pais
+    -- Regra 4 (revisão 27/11, I5): documento, nome do dono e chassi saem da CÓPIA CONGELADA do MIC quando ela existe —
+    -- a manifestação tem de dizer o mesmo que o MIC impresso, mesmo que o dono tenha sido corrigido depois no cadastro.
+    -- Endereço e país do dono estrangeiro não estão na cópia: continuam vindo do cadastro.
+    SELECT mv.papel, upper(mv.placa) AS placa, mv.lacres, v.tipo, v.tara_kg, v.capacidade_tracao_t, v.marca, v.ano,
+           CASE WHEN mv.dados_congelados_em IS NOT NULL THEN mv.chassi ELSE v.chassi END AS chassi,
+           CASE WHEN mv.dados_congelados_em IS NOT NULL THEN mv.proprietario_cpf_cnpj ELSE v.proprietario_cpf_cnpj END AS proprietario_cpf_cnpj,
+           CASE WHEN mv.dados_congelados_em IS NOT NULL THEN mv.proprietario_nome ELSE v.proprietario_nome END AS proprietario_nome,
+           v.proprietario_endereco, pp.codigo_iso AS proprietario_pais
       FROM mic_veiculos mv LEFT JOIN veiculos_com_dono v ON v.id = mv.veiculo_id   -- dono pelo cadastro próprio (27/11)
       LEFT JOIN public.paises pp ON pp.id = v.proprietario_pais_id
      WHERE mv.mic_id = $1
