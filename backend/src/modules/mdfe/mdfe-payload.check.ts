@@ -45,6 +45,7 @@ ok('cavalo sem carroceria = tpCar 00 (não aplicável)', codigoCarroceria(null, 
 ok('"C. ABERTA" = tpCar 01', codigoCarroceria('C. ABERTA') === '01');
 ok('cartões do cadastro de veículo viram código (Cavalo mecânico/Truck/Toco/VAN/Utilitário/Outros)', codigoRodado('Cavalo mecânico') === '03' && codigoRodado('Truck') === '01' && codigoRodado('Toco') === '02' && codigoRodado('VAN') === '04' && codigoRodado('Utilitário') === '05' && codigoRodado('Outros') === '06');
 ok('cartões de carroceria viram código', codigoCarroceria('Não aplicável') === '00' && codigoCarroceria('Aberta') === '01' && codigoCarroceria('Fechada/Baú') === '02' && codigoCarroceria('Granelera') === '03' && codigoCarroceria('Porta-contêiner') === '04' && codigoCarroceria('Sider') === '05');
+ok('carroceria "0" do legado = NÃO informada (reboque → null; cavalo → 00 pelo fato)', codigoCarroceria('0') === null && codigoCarroceria('0', '03') === '00' && codigoCarroceria('00') === '00');
 ok('texto desconhecido NÃO vira código', codigoRodado('XYZ') === null && codigoCarroceria('XYZ') === null);
 
 const inp = base();

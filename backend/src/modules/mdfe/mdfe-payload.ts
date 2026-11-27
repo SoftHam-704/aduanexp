@@ -76,7 +76,9 @@ export function codigoRodado(raw: unknown): string | null {
  *  Cavalo mecânico (tpRod 03) sem carroceria cadastrada = 00 — é o fato (cavalo não tem carroceria), não palpite. */
 export function codigoCarroceria(raw: unknown, tpRod?: string | null): string | null {
   const s = String(raw ?? '').trim().toUpperCase();
-  if (!s) return tpRod === '03' ? '00' : null;
+  // "0" SOZINHO = ninguém escolheu (combo do Delphi grava a posição; 91 veículos da Cosmos estão assim — achado do DBA
+  // 27/11). Antes virava 00 "não aplicável" e ia assim num REBOQUE. Agora é vazio: cavalo → 00 (fato), resto → pendência.
+  if (!s || s === '0') return tpRod === '03' ? '00' : null;
   if (/^0?[0-5]$/.test(s)) return s.padStart(2, '0');
   if (/N[AÃ]O\s*(SE\s*)?APLIC/.test(s)) return '00';
   if (/ABERT/.test(s)) return '01';

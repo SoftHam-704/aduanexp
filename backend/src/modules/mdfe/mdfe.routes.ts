@@ -8,6 +8,7 @@ import {
   incluirCondutorCtrl, incluirDocumentoCtrl, trocarVeiculoCtrl, xmlMdfe, emailMdfe, getConfigMdfe, putConfigMdfe,
 } from './mdfe.controller';
 import { requireRole } from '../../middleware/requireRole';
+import { importarXmlMdfeCtrl } from './mdfe-import.controller';
 
 const router = Router();
 router.use(authMiddleware, tenantMiddleware);
@@ -21,6 +22,7 @@ router.get('/nfes-disponiveis', nfesDisponiveisMdfe);
 router.get('/config', getConfigMdfe);
 router.put('/config', requireRole('master'), putConfigMdfe);
 router.post('/localizar-chaves', localizarChavesMdfe);   // digitar/bipar chave(s) no passo Documentos (27/11)
+router.post('/importar-xml', importarXmlMdfeCtrl);        // XMLs de MDF-e → cadastros (prévia/aplicar) — 27/11
 router.post('/sugestao', sugestaoMdfe);   // antes de POST '/' não é necessário, mas mantém o par com o MIC
 router.get('/:id/previa', previaMdfe);
 router.get('/:id/pdf', pdfMdfe);

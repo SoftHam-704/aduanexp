@@ -129,7 +129,8 @@ export async function enviarContador(req: Request, res: Response, next: NextFunc
     const corpo = String(mensagem || '').trim()
       || `Segue em anexo o .zip com o XML das ${notas.length} NF-e(s) de exportação autorizadas no período de ${data_de} a ${data_ate}.`;
 
-    const usuarioId = (req as any).user?.id || null;
+    // O JWT traz `userId`, não `id` — com `.id` o envio nunca gravava quem mandou (cosmos: 10 envios, 0 com usuário; achado do DBA 27/11).
+    const usuarioId = (req as any).user?.userId || null;
     try {
       const info: any = await enviar(cfg, {
         to: to_, cc: cc || undefined, subject: assunto, text: corpo,

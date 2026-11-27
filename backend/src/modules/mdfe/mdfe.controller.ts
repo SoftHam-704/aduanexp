@@ -82,6 +82,14 @@ function recortar(body: Record<string, any>, cols: string[]): { cols: string[]; 
   return { cols: presentes, vals: presentes.map((k) => norm(body[k])) };
 }
 
+/** Quem fez (27/11, benchmark SimplesCTe — timeline "por Fulano"). Id + nome NO MOMENTO do ato: o cadastro de usuários
+ *  faz DELETE físico, e o nome gravado no evento sobrevive a isso. O JWT traz `userId` e `nome` (não `id`). */
+type Autor = { id: string | null; nome: string | null };
+function autorDe(req: Request): Autor {
+  const u: any = (req as any).user || {};
+  return { id: u.userId || null, nome: String(u.nome || u.username || '').trim().slice(0, 121) || null };
+}
+
 /** GET /api/mdfe — lista. */
 export async function listMdfe(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -339,8 +347,11 @@ export async function getMdfe(req: Request, res: Response, next: NextFunction): 
          LEFT JOIN public.cidades ci ON ci.id = d.municipio_descarga_id
         WHERE d.mdfe_id = $1 ORDER BY d.criado_em`, [id])).rows;
     const eventos = (await db.query(
-      `SELECT evento, sequencia, protocolo, codigo_status, justificativa, data_evento
-         FROM mdfe_eventos WHERE mdfe_id = $1 ORDER BY data_evento DESC`, [id])).rows;
+      `SELECT e.evento, e.sequencia, e.protocolo, e.codigo_status, e.justificativa, e.data_evento,
+              -- snapshot do nome (sobrevive à exclusão do usuário); sem ele, o nome atual do cadastro
+              COALESCE(e.usuario_nome, NULLIF(trim(concat_ws(' ', u.nome, u.sobrenome)), '')) AS usuario_nome
+         FROM mdfe_eventos e LEFT JOIN usuarios u ON u.id = e.usuario_id
+        WHERE e.mdfe_id = $1 ORDER BY e.data_evento DESC`, [id])).rows;
     const reboques = (await db.query(
       `SELECT r.veiculo_id, r.ordem, v.placa FROM mdfe_reboques r JOIN veiculos v ON v.id = r.veiculo_id
         WHERE r.mdfe_id = $1 ORDER BY r.ordem`, [id])).rows;
@@ -657,6 +668,16 @@ export async function emitirMdfeCtrl(req: Request, res: Response, next: NextFunc
         WHERE id=$7`,
       [status, chave || null, protocolo || null, codigo || null, motivo || null,
        bruto ? JSON.stringify(bruto) : null, id]);
+    // Histórico (27/11): a emissão não deixava rastro em mdfe_eventos — agora a timeline começa pela autorização
+    // (ou pela rejeição), com quem transmitiu. PROCESSANDO não é evento: o resultado vem depois, pela consulta.
+    if (codigo) {
+      const quem = autorDe(req);
+      await db.query(
+        `INSERT INTO mdfe_eventos (mdfe_id, evento, justificativa, protocolo, codigo_status, resposta, usuario_id, usuario_nome)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [id, autorizado ? 'AUTORIZACAO' : 'REJEICAO', autorizado ? null : (motivo || null), protocolo || null, codigo,
+         bruto ? JSON.stringify(bruto) : null, quem.id, quem.nome]);
+    }
 
     res.json({ success: autorizado, data: { status, codigo_status: codigo, chave, protocolo, motivo }, message: autorizado ? 'MDF-e autorizado.' : (motivo || 'Aguardando retorno da SEFAZ.') });
   } catch (e: any) {
@@ -669,7 +690,7 @@ export async function emitirMdfeCtrl(req: Request, res: Response, next: NextFunc
 export async function consultarMdfeCtrl(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const db = req.db!; const { id } = req.params;
-    const m = (await db.query(`SELECT ambiente, resposta FROM mdfe WHERE id=$1`, [id])).rows[0];
+    const m = (await db.query(`SELECT ambiente, resposta, status AS status_antes FROM mdfe WHERE id=$1`, [id])).rows[0];
     if (!m) { res.status(404).json({ success: false, message: 'MDF-e não encontrado.' }); return; }
     const acbrId = String(m.resposta?.id || '');
     if (!acbrId) { res.status(409).json({ success: false, message: 'Este MDF-e não foi transmitido — não há o que consultar.' }); return; }
@@ -692,6 +713,15 @@ export async function consultarMdfeCtrl(req: Request, res: Response, next: NextF
         `UPDATE mdfe SET status=$1, codigo_status=$2, motivo_rejeicao=$3, chave=COALESCE($4, chave),
                 resposta=$5, atualizado_em=now() WHERE id=$6`,
         [status, codigo || null, au.motivo_status || null, au.chave_acesso || null, JSON.stringify(cons), id]);
+      // Só quando o status MUDOU (consultar 10x um manifesto autorizado não pode gerar 10 eventos).
+      if (status !== m.status_antes) {
+        const quem = autorDe(req);
+        await db.query(
+          `INSERT INTO mdfe_eventos (mdfe_id, evento, justificativa, codigo_status, resposta, usuario_id, usuario_nome)
+           VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+          [id, `CONSULTA_${status}`, `Situação sincronizada pela consulta: ${m.status_antes} → ${status}.`, codigo || null,
+           JSON.stringify(cons), quem.id, quem.nome]);
+      }
     }
     res.json({ success: true, data: { status, codigo_status: codigo, motivo: au.motivo_status || '' } });
   } catch (e) { next(e); }
@@ -712,9 +742,9 @@ export async function cancelarMdfeCtrl(req: Request, res: Response, next: NextFu
     await db.transaction(async (c) => {
       await c.query(`UPDATE mdfe SET status='CANCELADO', atualizado_em=now() WHERE id=$1`, [id]);
       await c.query(
-        `INSERT INTO mdfe_eventos (mdfe_id, evento, justificativa, protocolo, codigo_status, resposta)
-         VALUES ($1,'CANCELAMENTO',$2,$3,$4,$5)`,
-        [id, just, r?.protocolo || null, Number(r?.codigo_status || 0) || null, JSON.stringify(r)]);
+        `INSERT INTO mdfe_eventos (mdfe_id, evento, justificativa, protocolo, codigo_status, resposta, usuario_id, usuario_nome)
+         VALUES ($1,'CANCELAMENTO',$2,$3,$4,$5,$6,$7)`,
+        [id, just, r?.protocolo || null, Number(r?.codigo_status || 0) || null, JSON.stringify(r), autorDe(req).id, autorDe(req).nome]);
     });
     res.json({ success: true, message: 'MDF-e cancelado.' });
   } catch (e: any) {
@@ -757,7 +787,7 @@ async function jaEncerradoNaSefaz(amb: Ambiente, acbrId: string): Promise<boolea
  * Encerra o MDF-e na SEFAZ e grava o evento. Compartilhado entre "Encerrar" e "Trocar veículo".
  *  ⚠️ Encerramento não é cosmético: MDF-e autorizado e NÃO encerrado fica pendente na SEFAZ e
  *  impede o próximo manifesto do emitente. É o tropeço clássico do modelo 58. */
-async function encerrarNaSefaz(db: any, id: string, municipioIdRaw: unknown): Promise<void> {
+async function encerrarNaSefaz(db: any, id: string, municipioIdRaw: unknown, autor: Autor): Promise<void> {
   const m = (await db.query(`SELECT status, ambiente, resposta, uf_fim FROM mdfe WHERE id=$1`, [id])).rows[0];
   if (!m) throw new ErroMdfe(404, 'MDF-e não encontrado.');
   if (m.status !== 'AUTORIZADO') throw new ErroMdfe(409, `Só MDF-e AUTORIZADO pode ser encerrado (este está ${m.status}).`);
@@ -789,9 +819,9 @@ async function encerrarNaSefaz(db: any, id: string, municipioIdRaw: unknown): Pr
       `UPDATE mdfe SET status='ENCERRADO', encerrado_em=now(), encerrado_municipio_id=$1, atualizado_em=now() WHERE id=$2`,
       [municipioId, id]);
     await c.query(
-      `INSERT INTO mdfe_eventos (mdfe_id, evento, protocolo, codigo_status, resposta)
-       VALUES ($1,'ENCERRAMENTO',$2,$3,$4)`,
-      [id, r?.protocolo || null, Number(r?.codigo_status || 0) || null, JSON.stringify(r)]);
+      `INSERT INTO mdfe_eventos (mdfe_id, evento, protocolo, codigo_status, resposta, usuario_id, usuario_nome)
+       VALUES ($1,'ENCERRAMENTO',$2,$3,$4,$5,$6)`,
+      [id, r?.protocolo || null, Number(r?.codigo_status || 0) || null, JSON.stringify(r), autor.id, autor.nome]);
   }));
 }
 
@@ -805,7 +835,7 @@ function responderErro(e: any, res: Response, next: NextFunction): void {
 /** POST /api/mdfe/:id/encerrar */
 export async function encerrarMdfeCtrl(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    await encerrarNaSefaz(req.db!, req.params.id, (req.body as any)?.municipio_id);
+    await encerrarNaSefaz(req.db!, req.params.id, (req.body as any)?.municipio_id, autorDe(req));
     res.json({ success: true, message: 'MDF-e encerrado.' });
   } catch (e) { responderErro(e, res, next); }
 }
@@ -856,9 +886,9 @@ export async function incluirCondutorCtrl(req: Request, res: Response, next: Nex
     await gravarAposSefaz('inclusão de condutor', { id, protocolo: r?.protocolo ?? null }, () => db.transaction(async (c: any) => {
       await c.query(`INSERT INTO mdfe_condutores (mdfe_id, motorista_id, nome, cpf) VALUES ($1,$2,$3,$4)`, [id, motoristaId, nome, cpf]);
       await c.query(
-        `INSERT INTO mdfe_eventos (mdfe_id, evento, sequencia, protocolo, codigo_status, resposta)
-         VALUES ($1,'INCLUSAO_CONDUTOR',(SELECT COALESCE(MAX(sequencia),0)+1 FROM mdfe_eventos WHERE mdfe_id=$1 AND evento='INCLUSAO_CONDUTOR'),$2,$3,$4)`,
-        [id, r?.protocolo || null, Number(r?.codigo_status || 0) || null, JSON.stringify(r)]);
+        `INSERT INTO mdfe_eventos (mdfe_id, evento, sequencia, protocolo, codigo_status, resposta, usuario_id, usuario_nome)
+         VALUES ($1,'INCLUSAO_CONDUTOR',(SELECT COALESCE(MAX(sequencia),0)+1 FROM mdfe_eventos WHERE mdfe_id=$1 AND evento='INCLUSAO_CONDUTOR'),$2,$3,$4,$5,$6)`,
+        [id, r?.protocolo || null, Number(r?.codigo_status || 0) || null, JSON.stringify(r), autorDe(req).id, autorDe(req).nome]);
     }));
     res.json({ success: true, message: `Condutor ${nome} incluído no manifesto.` });
   } catch (e) { responderErro(e, res, next); }
@@ -914,9 +944,9 @@ export async function incluirDocumentoCtrl(req: Request, res: Response, next: Ne
           [id, tipo, chave, nf?.id ?? null, descId, desc.nome]);
       }
       await c.query(
-        `INSERT INTO mdfe_eventos (mdfe_id, evento, sequencia, protocolo, codigo_status, resposta)
-         VALUES ($1,'INCLUSAO_DFE',(SELECT COALESCE(MAX(sequencia),0)+1 FROM mdfe_eventos WHERE mdfe_id=$1 AND evento='INCLUSAO_DFE'),$2,$3,$4)`,
-        [id, r?.protocolo || null, Number(r?.codigo_status || 0) || null, JSON.stringify(r)]);
+        `INSERT INTO mdfe_eventos (mdfe_id, evento, sequencia, protocolo, codigo_status, resposta, usuario_id, usuario_nome)
+         VALUES ($1,'INCLUSAO_DFE',(SELECT COALESCE(MAX(sequencia),0)+1 FROM mdfe_eventos WHERE mdfe_id=$1 AND evento='INCLUSAO_DFE'),$2,$3,$4,$5,$6)`,
+        [id, r?.protocolo || null, Number(r?.codigo_status || 0) || null, JSON.stringify(r), autorDe(req).id, autorDe(req).nome]);
     }));
     res.json({ success: true, message: `${chaves.length} documento(s) incluído(s) no manifesto.` });
   } catch (e) { responderErro(e, res, next); }
@@ -976,7 +1006,7 @@ export async function trocarVeiculoCtrl(req: Request, res: Response, next: NextF
 
     // 2) a viagem daquele caminhão terminou de fato ali → encerra na SEFAZ (pede o município do ponto).
     try {
-      await encerrarNaSefaz(db, id, b.municipio_id);
+      await encerrarNaSefaz(db, id, b.municipio_id, autorDe(req));
     } catch (e) {
       if (e instanceof ErroMdfe && e.sefazAceitou) {
         // O manifesto antigo JÁ está encerrado na SEFAZ — o rascunho novo é a continuação e fica.

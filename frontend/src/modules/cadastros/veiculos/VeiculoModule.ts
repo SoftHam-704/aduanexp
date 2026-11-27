@@ -57,6 +57,9 @@ const PROP_TIPO = [
   { value: 'TAC-Independente', label: 'TAC-Independente' },
   { value: 'ETC', label: 'ETC (empresa)' },
   { value: 'CTC', label: 'CTC (cooperativa)' },
+  // 27/11 — vindo de XML de MDF-e importado: tpProp 2 diz só "outros" (empresa OU cooperativa). Gravar isso é exato;
+  // escolher ETC/CTC seria palpite. Para o MDF-e é o mesmo código 2.
+  { value: 'Outros', label: 'Outros — ETC ou cooperativa (do XML)' },
 ];
 
 export class VeiculoModule extends CrudModule {

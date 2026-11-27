@@ -37,6 +37,7 @@ const I = {
   mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>',
   code: '<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>',
   flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
 };
 const lbl: React.CSSProperties = { fontSize: 10, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.06em', color: G.muted, display: 'block', marginBottom: 4 };
 const inp: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '8px 10px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 12.5, background: G.input, color: G.text, outline: 'none' };
@@ -138,6 +139,8 @@ export function MdfePage() {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [loteEncerrar, setLoteEncerrar] = useState<any[] | null>(null);
   const [loteEmail, setLoteEmail] = useState<any[] | null>(null);
+  const [importar, setImportar] = useState(false);
+  const [historicoDe, setHistoricoDe] = useState<any>(null);
   const selecionados = rows.filter((r) => sel.has(r.id));
   const todos = (sts: string[]) => selecionados.length > 0 && selecionados.every((r) => sts.includes(r.status));
   const podeConcluir = todos(['AUTORIZADO']);
@@ -171,7 +174,11 @@ export function MdfePage() {
             <h1 style={{ margin: '2px 0 0', fontSize: 32, fontWeight: 600, lineHeight: 1.05, letterSpacing: '-.02em', color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>MDF-e · Manifesto Eletrônico de Documentos Fiscais</h1>
             <p style={{ margin: '5px 0 0', fontSize: 13, color: 'rgba(255,255,255,.75)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Modelo 58 · trecho brasileiro do transporte · manifesta as NF-es de exportação autorizadas</p>
           </div>
-          <button onClick={novo} style={{ ...btnPri, flex: 'none', height: 40, background: G.mustard, color: '#1E2D3D', boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Novo MDF-e</button>
+          <div style={{ display: 'flex', gap: 10, flex: 'none' }}>
+            <button onClick={() => setImportar(true)} title="Aprende a frota (veículos, reboques, proprietários, motoristas) com os XMLs de MDF-e já autorizados em outro sistema"
+              style={{ ...btnSec, height: 40, color: '#fff', borderColor: 'rgba(255,255,255,.3)' }}><Ico d={I.filePlus} size={15} color="#fff" /> Importar XMLs</button>
+            <button onClick={novo} style={{ ...btnPri, flex: 'none', height: 40, background: G.mustard, color: '#1E2D3D', boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Novo MDF-e</button>
+          </div>
         </div>
       </div>
 
@@ -262,6 +269,9 @@ export function MdfePage() {
                     <button title="Cancelar o manifesto" onClick={() => cancelar(m)} style={{ ...btnSec, padding: 6, color: G.red }}><Ico d={I.x} size={14} /></button>
                   </>
                 )}
+                {['AUTORIZADO', 'ENCERRADO', 'CANCELADO', 'REJEITADO', 'PROCESSANDO'].includes(m.status) && (
+                  <button title="Histórico de eventos (quem fez o quê e quando)" onClick={() => setHistoricoDe(m)} style={{ ...btnSec, padding: 6 }}><Ico d={I.clock} size={14} /></button>
+                )}
                 {['AUTORIZADO', 'ENCERRADO', 'CANCELADO'].includes(m.status) && (
                   <>
                     <button title="DAMDFE (PDF)" onClick={() => baixar(m, 'pdf')} style={{ ...btnSec, padding: 6 }}><Ico d={I.printer} size={14} /></button>
@@ -303,6 +313,167 @@ export function MdfePage() {
         />
       )}
       {loteEmail && <EmailMdfeModal mdfes={loteEmail} onClose={() => setLoteEmail(null)} />}
+      {importar && <ImportarXmlModal onClose={() => setImportar(false)} />}
+      {historicoDe && <HistoricoModal mdfe={historicoDe} onClose={() => setHistoricoDe(null)} />}
+    </div>
+  );
+}
+
+// ── Histórico de eventos (27/11, benchmark SimplesCTe): timeline com QUEM fez ──────────────────────────
+const EVENTO_ROTULO: Record<string, { t: string; c: string }> = {
+  AUTORIZACAO: { t: 'Autorizado', c: G.green }, REJEICAO: { t: 'Rejeitado', c: G.red },
+  ENCERRAMENTO: { t: 'Viagem concluída (encerrado)', c: '#5FD0E8' }, CANCELAMENTO: { t: 'Cancelado', c: G.red },
+  INCLUSAO_CONDUTOR: { t: 'Condutor incluído', c: G.accent }, INCLUSAO_DFE: { t: 'Documento incluído', c: G.accent },
+};
+function HistoricoModal({ mdfe, onClose }: { mdfe: any; onClose: () => void }) {
+  const [ev, setEv] = useState<any[] | null>(null);
+  useEffect(() => { api.get(`/mdfe/${mdfe.id}`).then((r) => setEv(r.data.data?.eventos || [])).catch(() => setEv([])); }, [mdfe.id]);
+  const rot = (e: string) => EVENTO_ROTULO[e] || (e.startsWith('CONSULTA_') ? { t: `Situação sincronizada: ${ST[e.slice(9)]?.t || e.slice(9)}`, c: G.muted } : { t: e, c: G.muted });
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 20 }}>
+      <div style={{ width: 520, maxWidth: '100%', maxHeight: '80vh', display: 'flex', flexDirection: 'column', background: 'var(--ae-panel-solid, #06243c)', border: `1px solid ${G.border}`, borderRadius: 12, padding: 18 }}>
+        <div style={{ fontSize: 14, fontWeight: 700, color: G.text }}>Histórico · MDF-e {mdfe.serie}/{mdfe.numero}</div>
+        <div style={{ marginTop: 14, overflowY: 'auto' }}>
+          {ev == null && <div style={{ fontSize: 12, color: G.muted }}>Carregando…</div>}
+          {ev?.length === 0 && <div style={{ fontSize: 12, color: G.muted }}>Nenhum evento registrado.</div>}
+          {ev?.map((e, i) => {
+            const r = rot(String(e.evento));
+            const d = e.data_evento ? new Date(e.data_evento) : null;
+            return (
+              <div key={i} style={{ display: 'grid', gridTemplateColumns: '14px 1fr', gap: 10, paddingBottom: 14, position: 'relative' }}>
+                <span style={{ width: 10, height: 10, borderRadius: '50%', background: r.c, marginTop: 4 }} />
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>{r.t}{e.sequencia > 1 ? ` (${e.sequencia}º)` : ''}</div>
+                  <div style={{ fontSize: 11.5, color: G.muted }}>
+                    {d ? `${d.toLocaleDateString('pt-BR')} às ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : '—'}
+                    {' · '}{e.usuario_nome ? <>por <b style={{ color: G.text }}>{e.usuario_nome}</b></> : <i>autor não registrado</i>}
+                    {e.protocolo ? <> · protocolo <span style={{ fontFamily: mono }}>{e.protocolo}</span></> : null}
+                  </div>
+                  {e.justificativa && <div style={{ fontSize: 11.5, color: G.subtle, marginTop: 2 }}>{e.justificativa}</div>}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}><button onClick={onClose} style={btnSec}>Fechar</button></div>
+      </div>
+    </div>
+  );
+}
+
+// ── Importar XMLs de MDF-e → cadastros (27/11, benchmark SimplesCTe) ────────────────────────────────
+// Duas etapas: PRÉVIA (o servidor lê e diz o que faria — nada gravado) → CONFIRMAR (grava). Só preenche campo vazio;
+// valor diferente do cadastro aparece como divergência e NÃO é trocado. Lotes de 40 XMLs por requisição.
+const ROTULO_CAMPO: Record<string, string> = {
+  tipo: 'tipo', uf: 'UF', renavam: 'RENAVAM', tara_kg: 'tara (kg)', capacidade_kg: 'capacidade (kg)', tipo_rodado: 'rodado',
+  tipo_carroceria: 'carroceria', proprio: 'próprio', proprietario_cpf_cnpj: 'doc. proprietário', proprietario_nome: 'proprietário',
+  proprietario_ie: 'IE proprietário', proprietario_uf: 'UF proprietário', proprietario_rntrc: 'RNTRC', proprietario_tipo: 'tipo proprietário',
+};
+function ImportarXmlModal({ onClose }: { onClose: () => void }) {
+  const [arquivos, setArquivos] = useState<{ nome: string; xml: string }[]>([]);
+  const [plano, setPlano] = useState<any>(null);
+  const [busy, setBusy] = useState(''); const [err, setErr] = useState(''); const [feito, setFeito] = useState('');
+  async function escolher(fs: FileList | null) {
+    setPlano(null); setFeito(''); setErr('');
+    const lidos = await Promise.all(Array.from(fs || []).filter((f) => /\.xml$/i.test(f.name)).map(async (f) => ({ nome: f.name, xml: await f.text() })));
+    // Mais recente PRIMEIRO (dhEmi): se precisar de mais de um lote, o primeiro já leva os dados mais novos de cada
+    // veículo e os lotes seguintes só completam campo vazio — a regra "vale o mais recente" continua valendo entre lotes.
+    const dh = (x: string) => (x.match(/<dhEmi>([^<]+)<\/dhEmi>/) || [])[1] || '';
+    setArquivos(lidos.sort((a, b) => dh(b.xml).localeCompare(dh(a.xml))));
+  }
+  async function chamar(aplicar: boolean) {
+    setBusy(aplicar ? 'gravando' : 'lendo'); setErr('');
+    try {
+      // Lotes por TAMANHO (limite do servidor = 10 MB por requisição); na prática, um mês de XMLs vai numa só.
+      const lotes: { nome: string; xml: string }[][] = [[]]; let tam = 0;
+      for (const a of arquivos) {
+        if (tam + a.xml.length > 7_000_000 && lotes[lotes.length - 1].length) { lotes.push([]); tam = 0; }
+        lotes[lotes.length - 1].push(a); tam += a.xml.length;
+      }
+      const partes: any[] = [];
+      for (const l of lotes) partes.push((await api.post('/mdfe/importar-xml', { xmls: l, aplicar })).data.data);
+      // Junta sem repetir: o mesmo veículo/motorista em dois lotes aparece UMA vez (a do lote mais recente).
+      const unico = (k: string, chave: (x: any) => string) => {
+        const vistos = new Set<string>();
+        return partes.flatMap((p) => p[k] || []).filter((x: any) => { const c = chave(x); if (vistos.has(c)) return false; vistos.add(c); return true; });
+      };
+      const r = {
+        lidos: partes.reduce((a, p) => a + (p.lidos || 0), 0), ignorados: partes.flatMap((p) => p.ignorados || []),
+        veiculos: unico('veiculos', (v) => v.placa), motoristas: unico('motoristas', (m) => m.cpf),
+      };
+      if (aplicar) {
+        const nv = r.veiculos.filter((v: any) => v.acao === 'criar').length, cv = r.veiculos.filter((v: any) => v.acao === 'completar').length;
+        const nm = r.motoristas.filter((m: any) => m.acao === 'criar').length;
+        setFeito(`Gravado: ${nv} veículo(s) novo(s), ${cv} completado(s), ${nm} motorista(s) novo(s). Divergências não foram alteradas.`);
+      }
+      setPlano(r);
+    } catch (e: any) { setErr(e?.response?.data?.message || 'Falha ao ler os XMLs.'); }
+    finally { setBusy(''); }
+  }
+  const nCriar = plano?.veiculos?.filter((v: any) => v.acao === 'criar').length || 0;
+  const nCompletar = plano?.veiculos?.filter((v: any) => v.acao === 'completar').length || 0;
+  const nMot = plano?.motoristas?.filter((m: any) => m.acao === 'criar').length || 0;
+  const nDiv = plano?.veiculos?.reduce((a: number, v: any) => a + (v.divergencias?.length || 0), 0) || 0;
+  const temOQueGravar = nCriar + nCompletar + nMot > 0;
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 20 }}>
+      <div style={{ width: 860, maxWidth: '100%', maxHeight: '88vh', display: 'flex', flexDirection: 'column', background: 'var(--ae-panel-solid, #06243c)', border: `1px solid ${G.border}`, borderRadius: 12, padding: 18 }}>
+        <div style={{ fontSize: 14, fontWeight: 700, color: G.text }}>Importar XMLs de MDF-e para os cadastros</div>
+        <div style={{ fontSize: 11.5, color: G.subtle, marginTop: 4, lineHeight: 1.5 }}>
+          Use os XMLs de MDF-e <b>autorizados</b> da sua empresa (por exemplo, exportados do sistema anterior). O AduanExp aprende veículos, reboques, proprietários (RNTRC, tipo) e motoristas exatamente como foram à SEFAZ.
+          Primeiro mostra a <b>prévia</b>; nada é gravado antes de você confirmar. Campo já preenchido <b>nunca</b> é trocado — diferença aparece como divergência.
+        </div>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 14 }}>
+          <input type="file" accept=".xml,text/xml" multiple onChange={(e) => escolher(e.target.files)} aria-label="Escolher XMLs de MDF-e" style={{ fontSize: 12, color: G.muted }} />
+          <span style={{ fontSize: 12, color: G.muted }}>{arquivos.length ? `${arquivos.length} arquivo(s)` : ''}</span>
+          <span style={{ flex: 1 }} />
+          <button onClick={() => chamar(false)} disabled={!arquivos.length || !!busy} style={{ ...btnSec, opacity: !arquivos.length || busy ? .5 : 1 }}>{busy === 'lendo' ? 'Lendo…' : 'Ver prévia'}</button>
+        </div>
+        {err && <div style={{ marginTop: 10, padding: '8px 10px', borderRadius: 8, fontSize: 12, background: 'rgba(242,96,107,.12)', color: G.red }}>{err}</div>}
+        {feito && <div style={{ marginTop: 10, padding: '8px 10px', borderRadius: 8, fontSize: 12, background: G.accentSoft, color: G.green }}>✓ {feito}</div>}
+        {plano && (
+          <div style={{ marginTop: 12, overflowY: 'auto', display: 'grid', gap: 10 }}>
+            <div style={{ fontSize: 12.5, color: G.text }}>
+              <b>{plano.lidos}</b> MDF-e lido(s) · <b>{nCriar}</b> veículo(s) novo(s) · <b>{nCompletar}</b> a completar · <b>{nMot}</b> motorista(s) novo(s) · <span style={{ color: nDiv ? G.mustard : G.muted }}><b>{nDiv}</b> divergência(s)</span> · {plano.ignorados.length} ignorado(s)
+            </div>
+            {plano.ignorados.length > 0 && (
+              <div style={{ fontSize: 11.5, color: G.muted }}>
+                {plano.ignorados.map((x: any, i: number) => <div key={i}>✕ {x.nome}: {x.motivo}</div>)}
+              </div>
+            )}
+            {plano.veiculos.filter((v: any) => v.acao !== 'nada' || v.divergencias?.length).map((v: any) => (
+              <div key={v.placa} style={{ padding: 10, borderRadius: 8, border: `1px solid ${G.border}` }}>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}>
+                  <span style={{ fontFamily: mono, fontWeight: 700, color: G.text }}>{v.placa}</span>
+                  <span style={{ fontFamily: mono, fontSize: 10, fontWeight: 700, color: v.acao === 'criar' ? G.green : v.acao === 'completar' ? G.accent : G.muted }}>{v.acao === 'criar' ? 'NOVO' : v.acao === 'completar' ? 'COMPLETAR' : 'SEM MUDANÇA'}</span>
+                  <span style={{ fontSize: 11, color: G.muted }}>visto em {v.mdfes} MDF-e · mais recente {v.ultimo}</span>
+                </div>
+                {Object.keys(v.campos || {}).length > 0 && (
+                  <div style={{ fontSize: 11.5, color: G.muted, marginTop: 4 }}>
+                    {Object.entries(v.campos).map(([k, val]) => <span key={k} style={{ marginRight: 12 }}>{ROTULO_CAMPO[k] || k}: <b style={{ color: G.text }}>{String(val)}</b></span>)}
+                  </div>
+                )}
+                {v.divergencias?.map((d: any, i: number) => (
+                  <div key={i} style={{ fontSize: 11.5, color: G.mustard, marginTop: 3 }}>≠ {ROTULO_CAMPO[d.campo] || d.campo}: cadastro <b>{String(d.cadastro)}</b> · XML <b>{String(d.xml)}</b> — não alterado</div>
+                ))}
+              </div>
+            ))}
+            {plano.motoristas.filter((m: any) => m.acao === 'criar').length > 0 && (
+              <div style={{ fontSize: 11.5, color: G.muted }}>
+                Motoristas novos: {plano.motoristas.filter((m: any) => m.acao === 'criar').map((m: any) => m.nome).join(', ')}
+              </div>
+            )}
+          </div>
+        )}
+        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 16 }}>
+          <button onClick={onClose} disabled={busy === 'gravando'} style={btnSec}>{feito ? 'Fechar' : 'Cancelar'}</button>
+          {plano && !feito && temOQueGravar && (
+            <button onClick={() => chamar(true)} disabled={!!busy} style={{ ...btnPri, opacity: busy ? .6 : 1 }}>
+              {busy === 'gravando' ? 'Gravando…' : `Confirmar e gravar (${nCriar + nCompletar} veículo(s), ${nMot} motorista(s))`}
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
