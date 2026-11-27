@@ -3,6 +3,8 @@ import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
 import { FotoHero } from '@/shared/components/FotoHero';
 import { useAuthStore } from '@/shared/stores/useAuthStore';
+import { FichaShell } from '@/shared/components/FichaShell';
+import type { FichaSection } from '@/shared/components/FichaShell';
 
 // MDF-e (modelo 58) — módulo DFe. Cobre o trecho BRASILEIRO do transporte; MIC e CRT cobrem o
 // internacional. Padrões visuais copiados do CRT/MIC para a tela não parecer de outro sistema.
@@ -549,240 +551,362 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
     }));
   }
 
-  async function salvar() {
-    setErr('');
-    if (!f.uf_inicio || !f.uf_fim) { setErr('Informe as UFs de início e fim do percurso.'); return; }
-    if (!sel.size) { setErr('Selecione ao menos uma NF-e para manifestar.'); return; }
-    const temSeguro = !!(f.seg_nome || f.seg_cnpj || f.seg_apolice || averbTxt.trim());
-    if (temSeguro && !f.seg_resp) { setErr('Seguro: escolha quem é o responsável (emitente ou contratante).'); return; }
-    setSv(true);
-    const payload = {
+  // ── Wizard no modelo do MeuDFe (27/11/2026): trilho de seções → Rascunho / Conferir → Conferência → Transmitir ──
+  const [secao, setSecao] = useState('emitente');
+  const [stage, setStage] = useState<'edit' | 'conferencia'>('edit');
+  const [mdfeId, setMdfeId] = useState<string | null>(editing._novo ? null : editing.id);
+  const [salvo, setSalvo] = useState(false);
+  const [gravou, setGravou] = useState(false);
+  const [busy, setBusy] = useState<'' | 'salvando' | 'conferindo' | 'transmitindo'>('');
+  const [conf, setConf] = useState<{ pendencias: any[]; payload: any } | null>(null);
+  const [resultado, setResultado] = useState<{ ok: boolean; texto: string; pend?: any[] } | null>(null);
+
+  function montarPayload() {
+    return {
       ...f,
       valor_carga: totalValor, peso_carga: totalPeso,
       condutores: cond.filter((c) => String(c.nome || '').trim()),
       reboques: reb.filter(Boolean).map((id) => ({ veiculo_id: id })),
       seg_averbacoes: averbTxt.split('\n'),
       ciot: ciotLimpo(f.ciot || ''),
-      // Documentos herdam o município de DESCARGA do manifesto — nunca o de carga (27/11/2026).
+      // Documentos herdam o município de DESCARGA do manifesto — nunca o de carga.
       documentos: selecionadas.map((n) => ({
         tipo: 'NFE', chave: n.chave_acesso, nfe_saida_id: n.origem === 'ENTRADA' ? null : n.id, valor: n.valor, peso: n.peso,
         municipio_descarga_id: f.municipio_descarga_id || null,
       })),
     };
-    try {
-      if (editing._novo) await api.post('/mdfe', payload);
-      else await api.put(`/mdfe/${editing.id}`, payload);
-      onSaved();
-    } catch (e: any) { setErr(e?.response?.data?.message || 'Falha ao salvar.'); } finally { setSv(false); }
   }
+
+  /** Grava o rascunho (cria na 1ª vez, atualiza depois). Devolve o id ou null. */
+  async function gravar(): Promise<string | null> {
+    setErr(''); setSalvo(false);
+    if (!f.uf_inicio || !f.uf_fim) { setErr('Informe as UFs de início e fim do percurso (seção Rota).'); setSecao('rota'); return null; }
+    if (!sel.size) { setErr('Selecione ao menos uma NF-e para manifestar (seção Documentos).'); setSecao('docs'); return null; }
+    const temSeguro = !!(f.seg_nome || f.seg_cnpj || f.seg_apolice || averbTxt.trim());
+    if (temSeguro && !f.seg_resp) { setErr('Seguro: escolha quem é o responsável (emitente ou contratante).'); setSecao('seguro'); return null; }
+    try {
+      let id = mdfeId;
+      if (!id) id = (await api.post('/mdfe', montarPayload())).data.data.id as string;
+      else await api.put(`/mdfe/${id}`, montarPayload());
+      setMdfeId(id); setSalvo(true); setGravou(true);
+      return id;
+    } catch (e: any) { setErr(e?.response?.data?.message || 'Falha ao salvar.'); return null; }
+  }
+  async function rascunho() { setBusy('salvando'); await gravar(); setBusy(''); }
+  async function conferir() {
+    setBusy('conferindo');
+    const id = await gravar();
+    if (id) {
+      try { setConf((await api.get(`/mdfe/${id}/previa`)).data.data); setResultado(null); setStage('conferencia'); }
+      catch (e: any) { setErr(e?.response?.data?.message || 'Falha ao conferir.'); }
+    }
+    setBusy('');
+  }
+  async function transmitir() {
+    if (!mdfeId) return;
+    const prod = conf?.payload?.ambiente === 'producao';
+    if (prod && !window.confirm(`Transmitir o MDF-e ${f.serie}/${f.numero} à SEFAZ em PRODUÇÃO? O documento passa a ter valor fiscal.`)) return;
+    setBusy('transmitindo');
+    try {
+      const r = await api.post(`/mdfe/${mdfeId}/emitir`);
+      setResultado({ ok: r.data.success !== false, texto: r.data.message || 'Transmitido.' });
+    } catch (e: any) {
+      const d = e?.response?.data;
+      setResultado({ ok: false, texto: d?.message || 'Falha ao transmitir.', pend: d?.data?.pendencias });
+    } finally { setBusy(''); setGravou(true); }
+  }
+  const fechar = () => (gravou ? onSaved() : onClose());
+
+  /** Pendência → seção onde se corrige (as do emitente se corrigem em Configurações). */
+  function secaoDe(campo: string): string | null {
+    const c = String(campo || '');
+    if (/^emitente\./.test(c)) return null;
+    if (/^(uf_|municipio_)/.test(c)) return 'rota';
+    if (/^(veiculo|reboques|condutores)/.test(c)) return 'veiculo';
+    if (/^documentos/.test(c)) return 'docs';
+    if (/^(seg_|ciot|contratante)/.test(c)) return 'seguro';
+    if (/^tipo_emitente/.test(c)) return 'emitente';
+    return 'carga';
+  }
+
+  const card: React.CSSProperties = { background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 16 };
+  const escolha = (on: boolean): React.CSSProperties => ({ textAlign: 'left', padding: '14px 16px', border: `1px solid ${on ? G.accentEdge : G.border}`, borderRadius: 12, background: on ? G.accentSoft : 'transparent', cursor: 'pointer', color: G.text });
+
+  // ── Seções ──
+  const secEmitente = (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <button type="button" onClick={() => set('tipo_emitente', 2)} style={escolha(Number(f.tipo_emitente ?? 2) === 2)}>
+          <div style={{ fontSize: 14, fontWeight: 700 }}>Carga própria</div>
+          <div style={{ fontSize: 11.5, color: G.subtle, marginTop: 4, lineHeight: 1.5 }}>A empresa é dona da mercadoria — inclusive quando o caminhão é da transportadora do grupo. Manifesta <b>NF-es</b> (exportação ou compra).</div>
+        </button>
+        <button type="button" onClick={() => set('tipo_emitente', 1)} style={escolha(Number(f.tipo_emitente) === 1)}>
+          <div style={{ fontSize: 14, fontWeight: 700 }}>Prestador de serviço</div>
+          <div style={{ fontSize: 11.5, color: G.subtle, marginTop: 4, lineHeight: 1.5 }}>Transportadora transportando carga de terceiros. Só aceita <b>CT-e</b>, exige RNTRC, contratante e seguro.</div>
+        </button>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '120px 160px', gap: 12 }}>
+        <div><span style={lbl}>Série</span><input type="number" value={f.serie ?? 1} onChange={(e) => set('serie', Number(e.target.value))} disabled={!!mdfeId} style={{ ...inp, fontFamily: mono }} /></div>
+        <div><span style={lbl}>Número</span><input type="number" value={f.numero ?? ''} onChange={(e) => set('numero', Number(e.target.value))} disabled={!!mdfeId} style={{ ...inp, fontFamily: mono }} /></div>
+      </div>
+    </div>
+  );
+
+  const secDocs = (
+    <div style={card}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
+        <div style={{ fontSize: 11.5, color: G.subtle, lineHeight: 1.5 }}>
+          <b>Exportação</b> (autorizadas) e <b>compra</b> (notas de entrada dos últimos 90 dias com frete por conta da empresa — o trecho fornecedor → empresa). Valor e peso vêm daqui — não se digita.
+        </div>
+        <button type="button" onClick={preencherDasNfes} disabled={!sel.size}
+          title="Traz veículo, transportadora, produto predominante e condutor do processo das notas de exportação selecionadas"
+          style={{ ...btnSec, padding: '6px 12px', flex: 'none', borderColor: G.accentEdge, color: G.accent, opacity: sel.size ? 1 : .5 }}>
+          <Ico d={I.refresh} size={13} /> Preencher das NF-es
+        </button>
+      </div>
+      {nfes.length === 0 && <div style={{ fontSize: 12, color: G.subtle }}>Nenhuma NF-e disponível.</div>}
+      <div style={{ display: 'grid', gap: 6 }}>
+        {nfes.map((n) => (
+          <label key={n.chave_acesso} style={{ display: 'grid', gridTemplateColumns: '24px 70px 90px 1fr 130px 120px', gap: 10, alignItems: 'center', padding: '8px 10px', borderRadius: 8, cursor: 'pointer', border: `1px solid ${sel.has(n.chave_acesso) ? G.accentEdge : G.border}`, background: sel.has(n.chave_acesso) ? G.accentSoft : 'transparent' }}>
+            <input type="checkbox" checked={sel.has(n.chave_acesso)} onChange={() => toggleNfe(n.chave_acesso)} />
+            <span style={{ fontFamily: mono, fontSize: 10, fontWeight: 700, color: n.origem === 'ENTRADA' ? G.mustard : G.accent }}>{n.origem === 'ENTRADA' ? 'COMPRA' : 'EXPORT.'}</span>
+            <span style={{ fontFamily: mono, fontSize: 12.5, fontWeight: 700, color: G.text }}>{n.numero}</span>
+            <span style={{ fontSize: 12, color: G.muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{n.cliente || '—'}</span>
+            <span style={{ fontFamily: mono, fontSize: 11.5, textAlign: 'right', color: Number(n.peso) > 0 ? G.muted : G.red }}>{Number(n.peso) > 0 ? `${q4(n.peso)} kg` : 'SEM PESO'}</span>
+            <span style={{ fontFamily: mono, fontSize: 11.5, textAlign: 'right', color: G.text }}>{fmtBRL(n.valor)}</span>
+          </label>
+        ))}
+      </div>
+      <div style={{ display: 'flex', gap: 24, justifyContent: 'flex-end', marginTop: 12, paddingTop: 12, borderTop: `1px solid ${G.border}` }}>
+        <div style={{ textAlign: 'right' }}><span style={lbl}>Peso total (bruto)</span><div style={{ fontFamily: mono, fontSize: 15, fontWeight: 700, color: G.text }}>{q4(totalPeso)} kg</div></div>
+        <div style={{ textAlign: 'right' }}><span style={lbl}>Valor da carga</span><div style={{ fontFamily: mono, fontSize: 15, fontWeight: 700, color: G.accent }}>{fmtBRL(totalValor)}</div></div>
+      </div>
+    </div>
+  );
+
+  const secRota = (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12,1fr)', gap: 12 }}>
+      <div style={{ gridColumn: 'span 3' }}><span style={lbl}>UF de início</span><select value={f.uf_inicio || 'MS'} onChange={(e) => { set('uf_inicio', e.target.value); set('municipio_carga_id', null); }} style={inp}>{UFS.map((u) => <option key={u} value={u}>{u}</option>)}</select></div>
+      <div style={{ gridColumn: 'span 9' }}><span style={lbl}>Município de CARREGAMENTO ({f.uf_inicio || 'MS'}) — onde o caminhão carrega</span>
+        <select value={f.municipio_carga_id || ''} onChange={(e) => set('municipio_carga_id', e.target.value ? Number(e.target.value) : null)} style={inp}>
+          <option value="">—</option>{cidCarga.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+        </select>
+      </div>
+      <div style={{ gridColumn: 'span 3' }}><span style={lbl}>UF de fim</span><select value={f.uf_fim || 'MS'} onChange={(e) => { set('uf_fim', e.target.value); set('municipio_descarga_id', null); }} style={inp}>{UFS.map((u) => <option key={u} value={u}>{u}</option>)}</select></div>
+      <div style={{ gridColumn: 'span 9' }}><span style={lbl}>Município de DESCARREGAMENTO ({f.uf_fim || 'MS'}) — onde a carga é entregue</span>
+        <select value={f.municipio_descarga_id || ''} onChange={(e) => set('municipio_descarga_id', e.target.value ? Number(e.target.value) : null)} style={inp}>
+          <option value="">—</option>{cidDesc.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+        </select>
+      </div>
+      <div style={{ gridColumn: 'span 4' }}><span style={lbl}>Início da viagem (opcional)</span><input type="date" value={f.data_inicio_viagem ? String(f.data_inicio_viagem).slice(0, 10) : ''} onChange={(e) => set('data_inicio_viagem', e.target.value || null)} style={inp} /></div>
+    </div>
+  );
+
+  const secVeiculo = (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <div><span style={lbl}>Veículo de tração</span>
+          <select value={f.veiculo_id || ''} onChange={(e) => escolherTracao(e.target.value || null)} style={inp}>
+            <option value="">—</option>
+            {refs.veiculos.filter((v) => !v.tipo || /cavalo|tra|truck/i.test(v.tipo)).map((v) => <option key={v.id} value={v.id}>{v.placa}{v.proprietario_nome ? ` · ${v.proprietario_nome}` : ''}</option>)}
+          </select>
+        </div>
+        <div><span style={lbl}>Transportadora</span>
+          <select value={f.transportadora_id || ''} onChange={(e) => set('transportadora_id', e.target.value || null)} style={inp}>
+            <option value="">—</option>{refs.transportadoras.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
+          </select>
+        </div>
+      </div>
+      <div>
+        <span style={lbl}>Reboques / semirreboques (até 3 — tara, capacidade e carroceria vêm do cadastro)</span>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10 }}>
+          {[0, 1, 2].map((i) => (
+            <select key={i} value={reb[i] || ''} onChange={(e) => setReb((arr) => { const n = [...arr]; n[i] = e.target.value; return n.filter((x, j) => x || j < i); })} style={inp}>
+              <option value="">— {i === 0 ? 'sem reboque' : 'nenhum'} —</option>
+              {refs.veiculos.filter((v) => /reboque/i.test(v.tipo || '') && v.id !== f.veiculo_id).map((v) => <option key={v.id} value={v.id}>{v.placa}{v.proprietario_nome ? ` · ${v.proprietario_nome}` : ''}</option>)}
+            </select>
+          ))}
+        </div>
+      </div>
+      <div style={card}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>Condutores</div>
+            <div style={{ fontSize: 11, color: G.subtle, marginTop: 2 }}>O MDF-e exige <b>CPF válido</b> — motorista estrangeiro sem CPF não pode conduzir o trecho brasileiro manifestado.</div>
+          </div>
+          <button onClick={addCondutor} style={{ ...btnSec, padding: '6px 12px' }}><Ico d={I.plus} size={13} /> Adicionar</button>
+        </div>
+        {cond.length === 0 && <div style={{ fontSize: 12, color: G.subtle }}>Nenhum condutor. Adicione ao menos um.</div>}
+        {cond.map((c, i) => (
+          <div key={i} style={{ display: 'grid', gridTemplateColumns: '1.4fr 1.2fr .8fr auto', gap: 10, marginBottom: 8, alignItems: 'end' }}>
+            <div><span style={lbl}>Do cadastro</span>
+              <select value={c.motorista_id || ''} onChange={(e) => setCondutor(i, 'motorista_id', e.target.value)} style={inp}>
+                <option value="">— digitar manualmente —</option>
+                {refs.motoristas.map((m) => <option key={m.id} value={m.id}>{`${m.nome} ${m.sobrenome || ''}`.trim()}</option>)}
+              </select>
+            </div>
+            <div><span style={lbl}>Nome</span><input value={c.nome || ''} onChange={(e) => setCondutor(i, 'nome', e.target.value)} style={inp} /></div>
+            <div><span style={lbl}>CPF</span><input value={c.cpf || ''} onChange={(e) => setCondutor(i, 'cpf', e.target.value)} style={{ ...inp, fontFamily: mono }} /></div>
+            <button onClick={() => setCond((arr) => arr.filter((_, idx) => idx !== i))} style={{ ...btnSec, padding: 8, color: G.red }}><Ico d={I.trash} size={14} /></button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+
+  const secSeguro = (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div style={card}>
+        <div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>Seguro da carga</div>
+        <div style={{ fontSize: 11, color: G.subtle, margin: '2px 0 10px' }}>Obrigatório para prestador de serviço; em carga própria, informe se a viagem tem seguro. Vai para o MDF-e exatamente como digitado — sem apólice fictícia.</div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12,1fr)', gap: 12 }}>
+          <div style={{ gridColumn: 'span 4' }}><span style={lbl}>Responsável pelo seguro</span>
+            <select value={f.seg_resp ?? ''} onChange={(e) => set('seg_resp', e.target.value ? Number(e.target.value) : null)} style={inp}>
+              <option value="">— sem seguro —</option><option value={1}>Emitente do MDF-e</option><option value={2}>Contratante do serviço</option>
+            </select>
+          </div>
+          {Number(f.seg_resp) === 2 && <div style={{ gridColumn: 'span 4' }}><span style={lbl}>CPF/CNPJ do responsável</span><input value={f.seg_resp_doc || ''} onChange={(e) => set('seg_resp_doc', soDig(e.target.value).slice(0, 14))} style={{ ...inp, fontFamily: mono }} /></div>}
+          <div style={{ gridColumn: 'span 4' }}><span style={lbl}>Seguradora (até 30)</span><input value={f.seg_nome || ''} maxLength={30} onChange={(e) => set('seg_nome', e.target.value)} placeholder="ex.: SEGUROS SURA S/A" style={inp} /></div>
+          <div style={{ gridColumn: 'span 4' }}><span style={lbl}>CNPJ da seguradora</span><input value={f.seg_cnpj || ''} onChange={(e) => set('seg_cnpj', soDig(e.target.value).slice(0, 14))} style={{ ...inp, fontFamily: mono }} /></div>
+          <div style={{ gridColumn: 'span 4' }}><span style={lbl}>Nº da apólice</span><input value={f.seg_apolice || ''} maxLength={20} onChange={(e) => set('seg_apolice', e.target.value)} style={{ ...inp, fontFamily: mono }} /></div>
+          <div style={{ gridColumn: 'span 12' }}><span style={lbl}>Averbações (uma por linha)</span><textarea value={averbTxt} onChange={(e) => setAverbTxt(e.target.value)} rows={2} style={{ ...inp, fontFamily: mono, resize: 'vertical' }} /></div>
+        </div>
+      </div>
+      <div style={card}>
+        <div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>CIOT e contratante</div>
+        <div style={{ fontSize: 11, color: G.subtle, margin: '2px 0 10px' }}>CIOT: frete contratado de transportador autônomo/TAC ou equiparado (ETC com até 3 veículos). Contratante: obrigatório quando o emitente é prestador.</div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12,1fr)', gap: 12 }}>
+          <div style={{ gridColumn: 'span 3' }}><span style={lbl}>CIOT (12 dígitos)</span><input value={f.ciot || ''} onChange={(e) => set('ciot', ciotLimpo(e.target.value))} placeholder="ex.: 520.050.255.088" style={{ ...inp, fontFamily: mono }} /></div>
+          <div style={{ gridColumn: 'span 3' }}><span style={lbl}>CPF/CNPJ de quem gerou o CIOT</span><input value={f.ciot_doc || ''} onChange={(e) => set('ciot_doc', soDig(e.target.value).slice(0, 14))} style={{ ...inp, fontFamily: mono }} /></div>
+          <div style={{ gridColumn: 'span 3' }}><span style={lbl}>Contratante — nome</span><input value={f.contratante_nome || ''} maxLength={60} onChange={(e) => set('contratante_nome', e.target.value)} style={inp} /></div>
+          <div style={{ gridColumn: 'span 3' }}><span style={lbl}>Contratante — CPF/CNPJ</span><input value={f.contratante_doc || ''} onChange={(e) => set('contratante_doc', soDig(e.target.value).slice(0, 14))} style={{ ...inp, fontFamily: mono }} /></div>
+        </div>
+      </div>
+      {isMaster && (
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          <button type="button" onClick={salvarPadrao} style={{ ...btnSec, padding: '6px 12px' }}>Salvar seguro, descarga e tipo de carga como padrão da empresa</button>
+          {msgPadrao && <span style={{ fontSize: 11.5, color: msgPadrao.startsWith('✓') ? G.green : G.red }}>{msgPadrao}</span>}
+        </div>
+      )}
+    </div>
+  );
+
+  const secCarga = (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12,1fr)', gap: 12 }}>
+      <div style={{ gridColumn: 'span 8' }}><span style={lbl}>Produto predominante</span><input value={f.produto_predominante || ''} maxLength={120} onChange={(e) => set('produto_predominante', e.target.value)} placeholder="ex.: REFRIGERANTES" style={inp} /></div>
+      <div style={{ gridColumn: 'span 4' }}><span style={lbl}>NCM predominante (opcional)</span><input value={f.ncm_predominante || ''} onChange={(e) => set('ncm_predominante', soDig(e.target.value).slice(0, 8))} style={{ ...inp, fontFamily: mono }} /></div>
+      <div style={{ gridColumn: 'span 6' }}><span style={lbl}>Tipo de carga</span>
+        <select value={f.tipo_carga || ''} onChange={(e) => set('tipo_carga', e.target.value || null)} style={inp}>
+          <option value="">— escolha —</option>{TIPOS_CARGA.map(([c, t]) => <option key={c} value={c}>{c} · {t}</option>)}
+        </select>
+      </div>
+      <div style={{ gridColumn: 'span 3' }}><span style={lbl}>Declarar o peso em</span>
+        <select value={f.unidade_peso ?? 1} onChange={(e) => set('unidade_peso', Number(e.target.value))} style={inp}><option value={1}>KG</option><option value={2}>TON (converte)</option></select>
+      </div>
+      <div style={{ gridColumn: 'span 3' }}><span style={lbl}>RNTRC do emitente (se tiver)</span><input value={f.rntrc || ''} onChange={(e) => set('rntrc', soDig(e.target.value).slice(0, 8))} style={{ ...inp, fontFamily: mono }} /></div>
+      {selecionadas.length === 1 && <>
+        <div style={{ gridColumn: 'span 12', fontSize: 11.5, color: G.subtle }}>Com <b>1 documento</b> o MDF-e é carga lotação — a SEFAZ exige os CEPs. Na nota de compra eles vêm do próprio XML; confira.</div>
+        <div style={{ gridColumn: 'span 4' }}><span style={lbl}>CEP de carregamento</span><input value={f.cep_carrega || ''} onChange={(e) => set('cep_carrega', soDig(e.target.value).slice(0, 8))} style={{ ...inp, fontFamily: mono }} /></div>
+        <div style={{ gridColumn: 'span 4' }}><span style={lbl}>CEP de descarregamento</span><input value={f.cep_descarrega || ''} onChange={(e) => set('cep_descarrega', soDig(e.target.value).slice(0, 8))} style={{ ...inp, fontFamily: mono }} /></div>
+      </>}
+      <div style={{ gridColumn: 'span 12' }}><span style={lbl}>Observações (informações complementares)</span><input value={f.observacoes || ''} onChange={(e) => set('observacoes', e.target.value)} style={inp} /></div>
+    </div>
+  );
+
+  const prestador = Number(f.tipo_emitente) === 1;
+  const secoes: FichaSection[] = [
+    { id: 'emitente', label: 'Tipo de emitente', total: 1, filled: 1, content: secEmitente },
+    { id: 'docs', label: 'Documentos', total: 1, filled: sel.size ? 1 : 0, content: secDocs },
+    { id: 'rota', label: 'Rota', total: 4, filled: [f.uf_inicio, f.uf_fim, f.municipio_carga_id, f.municipio_descarga_id].filter(Boolean).length, content: secRota },
+    { id: 'veiculo', label: 'Veículo e condutores', total: 2, filled: [f.veiculo_id, cond.length ? 'x' : ''].filter(Boolean).length, content: secVeiculo },
+    { id: 'seguro', label: 'Seguro, CIOT e contratante', total: prestador ? 3 : 0, filled: [f.seg_nome && f.seg_apolice, averbTxt.trim(), f.contratante_doc].filter(Boolean).length, content: secSeguro },
+    { id: 'carga', label: 'Carga', total: selecionadas.length === 1 ? 4 : 2,
+      filled: [f.produto_predominante, f.tipo_carga, ...(selecionadas.length === 1 ? [f.cep_carrega, f.cep_descarrega] : [])].filter(Boolean).length, content: secCarga },
+  ];
+  const ambienteConf = conf?.payload?.ambiente === 'producao' ? 'PRODUÇÃO' : 'HOMOLOGAÇÃO';
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '20px 32px', flex: 'none' }}>
-        <div style={{ margin: '0 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Ico d={I.truck} size={20} color={G.mustard} />
+      <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '16px 28px', flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <Ico d={I.truck} size={20} color={G.mustard} />
+          <div>
+            <div style={{ fontFamily: mono, fontSize: 10.5, letterSpacing: '.12em', textTransform: 'uppercase', color: 'rgba(255,255,255,.6)' }}>MDF-e · Manifesto {mdfeId ? '· rascunho salvo' : ''}</div>
             <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#fff' }}>
-              {editing._novo ? 'Novo MDF-e' : `MDF-e ${f.serie}/${f.numero}`}
+              {stage === 'conferencia' ? `Conferência · MDF-e ${f.serie}/${f.numero}` : mdfeId ? `MDF-e ${f.serie}/${f.numero}` : `Novo MDF-e ${f.serie}/${f.numero}`}
             </h1>
           </div>
-          <div style={{ display: 'flex', gap: 10 }}>
-            <button onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.25)' }}>Cancelar</button>
-            <button onClick={salvar} disabled={sv} style={btnPri}><Ico d={I.check} size={15} color="#04231b" /> {sv ? 'Salvando…' : 'Salvar'}</button>
-          </div>
         </div>
+        <button onClick={fechar} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.25)' }}>Fechar</button>
       </div>
 
-      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '16px 32px 32px' }}>
-        <div style={{ margin: '0 0', display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {err && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '9px 13px', borderRadius: 8, fontSize: 12.5 }}>{err}</div>}
+      {err && stage === 'edit' && <div style={{ flex: 'none', margin: '12px 28px 0', background: 'rgba(242,96,107,.14)', color: G.red, padding: '9px 13px', borderRadius: 8, fontSize: 12.5 }}>{err}</div>}
 
-          {/* Cabeçalho */}
-          <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 16 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12,1fr)', gap: 12 }}>
-              <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Série</span><input type="number" value={f.serie ?? 1} onChange={(e) => set('serie', Number(e.target.value))} style={{ ...inp, fontFamily: mono }} /></div>
-              <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Número</span><input type="number" value={f.numero ?? ''} onChange={(e) => set('numero', Number(e.target.value))} disabled={!editing._novo} style={{ ...inp, fontFamily: mono }} /></div>
-              <div style={{ gridColumn: 'span 4' }}>
-                <span style={lbl}>Tipo de emitente</span>
-                <select value={f.tipo_emitente ?? 2} onChange={(e) => set('tipo_emitente', Number(e.target.value))} style={inp}>
-                  <option value={2}>Carga própria — manifesta NF-es</option>
-                  <option value={1}>Prestador de serviço — manifesta CT-es</option>
-                </select>
+      {stage === 'edit' ? (
+        <FichaShell sections={secoes} active={secao} onActive={setSecao} onCancel={fechar} onSave={rascunho} saving={!!busy} saveLabel="Salvar rascunho"
+          footerInfo={
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12, fontFamily: mono, fontSize: 12.5, color: G.muted }}>
+              Carga <b style={{ color: G.text }}>{fmtBRL(totalValor)}</b> · <b style={{ color: G.text }}>{q4(totalPeso)} kg</b>
+              {salvo && <span style={{ color: G.green, fontFamily: 'inherit' }}>✓ rascunho salvo</span>}
+            </span>
+          }
+          footerActions={
+            <button onClick={conferir} disabled={!!busy} style={{ ...btnPri, opacity: busy ? .6 : 1 }}>
+              {busy === 'conferindo' ? 'Conferindo…' : 'Conferir'}
+            </button>
+          } />
+      ) : (
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '20px 28px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {resultado ? (
+            <div style={{ ...card, textAlign: 'center', padding: '36px 20px', display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center' }}>
+              <div style={{ fontSize: 17, fontWeight: 700, color: resultado.ok ? G.green : G.red }}>{resultado.ok ? `MDF-e ${f.serie}/${f.numero} autorizado` : 'Não autorizado'}</div>
+              <div style={{ fontSize: 13, color: G.muted, maxWidth: 560 }}>{resultado.texto}</div>
+              {resultado.pend?.length ? <ul style={{ textAlign: 'left', fontSize: 12.5, color: G.text }}>{resultado.pend.map((p: any, i: number) => <li key={i}>{p.mensagem}</li>)}</ul> : null}
+              <div style={{ display: 'flex', gap: 10, marginTop: 6 }}>
+                {!resultado.ok && <button onClick={() => { setStage('edit'); setResultado(null); }} style={btnSec}>Voltar e corrigir</button>}
+                <button onClick={onSaved} style={btnPri}>Ir para a lista</button>
               </div>
-              <div style={{ gridColumn: 'span 2' }}><span style={lbl}>UF início</span><select value={f.uf_inicio || 'MS'} onChange={(e) => { set('uf_inicio', e.target.value); set('municipio_carga_id', null); }} style={inp}>{UFS.map((u) => <option key={u} value={u}>{u}</option>)}</select></div>
-              <div style={{ gridColumn: 'span 2' }}><span style={lbl}>UF fim</span><select value={f.uf_fim || 'MS'} onChange={(e) => { set('uf_fim', e.target.value); set('municipio_descarga_id', null); }} style={inp}>{UFS.map((u) => <option key={u} value={u}>{u}</option>)}</select></div>
-
-              <div style={{ gridColumn: 'span 4' }}>
-                <span style={lbl}>Município de carregamento</span>
-                <select value={f.municipio_carga_id || ''} onChange={(e) => set('municipio_carga_id', e.target.value ? Number(e.target.value) : null)} style={inp}>
-                  <option value="">—</option>
-                  {cidCarga.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
-                </select>
-              </div>
-              <div style={{ gridColumn: 'span 4' }}>
-                <span style={lbl}>Veículo de tração</span>
-                <select value={f.veiculo_id || ''} onChange={(e) => escolherTracao(e.target.value || null)} style={inp}>
-                  <option value="">—</option>
-                  {refs.veiculos.filter((v) => !v.tipo || /cavalo|tra/i.test(v.tipo)).map((v) => (
-                    <option key={v.id} value={v.id}>{v.placa}{v.proprietario_nome ? ` · ${v.proprietario_nome}` : ''}</option>
-                  ))}
-                </select>
-              </div>
-              <div style={{ gridColumn: 'span 4' }}>
-                <span style={lbl}>Transportadora</span>
-                <select value={f.transportadora_id || ''} onChange={(e) => set('transportadora_id', e.target.value || null)} style={inp}>
-                  <option value="">—</option>
-                  {refs.transportadoras.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
-                </select>
-              </div>
-
-              <div style={{ gridColumn: 'span 6' }}><span style={lbl}>Produto predominante</span><input value={f.produto_predominante || ''} maxLength={120} onChange={(e) => set('produto_predominante', e.target.value)} placeholder="ex.: PORTAS E JANELAS DE FERRO" style={inp} /></div>
-              <div style={{ gridColumn: 'span 4' }}><span style={lbl}>Tipo de carga (prodPred)</span>
-                <select value={f.tipo_carga || ''} onChange={(e) => set('tipo_carga', e.target.value || null)} style={inp}>
-                  <option value="">— escolha —</option>
-                  {TIPOS_CARGA.map(([c, t]) => <option key={c} value={c}>{c} · {t}</option>)}
-                </select>
-              </div>
-              <div style={{ gridColumn: 'span 2' }}><span style={lbl}>NCM predominante</span><input value={f.ncm_predominante || ''} onChange={(e) => set('ncm_predominante', soDig(e.target.value).slice(0, 8))} placeholder="opcional" style={{ ...inp, fontFamily: mono }} /></div>
-              {selecionadas.length === 1 && <>
-                <div style={{ gridColumn: 'span 3' }}><span style={lbl}>CEP de carregamento (1 nota = lotação)</span><input value={f.cep_carrega || ''} onChange={(e) => set('cep_carrega', soDig(e.target.value).slice(0, 8))} style={{ ...inp, fontFamily: mono }} /></div>
-                <div style={{ gridColumn: 'span 3' }}><span style={lbl}>CEP de descarregamento</span><input value={f.cep_descarrega || ''} onChange={(e) => set('cep_descarrega', soDig(e.target.value).slice(0, 8))} style={{ ...inp, fontFamily: mono }} /></div>
-              </>}
-              <div style={{ gridColumn: 'span 3' }}><span style={lbl}>RNTRC (se prestador)</span><input value={f.rntrc || ''} onChange={(e) => set('rntrc', e.target.value)} style={{ ...inp, fontFamily: mono }} /></div>
-              <div style={{ gridColumn: 'span 3' }}>
-                <span style={lbl}>Unidade do peso</span>
-                <select value={f.unidade_peso ?? 1} onChange={(e) => set('unidade_peso', Number(e.target.value))} style={inp}><option value={1}>KG</option><option value={2}>TON</option></select>
-              </div>
-              <div style={{ gridColumn: 'span 6' }}>
-                <span style={lbl}>Município de DESCARREGAMENTO (UF fim) — onde a carga é entregue</span>
-                <select value={f.municipio_descarga_id || ''} onChange={(e) => set('municipio_descarga_id', e.target.value ? Number(e.target.value) : null)} style={inp}>
-                  <option value="">—</option>
-                  {cidDesc.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
-                </select>
-              </div>
-              <div style={{ gridColumn: 'span 6' }}><span style={lbl}>Observações</span><input value={f.observacoes || ''} onChange={(e) => set('observacoes', e.target.value)} style={inp} /></div>
             </div>
-            {Number(f.tipo_emitente) === 1 && (
-              <div style={{ marginTop: 12, padding: '9px 12px', borderRadius: 8, background: 'rgba(255,210,0,.1)', color: G.mustard, fontSize: 11.5, lineHeight: 1.5 }}>
-                Como <b>prestador de serviço</b> o manifesto leva <b>CT-es</b>, não NF-es, e o <b>RNTRC é obrigatório</b> (rejeição 578). Se a carga é da própria empresa, use “Carga própria”.
+          ) : conf?.pendencias?.length ? (
+            <div style={{ ...card, borderColor: 'rgba(242,96,107,.4)' }}>
+              <div style={{ fontSize: 14, fontWeight: 700, color: G.red, marginBottom: 8 }}>Falta resolver antes de transmitir ({conf.pendencias.length})</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {conf.pendencias.map((p: any, i: number) => {
+                  const s = secaoDe(p.campo);
+                  return (
+                    <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12.5, color: G.text }}>
+                      <span style={{ flex: 1 }}>• {p.mensagem}</span>
+                      {s && <button onClick={() => { setSecao(s); setStage('edit'); }} style={{ ...btnSec, padding: '4px 10px', fontSize: 11.5 }}>Ir para a seção</button>}
+                    </div>
+                  );
+                })}
               </div>
-            )}
-          </div>
-
-          {/* Reboques — a carreta é quem leva a carga; manifesto sem ela não descreve o veículo real */}
-          <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 16 }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>Reboques / semirreboques</div>
-            <div style={{ fontSize: 11, color: G.subtle, margin: '2px 0 10px' }}>Até 3. Tara, capacidade (kg) e carroceria vêm do cadastro do veículo.</div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10 }}>
-              {[0, 1, 2].map((i) => (
-                <select key={i} value={reb[i] || ''} onChange={(e) => setReb((arr) => { const n = [...arr]; n[i] = e.target.value; return n.filter((x, j) => x || j < i); })} style={inp}>
-                  <option value="">— {i === 0 ? 'sem reboque' : 'nenhum'} —</option>
-                  {refs.veiculos.filter((v) => /reboque/i.test(v.tipo || '') && v.id !== f.veiculo_id).map((v) => <option key={v.id} value={v.id}>{v.placa}{v.proprietario_nome ? ` · ${v.proprietario_nome}` : ''}</option>)}
-                </select>
-              ))}
+              <div style={{ marginTop: 14 }}><button onClick={() => setStage('edit')} style={btnSec}>‹ Voltar e editar</button></div>
             </div>
-          </div>
-
-          {/* Seguro da carga — real ou nenhum (nada de apólice fictícia) */}
-          <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 16 }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>Seguro da carga</div>
-            <div style={{ fontSize: 11, color: G.subtle, margin: '2px 0 10px' }}>
-              Obrigatório para prestador de serviço; em carga própria, informe se a viagem tem seguro (ex.: o da apólice do transportador). Os dados vão para o MDF-e exatamente como digitados.
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12,1fr)', gap: 12 }}>
-              <div style={{ gridColumn: 'span 3' }}><span style={lbl}>Responsável pelo seguro</span>
-                <select value={f.seg_resp ?? ''} onChange={(e) => set('seg_resp', e.target.value ? Number(e.target.value) : null)} style={inp}>
-                  <option value="">— sem seguro —</option><option value={1}>Emitente do MDF-e</option><option value={2}>Contratante do serviço</option>
-                </select>
+          ) : (
+            <>
+              <div style={{ padding: '11px 14px', borderRadius: 10, background: 'rgba(61,215,151,.12)', border: '1px solid rgba(61,215,151,.4)', color: G.green, fontSize: 13, fontWeight: 600 }}>
+                Sem pendências — pronto para transmitir em {ambienteConf}{ambienteConf === 'PRODUÇÃO' ? ' (valor fiscal real)' : ' (sem valor fiscal)'}
               </div>
-              {Number(f.seg_resp) === 2 && <div style={{ gridColumn: 'span 3' }}><span style={lbl}>CPF/CNPJ do responsável</span><input value={f.seg_resp_doc || ''} onChange={(e) => set('seg_resp_doc', soDig(e.target.value).slice(0, 14))} style={{ ...inp, fontFamily: mono }} /></div>}
-              <div style={{ gridColumn: 'span 3' }}><span style={lbl}>Seguradora (até 30)</span><input value={f.seg_nome || ''} maxLength={30} onChange={(e) => set('seg_nome', e.target.value)} placeholder="ex.: SEGUROS SURA S/A" style={inp} /></div>
-              <div style={{ gridColumn: 'span 3' }}><span style={lbl}>CNPJ da seguradora</span><input value={f.seg_cnpj || ''} onChange={(e) => set('seg_cnpj', soDig(e.target.value).slice(0, 14))} style={{ ...inp, fontFamily: mono }} /></div>
-              <div style={{ gridColumn: 'span 3' }}><span style={lbl}>Nº da apólice</span><input value={f.seg_apolice || ''} maxLength={20} onChange={(e) => set('seg_apolice', e.target.value)} style={{ ...inp, fontFamily: mono }} /></div>
-              <div style={{ gridColumn: 'span 9' }}><span style={lbl}>Averbações (uma por linha)</span><textarea value={averbTxt} onChange={(e) => setAverbTxt(e.target.value)} rows={2} style={{ ...inp, fontFamily: mono, resize: 'vertical' }} /></div>
-            </div>
-            {isMaster && (
-              <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 10 }}>
-                <button type="button" onClick={salvarPadrao} style={{ ...btnSec, padding: '6px 12px' }}>Salvar seguro e descarga como padrão da empresa</button>
-                {msgPadrao && <span style={{ fontSize: 11.5, color: msgPadrao.startsWith('✓') ? G.green : G.red }}>{msgPadrao}</span>}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+                <div style={card}><span style={lbl}>Rota</span><div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>{f.uf_inicio} → {f.uf_fim}</div><div style={{ fontSize: 11.5, color: G.subtle }}>{cidCarga.find((c) => c.id === f.municipio_carga_id)?.nome || '—'} → {cidDesc.find((c) => c.id === f.municipio_descarga_id)?.nome || '—'}</div></div>
+                <div style={card}><span style={lbl}>Veículo</span><div style={{ fontFamily: mono, fontSize: 13, fontWeight: 700, color: G.text }}>{[refs.veiculos.find((v) => v.id === f.veiculo_id)?.placa, ...reb.map((id) => refs.veiculos.find((v) => v.id === id)?.placa)].filter(Boolean).join(' / ') || '—'}</div><div style={{ fontSize: 11.5, color: G.subtle }}>{cond.map((c) => c.nome).join(', ') || '—'}</div></div>
+                <div style={card}><span style={lbl}>Carga</span><div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>{f.produto_predominante || '—'}</div><div style={{ fontFamily: mono, fontSize: 11.5, color: G.subtle }}>{q4(totalPeso)} kg · {fmtBRL(totalValor)}</div></div>
               </div>
-            )}
-          </div>
-
-          {/* CIOT e contratante */}
-          <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 16 }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>CIOT e contratante</div>
-            <div style={{ fontSize: 11, color: G.subtle, margin: '2px 0 10px' }}>CIOT: frete contratado de transportador autônomo/TAC. Contratante: obrigatório quando o emitente é prestador de serviço.</div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12,1fr)', gap: 12 }}>
-              <div style={{ gridColumn: 'span 3' }}><span style={lbl}>CIOT (12 dígitos)</span>
-                <input value={f.ciot || ''} onChange={(e) => set('ciot', ciotLimpo(e.target.value))} placeholder="ex.: 520.050.255.088" style={{ ...inp, fontFamily: mono }} />
+              <div style={card}>
+                <span style={lbl}>Documentos ({selecionadas.length})</span>
+                {selecionadas.map((n) => <div key={n.chave_acesso} style={{ fontFamily: mono, fontSize: 11.5, color: G.text, padding: '3px 0' }}>{n.origem === 'ENTRADA' ? 'COMPRA' : 'EXPORT.'} · {n.numero} · {n.chave_acesso} · {fmtBRL(n.valor)}</div>)}
               </div>
-              <div style={{ gridColumn: 'span 3' }}><span style={lbl}>CPF/CNPJ de quem gerou o CIOT</span><input value={f.ciot_doc || ''} onChange={(e) => set('ciot_doc', soDig(e.target.value).slice(0, 14))} style={{ ...inp, fontFamily: mono }} /></div>
-              <div style={{ gridColumn: 'span 3' }}><span style={lbl}>Contratante — nome</span><input value={f.contratante_nome || ''} maxLength={60} onChange={(e) => set('contratante_nome', e.target.value)} style={inp} /></div>
-              <div style={{ gridColumn: 'span 3' }}><span style={lbl}>Contratante — CPF/CNPJ</span><input value={f.contratante_doc || ''} onChange={(e) => set('contratante_doc', soDig(e.target.value).slice(0, 14))} style={{ ...inp, fontFamily: mono }} /></div>
-            </div>
-          </div>
-
-          {/* Condutores */}
-          <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-              <div>
-                <div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>Condutores</div>
-                <div style={{ fontSize: 11, color: G.subtle, marginTop: 2 }}>O MDF-e exige <b>CPF de 11 dígitos</b> — motorista estrangeiro sem CPF não pode conduzir o trecho brasileiro manifestado.</div>
+              <div style={{ display: 'flex', gap: 10 }}>
+                <button onClick={() => setStage('edit')} disabled={!!busy} style={btnSec}>‹ Voltar e editar</button>
+                <button onClick={transmitir} disabled={!!busy} style={{ ...btnPri, flex: 1, justifyContent: 'center', background: ambienteConf === 'PRODUÇÃO' ? G.mustard : btnPri.background, color: ambienteConf === 'PRODUÇÃO' ? '#1E2D3D' : btnPri.color }}>
+                  {busy === 'transmitindo' ? 'Transmitindo…' : `Transmitir à SEFAZ (${ambienteConf})`}
+                </button>
               </div>
-              <button onClick={addCondutor} style={{ ...btnSec, padding: '6px 12px' }}><Ico d={I.plus} size={13} /> Adicionar</button>
-            </div>
-            {cond.length === 0 && <div style={{ fontSize: 12, color: G.subtle }}>Nenhum condutor. Adicione ao menos um.</div>}
-            {cond.map((c, i) => (
-              <div key={i} style={{ display: 'grid', gridTemplateColumns: '1.4fr 1.2fr .8fr auto', gap: 10, marginBottom: 8, alignItems: 'end' }}>
-                <div><span style={lbl}>Do cadastro</span>
-                  <select value={c.motorista_id || ''} onChange={(e) => setCondutor(i, 'motorista_id', e.target.value)} style={inp}>
-                    <option value="">— digitar manualmente —</option>
-                    {refs.motoristas.map((m) => <option key={m.id} value={m.id}>{`${m.nome} ${m.sobrenome || ''}`.trim()}</option>)}
-                  </select>
-                </div>
-                <div><span style={lbl}>Nome</span><input value={c.nome || ''} onChange={(e) => setCondutor(i, 'nome', e.target.value)} style={inp} /></div>
-                <div><span style={lbl}>CPF</span><input value={c.cpf || ''} onChange={(e) => setCondutor(i, 'cpf', e.target.value)} style={{ ...inp, fontFamily: mono }} /></div>
-                <button onClick={() => setCond((arr) => arr.filter((_, idx) => idx !== i))} style={{ ...btnSec, padding: 8, color: G.red }}><Ico d={I.trash} size={14} /></button>
-              </div>
-            ))}
-          </div>
-
-          {/* NF-es manifestadas */}
-          <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
-              <div>
-                <div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>NF-es a manifestar</div>
-                <div style={{ fontSize: 11, color: G.subtle, marginTop: 2 }}>
-                  <b>Exportação</b> (autorizadas) e <b>compra</b> (notas de entrada dos últimos 90 dias — o trecho fornecedor → empresa), ainda não manifestadas. Valor e peso são somados daqui — não se digita.
-                </div>
-              </div>
-              <button type="button" onClick={preencherDasNfes} disabled={!sel.size}
-                title="Traz veículo, transportadora, RNTRC, produto predominante e condutor do processo das notas selecionadas"
-                style={{ ...btnSec, padding: '6px 12px', flex: 'none', borderColor: G.accentEdge, color: G.accent, opacity: sel.size ? 1 : .5 }}>
-                <Ico d={I.refresh} size={13} /> Preencher das NF-es
-              </button>
-            </div>
-            {nfes.length === 0 && <div style={{ fontSize: 12, color: G.subtle }}>Nenhuma NF-e autorizada disponível.</div>}
-            <div style={{ display: 'grid', gap: 6 }}>
-              {nfes.map((n) => (
-                <label key={n.chave_acesso} style={{ display: 'grid', gridTemplateColumns: '24px 70px 90px 1fr 130px 120px', gap: 10, alignItems: 'center', padding: '8px 10px', borderRadius: 8, cursor: 'pointer', border: `1px solid ${sel.has(n.chave_acesso) ? G.accentEdge : G.border}`, background: sel.has(n.chave_acesso) ? G.accentSoft : 'transparent' }}>
-                  <input type="checkbox" checked={sel.has(n.chave_acesso)} onChange={() => toggleNfe(n.chave_acesso)} />
-                  <span style={{ fontFamily: mono, fontSize: 10, fontWeight: 700, color: n.origem === 'ENTRADA' ? G.mustard : G.accent }}>{n.origem === 'ENTRADA' ? 'COMPRA' : 'EXPORT.'}</span>
-                  <span style={{ fontFamily: mono, fontSize: 12.5, fontWeight: 700, color: G.text }}>{n.numero}</span>
-                  <span style={{ fontSize: 12, color: G.muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{n.cliente || '—'}</span>
-                  <span style={{ fontFamily: mono, fontSize: 11.5, textAlign: 'right', color: Number(n.peso) > 0 ? G.muted : G.red }}>{Number(n.peso) > 0 ? `${q4(n.peso)} kg` : 'SEM PESO'}</span>
-                  <span style={{ fontFamily: mono, fontSize: 11.5, textAlign: 'right', color: G.text }}>{fmtBRL(n.valor)}</span>
-                </label>
-              ))}
-            </div>
-            <div style={{ display: 'flex', gap: 24, justifyContent: 'flex-end', marginTop: 12, paddingTop: 12, borderTop: `1px solid ${G.border}` }}>
-              <div style={{ textAlign: 'right' }}><span style={lbl}>Peso total</span><div style={{ fontFamily: mono, fontSize: 15, fontWeight: 700, color: G.text }}>{q4(totalPeso)} kg</div></div>
-              <div style={{ textAlign: 'right' }}><span style={lbl}>Valor da carga</span><div style={{ fontFamily: mono, fontSize: 15, fontWeight: 700, color: G.accent }}>{fmtBRL(totalValor)}</div></div>
-            </div>
-          </div>
+            </>
+          )}
         </div>
-      </div>
+      )}
     </div>
   );
 }
