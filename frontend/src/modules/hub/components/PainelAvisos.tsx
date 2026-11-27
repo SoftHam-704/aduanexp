@@ -76,6 +76,16 @@ export function montarAvisos(args: {
     });
   }
 
+  // 3b) MDF-e com viagem não concluída (27/11, benchmark SimplesCTe) — esquecer de encerrar trava o próximo manifesto.
+  const mdfeAb = op?.mdfe_abertos;
+  if (Number(mdfeAb?.qtd) > 0) {
+    const q = Number(mdfeAb.qtd), dias = Number(mdfeAb.mais_antigo_dias) || 0;
+    out.push({
+      id: 'mdfe', tom: 'aviso', tipo: 'MDF-e · não encerrado', link: 'Concluir viagens', aoClicar: () => irPara('/fiscal/mdfe'),
+      texto: <><b>{num(q)}</b> {q === 1 ? 'MDF-e autorizado está' : 'MDF-e autorizados estão'} com a viagem não concluída{dias > 0 ? <>; o mais antigo foi emitido há <b>{num(dias)} {dias === 1 ? 'dia' : 'dias'}</b></> : null}. Manifesto não encerrado fica pendente na SEFAZ e pode impedir o próximo.</>,
+    });
+  }
+
   // 4) Rejeições da SEFAZ no período
   if (A && Number(A.retrabalho?.com_rejeicao) > 0) {
     out.push({

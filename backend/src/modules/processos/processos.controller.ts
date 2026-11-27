@@ -439,6 +439,16 @@ export async function dashboard(req: Request, res: Response, next: NextFunction)
     // Antes somava TODOS os processos ativos: o card dizia "Exportado R$ 0,00" e o gráfico ao
     // lado, na mesma tela, mostrava R$ 142 mil. Dois números contraditórios sobre o mesmo fato —
     // quem lê perde a confiança nos dois. Agora a fonte é uma só.
+    // MDF-e autorizado e NÃO encerrado (27/11, benchmark SimplesCTe): esquecido, trava o próximo manifesto do
+    // mesmo veículo. Isolado — se o tenant não tiver o módulo, o painel segue sem o aviso em vez de cair.
+    let mdfeAbertos = { qtd: 0, mais_antigo_dias: 0 };
+    try {
+      const r = (await db.query(`
+        SELECT COUNT(*)::int AS qtd, COALESCE(MAX(CURRENT_DATE - data_emissao::date), 0)::int AS mais_antigo_dias
+          FROM mdfe WHERE ativo AND status = 'AUTORIZADO' AND encerrado_em IS NULL`)).rows[0];
+      mdfeAbertos = { qtd: Number(r?.qtd) || 0, mais_antigo_dias: Number(r?.mais_antigo_dias) || 0 };
+    } catch { /* tenant sem a tabela mdfe */ }
+
     const porMes = await db.query(`
       SELECT to_char(date_trunc('month', p.data), 'YYYY-MM') AS mes,
              COALESCE(SUM(p.total_nota),0) AS valor, COUNT(*)::int AS qtd
@@ -455,6 +465,7 @@ export async function dashboard(req: Request, res: Response, next: NextFunction)
       estoque: est,
       prazo: prazoResumo,
       // Situação de exportação de cada XML de entrada — o controle central do fim específico.
+      mdfe_abertos: mdfeAbertos,
       situacao_xml: {
         notas: Number(sit.notas),
         exportada_100: Number(sit.exportada_100), valor_100: Number(sit.valor_100),
