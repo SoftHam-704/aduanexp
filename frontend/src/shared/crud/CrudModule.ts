@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { api } from '@/shared/lib/api';
 
-export type FieldType = 'text' | 'email' | 'number' | 'date' | 'password' | 'select' | 'switch' | 'textarea';
+export type FieldType = 'text' | 'email' | 'number' | 'date' | 'password' | 'select' | 'switch' | 'textarea' | 'cards';
 
 export interface CrudField {
   name: string;
@@ -13,7 +13,8 @@ export interface CrudField {
   mono?: boolean;
   mask?: 'cnpj' | 'cpf' | 'cep';
   placeholder?: string;
-  options?: { value: any; label: string }[];
+  /** `help` e `icon` só aparecem no tipo 'cards' (icon = SVG interno, viewBox 0 0 64 32, traço em currentColor). */
+  options?: CrudOption[];
   optionsUrl?: string;        // ex.: '/ref/paises' → carrega opções
   optionValueKey?: string;    // chave do value na linha (default 'value'; ex.: 'id')
   optionLabelKey?: string;    // chave do label na linha (default 'label'; ex.: 'nome')
@@ -22,7 +23,14 @@ export interface CrudField {
   showWhen?: { field: string; in: any[] };  // só exibe se form[field] ∈ in (campo condicional)
   confirm?: boolean;        // password: exige campo "confirmar"
   maxLength?: number;
+  /** Ajuda fixa sob o campo — "onde achar o dado" (benchmark SimplesCTe, 27/11). Função recebe o valor e o form
+   *  (ex.: eco "equivale a 19,5 t"). */
+  hint?: string | ((valor: any, form: any) => ReactNode);
+  /** Link externo ao lado da ajuda (consulta pública oficial). */
+  hintLink?: { label: string; href: string };
 }
+
+export interface CrudOption { value: any; label: string; help?: string; icon?: string }
 
 export interface CrudColumn {
   key: string;

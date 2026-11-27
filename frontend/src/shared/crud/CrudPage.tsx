@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/shared/lib/api';
-import type { CrudModule, CrudField } from './CrudModule';
+import type { CrudModule, CrudField, CrudOption } from './CrudModule';
 import { FotoHero } from '@/shared/components/FotoHero';
 
 const mono = "'IBM Plex Mono',monospace";
@@ -79,7 +79,7 @@ export function CrudPage({ module }: { module: CrudModule }) {
   }, []);
 
   // opções de um select (estáticas, ou de optionsUrl com filtro optionsWhere)
-  const optionsFor = (f: CrudField): { value: any; label: string }[] => {
+  const optionsFor = (f: CrudField): CrudOption[] => {
     if (f.options) return f.options;
     if (!f.optionsUrl) return [];
     const vk = f.optionValueKey || 'value', lk = f.optionLabelKey || 'label';
@@ -205,6 +205,37 @@ export function CrudPage({ module }: { module: CrudModule }) {
         </>
       );
     }
+    if (f.type === 'cards') {
+      // Seletor VISUAL (27/11, benchmark SimplesCTe): o operador reconhece o caminhão pela forma, não pelo código
+      // da SEFAZ. Valor antigo fora dos cartões (texto livre do legado) NÃO é apagado — aparece e pede escolha.
+      const opts = optionsFor(f);
+      const atual = v == null ? '' : String(v);
+      const conhecido = atual === '' || opts.some((o) => String(o.value) === atual);
+      return (
+        <>
+          <div role="radiogroup" aria-label={f.label} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(124px, 1fr))', gap: 8 }}>
+            {opts.map((o) => {
+              const on = String(o.value) === atual;
+              return (
+                <button type="button" role="radio" aria-checked={on} key={String(o.value)} onClick={() => set(f.name, o.value)}
+                  style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '10px 8px', borderRadius: 10, cursor: 'pointer', textAlign: 'center', minHeight: 44,
+                    background: on ? 'var(--ae-accent-soft, rgba(25,182,130,.14))' : 'transparent',
+                    border: `1px solid ${on ? 'var(--ae-accent-edge, rgba(25,182,130,.45))' : C.border}`, color: on ? C.text : C.muted }}>
+                  {o.icon && <svg aria-hidden viewBox="0 0 64 32" width="64" height="32" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: o.icon }} />}
+                  <span style={{ fontSize: 12, fontWeight: 600 }}>{o.label}</span>
+                  {o.help && <span style={{ fontSize: 10.5, color: C.subtle, lineHeight: 1.35 }}>{o.help}</span>}
+                </button>
+              );
+            })}
+          </div>
+          {!conhecido && (
+            <div style={{ fontSize: 10.5, color: C.warn, marginTop: 6, lineHeight: 1.4 }}>
+              Valor atual no cadastro: <b style={{ fontFamily: mono }}>{atual}</b> — escolha o cartão correspondente para o MDF-e entender sem adivinhar.
+            </div>
+          )}
+        </>
+      );
+    }
     if (f.type === 'password') {
       const show = pwShow[f.name];
       return (
@@ -253,6 +284,12 @@ export function CrudPage({ module }: { module: CrudModule }) {
           {pwEdit && <span style={{ textTransform: 'none', letterSpacing: 0, color: C.subtle, fontSize: 9.5 }}>deixe em branco para manter</span>}
         </label>
         {renderControl(f)}
+        {(f.hint || f.hintLink) && (
+          <div style={{ fontSize: 10.5, color: C.subtle, marginTop: 5, lineHeight: 1.4 }}>
+            {typeof f.hint === 'function' ? f.hint(form?.[f.name], form) : f.hint}
+            {f.hintLink && <> <a href={f.hintLink.href} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--ae-info)' }}>{f.hintLink.label} ↗</a></>}
+          </div>
+        )}
       </div>
     );
   };
