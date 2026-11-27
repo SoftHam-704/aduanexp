@@ -284,7 +284,7 @@ async function congelarVeiculosMic(c: any, micId: string): Promise<void> {
   if (!(await temCongelamento(c))) return;
   await c.query(
     `UPDATE mic_veiculos mv SET ${COLS_CONGELADAS.map((k) => `${k} = v.${k}`).join(', ')}, dados_congelados_em = now()
-       FROM veiculos v WHERE mv.mic_id = $1 AND v.id = mv.veiculo_id`, [micId]);
+       FROM veiculos_com_dono v WHERE mv.mic_id = $1 AND v.id = mv.veiculo_id`, [micId]);   // congela o dono do cadastro próprio
 }
 
 async function salvarFilhos(c: any, micId: string, body: any) {
@@ -500,7 +500,7 @@ export async function getMicPrint(req: Request, res: Response, next: NextFunctio
     const campo = (k: string) => congelado ? `CASE WHEN mv.dados_congelados_em IS NOT NULL THEN mv.${k} ELSE v.${k} END AS ${k}` : `v.${k}`;
     const veics = (await db.query(`
       SELECT mv.papel, mv.placa, mv.marca, mv.ano, v.tipo, ${COLS_CONGELADAS.map(campo).join(', ')}
-      FROM mic_veiculos mv LEFT JOIN veiculos v ON v.id = mv.veiculo_id WHERE mv.mic_id = $1`, [id])).rows;
+      FROM mic_veiculos mv LEFT JOIN veiculos_com_dono v ON v.id = mv.veiculo_id WHERE mv.mic_id = $1`, [id])).rows;
     // O MIC copia nome/documento do motorista no momento da emissão (mic_motoristas), mas o
     // RG/Cédula mora no CADASTRO — daí o LEFT JOIN. Campo 36 imprime "RG x  CPF: y", e para
     // motorista paraguaio o "RG" recebe a Cédula de Identidad (não há RG nem CPF).

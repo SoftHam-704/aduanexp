@@ -43,6 +43,8 @@ import motoristasRoutes from './modules/cadastros/motoristas/motoristas.routes';
 app.use('/api/cadastros/motoristas', motoristasRoutes);
 import veiculosRoutes from './modules/cadastros/veiculos/veiculos.routes';
 app.use('/api/cadastros/veiculos', veiculosRoutes);
+import proprietariosRoutes from './modules/cadastros/proprietarios/proprietarios.routes';
+app.use('/api/cadastros/proprietarios', proprietariosRoutes);
 import usuariosRoutes from './modules/cadastros/usuarios/usuarios.routes';
 app.use('/api/cadastros/usuarios', usuariosRoutes);
 import configRoutes from './modules/config/config.routes';

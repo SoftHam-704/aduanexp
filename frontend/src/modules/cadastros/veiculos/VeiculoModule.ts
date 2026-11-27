@@ -49,18 +49,6 @@ const emT = (kg: any) => {
   const n = Number(kg);
   return n > 0 ? ` Equivale a ${(n / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} t.` : '';
 };
-// 27/11/2026 — o MDF-e exige saber se o TAC é AGREGADO ou INDEPENDENTE (tpProp 0/1); "TAC" sozinho não diz,
-// e o sistema não escolhe por palpite. Empresa (ETC) e cooperativa (CTC) são "outros" (tpProp 2).
-const PROP_TIPO = [
-  { value: 'TAC', label: 'TAC (não diz se agregado ou independente — o MDF-e recusa)' },
-  { value: 'TAC-Agregado', label: 'TAC-Agregado' },
-  { value: 'TAC-Independente', label: 'TAC-Independente' },
-  { value: 'ETC', label: 'ETC (empresa)' },
-  { value: 'CTC', label: 'CTC (cooperativa)' },
-  // 27/11 — vindo de XML de MDF-e importado: tpProp 2 diz só "outros" (empresa OU cooperativa). Gravar isso é exato;
-  // escolher ETC/CTC seria palpite. Para o MDF-e é o mesmo código 2.
-  { value: 'Outros', label: 'Outros — ETC ou cooperativa (do XML)' },
-];
 
 export class VeiculoModule extends CrudModule {
   endpoint = 'cadastros/veiculos';
@@ -101,23 +89,13 @@ export class VeiculoModule extends CrudModule {
     // MDF-e (27/11/2026): o reboque exige a capacidade de CARGA em kg — campo próprio, porque `capacidade` mistura t e kg.
     { name: 'capacidade_kg', label: 'Capacidade de carga (kg)', type: 'number', span: 3, section: 'CCT / MDF-e — Portal Único e SEFAZ', placeholder: 'Ex.: 33000',
       hint: (v) => `Quanto o veículo carrega (capacidade do CRLV). Obrigatória no reboque do MDF-e.${emT(v)}` },
-    { name: 'proprietario_pais_id', label: 'País do proprietário (se estrangeiro)', type: 'select', span: 4, section: 'CCT / MDF-e — Portal Único e SEFAZ', optionsUrl: '/ref/paises' },
-    { name: 'proprietario_endereco', label: 'Endereço do proprietário (se estrangeiro)', span: 8, section: 'CCT / MDF-e — Portal Único e SEFAZ', maxLength: 120 },
-    // Proprietário
-    { name: 'proprietario_nome', label: 'Nome / Razão Social', span: 6, section: 'Proprietário', maxLength: 120 },
-    { name: 'proprietario_cpf_cnpj', label: 'CPF / CNPJ', span: 6, section: 'Proprietário', mono: true, maxLength: 18 },
-    { name: 'proprietario_ie', label: 'Inscrição Estadual', span: 3, section: 'Proprietário', maxLength: 14, hint: 'Não sabe a IE?', hintLink: { label: 'Consultar no SINTEGRA', href: 'http://www.sintegra.gov.br/' } },
-    { name: 'proprietario_rntrc', label: 'RNTRC', span: 3, section: 'Proprietário', mono: true, maxLength: 10, hint: '8 dígitos, registro na ANTT. Não sabe?', hintLink: { label: 'Consultar na ANTT', href: 'https://consultapublica.antt.gov.br/Site/ConsultaRNTRC.aspx' } },
-    { name: 'proprietario_tipo', label: 'Tipo', type: 'select', span: 3, section: 'Proprietário', options: PROP_TIPO, optionHelp: {
-      'TAC-Agregado': 'Caminhoneiro autônomo que roda com exclusividade para um transportador.',
-      'TAC-Independente': 'Caminhoneiro autônomo que faz frete avulso, para quem contratar.',
-      ETC: 'Empresa de transporte (CNPJ). Com até 3 veículos é equiparada a TAC para o CIOT.',
-      CTC: 'Cooperativa de transporte.',
-      TAC: 'Escolha se é agregado ou independente — o MDF-e não aceita “TAC” sozinho.',
-    } },
-    { name: 'proprietario_uf', label: 'UF', span: 3, section: 'Proprietário', maxLength: 2 },
-    { name: 'proprietario_cidade', label: 'Cidade', span: 4, section: 'Proprietário', maxLength: 60 },
-    { name: 'proprietario_pais', label: 'País', span: 4, section: 'Proprietário', maxLength: 40 },
+    // Proprietário (27/11/2026): cadastro PRÓPRIO — aqui só se escolhe QUEM é o dono. Nome, documento, RNTRC, tipo,
+    // UF, país e endereço ficam em Cadastros → Proprietários (corrigiu lá, vale para todos os veículos dele).
+    { name: 'proprietario_id', label: 'Proprietário', type: 'select', span: 8, section: 'Proprietário',
+      optionsUrl: '/cadastros/proprietarios', optionValueKey: 'id', optionLabelKey: 'rotulo', placeholder: '— escolha o dono —',
+      hint: (v, form) => (!v && (form?.proprietario_nome || form?.proprietario_cpf_cnpj)
+        ? `Cadastro antigo sem vínculo: ${form.proprietario_nome || '?'} ${form.proprietario_cpf_cnpj ? `(${form.proprietario_cpf_cnpj})` : '(sem documento)'} — escolha o dono na lista ou cadastre-o em Cadastros → Proprietários.`
+        : 'Não está na lista? Cadastre em Cadastros → Proprietários. Se o veículo é da própria empresa, o dono é ela mesma.') },
     { name: 'proprietario_responsavel', label: 'Responsável pelo Veículo', span: 4, section: 'Proprietário', maxLength: 120 },
   ];
 

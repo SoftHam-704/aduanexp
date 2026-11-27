@@ -80,7 +80,7 @@ export async function montarManifestacao(db: TenantDB, micId: string, ambiente: 
   const vs = (await db.query(`
     SELECT mv.papel, upper(mv.placa) AS placa, mv.lacres, v.tipo, v.chassi, v.tara_kg, v.capacidade_tracao_t, v.marca, v.ano,
            v.proprietario_cpf_cnpj, v.proprietario_nome, v.proprietario_endereco, pp.codigo_iso AS proprietario_pais
-      FROM mic_veiculos mv LEFT JOIN veiculos v ON v.id = mv.veiculo_id
+      FROM mic_veiculos mv LEFT JOIN veiculos_com_dono v ON v.id = mv.veiculo_id   -- dono pelo cadastro próprio (27/11)
       LEFT JOIN public.paises pp ON pp.id = v.proprietario_pais_id
      WHERE mv.mic_id = $1
      ORDER BY CASE mv.papel WHEN 'cavalo' THEN 0 WHEN 'reboque' THEN 1 WHEN 'semi' THEN 2 ELSE 3 END`, [micId])).rows;

@@ -55,6 +55,7 @@ const GROUPS: Group[] = [
     { label: 'Transportadoras', to: '/cadastros/transportadoras' },
     { label: 'Motoristas', to: '/cadastros/motoristas' },
     { label: 'Veículos', to: '/cadastros/veiculos' },
+    { label: 'Proprietários', to: '/cadastros/proprietarios' },
     { label: 'Usuários', to: '/cadastros/usuarios' },
   ] },
   { key: 'exportacao', label: 'Exportação', items: [

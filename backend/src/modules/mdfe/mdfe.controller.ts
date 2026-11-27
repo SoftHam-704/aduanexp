@@ -283,7 +283,7 @@ export async function sugestaoMdfe(req: Request, res: Response, next: NextFuncti
              m.nome AS motorista_nome, m.cpf AS motorista_cpf
         FROM nfes_saida n
         JOIN processos p ON p.id = n.processo_id
-        LEFT JOIN veiculos v ON v.id = p.veiculo_id
+        LEFT JOIN veiculos_com_dono v ON v.id = p.veiculo_id   -- dono resolvido pelo cadastro de proprietários (27/11)
         LEFT JOIN motoristas m ON m.id = v.motorista_id
        WHERE n.id = ANY($1::uuid[])`, [ids])).rows;
 
@@ -487,9 +487,9 @@ async function montarInput(db: any, id: string): Promise<MdfeInput> {
   const COLS_VEIC = `placa, uf, tara_kg, capacidade_kg, renavam, tipo, tipo_rodado, tipo_carroceria,
            proprietario_nome, proprietario_cpf_cnpj, proprietario_ie,
            proprietario_rntrc, proprietario_tipo, proprietario_uf`;
-  const v = (await db.query(`SELECT ${COLS_VEIC} FROM veiculos WHERE id=$1`, [m.veiculo_id])).rows[0] || {};
+  const v = (await db.query(`SELECT ${COLS_VEIC} FROM veiculos_com_dono WHERE id=$1`, [m.veiculo_id])).rows[0] || {};   // dono pelo cadastro próprio (27/11)
   const rebs = (await db.query(`SELECT ${COLS_VEIC.split(',').map((x) => `v.${x.trim()}`).join(', ')}
-      FROM mdfe_reboques r JOIN veiculos v ON v.id = r.veiculo_id WHERE r.mdfe_id=$1 ORDER BY r.ordem`, [id])).rows;
+      FROM mdfe_reboques r JOIN veiculos_com_dono v ON v.id = r.veiculo_id WHERE r.mdfe_id=$1 ORDER BY r.ordem`, [id])).rows;
   const mdesc = (await db.query(
     `SELECT nome, codigo_ibge, uf FROM public.cidades WHERE id=$1`, [m.municipio_descarga_id])).rows[0] || {};
   const veic = (x: any) => ({

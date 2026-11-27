@@ -19,6 +19,41 @@ const CPF_NORM = `regexp_replace(coalesce(cpf, ''), '[^0-9]', '', 'g')`;
 const COLS_VEIC = ['tipo', 'uf', 'renavam', 'tara_kg', 'capacidade_kg', 'tipo_rodado', 'tipo_carroceria', 'proprio',
   'proprietario_cpf_cnpj', 'proprietario_nome', 'proprietario_ie', 'proprietario_uf', 'proprietario_rntrc', 'proprietario_tipo'];
 
+const CAMPOS_DONO = new Set(['proprietario_cpf_cnpj', 'proprietario_nome', 'proprietario_ie', 'proprietario_uf', 'proprietario_rntrc', 'proprietario_tipo']);
+const TP_DO_TIPO: Record<string, number> = { 'TAC-Agregado': 0, 'TAC-Independente': 1, Outros: 2 };
+const DOC_CHAVE = (expr: string) => `upper(regexp_replace(${expr}, '[^0-9A-Za-z]', '', 'g'))`;
+
+/** Proprietário pelo documento (chave sem pontuação): cria se não existe; se existe, só PREENCHE campo vazio.
+ *  RNTRC fora de 8 dígitos não é gravado (o banco recusaria) — vira aviso. `aplicar=false` só diz o que faria. */
+async function planejarDono(q: (sql: string, p?: any[]) => Promise<any>,
+  d: { doc: string; nome?: string; ie?: string; uf?: string; rntrc?: string | null; tp: number | null }, aplicar: boolean) {
+  const avisos: string[] = [];
+  const rntrc = d.rntrc && /^\d{8}$/.test(d.rntrc) ? d.rntrc : null;
+  if (d.rntrc && !rntrc) avisos.push(`RNTRC ${d.rntrc} do proprietário não tem 8 dígitos — não gravado`);
+  const docGravar = /^\d+$/.test(dig(d.doc)) && [11, 14].includes(dig(d.doc).length) ? dig(d.doc) : String(d.doc).trim().toUpperCase();
+  const ex = (await q(`SELECT id, nome, ie, uf, rntrc, tp_prop FROM proprietarios_veiculo WHERE doc_chave = ${DOC_CHAVE('$1')}`, [d.doc])).rows[0];
+  if (!ex) {
+    if (!d.nome) return { id: null, acao: 'nada', avisos: [...avisos, 'proprietário sem nome no XML — não criado'] };
+    if (!aplicar) return { id: null, acao: 'criar', avisos };
+    const r = await q(`INSERT INTO proprietarios_veiculo (documento, nome, ie, uf, rntrc, tp_prop) VALUES ($1,$2,$3,$4,$5,$6)
+                       ON CONFLICT (doc_chave) DO UPDATE SET documento = proprietarios_veiculo.documento RETURNING id`,
+      [docGravar, String(d.nome).slice(0, 120), d.ie || null, d.uf ? String(d.uf).slice(0, 2) : null, rntrc, d.tp]);
+    return { id: r.rows[0].id, acao: 'criar', avisos };
+  }
+  const vazio = (x: any) => x == null || String(x).trim() === '';
+  const completa: Record<string, any> = {};
+  if (vazio(ex.ie) && d.ie) completa.ie = d.ie;
+  if (vazio(ex.uf) && d.uf) completa.uf = String(d.uf).slice(0, 2);
+  if (vazio(ex.rntrc) && rntrc) completa.rntrc = rntrc;
+  if (ex.tp_prop == null && d.tp != null) completa.tp_prop = d.tp;
+  if (aplicar) {
+    for (const [k, val] of Object.entries(completa)) {
+      await q(`UPDATE proprietarios_veiculo SET ${k} = $1, atualizado_em = now() WHERE id = $2 AND (${k} IS NULL ${k === 'tp_prop' ? '' : `OR trim(${k}::text) = ''`})`, [val, ex.id]);
+    }
+  }
+  return { id: ex.id, acao: Object.keys(completa).length ? 'completar' : 'nada', avisos };
+}
+
 interface VeicPlano { placa: string; campos: Record<string, any>; mdfes: number; ultimo: string; avisos: string[] }
 
 /** Junta o que os XMLs dizem de cada placa: o MDF-e MAIS RECENTE manda; os mais antigos só completam o que faltou. */
@@ -51,7 +86,8 @@ export async function importarXmlMdfeCtrl(req: Request, res: Response, next: Nex
     if (!xmls.length) { res.status(400).json({ success: false, message: 'Envie ao menos um XML de MDF-e.' }); return; }
     const aplicar = b.aplicar === true;
     const db = req.db!;
-    const cnpj = dig((await db.query(`SELECT cnpj FROM config_emitente WHERE singleton = true LIMIT 1`)).rows[0]?.cnpj);
+    const emit = (await db.query(`SELECT cnpj, razao_social, inscricao_estadual, uf FROM config_emitente WHERE singleton = true LIMIT 1`)).rows[0] || {};
+    const cnpj = dig(emit.cnpj);
     if (cnpj.length !== 14) { res.status(400).json({ success: false, message: 'Configure o CNPJ do emitente (Configurações) antes de importar.' }); return; }
 
     const ignorados: { nome: string; motivo: string }[] = [];
@@ -69,20 +105,36 @@ export async function importarXmlMdfeCtrl(req: Request, res: Response, next: Nex
     const executar = async (q: (sql: string, p?: any[]) => Promise<any>) => {
       const veiculos: any[] = []; const motoristas: any[] = [];
       for (const v of veics) {
-        const cad = (await q(`SELECT id, ${COLS_VEIC.join(', ')} FROM veiculos WHERE ${PLACA_NORM} = $1 ORDER BY ativo DESC, criado_em LIMIT 1`, [v.placa])).rows[0] || null;
+        // Lê da view: os campos do dono já vêm do cadastro de proprietários (27/11).
+        const cad = (await q(`SELECT id, proprietario_id, ${COLS_VEIC.join(', ')} FROM veiculos_com_dono WHERE ${PLACA_NORM} = $1 ORDER BY ativo DESC, criado_em LIMIT 1`, [v.placa])).rows[0] || null;
         const { preencher, divergencias } = compararCampos(v.campos, cad, cnpj);
-        const acao = !cad ? 'criar' : (Object.keys(preencher).length ? 'completar' : 'nada');
-        if (aplicar && acao === 'criar') {
-          const cols = ['placa', ...Object.keys(preencher)];
-          await q(`INSERT INTO veiculos (${cols.join(', ')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(', ')})`, [v.placa, ...Object.values(preencher)]);
-        } else if (aplicar && acao === 'completar') {
-          const ks = Object.keys(preencher);
-          // WHERE repete "ainda vazio" campo a campo — se alguém preencheu entre a prévia e a gravação, não é sobrescrito.
-          for (const k of ks) {
-            await q(`UPDATE veiculos SET ${k} = $1 WHERE id = $2 AND (${k} IS NULL OR trim(${k}::text) = '' ${['tipo_carroceria', 'tipo_rodado', 'proprietario_tipo'].includes(k) ? `OR trim(${k}::text) = '0'` : ''})`, [preencher[k], cad.id]);
+        // Dados do DONO vão para proprietarios_veiculo; os do VEÍCULO, para veiculos.
+        const doVeiculo = Object.fromEntries(Object.entries(preencher).filter(([k]) => !CAMPOS_DONO.has(k)));
+        // Dono que o XML afirma: o <prop>; sem <prop>, o próprio emitente (regra 740/745: veículo dele).
+        const donoXml = v.campos.proprietario_cpf_cnpj
+          ? { doc: String(v.campos.proprietario_cpf_cnpj), nome: v.campos.proprietario_nome, ie: v.campos.proprietario_ie, uf: v.campos.proprietario_uf,
+              rntrc: v.campos.proprietario_rntrc, tp: TP_DO_TIPO[String(v.campos.proprietario_tipo)] ?? null }
+          : (v.campos.proprio === true ? { doc: cnpj, nome: emit.razao_social, ie: emit.inscricao_estadual, uf: emit.uf, rntrc: null, tp: null } : null);
+        const vincular = !!donoXml && !cad?.proprietario_id && !(cad && dig(cad.proprietario_cpf_cnpj) && dig(cad.proprietario_cpf_cnpj) !== dig(donoXml.doc));
+        const mudaDono = donoXml ? await planejarDono(q, donoXml, false) : null;
+        const temAlgo = Object.keys(doVeiculo).length > 0 || vincular || (mudaDono && mudaDono.acao !== 'nada');
+        const acao = !cad ? 'criar' : (temAlgo ? 'completar' : 'nada');
+        if (aplicar && acao !== 'nada') {
+          const donoId = donoXml ? (await planejarDono(q, donoXml, true))?.id ?? null : null;
+          if (acao === 'criar') {
+            const campos: Record<string, any> = { ...doVeiculo, ...(donoId ? { proprietario_id: donoId } : {}) };
+            const cols = ['placa', ...Object.keys(campos)];
+            await q(`INSERT INTO veiculos (${cols.join(', ')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(', ')})`, [v.placa, ...Object.values(campos)]);
+          } else {
+            // WHERE repete "ainda vazio" campo a campo — se alguém preencheu entre a prévia e a gravação, não é sobrescrito.
+            for (const k of Object.keys(doVeiculo)) {
+              await q(`UPDATE veiculos SET ${k} = $1 WHERE id = $2 AND (${k} IS NULL OR trim(${k}::text) = '' ${['tipo_carroceria', 'tipo_rodado'].includes(k) ? `OR trim(${k}::text) = '0'` : ''})`, [doVeiculo[k], cad.id]);
+            }
+            if (vincular && donoId) await q(`UPDATE veiculos SET proprietario_id = $1 WHERE id = $2 AND proprietario_id IS NULL`, [donoId, cad.id]);
           }
         }
-        veiculos.push({ placa: v.placa, acao, campos: preencher, divergencias, avisos: v.avisos, mdfes: v.mdfes, ultimo: v.ultimo });
+        veiculos.push({ placa: v.placa, acao, campos: preencher, divergencias, avisos: [...v.avisos, ...(mudaDono?.avisos || [])], mdfes: v.mdfes, ultimo: v.ultimo,
+          dono: mudaDono ? { doc: donoXml!.doc, acao: mudaDono.acao } : null });
       }
       for (const m of mots) {
         const cad = (await q(`SELECT id, nome FROM motoristas WHERE ${CPF_NORM} = $1 LIMIT 1`, [m.cpf])).rows[0];

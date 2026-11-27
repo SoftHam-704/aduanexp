@@ -140,12 +140,27 @@ const CAMPOS = ['TRIM(TRU_PLACA)', 'COALESCE(TRU_TIPO,\'\')', 'COALESCE(TRIM(TRU
     await c.query('UPDATE veiculos SET placa=$1, atualizado_em=now() WHERE id=$2', [r.para, r.id]);
   }
   let ins = 0;
+  // 27/11/2026 — o dono virou cadastro PRÓPRIO (proprietarios_veiculo). Veículo novo do Delphi: acha o dono pelo
+  // documento sem pontuação (doc_chave) ou cria só com documento + nome (o resto se completa na tela/importação de
+  // XML), e grava o VÍNCULO. As colunas antigas continuam preenchidas (inofensivo; saem na Fase 5 da proposta).
+  const temDono = (await c.query("SELECT to_regclass(format('%I.proprietarios_veiculo', current_schema())) IS NOT NULL AS ok")).rows[0].ok;
   for (const v of inserir) {
+    let donoId = null;
+    const docK = String(v.proprietario_cpf_cnpj || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+    if (temDono && docK && String(v.proprietario_nome || '').trim()) {
+      const dig = docK.replace(/\D/g, '');
+      const docGravar = /^\d+$/.test(docK) && (dig.length === 11 || dig.length === 14)
+        ? dig : String(v.proprietario_cpf_cnpj).trim().toUpperCase().replace(/\s+/g, '');
+      donoId = (await c.query(
+        'INSERT INTO proprietarios_veiculo (documento, nome) VALUES ($1,$2) ' +
+        'ON CONFLICT (doc_chave) DO UPDATE SET documento = proprietarios_veiculo.documento RETURNING id',
+        [docGravar, String(v.proprietario_nome).trim().slice(0, 120)])).rows[0].id;
+    }
     await c.query(
       'INSERT INTO veiculos (placa, tipo, uf, marca, ano, renavam, descricao, ' +
-      '                      proprietario_nome, proprietario_cpf_cnpj, ativo) ' +
-      'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,true)',
-      [v.placa, v.tipo, v.uf, v.marca, v.ano, v.renavam, v.descricao, v.proprietario_nome, v.proprietario_cpf_cnpj]);
+      '                      proprietario_nome, proprietario_cpf_cnpj, ativo' + (temDono ? ', proprietario_id' : '') + ') ' +
+      'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,true' + (temDono ? ',$10' : '') + ')',
+      [v.placa, v.tipo, v.uf, v.marca, v.ano, v.renavam, v.descricao, v.proprietario_nome, v.proprietario_cpf_cnpj, ...(temDono ? [donoId] : [])]);
     ins++;
   }
   // ── COMPOSICAO: reboque e semi-reboque (02/09/2026) ──────────────────────────────────────

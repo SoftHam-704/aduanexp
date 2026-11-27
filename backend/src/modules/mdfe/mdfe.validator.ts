@@ -115,17 +115,17 @@ export function validarMdfe(input: MdfeInput): MdfeErro[] {
     // Proprietário: vazio não pode virar "é da empresa" por omissão (regras 740/745).
     const doc = so(v?.proprietario_doc);
     if (!doc) {
-      e.push({ campo: 'veiculo_id', mensagem: `Veículo ${placa}: sem proprietário cadastrado. Se for da própria empresa, informe o CNPJ dela; se for de terceiro, o CPF/CNPJ do dono (rejeições 740/745).` });
+      e.push({ campo: 'veiculo_id', mensagem: `Veículo ${placa}: sem proprietário vinculado. Em Cadastros → Veículos, escolha o proprietário (Cadastros → Proprietários) — se for da própria empresa, o proprietário é ela mesma (rejeições 740/745).` });
     } else if (doc !== cnpjEmit) {
       if (doc.length !== 11 && doc.length !== 14) {
         e.push({ campo: 'veiculo_id', mensagem: `Veículo ${placa}: proprietário (${v?.proprietario_nome || '—'}) com documento de ${doc.length} dígitos. O MDF-e aceita só CPF ou CNPJ no grupo do proprietário — veículo com dono estrangeiro não pode ser manifestado no trecho brasileiro.` });
       } else if (!docValido(doc)) {
         e.push({ campo: 'veiculo_id', mensagem: `Veículo ${placa}: CPF/CNPJ do proprietário ${v?.proprietario_doc} é inválido (dígito verificador).` });
       }
-      if (!so(v?.proprietario_rntrc)) e.push({ campo: 'veiculo_id', mensagem: `Veículo ${placa} é de terceiro (${v?.proprietario_nome || '—'}): falta o RNTRC do proprietário — Cadastros → Veículos.` });
+      if (!so(v?.proprietario_rntrc)) e.push({ campo: 'veiculo_id', mensagem: `Veículo ${placa} é de terceiro (${v?.proprietario_nome || '—'}): falta o RNTRC do proprietário — Cadastros → Proprietários (vale para todos os veículos dele).` });
       else if (so(v?.proprietario_rntrc).length !== 8) e.push({ campo: 'veiculo_id', mensagem: `Veículo ${placa}: RNTRC do proprietário deve ter 8 dígitos (tem ${so(v?.proprietario_rntrc).length}).` });
-      if (tpProp(v?.proprietario_tipo) === null) e.push({ campo: 'veiculo_id', mensagem: `Veículo ${placa}: tipo do proprietário "${v?.proprietario_tipo || '—'}" não diz se é TAC agregado, TAC independente ou empresa/outros — corrija em Cadastros → Veículos (o MDF-e exige).` });
-      if (!String(v?.proprietario_nome || '').trim()) e.push({ campo: 'veiculo_id', mensagem: `Veículo ${placa} é de terceiro: falta o nome do proprietário — Cadastros → Veículos.` });
+      if (tpProp(v?.proprietario_tipo) === null) e.push({ campo: 'veiculo_id', mensagem: `Veículo ${placa}: tipo do proprietário "${v?.proprietario_tipo || '—'}" não diz se é TAC agregado, TAC independente ou empresa/outros — corrija em Cadastros → Proprietários (o MDF-e exige).` });
+      if (!String(v?.proprietario_nome || '').trim()) e.push({ campo: 'veiculo_id', mensagem: `Veículo ${placa} é de terceiro: falta o nome do proprietário — Cadastros → Proprietários.` });
     }
   };
   if (veiculo?.placa) checarVeiculo(veiculo, 'tração');

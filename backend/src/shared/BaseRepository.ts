@@ -5,6 +5,9 @@ export interface RepoOpts {
   searchCols?: string[];
   orderBy?: string;
   limit?: number;
+  /** Fonte de LEITURA (list/getById) diferente da tabela de gravação — ex.: a view `veiculos_com_dono`
+   *  (27/11/2026), que resolve o proprietário pelo cadastro próprio. Gravação continua em `table`. */
+  readFrom?: string;
 }
 
 /**
@@ -20,6 +23,7 @@ export class BaseRepository {
   ) {}
 
   protected get pk() { return this.opts.pk || 'id'; }
+  protected get leitura() { return this.opts.readFrom || this.table; }
 
   async list(db: TenantDB, search?: string): Promise<any[]> {
     const params: any[] = [];
@@ -40,7 +44,7 @@ export class BaseRepository {
     //   2. quando o corte ACONTECE, o log grita. Lista truncada em silêncio é pior que erro:
     //      o erro trava e alguém investiga; o silêncio devolve resposta errada com confiança.
     const teto = this.opts.limit || 5000;
-    const r = await db.query(`SELECT * FROM ${this.table}${where}${order} LIMIT ${teto + 1}`, params);
+    const r = await db.query(`SELECT * FROM ${this.leitura}${where}${order} LIMIT ${teto + 1}`, params);
     if (r.rows.length > teto) {
       console.warn(`⚠️ [BaseRepository] ${this.table}: mais de ${teto} registros — a lista foi CORTADA. `
         + `Aumente opts.limit deste módulo ou implemente paginação antes que o operador escolha `
@@ -51,7 +55,7 @@ export class BaseRepository {
   }
 
   async getById(db: TenantDB, id: string): Promise<any | null> {
-    const r = await db.query(`SELECT * FROM ${this.table} WHERE ${this.pk} = $1`, [id]);
+    const r = await db.query(`SELECT * FROM ${this.leitura} WHERE ${this.pk} = $1`, [id]);
     return r.rows[0] || null;
   }
 
