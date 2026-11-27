@@ -13,9 +13,10 @@
 -- o último MDF-e do sistema antigo da Rio Aquidaban (nº 149 série 1) trazia seguradora,
 -- responsável "TOMADOR SERVIÇO", CIOT, averbação e cavalo + 1 reboque.
 --
---   1) mdfe            + municipio_descarga_id, grupo seg (seg_*), contratante_*, ciot/ciot_doc
+--   1) mdfe            + municipio_descarga_id, grupo seg (seg_*), contratante_*, ciot/ciot_doc,
+--                        prodPred (tipo_carga, ncm_predominante, cep_carrega/cep_descarrega)
 --   2) mdfe_reboques   (até 3 veicReboque por manifesto, dados lidos do cadastro `veiculos`)
---   3) config_mdfe     (singleton: padrões do seguro e da descarga, para não redigitar)
+--   3) config_mdfe     (singleton: padrões do seguro, da descarga e do tpCarga, para não redigitar)
 --   4) veiculos        + capacidade_kg (capKG do veicReboque; a legada `capacidade` mistura 40/40000)
 --
 -- Regras de formato vêm do XSD MDF-e 3.00 (infSeg, infANTT/infContratante, infCIOT, veicReboque).
@@ -54,6 +55,18 @@ ALTER TABLE mdfe ADD COLUMN IF NOT EXISTS contratante_doc  varchar(14);
 ALTER TABLE mdfe ADD COLUMN IF NOT EXISTS ciot             varchar(12);
 ALTER TABLE mdfe ADD COLUMN IF NOT EXISTS ciot_doc         varchar(14);
 
+-- Grupo prodPred (produto predominante): tpCarga, NCM e infLotacao (CEPs; só com 1 documento).
+-- xProd já existe: mdfe.produto_predominante.
+ALTER TABLE mdfe ADD COLUMN IF NOT EXISTS tipo_carga        varchar(2);
+ALTER TABLE mdfe ADD COLUMN IF NOT EXISTS ncm_predominante  varchar(8);
+ALTER TABLE mdfe ADD COLUMN IF NOT EXISTS cep_carrega       varchar(8);
+ALTER TABLE mdfe ADD COLUMN IF NOT EXISTS cep_descarrega    varchar(8);
+
+COMMENT ON COLUMN mdfe.tipo_carga IS 'prodPred/tpCarga: 01 Granel solido, 02 Granel liquido, 03 Frigorificada, 04 Conteinerizada, 05 Carga geral, 06 Neogranel, 07..11 Perigosa (granel solido, granel liquido, frigorificada, conteinerizada, carga geral), 12 Granel pressurizada (Res. ANTT 5.849/2019). NULL = config_mdfe.tipo_carga_padrao.';
+COMMENT ON COLUMN mdfe.ncm_predominante IS 'prodPred/NCM do produto predominante (2 a 8 digitos).';
+COMMENT ON COLUMN mdfe.cep_carrega    IS 'prodPred/infLotacao/infLocalCarrega/CEP (8 digitos). So vai no XML quando o MDF-e tem 1 documento.';
+COMMENT ON COLUMN mdfe.cep_descarrega IS 'prodPred/infLotacao/infLocalDescarrega/CEP (8 digitos). So vai no XML quando o MDF-e tem 1 documento.';
+
 COMMENT ON COLUMN mdfe.municipio_descarga_id IS 'Municipio de descarregamento padrao do manifesto (infMunDescarga). Documento sem municipio proprio herda este. NULL = app recusa emitir (nunca copiar o de carga).';
 COMMENT ON COLUMN mdfe.seg_resp       IS 'infSeg/infResp/respSeg: 1 = emitente do MDF-e, 2 = contratante do servico de transporte.';
 COMMENT ON COLUMN mdfe.seg_resp_doc   IS 'CPF (11) ou CNPJ (14) do responsavel pelo seguro, so digitos. Obrigatorio no XML quando seg_resp = 2.';
@@ -76,6 +89,24 @@ COMMENT ON COLUMN veiculos.capacidade_kg IS 'Capacidade de CARGA em QUILOS (MDF-
 -- ----------------------------------------------------------------------------
 -- CHECKs e FKs das colunas novas (nomeadas; guardadas por pg_constraint → idempotente)
 -- ----------------------------------------------------------------------------
+-- Autocorreção: um rascunho desta migration (só no softhamdev) criou o CHECK de tpCarga
+-- com 01..11; a tabela oficial vai até 12 (Granel pressurizada). Se a versão antiga existir,
+-- remove-se SÓ a constraint (nenhum dado) para o bloco abaixo recriá-la certa.
+DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN SELECT * FROM (VALUES ('mdfe', 'chk_mdfe_tipo_carga'),
+                                 ('config_mdfe', 'chk_config_mdfe_tipo_carga_padrao')) v(tab, con)
+  LOOP
+    IF to_regclass(r.tab) IS NOT NULL AND EXISTS (
+         SELECT 1 FROM pg_constraint
+          WHERE conname = r.con AND conrelid = r.tab::regclass
+            AND pg_get_constraintdef(oid) NOT LIKE '%''12''%') THEN
+      EXECUTE format('ALTER TABLE %I DROP CONSTRAINT %I', r.tab, r.con);
+    END IF;
+  END LOOP;
+END $$;
+
 DO $$
 DECLARE r record;
 BEGIN
@@ -108,6 +139,14 @@ BEGIN
        $c$CHECK (ciot IS NULL OR ciot ~ '^[0-9]{12}$')$c$),
     ('mdfe', 'chk_mdfe_ciot_doc',
        $c$CHECK (ciot_doc IS NULL OR ciot_doc ~ '^([0-9]{11}|[0-9]{14})$')$c$),
+    ('mdfe', 'chk_mdfe_tipo_carga',
+       $c$CHECK (tipo_carga IS NULL OR tipo_carga IN ('01','02','03','04','05','06','07','08','09','10','11','12'))$c$),
+    ('mdfe', 'chk_mdfe_ncm_predominante',
+       $c$CHECK (ncm_predominante IS NULL OR ncm_predominante ~ '^[0-9]{2,8}$')$c$),
+    ('mdfe', 'chk_mdfe_cep_carrega',
+       $c$CHECK (cep_carrega IS NULL OR cep_carrega ~ '^[0-9]{8}$')$c$),
+    ('mdfe', 'chk_mdfe_cep_descarrega',
+       $c$CHECK (cep_descarrega IS NULL OR cep_descarrega ~ '^[0-9]{8}$')$c$),
     ('veiculos', 'chk_veiculos_capacidade_kg',
        $c$CHECK (capacidade_kg IS NULL OR capacidade_kg BETWEEN 500 AND 999999999)$c$)
   ) v(tab, con, def)
@@ -165,6 +204,17 @@ CREATE TABLE IF NOT EXISTS config_mdfe (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS unq_config_mdfe_singleton ON config_mdfe (singleton);
 CREATE INDEX IF NOT EXISTS idx_config_mdfe_mun_descarga ON config_mdfe (municipio_descarga_padrao_id);
+-- tpCarga padrão (acréscimo da revisão): ADD COLUMN para alcançar também quem já criou a tabela.
+ALTER TABLE config_mdfe ADD COLUMN IF NOT EXISTS tipo_carga_padrao varchar(2);
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                  WHERE conname = 'chk_config_mdfe_tipo_carga_padrao' AND conrelid = 'config_mdfe'::regclass) THEN
+    ALTER TABLE config_mdfe ADD CONSTRAINT chk_config_mdfe_tipo_carga_padrao
+      CHECK (tipo_carga_padrao IS NULL OR tipo_carga_padrao IN ('01','02','03','04','05','06','07','08','09','10','11','12'));
+  END IF;
+END $$;
+COMMENT ON COLUMN config_mdfe.tipo_carga_padrao IS 'tpCarga padrao do tenant (mesma tabela de mdfe.tipo_carga). NULL = nao configurado.';
 INSERT INTO config_mdfe (singleton) SELECT true WHERE NOT EXISTS (SELECT 1 FROM config_mdfe);
 COMMENT ON TABLE config_mdfe IS 'Padroes do MDF-e do tenant (seguro da carga e municipio de descarga). Copiados para o manifesto novo; NULL = nao configurado (o app recusa emitir em vez de inventar).';
 
