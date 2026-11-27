@@ -49,6 +49,7 @@ import { TransportadorasPage } from '@/modules/cadastros/transportadoras/Transpo
 import { MotoristasPage } from '@/modules/cadastros/motoristas/MotoristasPage';
 import { VeiculosPage } from '@/modules/cadastros/veiculos/VeiculosPage';
 import { ProprietariosPage } from '@/modules/cadastros/proprietarios/ProprietariosPage';
+import { RevisaoProprietariosPage } from '@/modules/cadastros/proprietarios/RevisaoProprietariosPage';
 import { UsuariosPage } from '@/modules/cadastros/usuarios/UsuariosPage';
 
 const cap = (s = '') => s.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
@@ -91,6 +92,7 @@ function AppShell() {
           <Route path="/cadastros/motoristas" element={<MotoristasPage />} />
           <Route path="/cadastros/veiculos" element={<VeiculosPage />} />
           <Route path="/cadastros/proprietarios" element={<ProprietariosPage />} />
+          <Route path="/cadastros/proprietarios/revisao" element={<RevisaoProprietariosPage />} />
           <Route path="/cadastros/usuarios" element={<UsuariosPage />} />
           <Route path="/utilitarios/config" element={<ConfiguracoesPage />} />
           <Route path="/financeiro" element={<FinanceiroHubPage />} />

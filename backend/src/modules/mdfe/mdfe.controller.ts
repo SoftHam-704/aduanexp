@@ -19,6 +19,7 @@ import {
 import { buildMdfePayload, MdfeInput, MdfePayloadError, normalizarCiot } from './mdfe-payload';
 import { enviar as enviarEmail, erroAmigavel } from '../email/email.service';
 import { validarMdfe, cpfValido, chaveValida } from './mdfe.validator';
+import { autorDe, type Autor } from '../../shared/utils/autor';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -82,13 +83,6 @@ function recortar(body: Record<string, any>, cols: string[]): { cols: string[]; 
   return { cols: presentes, vals: presentes.map((k) => norm(body[k])) };
 }
 
-/** Quem fez (27/11, benchmark SimplesCTe — timeline "por Fulano"). Id + nome NO MOMENTO do ato: o cadastro de usuários
- *  faz DELETE físico, e o nome gravado no evento sobrevive a isso. O JWT traz `userId` e `nome` (não `id`). */
-type Autor = { id: string | null; nome: string | null };
-function autorDe(req: Request): Autor {
-  const u: any = (req as any).user || {};
-  return { id: u.userId || null, nome: String(u.nome || u.username || '').trim().slice(0, 121) || null };
-}
 
 /** GET /api/mdfe — lista. */
 export async function listMdfe(req: Request, res: Response, next: NextFunction): Promise<void> {

@@ -4,6 +4,7 @@ import { authMiddleware } from '../../../middleware/auth';
 import { tenantMiddleware } from '../../../middleware/tenant';
 import { validate } from '../../../middleware/validate';
 import { proprietariosController as c } from './proprietarios.controller';
+import { listarRevisao, resolverRevisao } from './proprietarios-revisao.controller';
 
 const router = Router();
 
@@ -33,6 +34,8 @@ function normalizar(req: Request, _res: Response, next: NextFunction) {
 
 router.use(authMiddleware, tenantMiddleware);
 router.get('/', c.list);
+router.get('/revisao', listarRevisao);                 // antes de /:id — revisão dos proprietários (27/11)
+router.post('/:id/resolver', resolverRevisao);
 router.get('/:id', c.get);
 router.post('/', normalizar, validate(schema), c.create);
 router.put('/:id', normalizar, validate(schema), c.update);
