@@ -104,6 +104,40 @@ export async function micsDisponiveis(req: Request, res: Response, next: NextFun
   } catch (e) { next(e); }
 }
 
+/** GET /api/crt/sugeridos — "CRTs sugeridos" (28/11/2026): os MICs ativos que ainda não têm CRT, AGRUPADOS por
+ *  importador + transportadora + DIA do MIC. Na Colorado, 103 MICs em 31 CRTs: cada grupo (dia, importador,
+ *  transportadora) tem exatamente 1 CRT — nenhum CRT mistura dias, importadores ou transportadoras. Só LEITURA:
+ *  o CRT nasce no formulário normal (que preenche o resto pela sugestão), com a conferência de quem está na tela.
+ *  `outros_dias` avisa quando o mesmo importador + transportadora tem MICs soltos em OUTRO dia (o operador decide
+ *  se junta, em "Novo CRT"). */
+export async function sugeridos(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const rows = (await req.db!.query(`
+      SELECT m.id, m.numero, m.data, to_char(m.data,'DD/MM/YYYY') AS data_fmt, m.valor, m.peso_bruto,
+             m.cliente_id, c.razao_social AS cliente, m.transportadora_id, tr.nome AS transportadora,
+             (SELECT count(*) FROM mic_nfes_saida mn WHERE mn.mic_id = m.id)::int AS notas
+        FROM mic m
+        LEFT JOIN clientes c ON c.id = m.cliente_id
+        LEFT JOIN transportadoras tr ON tr.id = m.transportadora_id
+       WHERE m.ativo = true AND m.crt_id IS NULL
+       ORDER BY m.data, m.numero`)).rows;
+    const grupos = new Map<string, any>();
+    for (const r of rows) {
+      const dia = r.data ? new Date(r.data).toISOString().slice(0, 10) : 'sem-data';
+      const key = `${r.cliente_id || '-'}|${r.transportadora_id || '-'}|${dia}`;
+      let g = grupos.get(key);
+      if (!g) { g = { key, cliente: r.cliente || null, transportadora: r.transportadora || null, data: r.data_fmt || null, par: `${r.cliente_id || '-'}|${r.transportadora_id || '-'}`, mics: [], valor_total: 0, peso_total: 0, notas: 0, outros_dias: false }; grupos.set(key, g); }
+      g.mics.push({ id: r.id, numero: r.numero, valor: r.valor, peso_bruto: r.peso_bruto, notas: r.notas });
+      g.valor_total += Number(r.valor || 0); g.peso_total += Number(r.peso_bruto || 0); g.notas += r.notas;
+    }
+    const lista = [...grupos.values()];
+    const porPar = new Map<string, number>();
+    for (const g of lista) porPar.set(g.par, (porPar.get(g.par) || 0) + 1);
+    for (const g of lista) { g.outros_dias = (porPar.get(g.par) || 0) > 1; delete g.par; }
+    res.json({ success: true, data: lista });
+  } catch (e) { next(e); }
+}
+
 /** POST /api/crt/sugestao { mic_ids } — agrega os dados dos MICs selecionados p/ o CRT. */
 export async function sugestao(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
