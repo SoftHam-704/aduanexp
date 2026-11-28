@@ -304,6 +304,24 @@ function NovaDueModal({ onClose, onCreated, onLote }: { onClose: () => void; onC
   const corpo = (g: any) => (g.crt_id ? { crt_id: g.crt_id } : { nfe_saida_ids: g.nfes.map((n: any) => n.nfe_saida_id) });
   const rotulo = (g: any) => (g.crt_numero ? `CRT ${g.crt_numero}` : `NF-e ${g.nfes[0]?.nfe_numero ?? ''}`);
 
+  // João lança a DU-E ANTES do MIC/CRT (28/11/2026): as NF-e ainda não têm CRT e cada uma aparece como um grupo.
+  // "Juntar" cria UMA DU-E com todas as NF-e soltas marcadas (o servidor já valida país/moeda/processo único).
+  const soltasMarcadas = livres.filter((g) => sel.has(g.key) && !g.crt_id);
+  async function criarJunto() {
+    const ids = soltasMarcadas.flatMap((g) => g.nfes.map((n: any) => n.nfe_saida_id));
+    if (ids.length < 2) return;
+    setErr(''); setLote({ feitos: 0, total: 1, erros: [] });
+    try {
+      const r = await api.post('/due', { nfe_saida_ids: ids });
+      const avisos: string[] = r.data?.avisos || [];
+      if (avisos.length) { setErr(avisos.join(' · ')); setTimeout(() => onCreated(r.data.data.id), 4000); }
+      else onCreated(r.data.data.id);
+    } catch (e: any) {
+      setLote(null);
+      setErr(e?.response?.data?.message || 'Não foi possível juntar as NF-e em uma DU-E.');
+    }
+  }
+
   // Cria em SÉRIE, não em paralelo: cada POST reserva as NF-e (índices únicos de due_nfes são a rede de
   // segurança). Em série o erro de um CRT não derruba os outros — cada falha é reportada com o CRT.
   async function criarLote() {
@@ -391,10 +409,18 @@ function NovaDueModal({ onClose, onCreated, onLote }: { onClose: () => void; onC
                 Criando {lote.feitos}/{lote.total}…{lote.erros.length ? ` · ${lote.erros.length} com erro` : ''}
               </span>
             ) : (
+              <span style={{ display: 'inline-flex', gap: 8 }}>
+              {soltasMarcadas.length >= 2 && (
+                <button onClick={criarJunto} className="id-btn id-btn--sec"
+                  title="Cria uma única DU-E com todas as NF-e sem CRT que estão marcadas (mesmo país e moeda)">
+                  Juntar {soltasMarcadas.length} NF-e em 1 DU-E
+                </button>
+              )}
               <button onClick={criarLote} disabled={!sel.size} className="id-btn id-btn--acao">
                 <Ico d={I.plus} size={14} />
                 Criar {sel.size || ''} DU-E{sel.size === 1 ? '' : 's'}
               </button>
+              </span>
             )}
           </div>
         )}
