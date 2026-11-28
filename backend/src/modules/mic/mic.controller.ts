@@ -123,6 +123,39 @@ export async function nfesDisponiveis(req: Request, res: Response, next: NextFun
   } catch (e) { next(e); }
 }
 
+/** GET /api/mic/sugeridos — "MICs sugeridos" (28/11/2026): as NF-es de exportação AUTORIZADAS que ainda não têm MIC,
+ *  AGRUPADAS pelo veículo (cavalo) do processo — MIC = 1 caminhão. Só LEITURA; o MIC nasce no formulário normal
+ *  (que preenche o resto pela sugestão), com a conferência de quem está na tela. Na Colorado 101 dos 104 MICs
+ *  têm exatamente 1 veículo entre as notas, então o agrupamento por cavalo acerta a regra. NF-e cujo processo não
+ *  tem veículo vai para o grupo "sem veículo" (o operador escolhe). Mesmo critério de `nfesDisponiveis`. */
+export async function sugeridos(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const rows = (await req.db!.query(`
+      SELECT ns.id AS nfe_saida_id, ns.numero AS nfe_numero, p.numero AS processo, p.total_nota AS valor,
+             to_char(ns.criado_em,'DD/MM/YYYY') AS data, p.veiculo_id, v.placa, mo.nome AS motorista,
+             c.razao_social AS cliente
+        FROM nfes_saida ns
+        JOIN processos p ON p.id = ns.processo_id
+        LEFT JOIN veiculos v ON v.id = p.veiculo_id
+        LEFT JOIN motoristas mo ON mo.id = v.motorista_id
+        LEFT JOIN clientes c ON c.id = p.cliente_id
+       WHERE ns.tipo = 'EXPORTACAO' AND ns.status = 'AUTORIZADA'
+         AND NOT EXISTS (SELECT 1 FROM mic_nfes_saida mn WHERE mn.nfe_saida_id = ns.id)
+       ORDER BY ns.numero`)).rows;
+    const grupos = new Map<string, any>();
+    for (const r of rows) {
+      const key = r.veiculo_id || 'sem-veiculo';
+      let g = grupos.get(key);
+      if (!g) { g = { key, veiculo_id: r.veiculo_id || null, placa: r.placa || null, motorista: r.motorista || null, nfes: [], valor_total: 0 }; grupos.set(key, g); }
+      g.nfes.push({ nfe_saida_id: r.nfe_saida_id, nfe_numero: r.nfe_numero, processo: r.processo, valor: r.valor, data: r.data, cliente: r.cliente });
+      g.valor_total += Number(r.valor || 0);
+    }
+    // grupos com veículo primeiro (pela 1ª NF-e); "sem veículo" por último
+    const lista = [...grupos.values()].sort((x, y) => (x.veiculo_id ? 0 : 1) - (y.veiculo_id ? 0 : 1) || Number(x.nfes[0].nfe_numero) - Number(y.nfes[0].nfe_numero));
+    res.json({ success: true, data: lista });
+  } catch (e) { next(e); }
+}
+
 /** POST /api/mic/sugestao { nfe_ids } — auto-preenche campos do MIC a partir das notas
  *  selecionadas (remetente=exportadora, cliente, valor, pesos, volumes, "NF Nº X a Y", DU-E, destino). */
 export async function sugestao(req: Request, res: Response, next: NextFunction): Promise<void> {

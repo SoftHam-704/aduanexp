@@ -158,6 +158,45 @@ function MicPortalModal({ mic, onClose }: { mic: { id: string; numero: string };
   );
 }
 
+// 28/11/2026 — "MICs sugeridos": as NF-e autorizadas ainda sem MIC, já AGRUPADAS por caminhão (veículo do
+// processo). "Montar MIC" abre o formulário normal com as notas marcadas e tudo preenchido pela sugestão —
+// quem está na tela só confere e salva. Nada é criado sem a conferência.
+function MicSugeridosModal({ grupos, carregando, onMontar, onClose }: { grupos: any[]; carregando: boolean; onMontar: (g: any) => void; onClose: () => void }) {
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgb(0 8 9 / .62)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()} role="dialog" aria-label="MICs sugeridos" style={{ width: 640, maxWidth: '100%', maxHeight: '84vh', background: G.panelSolid || '#0b2a30', border: `1px solid ${G.border}`, borderRadius: 14, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+        <div style={{ padding: '18px 22px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flex: 'none' }}>
+          <div>
+            <div style={{ fontSize: 18, fontWeight: 700, color: '#fff' }}>MICs sugeridos</div>
+            <div style={{ fontSize: 12.5, color: G.muted, marginTop: 3 }}>NF-es autorizadas ainda sem MIC, agrupadas pelo caminhão do processo. “Montar MIC” abre o formulário já preenchido — você só confere e salva.</div>
+          </div>
+          <button onClick={onClose} aria-label="Fechar" style={{ background: 'none', border: 'none', color: G.muted, cursor: 'pointer', padding: 4 }}><Ico d={I.x} size={16} /></button>
+        </div>
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', borderTop: `1px solid ${G.border}` }}>
+          {carregando && <div style={{ padding: 24, textAlign: 'center', color: G.muted, fontSize: 13 }}>Carregando…</div>}
+          {!carregando && grupos.length === 0 && <div style={{ padding: 24, textAlign: 'center', color: G.green, fontSize: 13 }}>✓ Nenhuma NF-e autorizada esperando MIC.</div>}
+          {grupos.map((g) => (
+            <div key={g.key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '12px 22px', borderBottom: `1px solid ${G.border}` }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 700, color: '#fff', fontFamily: mono }}>
+                  {g.veiculo_id ? `Cavalo ${g.placa || '—'}` : 'Sem veículo no processo'}
+                  <span style={{ color: G.muted, fontWeight: 600 }}> · {g.nfes.length} NF-e</span>
+                  <span style={{ color: G.muted, fontWeight: 400 }}> · {fmtBRL(g.valor_total)}</span>
+                </div>
+                <div style={{ fontSize: 12, color: G.muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {g.motorista ? `${g.motorista} · ` : ''}NF-e {g.nfes.map((n: any) => n.nfe_numero).join(', ')}
+                </div>
+                {!g.veiculo_id && <div style={{ fontSize: 12, color: G.mustard }}>Escolha o caminhão no formulário.</div>}
+              </div>
+              <button onClick={() => onMontar(g)} style={{ ...btnPri, flex: 'none', height: 34, background: G.mustard, color: '#1E2D3D' }}>Montar MIC</button>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function MicPage() {
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -168,9 +207,13 @@ export function MicPage() {
   // marcação precisa SOBREVIVER ao clique em Imprimir/Editar (senão ele perde a posição ao
   // voltar do modal). Guardado fora do DataGrid, só troca quando outra linha é clicada.
   const [selId, setSelId] = useState<string | null>(null);
+  const [sug, setSug] = useState<any[]>([]); const [sugCarregando, setSugCarregando] = useState(true); const [sugAberto, setSugAberto] = useState(false);
   const [refs, setRefs] = useState<{ transportadoras: any[]; clientes: any[]; veiculos: any[]; motoristas: any[]; moedas: any[] }>({ transportadoras: [], clientes: [], veiculos: [], motoristas: [], moedas: [] });
 
-  function load() { setLoading(true); api.get('/mic').then((r) => setRows(r.data.data || [])).catch(() => setRows([])).finally(() => setLoading(false)); }
+  function load() {
+    setLoading(true); api.get('/mic').then((r) => setRows(r.data.data || [])).catch(() => setRows([])).finally(() => setLoading(false));
+    setSugCarregando(true); api.get('/mic/sugeridos').then((r) => setSug(r.data.data || [])).catch(() => setSug([])).finally(() => setSugCarregando(false));
+  }
   useEffect(() => { load(); }, []);
   useEffect(() => {
     if (!editing) return;
@@ -187,6 +230,13 @@ export function MicPage() {
     const prox = await api.get('/mic/proximo-numero').then((r) => r.data.data.proximo).catch(() => '');
     setEditing({ numero: prox, data: new Date().toISOString().slice(0, 10), transito_aduaneiro: false, _nfe_ids: [], _veiculos: {}, _motoristas: {} });
   }
+  async function montarSugerido(g: any) {
+    const prox = await api.get('/mic/proximo-numero').then((r) => r.data.data.proximo).catch(() => '');
+    setSugAberto(false);
+    // _auto: o formulário roda o "Preencher" sozinho; _voltar: depois de salvar/fechar, volta à lista de sugeridos.
+    setEditing({ numero: prox, data: new Date().toISOString().slice(0, 10), transito_aduaneiro: false,
+      _nfe_ids: g.nfes.map((n: any) => n.nfe_saida_id), _veiculos: {}, _motoristas: {}, _auto: true, _voltar: true });
+  }
   async function editar(id: string) {
     const m = await api.get(`/mic/${id}`).then((r) => r.data.data).catch(() => null);
     if (!m) return;
@@ -199,7 +249,9 @@ export function MicPage() {
     try { await api.delete(`/mic/${id}`); load(); } catch (e: any) { alert(e?.response?.data?.message || 'Erro'); }
   }
 
-  if (editing) return <MicForm editing={editing} refs={refs} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />;
+  if (editing) return <MicForm editing={editing} refs={refs}
+    onClose={() => { const v = editing._voltar; setEditing(null); if (v) setSugAberto(true); }}
+    onSaved={() => { const v = editing._voltar; setEditing(null); load(); if (v) setSugAberto(true); }} />;
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
@@ -214,7 +266,12 @@ export function MicPage() {
             <h1 style={{ margin: '2px 0 0', fontSize: 32, fontWeight: 600, lineHeight: 1.05, letterSpacing: '-.02em', color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Manifesto Internacional de Cargas (MIC)</h1>
             <p style={{ margin: '5px 0 0', fontSize: 13, color: 'rgba(255,255,255,.75)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Cada MIC = um caminhão · agrupa NF-es de exportação autorizadas</p>
           </div>
-          <button onClick={novo} style={{ ...btnPri, flex: 'none', height: 40, background: G.mustard, color: '#1E2D3D', boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Novo MIC</button>
+          <div style={{ display: 'flex', gap: 10, flex: 'none' }}>
+            <button onClick={() => setSugAberto(true)} title="NF-es autorizadas ainda sem MIC, já agrupadas por caminhão" style={{ ...btnPri, flex: 'none', height: 40, background: 'rgba(255,255,255,.1)', color: '#fff', border: '1px solid rgba(255,255,255,.28)' }}>
+              MICs sugeridos{sug.length ? ` (${sug.length})` : ''}
+            </button>
+            <button onClick={novo} style={{ ...btnPri, flex: 'none', height: 40, background: G.mustard, color: '#1E2D3D', boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Novo MIC</button>
+          </div>
         </div>
       </div>
       {/* 26/11/2026: largura inteira (sem teto de 1480 px), como a tela de Processos — o grid usa a área toda. */}
@@ -256,6 +313,7 @@ export function MicPage() {
       </div>
       {printDoc && <MicPrintModal doc={printDoc} onClose={() => setPrintDoc(null)} />}
       {noPortal && <MicPortalModal mic={noPortal} onClose={() => setNoPortal(null)} />}
+      {sugAberto && <MicSugeridosModal grupos={sug} carregando={sugCarregando} onMontar={montarSugerido} onClose={() => setSugAberto(false)} />}
     </div>
   );
 }
@@ -344,6 +402,9 @@ function MicForm({ editing, refs, onClose, onSaved }: { editing: any; refs: any;
       setMoto((o: any) => { const nx = { ...o }; s.motoristas.forEach((m: any) => { nx[m.papel] = { ...m }; }); return nx; });
     }
   }
+  // "Montar MIC" a partir dos sugeridos: as notas já vêm marcadas e o Preencher roda sozinho (uma vez).
+  const autoFeito = useRef(false);
+  useEffect(() => { if (editing._auto && !autoFeito.current) { autoFeito.current = true; preencher(); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   async function salvar() {
     if (!String(f.numero || '').trim()) { setErr('Informe o número do MIC.'); return; }
     if (sel.size === 0) { setErr('Selecione ao menos uma NF-e autorizada (a carga do caminhão).'); return; }
