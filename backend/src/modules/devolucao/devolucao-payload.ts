@@ -415,11 +415,20 @@ export function buildDevolucaoPayload(opts: {
       // nfe-export-payload.ts): sem alíquota, o subgrupo não é preenchido — só CST+cClassTrib.
       imposto.IBSCBS = { CST: opts.ibscbsDevolucao.cst, cClassTrib: opts.ibscbsDevolucao.cClassTrib };
     } else if (o.ibscbs) {
-      const gr = espelhaIbsCbs(o.ibscbs, f);
-      imposto.IBSCBS = gr;
-      const gg = gr.gIBSCBS;
-      ibsBCTot += gg.vBC; ibsUFTot += gg.gIBSUF.vIBSUF; ibsMunTot += gg.gIBSMun.vIBSMun;
-      ibsTot += gg.vIBS; cbsTot += gg.gCBS.vCBS;
+      // 🔴 30/11/2026 — Aquidaban, rejeição real: cStat 1021 «Grupo gIBSCBS informado
+      // indevidamente [nItem: 2]». A origem (CFOP 6920, CST 410 / cClassTrib 410999) trazia SÓ
+      // CST+cClassTrib — o subgrupo gIBSCBS é vedado nesse CST. O espelho antigo montava o
+      // gIBSCBS sempre, com zeros. Regra: o gIBSCBS só vai se a origem o tinha (vBC presente);
+      // sem ele, copia só o par CST/cClassTrib.
+      if (o.ibscbs.vBC === undefined) {
+        imposto.IBSCBS = { CST: o.ibscbs.CST, cClassTrib: o.ibscbs.cClassTrib };
+      } else {
+        const gr = espelhaIbsCbs(o.ibscbs, f);
+        imposto.IBSCBS = gr;
+        const gg = gr.gIBSCBS;
+        ibsBCTot += gg.vBC; ibsUFTot += gg.gIBSUF.vIBSUF; ibsMunTot += gg.gIBSMun.vIBSMun;
+        ibsTot += gg.vIBS; cbsTot += gg.gCBS.vCBS;
+      }
     }
 
     return {
