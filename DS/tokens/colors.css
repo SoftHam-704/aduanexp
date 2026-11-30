@@ -31,6 +31,7 @@
   --ae-surface:var(--ae-c-teal-700);
   --ae-panel:rgba(7,40,66,0.62);
   --ae-panel-solid:rgba(6,34,56,0.85);
+  --ae-head-solid:#062238; /* OPACO: cabeçalho/rodapé/ações presos do grid — as linhas rolam por baixo */
   --ae-glass:rgba(11,58,82,0.30);
   --ae-glass-border:rgba(126,206,216,0.20);
   --ae-input-bg:rgba(2,15,28,0.50);
@@ -72,6 +73,7 @@
   --ae-surface:#FFFFFF;
   --ae-panel:rgba(255,255,255,0.86);
   --ae-panel-solid:rgba(255,255,255,0.95);
+  --ae-head-solid:#FFFFFF;
   --ae-glass:rgba(255,255,255,0.55);
   --ae-glass-border:rgba(20,80,110,0.16);
   --ae-input-bg:rgba(244,247,250,0.92);
