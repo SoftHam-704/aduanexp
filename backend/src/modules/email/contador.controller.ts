@@ -118,12 +118,12 @@ export async function listarFornecedores(req: Request, res: Response, next: Next
     const db = req.db!;
     const habilitado = await temDestinoNoEnvio(db);
     const r = await db.query(`
-      SELECT DISTINCT f.id, f.nome, f.email
+      SELECT DISTINCT f.id, f.nome, f.cnpj, f.email
         FROM fornecedores f
         JOIN notas_entrada ne ON ne.fornecedor_id = f.id
         JOIN notas_entrada_itens nei ON nei.nota_entrada_id = ne.id
         JOIN consumo_entrada ce ON ce.nota_entrada_item_id = nei.id AND ce.origem = 'EXPORT'
-       ORDER BY f.nome`);
+       ORDER BY f.nome, f.cnpj`);
     res.json({ success: true, habilitado, data: r.rows });
   } catch (e) { next(e); }
 }
@@ -135,7 +135,7 @@ export async function listarHistorico(req: Request, res: Response, next: NextFun
     const comDestino = await temDestinoNoEnvio(db);
     const r = await db.query(`
       SELECT ec.id, ec.data_de, ec.data_ate, ec.qtd_notas, ec.nome_arquivo, ec.destinatario, ec.cc, ec.status, ec.erro,
-             ${comDestino ? `ec.destino_tipo, f.nome AS fornecedor_nome,` : `'CONTADOR'::text AS destino_tipo, NULL::text AS fornecedor_nome,`}
+             ${comDestino ? `ec.destino_tipo, f.nome AS fornecedor_nome, f.cnpj AS fornecedor_cnpj,` : `'CONTADOR'::text AS destino_tipo, NULL::text AS fornecedor_nome, NULL::text AS fornecedor_cnpj,`}
              to_char(ec.criado_em AT TIME ZONE 'America/Sao_Paulo','DD/MM/YYYY HH24:MI') AS enviado_em, ec.criado_em
         FROM envios_contador ec
         ${comDestino ? `LEFT JOIN fornecedores f ON f.id = ec.fornecedor_id` : ''}

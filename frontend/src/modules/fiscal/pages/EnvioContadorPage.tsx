@@ -31,6 +31,13 @@ const I = {
 const dISO = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const hojeISO = dISO(new Date());
 const inicioMesISO = dISO(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+// CNPJ/CPF com máscara (o cadastro guarda como veio): fornecedores com o MESMO nome só se distinguem por ele.
+const docBR = (v?: string | null) => {
+  const d = String(v || '').replace(/\D/g, '');
+  if (d.length === 14) return d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
+  if (d.length === 11) return d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
+  return d || 'sem CNPJ';
+};
 const dBR = (s?: string | null) => (s ? String(s).slice(0, 10).split('-').reverse().join('/') : '—');
 const inp: React.CSSProperties = { padding: '8px 10px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 13, background: G.input, color: G.text, outline: 'none' };
 const lbl: React.CSSProperties = { fontSize: 11, color: G.muted, fontWeight: 600, display: 'block', marginBottom: 4 };
@@ -108,7 +115,7 @@ export function EnvioContadorPage() {
     if (!sel.size) { setErr('Selecione ao menos um documento.'); return; }
     // Trava de conferência: mandar XML a um terceiro é irreversível (cliente e valores vão junto).
     const multi = pendentes.filter((n) => sel.has(n.key) && n.n_fornecedores > 1).length;
-    if (paraFornecedor && !window.confirm(`Enviar ${sel.size} nota(s) de exportação a ${fornecedor.nome} (${to.trim()})? O e-mail não pode ser desfeito.${multi ? `\n\n⚠ ${multi} nota(s) têm mercadoria de mais de um fornecedor: o XML completo, com itens e valores do outro, vai junto.` : ''}`)) return;
+    if (paraFornecedor && !window.confirm(`Enviar ${sel.size} nota(s) de exportação a ${fornecedor.nome} — ${docBR(fornecedor.cnpj)} (${to.trim()})? O e-mail não pode ser desfeito.${multi ? `\n\n⚠ ${multi} nota(s) têm mercadoria de mais de um fornecedor: o XML completo, com itens e valores do outro, vai junto.` : ''}`)) return;
     setEnviando(true); setErr(''); setMsg('');
     try {
       const { data } = await api.post('/email/contador', {
@@ -148,7 +155,7 @@ export function EnvioContadorPage() {
             <label style={{ minWidth: 260 }}><span style={lbl}>Fornecedor (envia só as notas com a mercadoria dele)</span>
               <select value={fornecedorId} onChange={(e) => setFornecedorId(e.target.value)} style={{ ...inp, width: '100%', boxSizing: 'border-box' }}>
                 <option value="">Todas as exportações — envio ao contador</option>
-                {fornecedores.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
+                {fornecedores.map((f) => <option key={f.id} value={f.id}>{f.nome} — {docBR(f.cnpj)}</option>)}
               </select>
             </label>
           )}
@@ -198,7 +205,7 @@ export function EnvioContadorPage() {
           {err && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 12 }}>{err}</div>}
           {msg && <div style={{ background: G.accentSoft, color: G.green, padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}><Ico d={I.check} size={14} color={G.green} /> {msg}</div>}
           <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 12, marginBottom: 12 }}>
-            <label><span style={lbl}>{paraFornecedor ? `E-mail de ${fornecedor.nome}` : 'E-mail do contador'}</span><input type="email" value={to} onChange={(e) => setTo(e.target.value)} placeholder={paraFornecedor ? 'sem e-mail no cadastro — digite aqui' : 'contador@escritorio.com.br'} style={{ ...inp, width: '100%', boxSizing: 'border-box' }} /></label>
+            <label><span style={lbl}>{paraFornecedor ? `E-mail de ${fornecedor.nome} (${docBR(fornecedor.cnpj)})` : 'E-mail do contador'}</span><input type="email" value={to} onChange={(e) => setTo(e.target.value)} placeholder={paraFornecedor ? 'sem e-mail no cadastro — digite aqui' : 'contador@escritorio.com.br'} style={{ ...inp, width: '100%', boxSizing: 'border-box' }} /></label>
             <label><span style={lbl}>Cópia (opcional)</span><input type="email" value={cc} onChange={(e) => setCc(e.target.value)} style={{ ...inp, width: '100%', boxSizing: 'border-box' }} /></label>
           </div>
           <label style={{ display: 'block', marginBottom: 14 }}><span style={lbl}>Mensagem (opcional)</span>
@@ -221,7 +228,7 @@ export function EnvioContadorPage() {
                 { key: 'enviado_em', label: 'Enviado em', width: 140, mono: true },
                 { key: 'periodo', label: 'Período', width: 150, render: (h: any) => `${dBR(h.data_de)} – ${dBR(h.data_ate)}` },
                 { key: 'qtd_notas', label: 'Notas', width: 70, align: 'right' },
-                { key: 'destinatario', label: 'Destinatário', render: (h: any) => h.destino_tipo === 'FORNECEDOR' ? `${h.fornecedor_nome || 'Fornecedor'} · ${h.destinatario}` : `Contador · ${h.destinatario}` },
+                { key: 'destinatario', label: 'Destinatário', render: (h: any) => h.destino_tipo === 'FORNECEDOR' ? `${h.fornecedor_nome || 'Fornecedor'} (${docBR(h.fornecedor_cnpj)}) · ${h.destinatario}` : `Contador · ${h.destinatario}` },
                 { key: 'status', label: 'Status', width: 90, render: (h: any) => <span style={{ fontSize: 10.5, fontWeight: 700, color: h.status === 'ENVIADO' ? G.green : G.red }}>{h.status}</span> },
               ]}
             />
