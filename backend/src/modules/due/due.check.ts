@@ -7,7 +7,7 @@ import { join } from 'path';
 // consumo_entrada) e verifica os 5 aceites chamando os handlers reais.
 import { pool, createTenantDB, TenantDB } from '../../config/database';
 import { env } from '../../config/env';
-import { createDue, registrarDue, consultarDue, getDueXmlPreview, aplicarConsultaDue, itensDoPortal, procurarDueNoPortal, alertasDoPortal, listDue, getDue, crtsElegiveis, conflitoDeViva, espelharNumeroDue, updateDue, retificarDue } from './due.controller';
+import { createDue, registrarDue, consultarDue, getDueXmlPreview, aplicarConsultaDue, itensDoPortal, procurarDueNoPortal, consultarDuePorNota, alertasDoPortal, listDue, getDue, crtsElegiveis, conflitoDeViva, espelharNumeroDue, updateDue, retificarDue } from './due.controller';
 
 const TENANT = 'softhamdev';
 // Chaves 44 fixas do cenário (fixture — dígitos quaisquer, só formato):
@@ -501,6 +501,38 @@ async function semear(db: TenantDB): Promise<{ procId: string; proc2Id: string; 
       check('8h. DU-E que já tem número → 409, sem chamar o Portal', err?.status === 409, String(err?.message));
       throw new Desfaz8();
     }).catch((e: any) => { if (!(e instanceof Desfaz8)) check('8h. erro inesperado', false, String(e?.message || e)); });
+
+    // ── 8m (F1 do war game 30/11/2026): `consultarDuePorNota` é PURA — nenhum SQL de escrita (espião em pool.query/connect) ──
+    {
+      const escritas: string[] = [];
+      const reEscrita = /^\s*(UPDATE|INSERT|DELETE|CREATE|ALTER|DROP|TRUNCATE)\b/i;
+      const espiaQ = (orig: any) => function (this: any, t: any, ...r: any[]) { const sql = String(t?.text ?? t); if (reEscrita.test(sql)) escritas.push(sql.slice(0, 60)); return orig.call(this, t, ...r); };
+      const origPoolQuery = (pool as any).query, origConnect = (pool as any).connect;
+      (pool as any).query = espiaQ(origPoolQuery);
+      (pool as any).connect = async function (...a: any[]) { const cl = await origConnect.apply(this, a); const oq = cl.query; cl.query = espiaQ(oq).bind(cl); return cl; };
+      const ctxFalso: any = {};
+      const rodar = async (links: any, dto: any, chaves = [CHAVE_SAIDA, CHAVE_SAIDA2]) => {
+        const pt = portal(links, dto);
+        return { r: await consultarDuePorNota(ctxFalso, chaves, pt.fn as any), ch: pt.chamadas };
+      };
+      try {
+        const m1 = await rodar(204, null);
+        const m2 = await rodar({ links: [link(NUM)] }, dtoOk);
+        const m3 = await rodar([link(NUM), link('26BR0000000088')], dtoOk);
+        const m4 = await rodar([link(NUM)], { ...dtoOk, situacao: 'CANCELADA_PELO_EXPORTADOR' });
+        const m5 = await rodar([link(NUM)], { ...dtoOk, itens: [itemDe(CHAVE_SAIDA, 1)] });
+        const m6 = await rodar([link(NUM)], dtoOk);
+        check('8m. consultarDuePorNota (pura) dá o mesmo veredito dos cenários 8a-8d/8i e o caso exato',
+          m1.r.resultado === 'nao_encontrada' && (m1.r as any).nota === CHAVE_SAIDA && m1.ch.length === 1 &&
+          m2.r.resultado === 'nao_reconhecida' && (m2.r as any).etapa === 'busca' &&
+          m3.r.resultado === 'varias' && (m3.r as any).numeros.length === 2 && m3.ch.length === 1 &&
+          m4.r.resultado === 'cancelada' && (m4.r as any).numero === NUM &&
+          m5.r.resultado === 'divergente' && (m5.r as any).so_aqui[0] === CHAVE_SAIDA2 &&
+          m6.r.resultado === 'achada' && (m6.r as any).numero === NUM && m6.ch.length === 2,
+          JSON.stringify([m1.r, m2.r, m3.r, m4.r, m5.r, m6.r]).slice(0, 400));
+      } finally { (pool as any).query = origPoolQuery; (pool as any).connect = origConnect; }
+      check('8n. consultarDuePorNota não emitiu nenhum UPDATE/INSERT/DELETE/CREATE/ALTER', escritas.length === 0, escritas.join(' | '));
+    }
   }
 
   // Restaura a trava do tenant (o fixture continua no softhamdev p/ inspeção)

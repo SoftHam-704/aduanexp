@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { env } from '../../config/env';
 import { TenantDB } from '../../config/database';
+import type { PoolClient } from 'pg';
 import { CFG_DUE_COLS, carregarChave, statusChave } from './due-credencial';
 import { atributosPorNcm, dicaAtributoFaltante, exigidosExportacao } from './due-atributos';
 import { decryptSecret } from '../../shared/utils/crypto';
@@ -1225,10 +1226,16 @@ export async function registrarDue(req: Request, res: Response, next: NextFuncti
  *  upsert idempotente de due_eventos (UNIQUE due_id+evento+data_evento, ON CONFLICT
  *  DO NOTHING) + status ← último evento VERBATIM. Exportado p/ o check de aceite. */
 export async function aplicarConsultaDue(db: TenantDB, dueId: string, json: any): Promise<void> {
+  await db.transaction((c) => aplicarConsultaDueTx(c, dueId, json));
+}
+
+/** O corpo de `aplicarConsultaDue` SEM abrir transação: roda no client `c` de uma transação já aberta
+ *  (quem chama decide o commit). `procurarDueNoPortal` usa p/ adotar e aplicar na MESMA transação. */
+export async function aplicarConsultaDueTx(c: PoolClient, dueId: string, json: any): Promise<void> {
   const situacao = json?.situacao ?? json?.situacaoDUE ?? null;
   const canal = json?.canal ?? json?.canalConferencia ?? null;
   const eventos: any[] = Array.isArray(json?.eventosDoHistorico) ? json.eventosDoHistorico : [];
-  await db.transaction(async (c) => {
+  {
     await c.query(`
       UPDATE due SET situacao_siscomex = COALESCE($1, situacao_siscomex),
              canal = COALESCE($2, canal), json_consulta = $3, atualizado_em = now()
@@ -1274,7 +1281,7 @@ export async function aplicarConsultaDue(db: TenantDB, dueId: string, json: any)
     if (sitTexto?.startsWith('AVERBADA') && ultimo && !dAverb) { // só sem a data oficial do DTO
       await c.query(`UPDATE due SET data_averbacao = COALESCE(data_averbacao, $1) WHERE id = $2`, [ultimo.data, dueId]);
     }
-  });
+  }
 }
 
 /** Consulta a DU-E no Portal (GET numero-da-due/{numero}) e aplica o resultado — o MESMO caminho do
@@ -1361,6 +1368,35 @@ export async function procurarDueNoPortal(db: TenantDB, id: string, chamarPortal
   const ambiente = await ambienteCfg(db);
   const ctx = await montarCtx(db, { ambiente, declarante_cnpj: d.declarante_cnpj }, cfg);
 
+  // 1) e 2) CONSULTAR (puro, não grava): quais DU-E contêm a 1ª NF-e, e a achada bate com as daqui?
+  const consulta = await consultarDuePorNota(ctx, chavesAqui, chamarPortal);
+  if (consulta.resultado !== 'achada') return consulta;
+  const { numero, json } = consulta;
+
+  // 3) ADOTAR (grava): mesmo efeito do "Informar DU-E registrada", com o ambiente e a data vindos do Portal.
+  // Adoção + aplicação da consulta (situação, canal, datas oficiais, eventos e o json) na MESMA transação.
+  let aplicado = false;
+  try {
+    await db.transaction(async (c: any) => {
+      aplicado = await adotarNoRascunho(c, id, { numero, ambiente, json, chaveBusca: chavesAqui[0] });
+      if (!aplicado) return;
+      await aplicarConsultaDueTx(c, id, json);
+    });
+  } catch (e: any) {
+    const conflito = await conflitoDeViva(db, e);
+    if (conflito) throw Object.assign(httpErr(409, conflito), { errorCode: 'DUE_ATIVA_EXISTENTE' });
+    if (e?.code === '23505') throw httpErr(409, `O número ${numero} já está em outra DU-E deste sistema.`);
+    throw e;
+  }
+  if (!aplicado) throw httpErr(409, 'A DU-E mudou de estado enquanto o Portal era consultado. Recarregue e confira.');
+  return { resultado: 'adotada', numero, ambiente };
+}
+
+/** CONSULTAR (puro: só o Portal, nunca grava nem toca o banco). `chavesAqui` = chaves das NF-e da DU-E daqui
+ *  (a busca usa a 1ª). Devolve o veredito de "não adotar" (ResultadoProcura) ou `achada` = DU-E única no
+ *  Portal, viva e com exatamente as mesmas NF-e daqui — pronta para ADOTAR. */
+export async function consultarDuePorNota(ctx: SiscomexCtx, chavesAqui: string[], chamarPortal: ChamarPortal = chamarPortalReal):
+  Promise<Exclude<ResultadoProcura, { resultado: 'adotada' }> | { resultado: 'achada'; numero: string; json: any }> {
   // 1) quais DU-E contêm a 1ª NF-e?
   const r1 = await chamarPortal('GET', `/due/api/ext/due?nota-fiscal=${encodeURIComponent(chavesAqui[0])}`, ctx);
   // Revisão 26/11/2026 (achado A8): separar "o Portal disse que não há DU-E" (204 / lista vazia) de "o Portal
@@ -1393,34 +1429,26 @@ export async function procurarDueNoPortal(db: TenantDB, id: string, chamarPortal
   const soNoPortal = chavesLa.filter((c) => !chavesAqui.includes(c));
   const soAqui = chavesAqui.filter((c) => !chavesLa.includes(c));
   if (!chavesLa.length || soNoPortal.length || soAqui.length) return { resultado: 'divergente', numero, so_no_portal: soNoPortal, so_aqui: soAqui };
+  return { resultado: 'achada', numero, json };
+}
 
-  // 3) adota: mesmo efeito do "Informar DU-E registrada", com o ambiente e a data vindos do Portal.
+/** ADOTAR (grava, no client `c` de uma transação aberta): põe o número do Portal no rascunho e, só em produção,
+ *  espelha em processos.numero_due. Devolve false se o rascunho já não está em RASCUNHO/REJEITADA/ERRO sem número. */
+async function adotarNoRascunho(c: PoolClient, dueId: string, a: { numero: string; ambiente: string; json: any; chaveBusca: string }): Promise<boolean> {
+  const { numero, ambiente, json, chaveBusca } = a;
   const evRegistro = (Array.isArray(json?.eventosDoHistorico) ? json.eventosDoHistorico : []).find((e: any) => /^registro$/i.test(String(e?.evento || '').trim()));
   const dataRegistro = evRegistro?.dataEHoraDoEvento || null;   // dataDeRegistro do DTO veio = averbação na DU-E real (ver plano)
-  let aplicado = false;
-  try {
-    await db.transaction(async (c: any) => {
-      const up = await c.query(`
-        UPDATE due SET status = 'REGISTRADA', numero = $1, ambiente = $2, ruc = COALESCE(ruc, $3),
-               json_retorno = COALESCE(json_retorno, $4::jsonb), motivo_rejeicao = NULL,
-               data_registro = COALESCE($5::timestamptz, now()), atualizado_em = now()
-         WHERE id = $6 AND numero IS NULL AND status IN ('RASCUNHO','REJEITADA','ERRO')`,
-        [numero, ambiente, json?.ruc || null,
-         JSON.stringify({ origem: 'DESCOBERTA_NO_PORTAL', em: new Date().toISOString(), por_nota: chavesAqui[0] }),
-         dataRegistro ? String(dataRegistro).replace(/([+-]\d{2})(\d{2})$/, '$1:$2') : null, id]);
-      if (!up.rowCount) return;
-      aplicado = true;
-      if (ambiente === 'producao') await espelharNumeroDue(c, id, numero);
-    });
-  } catch (e: any) {
-    const conflito = await conflitoDeViva(db, e);
-    if (conflito) throw Object.assign(httpErr(409, conflito), { errorCode: 'DUE_ATIVA_EXISTENTE' });
-    if (e?.code === '23505') throw httpErr(409, `O número ${numero} já está em outra DU-E deste sistema.`);
-    throw e;
-  }
-  if (!aplicado) throw httpErr(409, 'A DU-E mudou de estado enquanto o Portal era consultado. Recarregue e confira.');
-  await aplicarConsultaDue(db, id, json);   // situação, canal, datas oficiais, eventos e o json (itens do Portal)
-  return { resultado: 'adotada', numero, ambiente };
+  const up = await c.query(`
+    UPDATE due SET status = 'REGISTRADA', numero = $1, ambiente = $2, ruc = COALESCE(ruc, $3),
+           json_retorno = COALESCE(json_retorno, $4::jsonb), motivo_rejeicao = NULL,
+           data_registro = COALESCE($5::timestamptz, now()), atualizado_em = now()
+     WHERE id = $6 AND numero IS NULL AND status IN ('RASCUNHO','REJEITADA','ERRO')`,
+    [numero, ambiente, json?.ruc || null,
+     JSON.stringify({ origem: 'DESCOBERTA_NO_PORTAL', em: new Date().toISOString(), por_nota: chaveBusca }),
+     dataRegistro ? String(dataRegistro).replace(/([+-]\d{2})(\d{2})$/, '$1:$2') : null, dueId]);
+  if (!up.rowCount) return false;
+  if (ambiente === 'producao') await espelharNumeroDue(c, dueId, numero);
+  return true;
 }
 
 /** POST /api/due/:id/procurar-no-portal */
