@@ -50,11 +50,18 @@ export function EnvioContadorPage() {
   const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
   const [historico, setHistorico] = useState<any[]>([]);
   const [verHistorico, setVerHistorico] = useState(false);
+  // 30/11/2026 — filtro por fornecedor: só as NF-es de exportação que levaram mercadoria dele, para enviar a ELE
+  // (prova de fim específico). Vazio = envio ao contador, como sempre. `habilitado` = migration aplicada no tenant.
+  const [fornecedores, setFornecedores] = useState<any[]>([]);
+  const [fornecedorId, setFornecedorId] = useState('');
+  const [filtroHabilitado, setFiltroHabilitado] = useState(false);
+  const fornecedor = fornecedores.find((f) => f.id === fornecedorId) || null;
+  const paraFornecedor = !!fornecedor;
 
   function carregar() {
     if (!dataDe || !dataAte) return;
     setLoading(true); setMsg(''); setErr('');
-    api.get('/email/contador/pendentes', { params: { data_de: dataDe, data_ate: dataAte } })
+    api.get('/email/contador/pendentes', { params: { data_de: dataDe, data_ate: dataAte, ...(fornecedorId ? { fornecedor_id: fornecedorId } : {}) } })
       .then((r) => {
         // 27/11/2026: NF-es de exportação + MDF-es do período numa lista só (um .zip único ao contador).
         // `key` = tipo + id, porque os ids das duas tabelas não se distinguem entre si.
@@ -68,17 +75,28 @@ export function EnvioContadorPage() {
         setPendentes(rows);
         // Pré-seleciona só os que NUNCA foram enviados — quem quiser reenviar um já mandado
         // marca à mão, olhando a badge de aviso.
-        setSel(new Set(rows.filter((n: any) => !n.ja_enviada).map((n: any) => n.key)));
+        // Nota com mercadoria de MAIS DE UM fornecedor: o XML inteiro (itens e valores do outro) iria junto —
+        // nunca pré-selecionada num envio a fornecedor; o operador marca à mão sabendo disso.
+        setSel(new Set(rows.filter((n: any) => !n.ja_enviada && !(n.n_fornecedores > 1)).map((n: any) => n.key)));
       })
-      .catch(() => setPendentes([]))
+      .catch((e) => { setPendentes([]); setSel(new Set()); setErr(e?.response?.data?.message || ''); })
       .finally(() => setLoading(false));
   }
-  useEffect(() => { carregar(); /* eslint-disable-next-line */ }, [dataDe, dataAte]);
+  useEffect(() => { carregar(); /* eslint-disable-next-line */ }, [dataDe, dataAte, fornecedorId]);
   useEffect(() => {
-    api.get('/email/contador/ultimo-destinatario').then((r) => {
-      if (r.data.data?.destinatario) { setTo(r.data.data.destinatario); setCc(r.data.data.cc || ''); }
+    api.get('/email/contador/fornecedores').then((r) => {
+      setFornecedores(r.data.data || []); setFiltroHabilitado(!!r.data.habilitado);
     }).catch(() => {});
   }, []);
+  // O destinatário acompanha o filtro: fornecedor escolhido → e-mail DELE (do cadastro); sem filtro → sugestão do contador.
+  useEffect(() => {
+    if (fornecedor) { setTo(fornecedor.email || ''); setCc(''); return; }
+    api.get('/email/contador/ultimo-destinatario').then((r) => {
+      if (r.data.data?.destinatario) { setTo(r.data.data.destinatario); setCc(r.data.data.cc || ''); }
+      else { setTo(''); setCc(''); }
+    }).catch(() => {});
+    // eslint-disable-next-line
+  }, [fornecedorId]);
 
   function toggle(id: string) { setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; }); }
   function toggleTudo() { setSel((s) => s.size === pendentes.length ? new Set() : new Set(pendentes.map((n) => n.key))); }
@@ -86,12 +104,16 @@ export function EnvioContadorPage() {
   const idsDo = (tipo: string) => [...sel].filter((k) => k.startsWith(`${tipo}:`)).map((k) => k.slice(tipo.length + 1));
 
   async function enviar() {
-    if (!to.trim()) { setErr('Informe o e-mail do contador.'); return; }
+    if (!to.trim()) { setErr(paraFornecedor ? 'Informe o e-mail do fornecedor.' : 'Informe o e-mail do contador.'); return; }
     if (!sel.size) { setErr('Selecione ao menos um documento.'); return; }
+    // Trava de conferência: mandar XML a um terceiro é irreversível (cliente e valores vão junto).
+    const multi = pendentes.filter((n) => sel.has(n.key) && n.n_fornecedores > 1).length;
+    if (paraFornecedor && !window.confirm(`Enviar ${sel.size} nota(s) de exportação a ${fornecedor.nome} (${to.trim()})? O e-mail não pode ser desfeito.${multi ? `\n\n⚠ ${multi} nota(s) têm mercadoria de mais de um fornecedor: o XML completo, com itens e valores do outro, vai junto.` : ''}`)) return;
     setEnviando(true); setErr(''); setMsg('');
     try {
       const { data } = await api.post('/email/contador', {
-        data_de: dataDe, data_ate: dataAte, nfe_ids: idsDo('NFE'), mdfe_ids: idsDo('MDFE'), to: to.trim(), cc: cc.trim() || undefined, mensagem: mensagem.trim() || undefined,
+        data_de: dataDe, data_ate: dataAte, nfe_ids: idsDo('NFE'), mdfe_ids: paraFornecedor ? [] : idsDo('MDFE'), to: to.trim(), cc: cc.trim() || undefined, mensagem: mensagem.trim() || undefined,
+        ...(paraFornecedor ? { destino: 'FORNECEDOR', fornecedor_id: fornecedorId } : {}),
       });
       setMsg(data.message || 'Enviado.'); carregar();
     } catch (e: any) { setErr(e?.response?.data?.message || 'Falha ao enviar.'); }
@@ -110,8 +132,8 @@ export function EnvioContadorPage() {
         <div style={{ margin: '0 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Ico d={I.mail} size={22} color={G.mustard} />
-            <div><h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#fff' }}>Envio de XML ao Contador</h1>
-              <p style={{ margin: 0, fontSize: 12, color: 'rgba(255,255,255,.5)' }}>NF-es de exportação e MDF-es autorizados no período, em um .zip único</p></div>
+            <div><h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#fff' }}>{paraFornecedor ? 'Envio de XML ao Fornecedor' : 'Envio de XML ao Contador'}</h1>
+              <p style={{ margin: 0, fontSize: 12, color: 'rgba(255,255,255,.5)' }}>{paraFornecedor ? `NF-es de exportação que levaram mercadoria de ${fornecedor.nome}, em um .zip único` : 'NF-es de exportação e MDF-es autorizados no período, em um .zip único'}</p></div>
           </div>
           <button onClick={abrirHistorico} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.25)' }}><Ico d={I.history} size={14} /> Histórico</button>
         </div>
@@ -122,6 +144,14 @@ export function EnvioContadorPage() {
         <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 16, display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <div><span style={lbl}>De</span><input type="date" value={dataDe} onChange={(e) => setDataDe(e.target.value)} style={inp} /></div>
           <div><span style={lbl}>Até</span><input type="date" value={dataAte} onChange={(e) => setDataAte(e.target.value)} style={inp} /></div>
+          {filtroHabilitado && (
+            <label style={{ minWidth: 260 }}><span style={lbl}>Fornecedor (envia só as notas com a mercadoria dele)</span>
+              <select value={fornecedorId} onChange={(e) => setFornecedorId(e.target.value)} style={{ ...inp, width: '100%', boxSizing: 'border-box' }}>
+                <option value="">Todas as exportações — envio ao contador</option>
+                {fornecedores.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
+              </select>
+            </label>
+          )}
           <span style={{ marginLeft: 'auto', fontSize: 11.5, color: G.muted }}>{loading ? 'Buscando…' : `${pendentes.filter((n) => n.tipo === 'NFE').length} NF-e(s) e ${pendentes.filter((n) => n.tipo === 'MDFE').length} MDF-e(s) no período`}</span>
         </div>
 
@@ -141,10 +171,13 @@ export function EnvioContadorPage() {
               { key: 'data', label: 'Data', width: 100, render: (n: any) => dBR(n.data) },
               { key: 'cliente_nome', label: 'Cliente / viagem', render: (n: any) => n.cliente_nome || '—' },
               {
-                key: 'ja_enviada', label: '', width: 130, sortable: false,
-                render: (n: any) => n.ja_enviada
-                  ? <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 10.5, color: G.mustard }}><Ico d={I.alert} size={12} color={G.mustard} /> já enviada antes</span>
-                  : null,
+                key: 'ja_enviada', label: '', width: 190, sortable: false,
+                render: (n: any) => (
+                  <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    {n.ja_enviada && <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 10.5, color: G.mustard }}><Ico d={I.alert} size={12} color={G.mustard} /> já enviada antes</span>}
+                    {n.n_fornecedores > 1 && <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 10.5, color: G.red }} title="O XML inclui itens e valores de outro fornecedor"><Ico d={I.alert} size={12} color={G.red} /> {n.n_fornecedores} fornecedores na nota</span>}
+                  </span>
+                ),
               },
             ]}
             actions={() => null}
@@ -165,7 +198,7 @@ export function EnvioContadorPage() {
           {err && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 12 }}>{err}</div>}
           {msg && <div style={{ background: G.accentSoft, color: G.green, padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}><Ico d={I.check} size={14} color={G.green} /> {msg}</div>}
           <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 12, marginBottom: 12 }}>
-            <label><span style={lbl}>E-mail do contador</span><input type="email" value={to} onChange={(e) => setTo(e.target.value)} placeholder="contador@escritorio.com.br" style={{ ...inp, width: '100%', boxSizing: 'border-box' }} /></label>
+            <label><span style={lbl}>{paraFornecedor ? `E-mail de ${fornecedor.nome}` : 'E-mail do contador'}</span><input type="email" value={to} onChange={(e) => setTo(e.target.value)} placeholder={paraFornecedor ? 'sem e-mail no cadastro — digite aqui' : 'contador@escritorio.com.br'} style={{ ...inp, width: '100%', boxSizing: 'border-box' }} /></label>
             <label><span style={lbl}>Cópia (opcional)</span><input type="email" value={cc} onChange={(e) => setCc(e.target.value)} style={{ ...inp, width: '100%', boxSizing: 'border-box' }} /></label>
           </div>
           <label style={{ display: 'block', marginBottom: 14 }}><span style={lbl}>Mensagem (opcional)</span>
@@ -180,7 +213,7 @@ export function EnvioContadorPage() {
       {verHistorico && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={() => setVerHistorico(false)}>
           <div style={{ background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 14, padding: 20, width: 760, maxWidth: '100%', maxHeight: '80vh', overflow: 'auto', boxShadow: '0 24px 60px rgba(0,0,0,.5)' }} onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ margin: '0 0 14px', fontSize: 15, fontWeight: 700, color: G.text }}>Histórico de envios ao contador</h3>
+            <h3 style={{ margin: '0 0 14px', fontSize: 15, fontWeight: 700, color: G.text }}>Histórico de envios (contador e fornecedores)</h3>
             <DataGrid
               rows={historico} rowKey={(h: any) => h.id}
               emptyText="Nenhum envio registrado ainda."
@@ -188,7 +221,7 @@ export function EnvioContadorPage() {
                 { key: 'enviado_em', label: 'Enviado em', width: 140, mono: true },
                 { key: 'periodo', label: 'Período', width: 150, render: (h: any) => `${dBR(h.data_de)} – ${dBR(h.data_ate)}` },
                 { key: 'qtd_notas', label: 'Notas', width: 70, align: 'right' },
-                { key: 'destinatario', label: 'Destinatário', render: (h: any) => h.destinatario },
+                { key: 'destinatario', label: 'Destinatário', render: (h: any) => h.destino_tipo === 'FORNECEDOR' ? `${h.fornecedor_nome || 'Fornecedor'} · ${h.destinatario}` : `Contador · ${h.destinatario}` },
                 { key: 'status', label: 'Status', width: 90, render: (h: any) => <span style={{ fontSize: 10.5, fontWeight: 700, color: h.status === 'ENVIADO' ? G.green : G.red }}>{h.status}</span> },
               ]}
             />

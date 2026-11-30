@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { authMiddleware } from '../../middleware/auth';
 import { tenantMiddleware } from '../../middleware/tenant';
 import { getConfig, saveConfig, testConnection, enviarNfe, listarEnviados, testImap, inbox, inboxMessage } from './email.controller';
-import { listarPendentes, ultimoDestinatario, listarHistorico, enviarContador } from './contador.controller';
+import { listarPendentes, ultimoDestinatario, listarHistorico, enviarContador, listarFornecedores } from './contador.controller';
 
 const router = Router();
 router.use(authMiddleware, tenantMiddleware);
@@ -20,6 +20,7 @@ router.post('/nfe/:id', enviarNfe);
 router.get('/contador/pendentes', listarPendentes);
 router.get('/contador/ultimo-destinatario', ultimoDestinatario);
 router.get('/contador/historico', listarHistorico);
+router.get('/contador/fornecedores', listarFornecedores);
 router.post('/contador', enviarContador);
 
 export default router;
