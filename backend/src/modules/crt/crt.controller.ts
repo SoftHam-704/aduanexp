@@ -285,6 +285,21 @@ export async function getCrtPrint(req: Request, res: Response, next: NextFunctio
         t.email && `Email: ${t.email}`,
       ].filter(Boolean).join('\n');
     }
+    // 28/11/2026 (plano 3.8): o CRT guarda "Documentos anexos" como TEXTO digitado/sugerido no dia em que foi
+    // criado. Se a DU-E só foi registrada DEPOIS (o João lança a DU-E antes do MIC/CRT, mas o nº do Portal chega
+    // quando ele registra), o texto ficou sem "DUE: …" embora os processos já tenham o numero_due. Na impressão
+    // completa-se a linha a partir dos processos dos MICs — sem gravar nada e sem mexer no que já foi digitado.
+    let documentosAnexos: string = c.documentos_anexos || '';
+    if (!/DUE\s*:/i.test(documentosAnexos)) {
+      const dues = (await db.query(`
+        SELECT DISTINCT p.numero_due
+          FROM mic m JOIN mic_nfes_saida mn ON mn.mic_id = m.id
+          JOIN nfes_saida ns ON ns.id = mn.nfe_saida_id JOIN processos p ON p.id = ns.processo_id
+         WHERE m.crt_id = $1 AND m.ativo AND NULLIF(p.numero_due, '') IS NOT NULL
+         ORDER BY p.numero_due`, [id])).rows
+        .map((r: any) => dueParaImpressao(r.numero_due)).filter(Boolean);
+      if (dues.length) documentosAnexos = [documentosAnexos, `DUE: ${dues.join(' / ')}`].filter(Boolean).join('\n');
+    }
     const meses = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
     const dt = c.data ? new Date(c.data) : null;
     // Campo 25 assina "04 ago 2026" — dia com DOIS dígitos, como no modelo. Saía "6 ago 2026".
@@ -314,7 +329,7 @@ export async function getCrtPrint(req: Request, res: Response, next: NextFunctio
       gastos_origem: semPais(c.local_responsabilidade || c.local_emissao),
       gastos_destino: semPais(c.local_entrega),
       valor_declarado: Number(c.valor_declarado || 0),                   // 18
-      documentos_anexos: c.documentos_anexos || '',                      // 19
+      documentos_anexos: documentosAnexos,                               // 19
       observacoes: c.observacoes || '',                                  // 24
       transportadora_nome: transportador.split('\n')[0] || '',           // 25
       data_curta: dataCurta,                                             // 25
