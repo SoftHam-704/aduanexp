@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { authMiddleware } from '../../middleware/auth';
 import { tenantMiddleware } from '../../middleware/tenant';
 import { requireRole } from '../../middleware/requireRole';
+import { validate } from '../../middleware/validate';
 import {
   listDue, processosElegiveis, crtsElegiveis, getDue, createDue, updateDue, getDueConfig, updateDueConfig,
   getDueXmlPreview, registrarDue, consultarDue, retificarDue, deleteDue, resolverDuvidaDue, procurarNoPortal,
@@ -13,6 +14,7 @@ import {
 import { distribuirPeso } from './due-peso';
 import { pacoteDue } from './due-pacote';
 import { informarRegistroDue } from './due-informar';
+import { consultarConciliacaoHttp, adotarConciliacaoHttp, consultarSchema, adotarSchema } from './due-conciliacao';
 import { salvarChave, apagarChave, testarChave } from './due-credencial';
 import { listarAtributos, incluirAtributo, excluirAtributo, atributosExigidos } from './due-atributos';
 
@@ -34,6 +36,10 @@ router.get('/atributos/exigidos', atributosExigidos);
 router.get('/atributos', listarAtributos);
 router.post('/atributos', requireRole('master'), incluirAtributo);
 router.delete('/atributos/:id', requireRole('master'), excluirAtributo);
+// Conciliação com o Portal Único (war game 30/11/2026, D-16): ANTES de qualquer /:id (senão 'conciliacao' viraria :id).
+// Mesmo papel do "Informar" (sem requireRole); o tenant vem do middleware.
+router.post('/conciliacao/consultar', validate(consultarSchema), consultarConciliacaoHttp);
+router.post('/conciliacao/adotar', validate(adotarSchema), adotarConciliacaoHttp);
 router.get('/:id/xml', getDueXmlPreview);
 router.get('/:id/pacote', pacoteDue); // CSV de conferência p/ quem registra — não transmite
 router.get('/:id', getDue);

@@ -68,9 +68,9 @@ function InformarRegistroModal({ alvo, onClose, onSaved }: { alvo: { id: string;
         </div>
         <div className="id-cartao" style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div style={{ fontSize: 13, color: G.text, lineHeight: 1.5 }}>
-            <b>Procurar no Portal</b> — o sistema pergunta ao Portal Único pela chave da NF-e desta DU-E e traz o número, a situação e os itens <b>só se as NF-e baterem</b>. Usa o ambiente configurado em Configurações → DU-E.
+            <b>Procurar e trazer do Portal</b> — o sistema pergunta ao Portal Único pela chave da NF-e desta DU-E e traz o número, a situação e os itens <b>só se as NF-e baterem</b>. Usa o ambiente configurado em Configurações → DU-E.
           </div>
-          <button onClick={procurar} disabled={procurando || sv} className="id-btn id-btn--acao" style={{ alignSelf: 'flex-start' }}>{procurando ? 'Procurando…' : 'Procurar no Portal'}</button>
+          <button onClick={procurar} disabled={procurando || sv} className="id-btn id-btn--acao" style={{ alignSelf: 'flex-start' }}>{procurando ? 'Procurando…' : 'Procurar e trazer do Portal'}</button>
           {achado && <div style={{ fontSize: 12.5, color: achado.ok ? G.ok : G.aviso, lineHeight: 1.5 }}>{achado.texto}</div>}
         </div>
         <div style={{ fontSize: 12, color: G.muted, textTransform: 'uppercase', letterSpacing: '.06em', fontWeight: 600 }}>Ou informe o número à mão</div>

@@ -51,7 +51,7 @@ function lerPucomexReturn(resposta: { json: any; body: string }): { due: string;
   return { due: obj.due, ruc: obj.ruc, chaveDeAcesso: obj.chaveDeAcesso, obj };
 }
 
-function httpErr(status: number, message: string): Error & { status: number } {
+export function httpErr(status: number, message: string): Error & { status: number } {
   const e = new Error(message) as Error & { status: number };
   e.status = status;
   return e;
@@ -68,7 +68,7 @@ export async function listDue(req: Request, res: Response, next: NextFunction): 
              COALESCE(NULLIF(n.qtd, 0), CASE WHEN d.processo_id IS NOT NULL THEN 1 ELSE 0 END) AS qtd_nfes,
              x.processos AS processo, x.clientes AS cliente_nome,
              -- 25/11/2026 (identidade da DU-E): valor e averbação para os números do topo da lista.
-             d.moeda, v.valor, d.data_registro AS data_registro_iso, d.data_averbacao AS data_averbacao_iso,
+             d.moeda, COALESCE(NULLIF(v.valor, 0), vp.valor, 0) AS valor, d.data_registro AS data_registro_iso, d.data_averbacao AS data_averbacao_iso,
              -- 26/11/2026 (plano DU-E, 3.2): alertas que o Portal manda na consulta e ninguém lia.
              COALESCE((d.json_consulta->>'exigenciaAtiva')::boolean, false) AS alerta_exigencia,
              COALESCE((d.json_consulta->>'bloqueio')::boolean, false) AS alerta_bloqueio,
@@ -77,6 +77,13 @@ export async function listDue(req: Request, res: Response, next: NextFunction): 
       LEFT JOIN crt ON crt.id = d.crt_id
       LEFT JOIN LATERAL (SELECT count(*)::int AS qtd FROM due_nfes WHERE due_id = d.id) n ON true
       LEFT JOIN LATERAL (SELECT COALESCE(sum(valor_condicao_venda), 0) AS valor FROM due_itens WHERE due_id = d.id) v ON true
+      -- 30/11/2026 (conciliação, B-08): DU-E adotada do Portal não tem due_itens — só LEITURA: soma o valor dos itens
+      -- que o Portal informou (json_consulta). Nunca cria due_itens sintéticos; vale só quando due_itens está vazio.
+      LEFT JOIN LATERAL (
+        SELECT sum((it->>'valorDaMercadoriaNaCondicaoDeVenda')::numeric) AS valor
+          FROM jsonb_array_elements(CASE WHEN jsonb_typeof(d.json_consulta->'itens') = 'array' THEN d.json_consulta->'itens' ELSE '[]'::jsonb END) it
+         WHERE NOT EXISTS (SELECT 1 FROM due_itens WHERE due_id = d.id)
+           AND jsonb_typeof(it->'valorDaMercadoriaNaCondicaoDeVenda') = 'number') vp ON true
       -- processos da DU-E: via due_nfes; DU-E legada sem vínculo cai no d.processo_id
       LEFT JOIN LATERAL (
         SELECT string_agg(p.numero::text, ', ' ORDER BY p.numero) AS processos,
@@ -215,7 +222,7 @@ export async function processosElegiveis(req: Request, res: Response, next: Next
 }
 
 // Cliente de consulta comum a TenantDB e ao client da transação.
-type Qr = { query: (text: string, params?: any[]) => Promise<any> };
+export type Qr = { query: (text: string, params?: any[]) => Promise<any> };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -227,7 +234,7 @@ async function ambienteCfg(q: Qr): Promise<string> {
 /** NF-e 7501 candidatas à DU-E: AUTORIZADA (a ÚLTIMA do processo), de processo ativo, já com o CRT
  *  (nfes_saida → mic_nfes_saida → mic → crt) e os dados que a DU-E exige uniformes (país, moeda).
  *  Quem monta a query acrescenta filtros (AND ...) e ORDER BY. */
-const SQL_NFES_BASE = `
+export const SQL_NFES_BASE = `
   SELECT ns.id AS nfe_saida_id, ns.numero AS nfe_numero, ns.chave_acesso, ns.criado_em AS nfe_em,
          p.id AS processo_id, p.numero AS processo_numero, p.total_nota, p.moeda_id, p.incoterm_id,
          p.cliente_id, c.razao_social AS cliente_nome,
@@ -254,7 +261,7 @@ const SQL_NFES_BASE = `
                    ORDER BY x.criado_em DESC LIMIT 1)`;
 /** Complemento: nem a NF-e nem o processo estão numa DU-E viva (due_nfes.viva; legado: due.viva por processo_id). */
 /** A unicidade é POR AMBIENTE (validação ≠ produção): a mesma NF-e pode ter 1 DU-E viva em cada. $n = ambiente. */
-const sqlNfeLivre = (n: number) => `
+export const sqlNfeLivre = (n: number) => `
      AND NOT EXISTS (SELECT 1 FROM due_nfes dn WHERE dn.viva AND dn.ambiente = $${n} AND (dn.nfe_saida_id = ns.id OR dn.processo_id = ns.processo_id))
      AND NOT EXISTS (SELECT 1 FROM due d WHERE d.viva AND d.ambiente = $${n} AND d.processo_id = ns.processo_id)`;
 
@@ -262,7 +269,7 @@ const dueRef = (r: { due_numero?: string | null; status?: string; due_id?: strin
   r.due_numero ? `DU-E ${r.due_numero}` : `DU-E em ${r.status || 'andamento'} (${String(r.due_id || '').slice(0, 8)})`;
 
 /** DU-E vivas que seguram as NF-e/processos informados (vínculo novo + legado sem due_nfes). */
-async function vivosDe(c: Qr, rows: any[], amb: string): Promise<any[]> {
+export async function vivosDe(c: Qr, rows: any[], amb: string): Promise<any[]> {
   if (!rows.length) return [];
   return (await c.query(`
     SELECT dn.nfe_saida_id, dn.processo_id, d.id AS due_id, d.numero AS due_numero, d.status,
@@ -946,7 +953,7 @@ function travaTransmissao(d: { ambiente?: string | null }, cfg: any, acao: 'Regi
 const SQL_TRANSMITIDA_AQUI = `(
   (d.xml_enviado IS NOT NULL
    OR EXISTS (SELECT 1 FROM due_eventos ev WHERE ev.due_id = d.id AND ev.evento = 'RESOLUCAO_DUVIDA_REGISTRADA'))
-  AND COALESCE(d.json_retorno->>'origem', '') NOT IN ('INFORMADA_MANUALMENTE', 'DESCOBERTA_NO_PORTAL'))`;
+  AND COALESCE(d.json_retorno->>'origem', '') NOT IN ('INFORMADA_MANUALMENTE', 'DESCOBERTA_NO_PORTAL', 'CONCILIACAO'))`;
 /** Alertas que o Portal devolve na consulta da DU-E (DUERemoteDTO) — em linguagem de gente, mais grave primeiro.
  *  Vazio quando nada foi consultado ainda. (plano DU-E, 3.2 — 26/11/2026) */
 export function alertasDoPortal(json: any): { codigo: string; texto: string }[] {
@@ -990,7 +997,7 @@ export function itensDoPortal(json: any, nfes: any[]): any[] | null {
 
 const transmitidaAqui = (d: any, eventos: any[]) =>
   (!!d.xml_enviado || eventos.some((e) => e.evento === 'RESOLUCAO_DUVIDA_REGISTRADA'))
-  && !['INFORMADA_MANUALMENTE', 'DESCOBERTA_NO_PORTAL'].includes(d.json_retorno?.origem);
+  && !['INFORMADA_MANUALMENTE', 'DESCOBERTA_NO_PORTAL', 'CONCILIACAO'].includes(d.json_retorno?.origem);
 
 /** Status que impedem retificar: ainda sem certeza do registro, ou morta. O Portal tem regras
  *  próprias por situação (ex.: "apresentada para despacho" recusa) — essas ele mesmo explica. */
@@ -1334,7 +1341,7 @@ export async function sincronizarDue(db: TenantDB, id: string): Promise<'ok' | '
 
 /** Chamada ao Portal injetável (o teste simula as respostas sem rede). */
 export type ChamarPortal = (metodo: 'GET', path: string, ctx: SiscomexCtx) => Promise<{ status: number; json: any }>;
-const chamarPortalReal: ChamarPortal = (metodo, path, ctx) => chamar(metodo, path, undefined, ctx);
+export const chamarPortalReal: ChamarPortal = (metodo, path, ctx) => chamar(metodo, path, undefined, ctx);
 
 export type ResultadoProcura =
   | { resultado: 'adotada'; numero: string; ambiente: string }
@@ -1345,7 +1352,7 @@ export type ResultadoProcura =
   | { resultado: 'divergente'; numero: string; so_no_portal: string[]; so_aqui: string[] };
 
 // Número da DU-E no link: 14 caracteres (AABR + 9 + DV), também na forma com hífen antes do DV (26BR001404227-2).
-const RE_NUMERO_DUE = /\b(\d{2}[A-Z]{2}\d{9})-?(\d)\b/g;
+export const RE_NUMERO_DUE = /\b(\d{2}[A-Z]{2}\d{9})-?(\d)\b/g;
 
 /**
  * "Procurar no Portal" (plano DU-E, item 3.1 — 26/11/2026): a DU-E foi registrada FORA (despachante, outro
@@ -1434,7 +1441,7 @@ export async function consultarDuePorNota(ctx: SiscomexCtx, chavesAqui: string[]
 
 /** ADOTAR (grava, no client `c` de uma transação aberta): põe o número do Portal no rascunho e, só em produção,
  *  espelha em processos.numero_due. Devolve false se o rascunho já não está em RASCUNHO/REJEITADA/ERRO sem número. */
-async function adotarNoRascunho(c: PoolClient, dueId: string, a: { numero: string; ambiente: string; json: any; chaveBusca: string }): Promise<boolean> {
+export async function adotarNoRascunho(c: PoolClient, dueId: string, a: { numero: string; ambiente: string; json: any; chaveBusca: string }): Promise<boolean> {
   const { numero, ambiente, json, chaveBusca } = a;
   const evRegistro = (Array.isArray(json?.eventosDoHistorico) ? json.eventosDoHistorico : []).find((e: any) => /^registro$/i.test(String(e?.evento || '').trim()));
   const dataRegistro = evRegistro?.dataEHoraDoEvento || null;   // dataDeRegistro do DTO veio = averbação na DU-E real (ver plano)
