@@ -12,17 +12,18 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
+import { FinHero, FinKpis, ID, tintaDe, pilAcao, pilSec } from '../components/FinVisual';
 
+// 01/12/2026 — identidade da DU-E (`.id-raiz`): tokens no lugar das cores fixas; mostarda sai.
 const G = {
-  hero: '#06243C', card: 'var(--ae-panel)', border: 'var(--ae-border)',
-  text: 'var(--ae-text)', muted: 'var(--ae-text-subtle)',
-  input: 'var(--ae-input-bg, rgba(2,15,28,.5))', panelSolid: 'var(--ae-panel-solid, #06243c)',
-  mustard: '#FFD200', green: '#3DD797', red: '#F2606B', navy: '#0B2E49',
+  card: ID.card, border: ID.border, text: ID.text, muted: ID.muted,
+  input: ID.input, panelSolid: ID.panelSolid,
+  mustard: ID.aviso, green: ID.ok, red: ID.risco, navy: ID.petroleo,
 };
-const GRID_BG = `url("data:image/svg+xml,%3Csvg width='40' height='40' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0v40M40 0v40M0 0h40M0 40h40' stroke='%23ffffff' stroke-width='0.4' stroke-opacity='0.06'/%3E%3C/svg%3E")`;
 
+// stroke via style: atributo SVG não resolve var(--id-*)
 const Ico = ({ d, size = 16, color = 'currentColor' }: { d: string; size?: number; color?: string }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: d }} />
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" style={{ stroke: color }} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: d }} />
 );
 const I = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -36,9 +37,9 @@ const I = {
 
 interface Centro { id: number; codigo: string | null; descricao: string; ativo: boolean; em_uso: number }
 
-const inputStyle: React.CSSProperties = { display: 'block', width: '100%', marginTop: 4, padding: '8px 10px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 13, background: G.input, color: G.text, outline: 'none', boxSizing: 'border-box' };
-const btnSecondary: React.CSSProperties = { padding: '8px 16px', border: `1px solid ${G.border}`, background: 'transparent', borderRadius: 8, fontSize: 13, color: G.text, cursor: 'pointer' };
-const btnPrimary: React.CSSProperties = { padding: '8px 16px', border: 'none', borderRadius: 8, fontSize: 13, color: '#1E2D3D', cursor: 'pointer', fontWeight: 700, background: G.mustard };
+const inputStyle: React.CSSProperties = { display: 'block', width: '100%', marginTop: 4, padding: '8px 10px', border: `1px solid ${ID.inputBorda}`, borderRadius: 8, fontSize: 13, background: G.input, color: G.text, outline: 'none', boxSizing: 'border-box' };
+const btnSecondary: React.CSSProperties = pilSec;
+const btnPrimary: React.CSSProperties = pilAcao;
 const lbl: React.CSSProperties = { fontSize: 12, color: G.muted, fontWeight: 500 };
 
 function CentroModal({ initial, onClose, onSaved }: { initial: Partial<Centro> | null; onClose: () => void; onSaved: () => void }) {
@@ -71,7 +72,7 @@ function CentroModal({ initial, onClose, onSaved }: { initial: Partial<Centro> |
           <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted }}><Ico d={I.x} size={18} /></button>
         </div>
         <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
-          {error && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13 }}>{error}</div>}
+          {error && <div style={{ background: tintaDe(G.red, 14), color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13 }}>{error}</div>}
           <label style={lbl}>Código
             <input value={form.codigo} onChange={(e) => set('codigo', e.target.value)} style={{ ...inputStyle, fontFamily: "'IBM Plex Mono',monospace", textTransform: 'uppercase' }} placeholder="ex.: OPERA" maxLength={20} />
           </label>
@@ -130,44 +131,27 @@ export function CentroCustoPage() {
   const emUso = items.filter((c) => c.em_uso > 0).length;
 
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '26px 32px 48px', position: 'relative', overflow: 'hidden', flex: 'none' }}>
-        <div style={{ position: 'absolute', top: -40, right: -40, width: 160, height: 160, borderRadius: '50%', background: `radial-gradient(circle, ${G.mustard}20 0%, transparent 70%)`, pointerEvents: 'none' }} />
-        <div style={{ margin: '0 0', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Ico d={I.alvo} size={22} color={G.mustard} />
-            <div>
-              <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#fff' }}>Centro de Custo</h1>
-              <p style={{ margin: 0, fontSize: 12, color: 'rgba(255,255,255,.5)' }}>Para onde o gasto foi — por indústria, operação ou área</p>
-            </div>
-          </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button onClick={() => setAjuda(true)} title="Ajuda" style={{ width: 34, height: 34, borderRadius: 8, border: '1px solid rgba(255,255,255,.2)', background: 'transparent', display: 'grid', placeItems: 'center', cursor: 'pointer', color: 'rgba(255,255,255,.7)' }}><Ico d={I.help} size={17} /></button>
-            <button onClick={() => setModal({ open: true, item: null })} style={{ ...btnPrimary, display: 'flex', alignItems: 'center', gap: 6 }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Novo Centro</button>
-          </div>
-        </div>
-      </div>
+    <div className="id-raiz" style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <FinHero img="centro-custo.webp" sobretitulo="Financeiro · Cadastro" titulo="Centro de Custo" sub="Para quem foi o gasto"
+        desc="Por indústria, operação ou área — é por ele que se separa quanto custou cada frente."
+        acoes={<>
+          <button onClick={() => setAjuda(true)} title="Ajuda" className="id-btn id-btn--sec" style={{ width: 36, padding: 0, justifyContent: 'center' }}><Ico d={I.help} size={17} /></button>
+          <button onClick={() => setModal({ open: true, item: null })} className="id-btn id-btn--acao"><Ico d={I.plus} size={15} /> Novo Centro</button>
+        </>} />
 
-      <div style={{ margin: '-26px 0 0', padding: '0 32px', position: 'relative', zIndex: 1, flex: 'none' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 14 }}>
-          {[{ label: 'Centros ativos', value: ativos, color: G.green },
-            { label: 'Em uso em contas', value: emUso, color: G.mustard },
-            { label: 'Total cadastrado', value: items.length, color: G.muted }].map(({ label, value, color }) => (
-            <div key={label} style={{ background: G.card, border: `1px solid ${G.border}`, borderLeft: `4px solid ${color}`, borderRadius: 10, padding: '14px 18px' }}>
-              <div style={{ fontSize: 12, color: G.muted, marginBottom: 4 }}>{label}</div>
-              <div style={{ fontSize: 26, fontWeight: 700, color }}>{value}</div>
-            </div>
-          ))}
-        </div>
-      </div>
+      <div style={{ padding: '14px 32px 20px', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <FinKpis kpis={[
+          { r: 'Centros ativos', v: String(ativos), a: 'aparecem nos lançamentos', cor: 'var(--id-ok)', sup: 'id-sup-marca' },
+          { r: 'Em uso em contas', v: String(emUso), a: 'com conta a pagar ligada', cor: 'var(--id-aviso)', sup: '' },
+          { r: 'Total cadastrado', v: String(items.length), a: 'ativos e inativos', sup: 'id-sup-meiotom' },
+        ]} />
 
-      <div style={{ padding: '20px 32px 24px', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 10, padding: '12px 16px', marginBottom: 14, flex: 'none' }}>
+        <div className="id-cartao" style={{ padding: '12px 16px', flex: 'none' }}>
           <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por código ou descrição…"
-            style={{ width: '100%', boxSizing: 'border-box', padding: '8px 11px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 13, background: G.input, color: G.text, outline: 'none' }} />
+            style={{ ...inputStyle, marginTop: 0 }} />
         </div>
 
-        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 10, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        <div className="id-cartao" style={{ overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <DataGrid
             rows={filtrados} loading={loading} rowKey={(c: any) => c.id} fill actionsWidth={96}
             emptyText="Nenhum centro de custo. Clique em “Novo Centro” para começar."
@@ -175,7 +159,7 @@ export function CentroCustoPage() {
               { key: 'codigo', label: 'Código', width: 140, mono: true, render: (c: any) => c.codigo || '—' },
               { key: 'descricao', label: 'Descrição', render: (c: any) => <span style={{ color: G.text, fontWeight: 600, opacity: c.ativo ? 1 : .55 }}>{c.descricao}</span> },
               { key: 'em_uso', label: 'Contas', width: 100, align: 'right', sortValue: (c: any) => c.em_uso, render: (c: any) => c.em_uso > 0 ? <span style={{ color: G.text }}>{c.em_uso}</span> : <span style={{ color: G.muted }}>—</span> },
-              { key: 'ativo', label: 'Status', width: 110, sortValue: (c: any) => (c.ativo ? 1 : 0), render: (c: any) => <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 5, background: c.ativo ? 'rgba(61,215,151,.16)' : 'rgba(174,191,206,.12)', color: c.ativo ? G.green : G.muted }}>{c.ativo ? 'Ativo' : 'Inativo'}</span> },
+              { key: 'ativo', label: 'Status', width: 110, sortValue: (c: any) => (c.ativo ? 1 : 0), render: (c: any) => <span className={`id-situ ${c.ativo ? 'id-situ--ok' : 'id-situ--neutra'}`}>{c.ativo ? 'Ativo' : 'Inativo'}</span> },
             ]}
             actions={(c: any) => (
               <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
@@ -205,7 +189,7 @@ export function CentroCustoPage() {
               {[
                 { color: G.mustard, title: 'Centro de Custo responde "para quem"', desc: 'A indústria, a operação ou a área que consumiu o gasto — ÓPERA, CIMENTÃO, Administrativo. É por ele que se descobre quanto custou cada frente.' },
                 { color: G.green, title: 'Plano de Contas responde "o quê"', desc: 'A natureza do gasto: frete, imposto, folha, energia. Um mesmo frete pode ser da ÓPERA num mês e do CIMENTÃO no outro — a natureza não muda, o centro sim.' },
-                { color: '#A78BFA', title: 'Use os dois no mesmo lançamento', desc: 'Em Contas a Pagar, escolha a conta do plano E o centro. Sem os dois, o relatório mostra o total mas não consegue separar por frente.' },
+                { color: 'var(--id-teal-vivo)', title: 'Use os dois no mesmo lançamento', desc: 'Em Contas a Pagar, escolha a conta do plano E o centro. Sem os dois, o relatório mostra o total mas não consegue separar por frente.' },
                 { color: G.red, title: 'Inativar não apaga histórico', desc: 'O centro some dos combos de novos lançamentos, mas as contas que já o usam continuam intactas. Dá para reativar depois.' },
               ].map(({ color, title, desc }) => (
                 <div key={title} style={{ display: 'flex', gap: 14, padding: '14px 16px', borderRadius: 10, background: G.input, border: `1px solid ${G.border}` }}>

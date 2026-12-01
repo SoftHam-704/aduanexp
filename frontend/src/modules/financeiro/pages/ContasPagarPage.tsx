@@ -1,19 +1,19 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
-import { FotoHero } from '@/shared/components/FotoHero';
 import { RelatorioContasModal } from '../components/RelatorioContasModal';
 import { BaixaLoteModal } from '../components/BaixaLoteModal';
+import { FinHero, FinKpis, ID, tintaDe, pilAcao, pilSec } from '../components/FinVisual';
 
+// 01/12/2026 — identidade da DU-E (`.id-raiz`): tokens no lugar das cores fixas; mostarda sai.
 const G = {
-  hero: '#06243C', card: 'var(--ae-panel)', border: 'var(--ae-border)',
-  text: 'var(--ae-text)', muted: 'var(--ae-text-subtle)',
-  input: 'var(--ae-input-bg, rgba(2,15,28,.5))', panelSolid: 'var(--ae-panel-solid, #06243c)',
-  mustard: '#FFD200', green: '#3DD797', red: '#F2606B', navy: '#0B2E49',
+  card: ID.card, border: ID.border, text: ID.text, muted: ID.muted,
+  input: ID.input, panelSolid: ID.panelSolid,
+  mustard: ID.aviso, green: ID.ok, red: ID.risco, navy: ID.petroleo,
 };
-const mono = "'IBM Plex Mono',monospace";
+// stroke via style: atributo SVG não resolve var(--id-*)
 const Ico = ({ d, size = 16, color = 'currentColor' }: { d: string; size?: number; color?: string }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: d }} />
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" style={{ stroke: color }} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: d }} />
 );
 const I = {
   plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>',
@@ -31,10 +31,11 @@ const dBR = (s?: string | null) => (s ? String(s).slice(0, 10).split('-').revers
 interface Conta { id: number; descricao: string; numero_documento: string | null; valor_total: number; valor_pago: number; data_emissao: string | null; data_vencimento: string; status: string; saldo: number; fornecedor_nome: string | null; plano_contas_descricao: string | null; centro_custo_descricao: string | null }
 interface Opt { id: number; codigo?: string; descricao: string; tipo?: string }
 
-const inp: React.CSSProperties = { display: 'block', width: '100%', marginTop: 4, padding: '8px 10px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 13, background: G.input, color: G.text, outline: 'none', boxSizing: 'border-box' };
+const inp: React.CSSProperties = { display: 'block', width: '100%', marginTop: 4, padding: '8px 10px', border: `1px solid ${ID.inputBorda}`, borderRadius: 8, fontSize: 13, background: G.input, color: G.text, outline: 'none', boxSizing: 'border-box' };
 const lbl: React.CSSProperties = { fontSize: 12, color: G.muted, fontWeight: 500 };
-const btnSec: React.CSSProperties = { padding: '8px 16px', border: `1px solid ${G.border}`, background: 'transparent', borderRadius: 8, fontSize: 13, color: G.text, cursor: 'pointer' };
-const btnPri: React.CSSProperties = { padding: '8px 16px', border: 'none', borderRadius: 8, fontSize: 13, color: '#fff', cursor: 'pointer', fontWeight: 700, background: G.red };
+// pílulas (desenho de .id-btn); altura livre porque várias linhas da tabela encolhem o padding
+const btnSec: React.CSSProperties = { ...pilSec, height: 'auto', padding: '8px 16px' };
+const btnPri: React.CSSProperties = { ...pilAcao, height: 'auto', padding: '8px 16px' };
 
 /** O mesmo formulário cria e EDITA. `conta` preenchido = edição. */
 function ContaModal({ planos, centros, conta, onClose, onSaved }: { planos: Opt[]; centros: Opt[]; conta?: any; onClose: () => void; onSaved: () => void }) {
@@ -100,9 +101,9 @@ function ContaModal({ planos, centros, conta, onClose, onSaved }: { planos: Opt[
           <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted }}><Ico d={I.x} size={18} /></button>
         </div>
         <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
-          {error && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13 }}>{error}</div>}
+          {error && <div style={{ background: tintaDe(G.red, 14), color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13 }}>{error}</div>}
           {temPagamento && (
-            <div style={{ background: 'rgba(255,210,0,.12)', color: G.mustard, padding: '8px 12px', borderRadius: 8, fontSize: 12.5 }}>
+            <div style={{ background: tintaDe(G.mustard, 12), color: G.mustard, padding: '8px 12px', borderRadius: 8, fontSize: 12.5 }}>
               Esta conta já tem pagamento lançado: valor, vencimento e parcelamento estão travados.
               Para alterá-los, estorne a baixa primeiro.
             </div>
@@ -202,7 +203,7 @@ function VerModal({ id, onClose, onChanged }: { id: number; onClose: () => void;
                     <td style={{ padding: '8px 12px', color: G.text }}>{dBR(p.data_vencimento)}</td>
                     <td style={{ padding: '8px 12px', color: G.text }}>{fmtBRL(p.valor)}</td>
                     <td style={{ padding: '8px 12px', color: G.muted }}>{fmtBRL(p.valor_pago)}</td>
-                    <td style={{ padding: '8px 12px' }}><span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 5, background: p.status === 'PAGO' ? 'rgba(61,215,151,.16)' : 'rgba(255,210,0,.16)', color: p.status === 'PAGO' ? G.green : G.mustard }}>{p.status}</span></td>
+                    <td style={{ padding: '8px 12px' }}><span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 5, background: p.status === 'PAGO' ? tintaDe(G.green, 16) : tintaDe(G.mustard, 16), color: p.status === 'PAGO' ? G.green : G.mustard }}>{p.status}</span></td>
                     <td style={{ padding: '8px 12px', textAlign: 'right' }}>{p.status !== 'PAGO' && <button onClick={() => abrirPg(p)} style={{ ...btnPri, padding: '4px 12px', fontSize: 11, background: G.green, color: '#04231b' }}>Pagar</button>}</td>
                   </tr>
                 ))}
@@ -211,9 +212,9 @@ function VerModal({ id, onClose, onChanged }: { id: number; onClose: () => void;
 
             {/* form de baixa */}
             {pg && (
-              <form onSubmit={pagar} style={{ marginTop: 14, padding: 16, border: `1px solid ${G.green}`, borderRadius: 10, background: 'rgba(61,215,151,.06)' }}>
+              <form onSubmit={pagar} style={{ marginTop: 14, padding: 16, border: `1px solid ${G.green}`, borderRadius: 10, background: tintaDe(G.green, 6) }}>
                 <div style={{ fontSize: 13, fontWeight: 700, color: G.text, marginBottom: 10 }}>Pagar parcela #{pg.numero_parcela} · venc. {dBR(pg.data_vencimento)}</div>
-                {err && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 10 }}>{err}</div>}
+                {err && <div style={{ background: tintaDe(G.red, 14), color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 10 }}>{err}</div>}
                 {/* Conta de caixa é OPCIONAL: exportadora não é comércio, não trabalha com caixa
                     (ofício do dono, 10/08/2026). Exigi-la travava a baixa — nenhum tenant tinha
                     conta cadastrada, e era essa a razão real do "não sabemos como baixar".
@@ -358,42 +359,36 @@ export function ContasPagarPage() {
   const totalAberto = rows.reduce((s, r) => s + Number(r.saldo || 0), 0);
   const hoje = new Date().toISOString().slice(0, 10);
   const vencido = rows.filter((r) => r.status !== 'PAGO' && r.data_vencimento < hoje).reduce((s, r) => s + Number(r.saldo || 0), 0);
-  const fInp: React.CSSProperties = { padding: '8px 11px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 13, background: G.input, color: G.text, outline: 'none' };
+  const fInp: React.CSSProperties = { padding: '8px 11px', border: `1px solid ${ID.inputBorda}`, borderRadius: 8, fontSize: 13, background: G.input, color: G.text, outline: 'none' };
 
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      {/* 01/12/2026 — cabeçalho no padrão das telas de exportação (foto da rotina + degradê, FotoHero). */}
-      <div style={{ background: G.hero, position: 'relative', overflow: 'hidden', flex: 'none', borderBottom: '1px solid rgba(255,255,255,.1)' }}>
-        <FotoHero img="contas-pagar.webp" />
-        <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 14, padding: '22px 28px 16px' }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontFamily: mono, fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.16em', color: 'rgba(255,255,255,.65)' }}>
-              <span aria-hidden style={{ width: 4, height: 4, borderRadius: 2, background: G.mustard }} />Financeiro · Pagamentos
-            </div>
-            <h1 style={{ margin: '2px 0 0', fontSize: 32, fontWeight: 600, lineHeight: 1.05, letterSpacing: '-.02em', color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Contas a Pagar</h1>
-            <p style={{ margin: '5px 0 0', fontSize: 13, color: 'rgba(255,255,255,.75)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Lançamentos, parcelas e vencimentos</p>
-          </div>
-          <div style={{ display: 'flex', gap: 10, flex: 'none' }}>
-            <button onClick={() => setLote(true)} title="Marcar várias parcelas e quitar todas de uma vez" style={{ ...btnPri, height: 40, background: G.green, color: '#04231b', display: 'flex', alignItems: 'center', gap: 6 }}><Ico d={I.cifrao} size={15} color="#04231b" /> Baixa em lote</button>
-            {/* O relatório do mês para a contabilidade — o antigo tinha, o novo não tinha. */}
-            <button onClick={() => setRelatorio(true)} title="Relatório de contas pagas ou a pagar no período" style={{ ...btnSec, height: 40, display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(255,255,255,.1)', borderColor: 'rgba(255,255,255,.28)', color: '#fff' }}><Ico d={I.folha} size={15} /> Relatório</button>
-            <button onClick={() => setNovo(true)} style={{ ...btnPri, height: 40, background: G.mustard, color: '#1E2D3D', display: 'flex', alignItems: 'center', gap: 6, boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Nova Conta</button>
-          </div>
-        </div>
-      </div>
-
-      <div style={{ margin: '16px 0 0', padding: '0 28px', position: 'relative', flex: 'none' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 14 }}>
-          {[{ label: 'Total em aberto', value: fmtBRL(totalAberto), color: G.red }, { label: 'Vencido', value: fmtBRL(vencido), color: G.mustard }, { label: 'Contas listadas', value: String(rows.length), color: G.green }].map(({ label, value, color }) => (
-            <div key={label} style={{ background: G.card, border: `1px solid ${G.border}`, borderLeft: `4px solid ${color}`, borderRadius: 10, padding: '14px 18px' }}>
-              <div style={{ fontSize: 12, color: G.muted, marginBottom: 4 }}>{label}</div><div style={{ fontSize: 22, fontWeight: 700, color }}>{value}</div>
-            </div>
+    <div className="id-raiz" style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <FinHero img="contas-pagar.webp" sobretitulo="Financeiro · Pagamentos" titulo="Contas a Pagar" sub="Duplicatas e vencimentos"
+        desc="Lançamentos, parcelas e baixas — o que se deve às indústrias e quando vence."
+        acoes={<>
+          <button onClick={() => setLote(true)} title="Marcar várias parcelas e quitar todas de uma vez" className="id-btn id-btn--marca"><Ico d={I.cifrao} size={15} /> Baixa em lote</button>
+          {/* O relatório do mês para a contabilidade — o antigo tinha, o novo não tinha. */}
+          <button onClick={() => setRelatorio(true)} title="Relatório de contas pagas ou a pagar no período" className="id-btn id-btn--sec"><Ico d={I.folha} size={15} /> Relatório</button>
+          <button onClick={() => setNovo(true)} className="id-btn id-btn--acao"><Ico d={I.plus} size={15} /> Nova Conta</button>
+        </>}>
+        {/* Status em pílulas, como os filtros da DU-E (mesmo estado `fStatus` do combo de antes) */}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }} role="group" aria-label="Filtrar por status">
+          {([['', 'Todas', ''], ['ABERTO', 'Em aberto', 'var(--id-aviso)'], ['PAGO', 'Pagas', 'var(--id-ok)']] as const).map(([k, t, cor]) => (
+            <button key={k || 'todas'} className="id-pil" aria-pressed={fStatus === k} onClick={() => setFStatus(k)}>
+              {cor && <span className="id-ponto" style={{ color: cor }} />}{t}
+            </button>
           ))}
         </div>
-      </div>
+      </FinHero>
 
-      <div style={{ padding: '14px 28px 24px', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 10, padding: '12px 16px', marginBottom: 14, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', flex: 'none' }}>
+      <div style={{ padding: '14px 32px 20px', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <FinKpis kpis={[
+          { r: 'Vencido', v: fmtBRL(vencido), a: vencido > 0 ? 'precisa de providência' : 'nada vencido na lista', cor: vencido > 0 ? 'var(--id-risco)' : 'var(--id-ok)', sup: 'id-sup-papel' },
+          { r: 'Total em aberto', v: fmtBRL(totalAberto), a: 'saldo das contas listadas', cor: 'var(--id-aviso)', sup: '' },
+          { r: 'Contas listadas', v: String(rows.length), a: 'com os filtros atuais', sup: 'id-sup-meiotom' },
+        ]} />
+
+        <div className="id-cartao" style={{ padding: '10px 16px', display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', flex: 'none' }}>
           {/* A busca vem primeiro: é por ela que o operador chega numa duplicata específica.
               Procura em descrição, número do documento e nome do fornecedor. */}
           <div style={{ position: 'relative', flex: '1 1 260px', minWidth: 220 }}>
@@ -409,20 +404,17 @@ export function ContasPagarPage() {
           <input type="date" value={di} onChange={(e) => setDi(e.target.value)} style={fInp} />
           <span style={lbl}>até</span>
           <input type="date" value={df} onChange={(e) => setDf(e.target.value)} style={fInp} />
-          <select value={fStatus} onChange={(e) => setFStatus(e.target.value)} style={fInp}>
-            <option value="">Todos os status</option><option value="ABERTO">Em aberto</option><option value="PAGO">Pagas</option>
-          </select>
           {(di || df || fStatus || busca) && <button onClick={() => { setDi(''); setDf(''); setFStatus(''); setBusca(''); }} style={{ ...btnSec, padding: '6px 12px', fontSize: 12 }}>Limpar</button>}
         </div>
 
-        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 10, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        <div className="id-cartao" style={{ overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', borderBottom: `1px solid ${G.border}`, flexWrap: 'wrap', flex: 'none' }}>
             <button onClick={selecionarListadas} disabled={!rows.length} style={{ ...btnSec, padding: '5px 11px', fontSize: 12 }}>Selecionar todas as listadas</button>
             {sel.size > 0 && <button onClick={() => setSel(new Set())} style={{ ...btnSec, padding: '5px 11px', fontSize: 12 }}>Limpar seleção</button>}
             <span style={{ fontSize: 12, color: G.muted }}>{sel.size ? `${sel.size} selecionada(s)` : 'Marque as contas na primeira coluna para excluir em lote (contas já pagas não podem ser marcadas).'}</span>
             {sel.size > 0 && (
               <button onClick={excluirLote} disabled={excluindo}
-                style={{ ...btnSec, marginLeft: 'auto', padding: '5px 14px', fontSize: 12.5, fontWeight: 700, color: G.red, borderColor: 'rgba(242,96,107,.5)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                style={{ ...btnSec, marginLeft: 'auto', padding: '5px 14px', fontSize: 12.5, fontWeight: 700, color: G.red, borderColor: tintaDe(G.red, 50), display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Ico d={I.trash} size={14} color={G.red} /> {excluindo ? 'Excluindo…' : `Excluir ${sel.size} selecionada(s)`}
               </button>
             )}
@@ -441,7 +433,7 @@ export function ContasPagarPage() {
               { key: 'numero_documento', label: 'Documento', mono: true, render: (c: any) => c.numero_documento || '—' },
               { key: 'valor_total', label: 'Valor', align: 'right', sortValue: (c: any) => Number(c.valor_total), render: (c: any) => fmtBRL(c.valor_total) },
               { key: 'saldo', label: 'Saldo', align: 'right', sortValue: (c: any) => Number(c.saldo), render: (c: any) => <span style={{ color: G.red, fontWeight: 600 }}>{fmtBRL(c.saldo)}</span> },
-              { key: 'status', label: 'Status', render: (c: any) => <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 5, background: c.status === 'PAGO' ? 'rgba(61,215,151,.16)' : 'rgba(255,210,0,.16)', color: c.status === 'PAGO' ? G.green : G.mustard }}>{c.status}</span> },
+              { key: 'status', label: 'Status', render: (c: any) => <span className={`id-situ ${c.status === 'PAGO' ? 'id-situ--ok' : 'id-situ--aviso'}`}>{c.status}</span> },
             ]}
             actions={(c: any) => (
               <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', alignItems: 'center' }}>

@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
+import { FinHero, FinKpis, ID, tintaDe, pilAcao, pilSec } from '../components/FinVisual';
 
+// 01/12/2026 — identidade da DU-E (`.id-raiz`): tokens no lugar das cores fixas; mostarda sai.
 const G = {
-  hero: '#06243C', card: 'var(--ae-panel)', border: 'var(--ae-border)',
-  text: 'var(--ae-text)', muted: 'var(--ae-text-subtle)',
-  input: 'var(--ae-input-bg, rgba(2,15,28,.5))', panelSolid: 'var(--ae-panel-solid, #06243c)',
-  mustard: '#FFD200', green: '#3DD797', red: '#F2606B', navy: '#0B2E49',
+  card: ID.card, border: ID.border, text: ID.text, muted: ID.muted,
+  input: ID.input, panelSolid: ID.panelSolid,
+  mustard: ID.aviso, green: ID.ok, red: ID.risco, navy: ID.petroleo,
 };
-const GRID_BG = `url("data:image/svg+xml,%3Csvg width='40' height='40' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0v40M40 0v40M0 0h40M0 40h40' stroke='%23ffffff' stroke-width='0.4' stroke-opacity='0.06'/%3E%3C/svg%3E")`;
 
+// stroke via style: atributo SVG não resolve var(--id-*)
 const Ico = ({ d, size = 16, color = 'currentColor' }: { d: string; size?: number; color?: string }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: d }} />
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" style={{ stroke: color }} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: d }} />
 );
 const I = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -24,9 +25,9 @@ const I = {
 
 interface PlanoItem { id: number; codigo: string; descricao: string; tipo: 'R' | 'D'; nivel: number; id_pai: number | null; ativo: boolean }
 
-const inputStyle: React.CSSProperties = { display: 'block', width: '100%', marginTop: 4, padding: '8px 10px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 13, background: G.input, color: G.text, outline: 'none', boxSizing: 'border-box' };
-const btnSecondary: React.CSSProperties = { padding: '8px 16px', border: `1px solid ${G.border}`, background: 'transparent', borderRadius: 8, fontSize: 13, color: G.text, cursor: 'pointer' };
-const btnPrimary: React.CSSProperties = { padding: '8px 16px', border: 'none', borderRadius: 8, fontSize: 13, color: '#04231b', cursor: 'pointer', fontWeight: 700, background: G.green };
+const inputStyle: React.CSSProperties = { display: 'block', width: '100%', marginTop: 4, padding: '8px 10px', border: `1px solid ${ID.inputBorda}`, borderRadius: 8, fontSize: 13, background: G.input, color: G.text, outline: 'none', boxSizing: 'border-box' };
+const btnSecondary: React.CSSProperties = pilSec;
+const btnPrimary: React.CSSProperties = pilAcao;
 const lbl: React.CSSProperties = { fontSize: 12, color: G.muted, fontWeight: 500 };
 
 function PlanoModal({ initial, items, onClose, onSaved }: { initial: Partial<PlanoItem> | null; items: PlanoItem[]; onClose: () => void; onSaved: () => void }) {
@@ -61,7 +62,7 @@ function PlanoModal({ initial, items, onClose, onSaved }: { initial: Partial<Pla
           <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted }}><Ico d={I.x} size={18} /></button>
         </div>
         <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {error && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13 }}>{error}</div>}
+          {error && <div style={{ background: tintaDe(G.red, 14), color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13 }}>{error}</div>}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 12 }}>
             <label style={lbl}>Código *<input value={form.codigo} onChange={(e) => set('codigo', e.target.value)} style={{ ...inputStyle, fontFamily: "'IBM Plex Mono',monospace" }} placeholder="1.1.01" required /></label>
             <label style={lbl}>Descrição *<input value={form.descricao} onChange={(e) => set('descricao', e.target.value)} style={inputStyle} required /></label>
@@ -120,55 +121,43 @@ export function PlanoContasPage() {
   const despesas = items.filter((i) => i.tipo === 'D').length;
 
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      {/* Hero */}
-      <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '26px 32px 48px', position: 'relative', overflow: 'hidden', flex: 'none' }}>
-        <div style={{ position: 'absolute', top: -40, right: -40, width: 160, height: 160, borderRadius: '50%', background: `radial-gradient(circle, ${G.mustard}20 0%, transparent 70%)`, pointerEvents: 'none' }} />
-        <div style={{ margin: '0 0', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Ico d={I.book} size={22} color={G.mustard} />
-            <div>
-              <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#fff' }}>Plano de Contas</h1>
-              <p style={{ margin: 0, fontSize: 12, color: 'rgba(255,255,255,.5)' }}>Estrutura hierárquica de receitas e despesas</p>
-            </div>
-          </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button onClick={() => setHelpOpen(true)} title="Ajuda" style={{ width: 34, height: 34, borderRadius: 8, border: '1px solid rgba(255,255,255,.2)', background: 'transparent', display: 'grid', placeItems: 'center', cursor: 'pointer', color: 'rgba(255,255,255,.7)' }}><Ico d={I.help} size={17} /></button>
-            <button onClick={() => setModal({ open: true, item: null })} style={{ ...btnPrimary, background: G.mustard, color: '#1E2D3D', display: 'flex', alignItems: 'center', gap: 6 }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Nova Conta</button>
-          </div>
-        </div>
-      </div>
-
-      {/* KPIs */}
-      <div style={{ margin: '-26px 0 0', padding: '0 32px', position: 'relative', zIndex: 1, flex: 'none' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 14 }}>
-          {[{ label: 'Total de Contas', value: items.length, color: G.mustard }, { label: 'Contas de Receita', value: receitas, color: G.green }, { label: 'Contas de Despesa', value: despesas, color: G.red }].map(({ label, value, color }) => (
-            <div key={label} style={{ background: G.card, border: `1px solid ${G.border}`, borderLeft: `4px solid ${color}`, borderRadius: 10, padding: '14px 18px' }}>
-              <div style={{ fontSize: 12, color: G.muted, marginBottom: 4 }}>{label}</div>
-              <div style={{ fontSize: 26, fontWeight: 700, color }}>{value}</div>
-            </div>
+    <div className="id-raiz" style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <FinHero img="plano-contas.webp" sobretitulo="Financeiro · Cadastro" titulo="Plano de Contas" sub="Receitas e despesas"
+        desc="A natureza de cada lançamento, em grupo → subgrupo → conta."
+        acoes={<>
+          <button onClick={() => setHelpOpen(true)} title="Ajuda" className="id-btn id-btn--sec" style={{ width: 36, padding: 0, justifyContent: 'center' }}><Ico d={I.help} size={17} /></button>
+          <button onClick={() => setModal({ open: true, item: null })} className="id-btn id-btn--acao"><Ico d={I.plus} size={15} /> Nova Conta</button>
+        </>}>
+        {/* Tipo em pílulas, como os filtros da DU-E */}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }} role="group" aria-label="Filtrar por tipo">
+          {([['', 'Todas', items.length, ''], ['R', 'Receitas', receitas, 'var(--id-ok)'], ['D', 'Despesas', despesas, 'var(--id-risco)']] as const).map(([k, t, n, cor]) => (
+            <button key={k || 'todas'} className="id-pil" aria-pressed={filterTipo === k} onClick={() => setFilterTipo(k)}>
+              {cor && <span className="id-ponto" style={{ color: cor }} />}{t} <span className="id-n">{n}</span>
+            </button>
           ))}
         </div>
-      </div>
+      </FinHero>
 
-      {/* Content */}
-      <div style={{ padding: '20px 32px 24px', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 10, padding: '12px 16px', marginBottom: 14, display: 'flex', gap: 12, alignItems: 'center', flex: 'none' }}>
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por código ou descrição…" style={{ flex: 1, padding: '8px 11px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 13, background: G.input, color: G.text, outline: 'none' }} />
-          <select value={filterTipo} onChange={(e) => setFilterTipo(e.target.value as '' | 'R' | 'D')} style={{ padding: '8px 11px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 13, background: G.input, color: G.text, outline: 'none' }}>
-            <option value="">Todos os tipos</option><option value="R">Receitas</option><option value="D">Despesas</option>
-          </select>
+      <div style={{ padding: '14px 32px 20px', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <FinKpis kpis={[
+          { r: 'Total de contas', v: String(items.length), a: 'nos 3 níveis', sup: 'id-sup-meiotom' },
+          { r: 'Contas de receita', v: String(receitas), a: 'entradas', cor: 'var(--id-ok)', sup: 'id-sup-marca' },
+          { r: 'Contas de despesa', v: String(despesas), a: 'saídas', cor: 'var(--id-risco)', sup: '' },
+        ]} />
+
+        <div className="id-cartao" style={{ padding: '12px 16px', flex: 'none' }}>
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por código ou descrição…" style={{ ...inputStyle, marginTop: 0 }} />
         </div>
 
-        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 10, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        <div className="id-cartao" style={{ overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <DataGrid
             rows={filtered} loading={loading} rowKey={(i: any) => i.id} fill actionsWidth={96} emptyText="Nenhuma conta encontrada."
             columns={[
               { key: 'codigo', label: 'Código', mono: true },
               { key: 'descricao', label: 'Descrição', render: (i: any) => <span style={{ fontWeight: i.nivel === 1 ? 700 : 400 }}>{nivelPad(i)}{i.descricao}</span> },
-              { key: 'tipo', label: 'Tipo', render: (i: any) => <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 5, background: i.tipo === 'R' ? 'rgba(61,215,151,.16)' : 'rgba(242,96,107,.16)', color: i.tipo === 'R' ? G.green : G.red }}>{i.tipo === 'R' ? 'Receita' : 'Despesa'}</span> },
+              { key: 'tipo', label: 'Tipo', render: (i: any) => <span className={`id-situ ${i.tipo === 'R' ? 'id-situ--ok' : 'id-situ--risco'}`}>{i.tipo === 'R' ? 'Receita' : 'Despesa'}</span> },
               { key: 'nivel', label: 'Nível', align: 'right' },
-              { key: 'ativo', label: 'Status', sortValue: (i: any) => (i.ativo ? 1 : 0), render: (i: any) => <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 5, background: i.ativo ? 'rgba(61,215,151,.16)' : 'rgba(174,191,206,.12)', color: i.ativo ? G.green : G.muted }}>{i.ativo ? 'Ativo' : 'Inativo'}</span> },
+              { key: 'ativo', label: 'Status', sortValue: (i: any) => (i.ativo ? 1 : 0), render: (i: any) => <span className={`id-situ ${i.ativo ? 'id-situ--ok' : 'id-situ--neutra'}`}>{i.ativo ? 'Ativo' : 'Inativo'}</span> },
             ]}
             actions={(item: any) => (
               <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
@@ -196,7 +185,7 @@ export function PlanoContasPage() {
               {[
                 { color: G.green, title: 'Contas de Receita (R)', desc: 'Agrupe as entradas: vendas de exportação, serviços, etc. Use o código hierárquico (1.1, 1.2) para organizar grupos e subgrupos.' },
                 { color: G.red, title: 'Contas de Despesa (D)', desc: 'Classifique gastos por natureza: frete, impostos, fornecedores, folha. Cada conta vinculada em Contas a Pagar aparece no DRE.' },
-                { color: '#A78BFA', title: 'Hierarquia (3 níveis)', desc: 'Grupo → Subgrupo → Conta. As filhas herdam o tipo da pai; o DRE agrupa os totais por nível.' },
+                { color: 'var(--id-teal-vivo)', title: 'Hierarquia (3 níveis)', desc: 'Grupo → Subgrupo → Conta. As filhas herdam o tipo da pai; o DRE agrupa os totais por nível.' },
               ].map(({ color, title, desc }) => (
                 <div key={title} style={{ display: 'flex', gap: 14, padding: '14px 16px', borderRadius: 10, background: G.input, border: `1px solid ${G.border}` }}>
                   <span style={{ width: 10, borderRadius: 5, background: color, flexShrink: 0 }} />

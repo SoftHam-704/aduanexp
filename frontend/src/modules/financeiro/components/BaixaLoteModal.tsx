@@ -10,19 +10,20 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/shared/lib/api';
+import { ID, tintaDe, pilAcao } from './FinVisual';
 
+// 01/12/2026 — identidade da DU-E: abre dentro do `.id-raiz` de Contas a Pagar, então os tokens resolvem.
 const G = {
-  hero: '#06243C', card: 'var(--ae-panel)', border: 'var(--ae-border)',
-  text: 'var(--ae-text)', muted: 'var(--ae-text-subtle)',
-  input: 'var(--ae-input-bg, rgba(2,15,28,.5))', panelSolid: 'var(--ae-panel-solid, #06243c)',
-  mustard: '#FFD200', green: '#3DD797', red: '#F2606B',
+  hero: ID.petroleo, card: ID.card, border: ID.border, text: ID.text, muted: ID.muted,
+  input: ID.input, panelSolid: ID.panelSolid,
+  mustard: ID.aviso, green: ID.ok, red: ID.risco,
 };
 const brl = (v: any) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const hojeISO = () => new Date().toISOString().slice(0, 10);
 const primeiroDiaMes = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10); };
 
 const fInp: React.CSSProperties = { padding: '7px 10px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 13, background: G.input, color: G.text, outline: 'none' };
-const btn: React.CSSProperties = { padding: '9px 16px', border: 'none', borderRadius: 8, fontWeight: 700, fontSize: 13, cursor: 'pointer' };
+const btn: React.CSSProperties = { ...pilAcao, border: 'none' };
 const th: React.CSSProperties = { padding: '8px 10px', textAlign: 'left', color: G.muted, fontSize: 10.5, textTransform: 'uppercase', letterSpacing: '.05em', borderBottom: `1px solid ${G.border}`, position: 'sticky', top: 0, background: 'var(--ae-head-solid, #062238)', zIndex: 1 };
 const td: React.CSSProperties = { padding: '7px 10px', color: G.text, fontSize: 12.5, borderBottom: `1px solid var(--ae-hairline, rgba(174,191,206,.08))` };
 
@@ -109,11 +110,11 @@ export function BaixaLoteModal({ onClose, onFeito }: { onClose: () => void; onFe
             <option value="">Todos os favorecidos</option>
             {fornecedores.map((f: any) => <option key={f.id} value={f.id}>{f.nome}</option>)}
           </select>
-          <button onClick={buscar} disabled={carregando} style={{ ...btn, background: G.mustard, color: '#1E2D3D' }}>{carregando ? 'Buscando…' : 'Buscar'}</button>
+          <button onClick={buscar} disabled={carregando} style={{ ...btn, background: '#fff', color: ID.tinta }}>{carregando ? 'Buscando…' : 'Buscar'}</button>
         </div>
 
-        {erro && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '8px 20px', fontSize: 13 }}>⚠ {erro}</div>}
-        {msg && <div style={{ background: 'rgba(61,215,151,.14)', color: G.green, padding: '8px 20px', fontSize: 13 }}>✓ {msg}</div>}
+        {erro && <div style={{ background: tintaDe(G.red, 14), color: G.red, padding: '8px 20px', fontSize: 13 }}>⚠ {erro}</div>}
+        {msg && <div style={{ background: tintaDe(G.green, 14), color: G.green, padding: '8px 20px', fontSize: 13 }}>✓ {msg}</div>}
 
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
           {!carregando && linhas.length === 0 && (
@@ -142,7 +143,7 @@ export function BaixaLoteModal({ onClose, onFeito }: { onClose: () => void; onFe
                   const parcial = Number(l.pago) > 0;
                   return (
                     <tr key={l.id_parcela} onClick={() => alternar(l.id_parcela)}
-                      style={{ cursor: 'pointer', background: marcada ? 'rgba(61,215,151,.10)' : 'transparent' }}>
+                      style={{ cursor: 'pointer', background: marcada ? tintaDe(G.green, 10) : 'transparent' }}>
                       <td style={{ ...td, textAlign: 'center' }}>
                         <input type="checkbox" checked={marcada} onChange={() => alternar(l.id_parcela)} onClick={(e) => e.stopPropagation()} />
                       </td>

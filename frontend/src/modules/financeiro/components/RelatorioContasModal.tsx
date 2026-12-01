@@ -10,10 +10,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { exportarPdf } from '@/shared/lib/dom-pdf';
+import { ID } from './FinVisual';
 
+// 01/12/2026 — identidade da DU-E na barra da janela; a FOLHA do relatório continua clara (impresso).
 const G = {
-  border: 'var(--ae-border)', text: 'var(--ae-text)', muted: 'var(--ae-text-subtle)',
-  input: 'var(--ae-input-bg, rgba(2,15,28,.5))', green: '#3DD797', mustard: '#FFD200',
+  border: ID.border, text: ID.text, muted: ID.muted,
+  input: ID.input, green: ID.ok, mustard: ID.aviso,
 };
 const preto = '#111';
 const FOLHA = 780; // largura da folha em px; o exportador reescala para a A4
@@ -68,7 +70,8 @@ export function RelatorioContasModal({ onClose }: { onClose: () => void }) {
     ? `Contas pagas no período de ${dBR(de)} a ${dBR(ate)}`
     : `Contas a pagar no período de ${dBR(de)} a ${dBR(ate)}`;
   const impressoEm = new Date().toLocaleString('pt-BR');
-  const btn: React.CSSProperties = { padding: '9px 16px', border: 'none', borderRadius: 8, fontWeight: 700, fontSize: 13, cursor: 'pointer' };
+  // pílula, no desenho de .id-btn
+  const btn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', height: 36, padding: '0 16px', border: 'none', borderRadius: 999, fontWeight: 600, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap' };
   const fInp: React.CSSProperties = { padding: '7px 10px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 13, background: G.input, color: G.text, outline: 'none' };
 
   return (
@@ -95,8 +98,8 @@ export function RelatorioContasModal({ onClose }: { onClose: () => void }) {
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
           <button onClick={() => folha.current && exportarPdf(folha.current, `contas-${modo}-${de}-a-${ate}.pdf`)} disabled={!dados}
-            style={{ ...btn, background: G.mustard, color: '#1E2D3D' }}>Exportar PDF</button>
-          <button onClick={imprimir} disabled={!dados} style={{ ...btn, background: '#fff', color: '#1E2D3D' }}>Imprimir</button>
+            style={{ ...btn, background: '#fff', color: ID.tinta }}>Exportar PDF</button>
+          <button onClick={imprimir} disabled={!dados} style={{ ...btn, background: 'transparent', border: '1px solid var(--id-contorno)', color: '#fff' }}>Imprimir</button>
           <button onClick={onClose} style={{ ...btn, background: 'transparent', border: '1px solid rgba(255,255,255,.3)', color: '#fff', fontWeight: 400 }}>Fechar</button>
         </div>
       </div>
