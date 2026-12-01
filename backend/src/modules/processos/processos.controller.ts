@@ -2335,14 +2335,19 @@ export async function getEspelho(req: Request, res: Response, next: NextFunction
     // 08/09/2026: `r.numero` (número do processo) só é confiável como prévia do número da NF-e
     // quando ninguém mais emitiu no meio-tempo. Projeta a fórmula real em vez de assumir isso —
     // ver o comentário grande em `numeroExportProjetado`.
-    const numeroPrevisto = r.numero_nota || await numeroExportProjetado(db);
+    // 01/12/2026: com NF-e AUTORIZADA/PROCESSANDO, o espelho mostra o número da NOTA EMITIDA (mesma regra aplicada na
+    // devolução). A 1ª emissão sai sem `numero_nota` (usa p.numero) e a projeção devolvia o PRÓXIMO número livre —
+    // o papel impresso saía com número que não é o da nota.
+    const notaViva = (await db.query(
+      `SELECT numero, chave_acesso FROM nfes_saida WHERE processo_id=$1 AND tipo='EXPORTACAO' AND status IN ('AUTORIZADA','PROCESSANDO') ORDER BY criado_em DESC LIMIT 1`, [id])).rows[0];
+    const numeroPrevisto = notaViva?.numero ?? (r.numero_nota || await numeroExportProjetado(db));
     const tipoEsp = (await db.query(`SELECT tipo_exportacao FROM processos WHERE id = $1`, [id])).rows[0]?.tipo_exportacao;
     res.json({ success: true, data: {
-      cfop: tipoEsp === 'DIRETA' ? '7102' : '7501', cst: cstExport, modelo: '55', serie: '1', natureza: tipoEsp === 'DIRETA' ? 'VENDA DE MERCADORIA ADQUIRIDA DE TERCEIROS' : 'EXPORTACAO', tipo: 'SAÍDA', chave: '', // chave real só após emitir
+      cfop: tipoEsp === 'DIRETA' ? '7102' : '7501', cst: cstExport, modelo: '55', serie: '1', natureza: tipoEsp === 'DIRETA' ? 'VENDA DE MERCADORIA ADQUIRIDA DE TERCEIROS' : 'EXPORTACAO', tipo: 'SAÍDA', chave: notaViva?.chave_acesso || '', // chave real só após emitir
       numero: numeroPrevisto,
       // Sinaliza quando o número é PROJETADO (pode mudar até o clique de emitir) vs FIXADO
       // (numero_nota já gravado — não muda mais). A tela usa isto para avisar o operador.
-      numero_projetado: !r.numero_nota,
+      numero_projetado: !notaViva && !r.numero_nota,
       data: r.data,
       emit: { nome: em.razao_social, fantasia: em.nome_fantasia, cnpj: em.cnpj, ie: em.ie,
         endereco: [[em.endereco, em.numero].filter(Boolean).join(', '), em.complemento, em.bairro].filter(Boolean).join(' '),
@@ -2424,9 +2429,16 @@ export async function getMemorandoExport(req: Request, res: Response, next: Next
       SELECT ce.razao_social, ce.cnpj, ce.inscricao_estadual AS ie, ce.endereco, ce.numero, ce.bairro, ce.uf, ce.cep, ce.telefone, ce.email, ci.nome AS cidade
       FROM config_emitente ce LEFT JOIN public.cidades ci ON ci.codigo_ibge = ce.municipio_ibge LIMIT 1`)).rows[0] || {};
     const notas = (await db.query(`
-      SELECT p.numero, to_char(p.data,'DD/MM/YYYY') AS data, p.registro_exportacao, p.chave_due, p.numero_due,
-             (SELECT ns.chave_acesso FROM nfes_saida ns WHERE ns.processo_id = p.id AND ns.tipo='EXPORTACAO' AND ns.status='AUTORIZADA' ORDER BY ns.criado_em DESC LIMIT 1) AS chave
-      FROM processos p WHERE p.memorando_id = $1 AND p.ativo = true ORDER BY p.data, p.numero`, [id])).rows;
+      SELECT COALESCE(nf.numero, p.numero) AS numero,
+             COALESCE(to_char(nf.criado_em AT TIME ZONE 'America/Campo_Grande','DD/MM/YYYY'), to_char(p.data,'DD/MM/YYYY')) AS data,
+             p.registro_exportacao, p.chave_due, p.numero_due, nf.chave_acesso AS chave
+      FROM processos p
+      -- 01/12/2026: número e data da NF-e AUTORIZADA (a que a chave identifica). Antes saía o número do PROCESSO ao lado
+      -- da chave da nota; quando a nota era reemitida com outro número, os dois não batiam (Cosmos 171, Aquidaban 24, Colorado 6).
+      LEFT JOIN LATERAL (SELECT ns.numero, ns.chave_acesso, ns.criado_em FROM nfes_saida ns
+                          WHERE ns.processo_id = p.id AND ns.tipo='EXPORTACAO' AND ns.status='AUTORIZADA'
+                          ORDER BY ns.criado_em DESC LIMIT 1) nf ON true
+      WHERE p.memorando_id = $1 AND p.ativo = true ORDER BY p.data, p.numero`, [id])).rows;
     const pais = (await db.query(`
       SELECT pa.nome_pt FROM processos p JOIN clientes c ON c.id = p.cliente_id
       LEFT JOIN public.paises pa ON pa.id = c.pais_id WHERE p.memorando_id = $1 AND pa.nome_pt IS NOT NULL LIMIT 1`, [id])).rows[0]?.nome_pt || '';
@@ -2480,8 +2492,10 @@ export async function getNcmNota(req: Request, res: Response, next: NextFunction
       SELECT ce.razao_social, ce.cnpj, ce.inscricao_estadual AS ie, ce.endereco, ce.numero, ce.bairro, ce.uf, ce.cep, ce.telefone, ce.email, ci.nome AS cidade
       FROM config_emitente ce LEFT JOIN public.cidades ci ON ci.codigo_ibge = ce.municipio_ibge LIMIT 1`)).rows[0] || {};
     const itens = (await db.query(`
-      SELECT p.numero AS nf, to_char(p.data,'DD/MM/YYYY') AS data, ip.ncm, ip.descricao, ip.unidade, ip.quantidade, ip.valor_total
+      SELECT COALESCE(nf.numero, p.numero) AS nf, to_char(p.data,'DD/MM/YYYY') AS data, ip.ncm, ip.descricao, ip.unidade, ip.quantidade, ip.valor_total
       FROM itens_processo ip JOIN processos p ON p.id = ip.processo_id
+      LEFT JOIN LATERAL (SELECT ns.numero FROM nfes_saida ns WHERE ns.processo_id = p.id AND ns.tipo='EXPORTACAO' AND ns.status='AUTORIZADA'
+                          ORDER BY ns.criado_em DESC LIMIT 1) nf ON true
       WHERE p.memorando_id = $1 AND p.ativo = true AND ($2::uuid IS NULL OR p.id = $2::uuid)
       ORDER BY ip.ncm NULLS LAST, p.numero, ip.descricao`, [id, processoId])).rows;
     const map = new Map<string, any[]>();

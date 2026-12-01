@@ -16,15 +16,18 @@ function fakeRes() {
   return { statusCode: 200, body: null as any, status(c: number) { this.statusCode = c; return this; }, json(b: any) { this.body = b; return this; } };
 }
 
-const roteiro = { cancelamento: { status: 200, body: {} as any }, cce: { status: 200, body: {} as any } };
+const roteiro = { cancelamento: { status: 200, body: {} as any }, cce: { status: 200, body: {} as any }, consulta: { status: 200, body: {} as any } };
 function instalarFetch() {
   (globalThis as any).fetch = async (url: any) => {
     const u = String(url);
     const resp = (status: number, body: any) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
     if (!u.includes('/nfe/')) return resp(200, { access_token: 'token-simulado', expires_in: 3600 });
-    if (u.includes('/cancelamento')) return resp(roteiro.cancelamento.status, roteiro.cancelamento.body);
+    if (u.includes('/cancelamento')) {
+      if (roteiro.cancelamento.status === -1) throw new TypeError('fetch failed');   // queda de rede
+      return resp(roteiro.cancelamento.status, roteiro.cancelamento.body);
+    }
     if (u.includes('/carta-correcao')) return resp(roteiro.cce.status, roteiro.cce.body);
-    return resp(200, {});
+    return resp(roteiro.consulta.status, roteiro.consulta.body);   // GET /nfe/{id}
   };
 }
 
@@ -93,6 +96,27 @@ function instalarFetch() {
     const e4 = await um(`SELECT tipo, acbr_evento_id FROM nfe_eventos WHERE nfe_saida_id=$1 AND tipo='CCE'`, [n1]);
     check('4. CC-e aceita (135) → 200 e imprimível', r.statusCode === 200 && r.body?.data?.imprimivel === true, JSON.stringify(r.body));
     check('4b. gravada como CCE com o id do evento', e4?.tipo === 'CCE' && e4?.acbr_evento_id === 'evt_chk_cce', JSON.stringify(e4));
+
+    // ── 5. resposta SEM veredito (pendente, sem código) → INDETERMINADO: 409, nota mantida, rastro, manda reconsultar ──
+    roteiro.cancelamento = { status: 200, body: { status: 'pendente' } };
+    roteiro.consulta = { status: 200, body: { status: 'autorizado' } };
+    r = await chamar(n1);
+    const s5 = await um(`SELECT status FROM nfes_saida WHERE id=$1`, [n1]);
+    const e5 = await um(`SELECT count(*)::int n FROM nfe_eventos WHERE nfe_saida_id=$1 AND tipo='CANCELAMENTO'`, [n1]);
+    check('5. sem veredito (pendente) → 409 "não confirmou nem recusou" e a nota fica como está', r.statusCode === 409 && /não confirmou nem recusou/.test(r.body?.message || '') && s5.status === 'AUTORIZADA', JSON.stringify(r.body));
+    check('5b. o rastro da tentativa indeterminada foi gravado', e5.n >= 2, JSON.stringify(e5));
+
+    // ── 6. falha de REDE → mensagem manda reconsultar (o evento PODE ter sido registrado), nota intacta ──
+    roteiro.cancelamento = { status: -1, body: {} };
+    r = await chamar(n1);
+    check('6. queda de rede → "PODE ter sido registrado… Reconsultar"', r.statusCode === 400 && /ACBr rede/.test(r.body?.message || '') && /PODE ter sido registrado/.test(r.body?.message || ''), JSON.stringify(r.body));
+
+    // ── 7. duplicidade de evento (573): o 1º envio valeu e a resposta se perdeu → a CONSULTA decide ──
+    roteiro.cancelamento = { status: 200, body: { status: 'rejeitado', codigo_status: 573, motivo_status: 'Rejeição: Duplicidade de evento' } };
+    roteiro.consulta = { status: 200, body: { status: 'cancelado' } };
+    r = await chamar(n1);
+    const s7 = await um(`SELECT status FROM nfes_saida WHERE id=$1`, [n1]);
+    check('7. 573 + consulta diz "cancelado" → 200 e CANCELADA (não diz que continua autorizada)', r.statusCode === 200 && s7.status === 'CANCELADA', JSON.stringify({ r: r.body, s7 }));
   } finally {
     await limpar();
     await pool.end().catch(() => {});

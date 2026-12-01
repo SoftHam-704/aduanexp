@@ -74,11 +74,20 @@ async function getToken(amb: Ambiente): Promise<string> {
 
 async function request(amb: Ambiente, method: string, path: string, body?: unknown): Promise<any> {
   const token = await getToken(amb);
-  const res = await fetch(`${cfg(amb).base}${path}`, {
-    method,
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  // 01/12/2026: sem timeout e sem embrulhar a falha de rede, um cancelamento/evento que caía na rede virava 500
+  // genérico, sem rastro e sem dizer ao operador que o evento PODE ter sido registrado. Agora vira AcbrError com o
+  // prefixo "[ACBr rede]" (quem chama decide a orientação: consultar antes de repetir).
+  let res: Response;
+  try {
+    res = await fetch(`${cfg(amb).base}${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(90_000),
+    });
+  } catch (e: any) {
+    throw new AcbrError(`[ACBr rede] sem resposta da ACBr (${e?.name === 'TimeoutError' ? 'tempo esgotado' : (e?.cause?.code || e?.message || 'falha de comunicação')}).`, 0);
+  }
   const raw = await res.text();
   let json: any = null; try { json = raw ? JSON.parse(raw) : null; } catch { /* */ }
   if (res.status === 402) throw new AcbrError('[ACBr] Sem créditos. Recarregue a conta ACBr API.', 402);

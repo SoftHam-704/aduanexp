@@ -80,7 +80,7 @@ function chaveComDv(base43: string): string {
   if (veic.length < 2 || !cidade) { console.error('softhamdev precisa de 2 veículos e 1 cidade MS'); process.exit(1); }
   const contador0 = (await um(`SELECT proximo_numero FROM numeracao_fiscal WHERE tipo_documento_codigo='MDFE' ORDER BY serie LIMIT 1`))?.proximo_numero;
 
-  const NUMS = [990001, 990002, 990003, 990004, 990005, 990006, 990007];
+  const NUMS = [990001, 990002, 990003, 990004, 990005, 990006, 990007, 990008];
   const limpar = async () => {
     await q(`DELETE FROM mdfe WHERE numero = ANY($1::int[]) OR (numero >= $2 AND numero < $2 + 10 AND observacoes IS NULL AND status = 'RASCUNHO' AND veiculo_id = $3)`, [NUMS, Number(contador0 || 1), veic[1].id]);
     if (contador0 != null) await q(`UPDATE numeracao_fiscal SET proximo_numero = $1 WHERE tipo_documento_codigo='MDFE'`, [contador0]);
@@ -139,6 +139,22 @@ function chaveComDv(base43: string): string {
     r = await call(ctrl.encerrarMdfeCtrl, db, { params: { id: m3 }, body: { municipio_id: cidade.id } });
     check('6b. encerramento 200 mas RECUSADO (609) → 422 e continua AUTORIZADO', r.statusCode === 422 && /609/.test(r.body?.message || '') && (await um(`SELECT status FROM mdfe WHERE id=$1`, [m3])).status === 'AUTORIZADO', JSON.stringify(r.body));
     roteiro.encerramento = encOk;
+
+    // ── 6c (01/12/2026). encerramento SEM veredito (pendente, sem código) → 409, consulta não diz "encerrado" → fica AUTORIZADO ──
+    roteiro.encerramento = { status: 200, body: { status: 'pendente' } as any };
+    roteiro.consulta = { status: 200, body: { status: 'autorizado' } };
+    r = await call(ctrl.encerrarMdfeCtrl, db, { params: { id: m3 }, body: { municipio_id: cidade.id } });
+    check('6c. encerramento sem veredito → 409 "não confirmou nem recusou" e continua AUTORIZADO', r.statusCode === 409 && /não confirmou nem recusou/.test(r.body?.message || '') && (await um(`SELECT status FROM mdfe WHERE id=$1`, [m3])).status === 'AUTORIZADO', JSON.stringify(r.body));
+    check('6d. a recusa/indeterminação deixou rastro em mdfe_eventos', Number((await um(`SELECT count(*) c FROM mdfe_eventos WHERE mdfe_id=$1 AND evento LIKE 'ENCERRAMENTO_%'`, [m3])).c) >= 2);
+    // duplicidade (631) + consulta "encerrado" → reconcilia (a SEFAZ já tinha encerrado). Manifesto PRÓPRIO: o m3 segue
+    // AUTORIZADO para o teste 7.
+    const m3e = await semear(990008);
+    roteiro.encerramento = { status: 200, body: { status: 'rejeitado', codigo_status: 631, motivo_status: 'Duplicidade de evento' } as any };
+    roteiro.consulta = { status: 200, body: { status: 'encerrado' } };
+    r = await call(ctrl.encerrarMdfeCtrl, db, { params: { id: m3e }, body: { municipio_id: cidade.id } });
+    check('6e. 631 + consulta "encerrado" → 200 e ENCERRADO', r.statusCode === 200 && (await um(`SELECT status FROM mdfe WHERE id=$1`, [m3e])).status === 'ENCERRADO', JSON.stringify(r.body));
+    roteiro.encerramento = encOk;
+    roteiro.consulta = { status: 200, body: { status: 'autorizado' } };
 
     // ── 7. trocar veículo, encerramento FALHA → nenhum rascunho órfão, numeração intacta ──
     const antesN = Number((await um(`SELECT count(*) c FROM mdfe`)).c);

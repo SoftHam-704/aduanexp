@@ -20,6 +20,7 @@ import { buildMdfePayload, MdfeInput, MdfePayloadError, normalizarCiot } from '.
 import { enviar as enviarEmail, erroAmigavel } from '../email/email.service';
 import { validarMdfe, cpfValido, chaveValida } from './mdfe.validator';
 import { autorDe, type Autor } from '../../shared/utils/autor';
+import { vereditoEvento, descreve, type Veredito } from '../../shared/utils/veredito-evento';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -623,7 +624,7 @@ export async function emitirMdfeCtrl(req: Request, res: Response, next: NextFunc
       return;
     }
 
-    let acbrId = ''; let codigo = 0; let motivo = ''; let chave = ''; let protocolo = ''; let bruto: any = null;
+    let acbrId = ''; let codigo = 0; let motivo = ''; let chave = ''; let protocolo = ''; let bruto: any = null; let sit = '';
     try {
       // Habilita o MDF-e para este CNPJ na ACBr antes de transmitir. É idempotente e barato;
       // sem isso a 1ª emissão de cada empresa morre com `ConfigMdfeNotFound`. Mesmo padrão já
@@ -641,7 +642,9 @@ export async function emitirMdfeCtrl(req: Request, res: Response, next: NextFunc
         motivo = au.motivo_status || '';
         chave = au.chave_acesso || '';
         protocolo = au.protocolo || au.numero_protocolo || '';
-        if (codigo) break;
+        sit = String(cons?.status || '').trim().toLowerCase();
+        // `erro`/`rejeitado` da ACBr é TERMINAL (a NF-e já trata desde 19/08): sem este break o loop esperava à toa.
+        if (codigo || sit === 'erro' || sit === 'rejeitado') break;
         await sleep(1500);
       }
     } catch (e: any) {
@@ -655,7 +658,11 @@ export async function emitirMdfeCtrl(req: Request, res: Response, next: NextFunc
       return;
     }
     const autorizado = codigo === 100;
-    const status = autorizado ? 'AUTORIZADO' : (codigo ? 'REJEITADO' : 'PROCESSANDO');
+    // 01/12/2026: `erro` sem código deixava o MDF-e PROCESSANDO para sempre — sem retransmitir (só RASCUNHO/REJEITADO
+    // podem), sem excluir, sem cancelar, e as NF-e dele travadas em qualquer outro manifesto. REJEITADO libera a reemissão.
+    const falhaTerminal = !codigo && (sit === 'erro' || sit === 'rejeitado');
+    if (falhaTerminal && !motivo) motivo = String(bruto?.autorizacao?.motivo_status || bruto?.motivo || ('ACBr devolveu situação "' + sit + '" sem código'));
+    const status = autorizado ? 'AUTORIZADO' : (codigo || falhaTerminal ? 'REJEITADO' : 'PROCESSANDO');
     await db.query(
       `UPDATE mdfe SET status=$1, chave=$2, protocolo=$3, codigo_status=$4, motivo_rejeicao=$5,
               resposta=COALESCE($6, resposta), data_emissao=COALESCE(data_emissao, now()), atualizado_em=now()
@@ -664,12 +671,12 @@ export async function emitirMdfeCtrl(req: Request, res: Response, next: NextFunc
        bruto ? JSON.stringify(bruto) : null, id]);
     // Histórico (27/11): a emissão não deixava rastro em mdfe_eventos — agora a timeline começa pela autorização
     // (ou pela rejeição), com quem transmitiu. PROCESSANDO não é evento: o resultado vem depois, pela consulta.
-    if (codigo) {
+    if (codigo || falhaTerminal) {
       const quem = autorDe(req);
       await db.query(
         `INSERT INTO mdfe_eventos (mdfe_id, evento, justificativa, protocolo, codigo_status, resposta, usuario_id, usuario_nome)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-        [id, autorizado ? 'AUTORIZACAO' : 'REJEICAO', autorizado ? null : (motivo || null), protocolo || null, codigo,
+        [id, autorizado ? 'AUTORIZACAO' : 'REJEICAO', autorizado ? null : (motivo || null), protocolo || null, codigo || null,
          bruto ? JSON.stringify(bruto) : null, quem.id, quem.nome]);
     }
 
@@ -699,7 +706,7 @@ export async function consultarMdfeCtrl(req: Request, res: Response, next: NextF
     let status: string | null = null;
     if (situacao === 'cancelado') status = 'CANCELADO';
     else if (situacao === 'encerrado') status = 'ENCERRADO';
-    else if (situacao === 'rejeitado') status = 'REJEITADO';
+    else if (situacao === 'rejeitado' || situacao === 'erro') status = 'REJEITADO';
     else if (codigo === 100) status = 'AUTORIZADO';
     else if (codigo) status = 'REJEITADO';
     if (status) {
@@ -733,10 +740,22 @@ export async function cancelarMdfeCtrl(req: Request, res: Response, next: NextFu
     const acbrId = String(m.resposta?.id || '');
     const amb = (m.ambiente === 'producao' ? 'producao' : 'homologacao') as Ambiente;
     const r = await acbrCancelar(amb, acbrId, just);
-    // 01/12/2026 — a ACBr responde 200 mesmo com o evento RECUSADO (defeito visto ao vivo no cancelamento
-    // de NF-e da Colorado): sem esta checagem o MDF-e virava CANCELADO aqui e seguia vivo na SEFAZ.
-    const recusa = recusaDaSefaz(r);
-    if (recusa) { res.status(422).json({ success: false, message: `A SEFAZ NÃO cancelou o MDF-e (${recusa}). Ele continua AUTORIZADO.`, data: r }); return; }
+    // 01/12/2026 — a ACBr responde 200 mesmo com o evento RECUSADO (defeito visto ao vivo no cancelamento de NF-e da
+    // Colorado): sem esta checagem o MDF-e virava CANCELADO aqui e seguia vivo na SEFAZ. Veredito único em
+    // veredito-evento.ts; duplicidade (631) e "não sei" são decididos pela consulta.
+    let v = vereditoEvento(r);
+    if (v.tipo === 'DUPLICADO' || v.tipo === 'INDETERMINADO') {
+      if (await sefazJaEstaEm(amb, acbrId, 'cancelado')) v = { tipo: 'OK', codigo: v.codigo };
+    }
+    if (v.tipo !== 'OK') {
+      await registrarRecusa(db, id, 'CANCELAMENTO', v, just, r, autorDe(req));
+      const indef = v.tipo !== 'RECUSADO';
+      res.status(indef ? 409 : 422).json({ success: false,
+        message: indef
+          ? `A SEFAZ não confirmou nem recusou o cancelamento (${descreve(v as any)}). O MDF-e foi mantido como está: use "Consultar" para ver a situação real antes de tentar de novo.`
+          : `A SEFAZ NÃO cancelou o MDF-e (${descreve(v as any)}). Ele continua AUTORIZADO.`, data: r });
+      return;
+    }
     await db.transaction(async (c) => {
       await c.query(`UPDATE mdfe SET status='CANCELADO', atualizado_em=now() WHERE id=$1`, [id]);
       await c.query(
@@ -746,20 +765,34 @@ export async function cancelarMdfeCtrl(req: Request, res: Response, next: NextFu
     });
     res.json({ success: true, message: 'MDF-e cancelado.' });
   } catch (e: any) {
-    if (e instanceof AcbrError) { res.status(502).json({ success: false, message: e.message }); return; }
+    if (e instanceof AcbrError) {
+      const rede = e.message.startsWith('[ACBr rede]');
+      res.status(502).json({ success: false, message: rede ? `${e.message} O cancelamento PODE ter sido registrado: use "Consultar" antes de repetir.` : e.message });
+      return;
+    }
     next(e);
   }
 }
 
-/** A ACBr devolve HTTP 200 mesmo quando a SEFAZ RECUSA o evento — o veredito está em `codigo_status`
- *  (135 registrado e vinculado · 136 registrado sem vínculo). Devolve o motivo da recusa, ou null se valeu.
- *  Sem código, só a situação explícita diferente de "registrado" conta como recusa. */
-function recusaDaSefaz(r: any, aceitos = [135, 136]): string | null {
-  const cod = Number(r?.codigo_status ?? r?.autorizacao?.codigo_status) || null;
-  const motivo = r?.motivo_status ?? r?.autorizacao?.motivo_status ?? '';
-  if (cod != null) return aceitos.includes(cod) ? null : `${cod}${motivo ? ` — ${motivo}` : ''}`;
-  const st = String(r?.status || '').trim().toLowerCase();
-  return st && st !== 'registrado' ? (motivo || st) : null;
+/** Rastro de um evento que a SEFAZ NÃO aceitou (recusado/indeterminado): sem isso o operador via "não deu" e o histórico
+ *  ficava mudo (a NF-e grava sempre; o MDF-e não gravava). Nunca derruba a resposta ao operador. */
+async function registrarRecusa(db: any, id: string, evento: string, v: Veredito, just: string | null, r: any, autor: Autor): Promise<void> {
+  try {
+    const desc = descreve(v as any);
+    await db.query(
+      `INSERT INTO mdfe_eventos (mdfe_id, evento, justificativa, codigo_status, resposta, usuario_id, usuario_nome)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      [id, `${evento}_${v.tipo === 'RECUSADO' ? 'RECUSADO' : 'INDETERMINADO'}`.slice(0, 40), just ? `${just} — ${desc}` : desc, v.codigo, JSON.stringify(r ?? null), autor.id, autor.nome]);
+  } catch (err) { console.error('[mdfe] recusa do evento NÃO gravada em mdfe_eventos:', evento, err); }
+}
+
+/** DUPLICADO (631) e INDETERMINADO: quem decide é a CONSULTA (situação atual da raiz), não o palpite.
+ *  Devolve true se a SEFAZ já está no estado que o evento pretendia (cancelado/encerrado). */
+async function sefazJaEstaEm(amb: Ambiente, acbrId: string, esperado: 'cancelado' | 'encerrado'): Promise<boolean> {
+  try {
+    const cons: any = await acbrConsultar(amb, acbrId);
+    return String(cons?.status || '').trim().toLowerCase() === esperado;
+  } catch { return false; }
 }
 
 /** Erro de regra de negócio com o status HTTP que a tela deve receber. */
@@ -824,8 +857,18 @@ async function encerrarNaSefaz(db: any, id: string, municipioIdRaw: unknown, aut
     else throw e;
   }
   if (!r?.reconciliado) {
-    const recusa = recusaDaSefaz(r);
-    if (recusa) throw new ErroMdfe(422, `A SEFAZ NÃO encerrou o MDF-e (${recusa}). Ele continua AUTORIZADO.`);
+    // 01/12/2026: a reconciliação por consulta só rodava no caminho de EXCEÇÃO; como a ACBr responde 200 na recusa, ela
+    // nunca rodava aqui. Duplicidade (631) e "não sei" agora passam pela consulta antes de dizer que não encerrou.
+    let v = vereditoEvento(r);
+    if (v.tipo === 'DUPLICADO' || v.tipo === 'INDETERMINADO') {
+      if (await sefazJaEstaEm(amb, acbrId, 'encerrado')) { v = { tipo: 'OK', codigo: v.codigo }; r = { ...r, reconciliado: true }; }
+    }
+    if (v.tipo !== 'OK') {
+      await registrarRecusa(db, id, 'ENCERRAMENTO', v, null, r, autor);
+      throw new ErroMdfe(v.tipo === 'RECUSADO' ? 422 : 409, v.tipo === 'RECUSADO'
+        ? `A SEFAZ NÃO encerrou o MDF-e (${descreve(v as any)}). Ele continua AUTORIZADO.`
+        : `A SEFAZ não confirmou nem recusou o encerramento (${descreve(v as any)}). Use "Consultar" para ver a situação real antes de tentar de novo.`);
+    }
   }
   await gravarAposSefaz('encerramento', { id, protocolo: r?.protocolo ?? null }, () => db.transaction(async (c: any) => {
     await c.query(
@@ -865,13 +908,6 @@ async function mdfeVivo(db: any, id: string): Promise<{ m: any; acbrId: string; 
   return { m, acbrId, amb: (m.ambiente === 'producao' ? 'producao' : 'homologacao') as Ambiente };
 }
 
-/** cStat de evento aceito pela SEFAZ: 135 (registrado e vinculado) e 136 (registrado, sem vinculação). */
-function eventoRecusado(r: any): string | null {
-  const cod = Number(r?.codigo_status ?? r?.cStat ?? 0);
-  if (cod && cod !== 135 && cod !== 136) return `A SEFAZ recusou o evento (${cod}): ${r?.motivo_status || r?.motivo || r?.xMotivo || 'sem motivo informado'}.`;
-  return null;
-}
-
 /** POST /api/mdfe/:id/condutor — INCLUSÃO DE CONDUTOR (evento 110114): o motorista trocou na viagem.
  *  Sem isto a única saída seria encerrar o manifesto e emitir outro. Aceita o motorista do
  *  cadastro (`motorista_id`) ou nome+CPF digitados. */
@@ -894,8 +930,13 @@ export async function incluirCondutorCtrl(req: Request, res: Response, next: Nex
     if (ja) throw new ErroMdfe(409, 'Este condutor já consta no manifesto.');
 
     const r: any = await acbrIncluirCondutor(amb, acbrId, { cpf_condutor: cpf, nome_condutor: nome });
-    const recusa = eventoRecusado(r);
-    if (recusa) throw new ErroMdfe(422, recusa);
+    const v = vereditoEvento(r);
+    if (v.tipo !== 'OK') {
+      await registrarRecusa(db, id, 'INCLUSAO_CONDUTOR', v, nome, r, autorDe(req));
+      throw new ErroMdfe(v.tipo === 'RECUSADO' ? 422 : 409, v.tipo === 'RECUSADO'
+        ? `A SEFAZ recusou a inclusão do condutor (${descreve(v as any)}).`
+        : `A SEFAZ não confirmou a inclusão do condutor (${descreve(v as any)}). Use "Consultar" e confira a lista de condutores antes de tentar de novo.`);
+    }
     await gravarAposSefaz('inclusão de condutor', { id, protocolo: r?.protocolo ?? null }, () => db.transaction(async (c: any) => {
       await c.query(`INSERT INTO mdfe_condutores (mdfe_id, motorista_id, nome, cpf) VALUES ($1,$2,$3,$4)`, [id, motoristaId, nome, cpf]);
       await c.query(
@@ -946,8 +987,13 @@ export async function incluirDocumentoCtrl(req: Request, res: Response, next: Ne
       ...(prot ? { protocolo_autorizacao: String(prot) } : {}),
       documentos: chaves.map((chave) => ({ codigo_municipio_descarga: String(desc.codigo_ibge), municipio_descarga: String(desc.nome), chave_acesso_nfe: chave })),
     });
-    const recusa = eventoRecusado(r);
-    if (recusa) throw new ErroMdfe(422, recusa);
+    const v = vereditoEvento(r);
+    if (v.tipo !== 'OK') {
+      await registrarRecusa(db, id, 'INCLUSAO_DFE', v, chaves.join(','), r, autorDe(req));
+      throw new ErroMdfe(v.tipo === 'RECUSADO' ? 422 : 409, v.tipo === 'RECUSADO'
+        ? `A SEFAZ recusou a inclusão do documento (${descreve(v as any)}).`
+        : `A SEFAZ não confirmou a inclusão do documento (${descreve(v as any)}). Use "Consultar" e confira os documentos do manifesto antes de tentar de novo.`);
+    }
     await gravarAposSefaz('inclusão de documento', { id, protocolo: r?.protocolo ?? null }, () => db.transaction(async (c: any) => {
       for (const chave of chaves) {
         // Se a nota é nossa, guarda o vínculo; se é de terceiro, fica só a chave.

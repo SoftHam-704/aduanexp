@@ -49,10 +49,14 @@ export async function getOne(req: Request, res: Response, next: NextFunction): P
 export async function remover(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const db = req.db!; const { id } = req.params;
+    // 01/12/2026: CANCELADA também trava. `nfe_eventos` tem FK ON DELETE CASCADE para `nfes_saida`: excluir a devolução
+    // apagava a NF-e cancelada e o evento de cancelamento — o único rastro fiscal da nota.
     const emitida = (await db.query(
-      `SELECT 1 FROM nfes_saida WHERE venda_local_id=$1 AND status IN ('AUTORIZADA','PROCESSANDO') LIMIT 1`, [id])).rows;
-    if (emitida.length) {
-      res.status(409).json({ success: false, message: 'Devolução com NF-e autorizada não pode ser excluída. Cancele a nota antes.' });
+      `SELECT status FROM nfes_saida WHERE venda_local_id=$1 AND status IN ('AUTORIZADA','PROCESSANDO','CANCELADA') ORDER BY (status='CANCELADA') LIMIT 1`, [id])).rows[0];
+    if (emitida) {
+      res.status(409).json({ success: false, message: emitida.status === 'CANCELADA'
+        ? 'Esta devolução teve NF-e emitida e cancelada: o histórico fiscal (nota e evento de cancelamento) é mantido e ela não pode ser excluída.'
+        : 'Devolução com NF-e autorizada não pode ser excluída. Cancele a nota antes.' });
       return;
     }
     await db.transaction(async (c: any) => {
