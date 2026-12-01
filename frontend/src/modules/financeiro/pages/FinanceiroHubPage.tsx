@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '@/shared/lib/api';
+import { FotoHero } from '@/shared/components/FotoHero';
 
 // paleta no tema escuro do AduanExp (estrutura fiel ao Hub Financeiro do RepOne)
 const G = {
@@ -9,7 +10,7 @@ const G = {
   track: 'rgba(174,191,206,.14)', mustard: '#FFD200',
   green: '#3DD797', red: '#F2606B', navy: '#0B2E49',
 };
-const GRID_BG = `url("data:image/svg+xml,%3Csvg width='40' height='40' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0v40M40 0v40M0 0h40M0 40h40' stroke='%23ffffff' stroke-width='0.4' stroke-opacity='0.06'/%3E%3C/svg%3E")`;
+const mono = "'IBM Plex Mono',monospace";
 const fmtBRL = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v || 0);
 
 // ícones (SVG inline — sem dependência externa)
@@ -118,26 +119,26 @@ export function FinanceiroHubPage() {
 
   return (
     <div style={{ minHeight: '100%' }}>
-      {/* Hero */}
-      <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '30px 32px 58px', position: 'relative', overflow: 'hidden' }}>
-        <div style={{ position: 'absolute', top: -60, right: -60, width: 220, height: 220, borderRadius: '50%', background: `radial-gradient(circle, ${G.mustard}22 0%, transparent 70%)`, pointerEvents: 'none' }} />
-        <div style={{ margin: '0 0', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
-              <Ico d={I.wallet} size={22} color={G.mustard} />
-              <h1 style={{ fontSize: 22, fontWeight: 700, color: '#fff', margin: 0 }}>Financeiro</h1>
+      {/* 01/12/2026 — cabeçalho no padrão das telas de exportação (foto da rotina + degradê, FotoHero). */}
+      <div style={{ background: G.hero, position: 'relative', overflow: 'hidden', borderBottom: '1px solid rgba(255,255,255,.1)' }}>
+        <FotoHero img="financeiro.webp" />
+        <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 14, padding: '22px 28px 16px' }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontFamily: mono, fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.16em', color: 'rgba(255,255,255,.65)' }}>
+              <span aria-hidden style={{ width: 4, height: 4, borderRadius: 2, background: G.mustard }} />Financeiro · Painel
             </div>
-            <p style={{ margin: 0, fontSize: 13, color: 'rgba(255,255,255,.55)' }}>Central do módulo — tudo a partir daqui</p>
+            <h1 style={{ margin: '2px 0 0', fontSize: 32, fontWeight: 600, lineHeight: 1.05, letterSpacing: '-.02em', color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Financeiro</h1>
+            <p style={{ margin: '5px 0 0', fontSize: 13, color: 'rgba(255,255,255,.75)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Central do módulo — tudo a partir daqui</p>
           </div>
-          <div style={{ display: 'flex', gap: 10 }}>
-            <Link to="/financeiro/contas-receber" style={{ ...btnAct, background: G.green, color: '#04231b' }}><Ico d={I.plus} size={14} color="#04231b" /> Recebimento</Link>
-            <Link to="/financeiro/contas-pagar" style={{ ...btnAct, background: G.red }}><Ico d={I.plus} size={14} /> Pagamento</Link>
+          <div style={{ display: 'flex', gap: 10, flex: 'none' }}>
+            <Link to="/financeiro/contas-receber" style={{ ...btnAct, height: 40, boxSizing: 'border-box', background: G.green, color: '#04231b', fontWeight: 700 }}><Ico d={I.plus} size={14} color="#04231b" /> Recebimento</Link>
+            <Link to="/financeiro/contas-pagar" style={{ ...btnAct, height: 40, boxSizing: 'border-box', background: G.red, fontWeight: 700, boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}><Ico d={I.plus} size={14} /> Pagamento</Link>
           </div>
         </div>
       </div>
 
-      {/* KPI strip flutuante */}
-      <div style={{ margin: '-36px 0 0', padding: '0 32px', position: 'relative', zIndex: 1 }}>
+      {/* KPIs logo abaixo do cabeçalho (antes flutuavam sobre ele) */}
+      <div style={{ margin: '16px 0 0', padding: '0 28px', position: 'relative' }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 14 }}>
           {/* Reenquadrado em 03/08/2026 — ver o comentário no financeiro.controller.ts.
               "A Receber" e "Inadimplência" saíram do painel (fluxo ainda não existe, eram
@@ -158,7 +159,7 @@ export function FinanceiroHubPage() {
         </div>
       </div>
 
-      <div style={{ margin: '0 0', padding: '24px 32px 32px' }}>
+      <div style={{ margin: '0 0', padding: '16px 28px 32px' }}>
         {/* Período */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', marginBottom: 18, background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: '12px 16px' }}>
           <span style={{ fontSize: 11, fontWeight: 800, color: G.muted, textTransform: 'uppercase', letterSpacing: '.05em' }}>Período</span>
