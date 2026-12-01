@@ -29,6 +29,7 @@ import { env } from '../src/config/env';
 import { sincronizarDue } from '../src/modules/due/due.controller';
 import { SiscomexError } from '../src/modules/due/siscomex.client';
 import { identidadeDaCredencial } from '../src/modules/due/due-credencial';
+import { hashPessoa } from '../src/modules/due/due-conciliacao';
 
 const DIAS = 120;
 const MAX_POR_EMPRESA = 40;
@@ -101,8 +102,17 @@ async function consultarEmpresa(emp: any, schema: string): Promise<{ consultadas
     if (!dues.length) { console.log(`  ${schema}: nada a consultar`); return { consultadas, mudaram, falhas }; }
     console.log(`  ${schema}: ${dues.length} DU-E em andamento`);
     const identidades = new Map<string, string>();
+    // 30/11/2026 (war game da conciliação, F3b — SOMENTE LEITURA): LIMITE gravado pela conciliação (due_conciliacao) vale também aqui.
+    const limitesDaConciliacao = new Set<string>();
+    try {
+      for (const r of (await db.query(`/*NO LOAD BALANCE*/ SELECT DISTINCT pessoa_hash FROM due_conciliacao WHERE resultado = 'LIMITE' AND pessoa_hash IS NOT NULL AND bloqueado_ate > now()`)).rows) limitesDaConciliacao.add(r.pessoa_hash);
+    } catch (e: any) { if (e?.code !== '42P01' && e?.code !== '42703') throw e; }   // tenant sem a tabela da conciliação
     const quem = async (amb: string) => {
-      if (!identidades.has(amb)) identidades.set(amb, await identidadeDaCredencial(db, amb === 'producao' ? 'producao' : 'validacao'));
+      if (!identidades.has(amb)) {
+        const id = await identidadeDaCredencial(db, amb === 'producao' ? 'producao' : 'validacao');
+        identidades.set(amb, id);
+        if (limitesDaConciliacao.has(hashPessoa(id))) { pessoasBloqueadas.add(id); console.log(`    ${schema}: LIMITE do Portal gravado pela conciliação ainda vigente — o responsável fica fora desta rodada`); }
+      }
       return identidades.get(amb)!;
     };
     for (const d of dues) {

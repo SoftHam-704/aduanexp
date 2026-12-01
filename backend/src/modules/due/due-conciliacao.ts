@@ -449,6 +449,115 @@ export async function adotarConciliacao(db: TenantDB, conciliacaoId: string, usu
   }
 }
 
+// ── REVERTER (F3b) ───────────────────────────────────────────────────────────────────────────────
+/** Janelas UTC reservadas ao cron do consultar-dues (09:30) e à futura rotina (08:10): reverter NÃO roda nelas. */
+const JANELAS_RESERVADAS_UTC = [8, 9];
+export const janelaReservada = (agora: Date = new Date()): boolean => JANELAS_RESERVADAS_UTC.includes(agora.getUTCHours());
+
+export interface RelatorioReversao {
+  lote: string;
+  revertidas: { numero: string; tipo: string | null }[];
+  /** processo editado depois: o que NÃO foi tocado (ou só parcialmente) e por quê */
+  avisos: string[];
+  /** linhas que continuam ADOTADA porque a reversão delas foi recusada (nada foi desfeito nelas) */
+  nao_revertidas: { numero: string; motivo: string }[];
+  /** números pedidos que não têm linha ADOTADA neste lote (já revertidos, nunca adotados, formato inválido) */
+  ignoradas: string[];
+}
+
+/**
+ * Desfaz as adoções ADOTADA de um lote, em UMA transação, com o mesmo advisory lock por número da adoção.
+ * SOMENTE sob ordem explícita (script --reverter); fora das janelas 08/09 UTC. Idempotente: reverter de novo não acha
+ * linha ADOTADA e não toca em nada.
+ *  · NOVA     → restaura processos.numero_due onde ainda é N; atualizado_em só se ainda == adotada_em; DELETE da DU-E criada
+ *               pela conciliação (due_id + json_retorno.conciliacao_id; cascade leva due_nfes/due_eventos).
+ *  · RASCUNHO → NUNCA delete: devolve o estado anterior (estado_anterior_due), apaga só os eventos com criado_em = adotada_em.
+ */
+export async function reverterLote(db: TenantDB, lote: string, numeros?: string[], opts: { agora?: Date } = {}): Promise<RelatorioReversao> {
+  if (!String(lote || '').trim()) throw httpErr(400, 'Informe o lote a reverter.');
+  if (janelaReservada(opts.agora)) throw Object.assign(httpErr(409, 'Reversão recusada: as janelas 08 e 09 UTC são do cron do consultar-dues e da rotina. Rode em outro horário.'), { errorCode: 'JANELA_RESERVADA' });
+  const rel: RelatorioReversao = { lote, revertidas: [], avisos: [], nao_revertidas: [], ignoradas: [] };
+  let filtro: string[] | null = null;
+  if (numeros) {
+    filtro = [];
+    for (const n of numeros) { const nn = normalizarNumeroDue(String(n)); if (nn) filtro.push(nn); else rel.ignoradas.push(String(n).slice(0, 40)); }
+  }
+
+  return db.transaction(async (c) => {
+    const alvo = (await c.query(`/*NO LOAD BALANCE*/ SELECT id, numero_portal FROM due_conciliacao
+       WHERE lote = $1 AND resultado = 'ADOTADA' AND ($2::text[] IS NULL OR numero_portal = ANY($2::text[]))
+       ORDER BY numero_portal, id`, [lote, filtro])).rows;
+    // trava por número, em ordem (sem deadlock com adoções concorrentes), antes de ler/travar as linhas
+    for (const n of [...new Set(alvo.map((r: any) => String(r.numero_portal ?? r.id)))].sort())
+      await c.query(`/*NO LOAD BALANCE*/ SELECT pg_advisory_xact_lock(hashtext('due-conciliacao'), hashtext($1::text))`, [n]);
+    const linhas = alvo.length ? (await c.query(`
+      SELECT *, adotada_em::text AS adotada_txt FROM due_conciliacao WHERE id = ANY($1::uuid[]) AND resultado = 'ADOTADA'
+       ORDER BY numero_portal, id FOR UPDATE`, [alvo.map((r: any) => r.id)])).rows : [];
+    if (filtro) for (const n of filtro) if (!linhas.some((l: any) => l.numero_portal === n)) rel.ignoradas.push(n);
+
+    for (const L of linhas) {
+      const N: string = L.numero_portal;
+      await c.query('SAVEPOINT rev_linha');
+      try {
+        const recusa = await reverterLinha(c, L, rel);
+        if (recusa) { await c.query('ROLLBACK TO SAVEPOINT rev_linha'); rel.nao_revertidas.push({ numero: N, motivo: recusa }); }
+        else { await c.query('RELEASE SAVEPOINT rev_linha'); rel.revertidas.push({ numero: N, tipo: L.tipo_adocao }); }
+      } catch (e: any) {
+        await c.query('ROLLBACK TO SAVEPOINT rev_linha');
+        rel.nao_revertidas.push({ numero: N, motivo: `erro ao reverter: ${String(e?.message || e).slice(0, 200)}` });
+      }
+    }
+    return rel;
+  });
+}
+
+/** Reverte UMA linha ADOTADA dentro da transação do lote. Devolve o motivo da recusa (nada desfeito) ou null. */
+async function reverterLinha(c: Qr, L: any, rel: RelatorioReversao): Promise<string | null> {
+  const N: string = L.numero_portal;
+  const dueId: string | null = L.due_id;
+  if (!dueId) return 'a linha não aponta mais para a DU-E (due_id vazio) — nada a desfazer com segurança';
+  const due = (await c.query(`SELECT id, numero, json_retorno FROM due WHERE id = $1 FOR UPDATE`, [dueId])).rows[0];
+  if (!due) return 'a DU-E adotada não existe mais';
+
+  // 1) DU-E
+  if (L.tipo_adocao === 'NOVA') {
+    const del = await c.query(`DELETE FROM due WHERE id = $1 AND json_retorno->>'conciliacao_id' = $2`, [dueId, L.id]);
+    if (!del.rowCount) return 'a DU-E não leva mais a marca desta conciliação (json_retorno) — não será apagada';
+  } else if (L.tipo_adocao === 'RASCUNHO') {
+    if (!L.estado_anterior_due) return 'sem estado anterior gravado do rascunho';
+    if (due.numero !== N) return `a DU-E mudou de número desde a adoção (${due.numero ?? 'sem número'}) — não será revertida`;
+    await c.query(`
+      UPDATE due d SET status = r.status, numero = r.numero, ruc = r.ruc, json_retorno = r.json_retorno, json_consulta = r.json_consulta,
+             situacao_siscomex = r.situacao_siscomex, canal = r.canal, data_registro = r.data_registro, data_desembaraco = r.data_desembaraco,
+             data_averbacao = r.data_averbacao, ambiente = r.ambiente, motivo_rejeicao = r.motivo_rejeicao,
+             atualizado_em = CASE WHEN d.atualizado_em = $3::timestamptz THEN r.atualizado_em ELSE d.atualizado_em END
+        FROM jsonb_populate_record(NULL::due, $2::jsonb) r WHERE d.id = $1`, [dueId, JSON.stringify(L.estado_anterior_due), L.adotada_txt]);
+    await c.query(`DELETE FROM due_eventos WHERE due_id = $1 AND criado_em = $2::timestamptz`, [dueId, L.adotada_txt]);
+  } else return `tipo de adoção desconhecido (${L.tipo_adocao})`;
+
+  // 2) processos (só onde o número ainda é o desta DU-E; atualizado_em só se ninguém mexeu depois)
+  const ant: any[] = Array.isArray(L.numero_due_anterior) ? L.numero_due_anterior : [];
+  if (ant.length) {
+    const ps = (await c.query(`SELECT id, numero, numero_due, (atualizado_em = $2::timestamptz) AS intacto FROM processos WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`,
+      [ant.map((a) => a.processo_id), L.adotada_txt])).rows;
+    for (const a of ant) {
+      const p = ps.find((x: any) => x.id === a.processo_id);
+      if (!p) { rel.avisos.push(`DU-E ${N}: processo ${String(a.processo_id).slice(0, 8)} não existe mais — nada a restaurar`); continue; }
+      if (normalizarNumeroDue(String(p.numero_due ?? '')) !== N) {
+        rel.avisos.push(`DU-E ${N}: processo ${p.numero} foi editado depois (numero_due agora "${p.numero_due ?? ''}") — NÃO tocado`); continue;
+      }
+      await c.query(`UPDATE processos SET numero_due = $2, atualizado_em = CASE WHEN $3::boolean THEN $4::timestamptz ELSE atualizado_em END WHERE id = $1`,
+        [p.id, a.numero_due ?? null, p.intacto === true, a.atualizado_em ?? null]);
+      if (p.intacto !== true) rel.avisos.push(`DU-E ${N}: processo ${p.numero} teve outra edição depois da adoção — numero_due restaurado, atualizado_em preservado`);
+    }
+  }
+
+  // 3) a linha (libera o índice único parcial de ADOTADA por número)
+  await c.query(`UPDATE due_conciliacao SET resultado = 'REVERTIDA', erro = $2 WHERE id = $1 AND resultado = 'ADOTADA'`,
+    [L.id, `Revertida (${L.tipo_adocao}) em ${new Date().toISOString()}`]);
+  return null;
+}
+
 // ── HTTP ─────────────────────────────────────────────────────────────────────────────────────────
 const uuid = z.string().regex(UUID_RE, 'uuid inválido');
 export const consultarSchema = z.discriminatedUnion('modo', [

@@ -1,16 +1,18 @@
 import { readFileSync } from 'fs';
+import { spawnSync } from 'child_process';
 import { join } from 'path';
 // Aceite da Fase 3a do war game "conciliação da DU-E com o Portal" (docs/war-game/conciliacao-due) — testes 1–24, 27 e 28.
 // Roda SOMENTE no tenant DEV softhamdev, com o Portal SEMPRE injetado (ChamarPortal falso: 0 chamada real) e SEM DUE_MOCK
 // (a conciliação RECUSA DUE_MOCK — D-08; o teste 16 liga a variável de propósito e desliga em seguida):
 //   npx tsx src/modules/due/due-conciliacao.check.ts
 // Fixtures sem dado pessoal, derivadas de fixtures/due-consulta-averbada.json; os números/chaves são fictícios.
-// Testes 18 (parte consultar-dues), 25 e 26 são da F3b (script de lote e reversão).
+// F3b (script de lote, reversão e LIMITE no consultar-dues): testes 18e (consultar-dues), 25, 26 e os modos do script — no fim do bloco try.
 import { pool, createTenantDB, TenantDB } from '../../config/database';
 import { encryptSecret } from '../../shared/utils/crypto';
 import { SiscomexError } from './siscomex.client';
-import { ChamarPortal, retificarDue } from './due.controller';
-import { consultarConciliacao, adotarConciliacao, pessoaHashDoTenant } from './due-conciliacao';
+import { ChamarPortal, retificarDue, SQL_NFES_BASE, sqlNfeLivre } from './due.controller';
+import { consultarConciliacao, adotarConciliacao, pessoaHashDoTenant, reverterLote } from './due-conciliacao';
+import { lerArgumentos, numerosDoTexto, ensaioLote, adotarLote, rotina, imprimirResumo, imprimirReversao, ORCAMENTO_LOTE, INTERVALO_LOTE_MS, ORCAMENTO_ROTINA, INTERVALO_ROTINA_MS } from './due-conciliacao-lote';
 import { deleteCrt } from '../crt/crt.controller';
 import router from './due.routes';
 
@@ -71,7 +73,9 @@ async function call(handler: any, db: TenantDB, req: Partial<{ params: any; body
   const dbBase = createTenantDB(TENANT);
   const db: TenantDB = { query: (t, p) => dbBase.query(/^\s*SELECT/i.test(t) ? '/*NO LOAD BALANCE*/ ' + t : t, p), transaction: (fn) => dbBase.transaction(fn) };
   const one = async (sql: string, args: any[] = []) => (await db.query(sql, args)).rows[0];
-  const cfg0 = await one(`SELECT ambiente, chave_client_id, chave_secret_cifrado FROM config_due WHERE singleton = true`);
+  const t0 = (await one(`SELECT now() AS t`)).t;
+  const SQL_NFES_BASE_TESTE = `${SQL_NFES_BASE} ${sqlNfeLivre(1)}`;
+  const cfg0 = await one(`SELECT ambiente, chave_client_id, chave_secret_cifrado, conciliacao_modo FROM config_due WHERE singleton = true`);
 
   // ── fixtures idempotentes: 2 processos (999911/999912), 2 NF-e 7501 AUTORIZADAS, 1 CRT/MIC, fatura ─────────
   const fixt = await db.transaction(async (c) => {
@@ -417,10 +421,240 @@ async function call(handler: any, db: TenantDB, req: Partial<{ params: any; body
     const a28 = await proporOk(); await adotar(a28.l.id!);
     const r28 = await call(deleteCrt, db, { params: { id: fixt.crtId } });
     check('28. deleteCrt de CRT com DU-E adotada → 409 CRT_COM_DUE (D-22); o CRT continua existindo', r28.statusCode === 409 && r28.body?.error === 'CRT_COM_DUE' && !!(await one(`SELECT 1 AS ok FROM crt WHERE id = $1`, [fixt.crtId])), JSON.stringify(r28.body));
+
+    // ═══════════════════════════ F3b — reversão, script de lote, rotina, LIMITE no consultar-dues ═══════════════════════════
+    const FORA = new Date('2026-11-30T12:00:00Z');   // fora das janelas 08/09 UTC, independente da hora em que o teste roda
+    const LOTE = 'TESTE-F3A';                         // lote que consultaNum grava
+    const procsTxt = async () => (await db.query(`SELECT id, numero_due, atualizado_em::text AS at FROM processos WHERE id = ANY($1::uuid[]) ORDER BY numero`, [fixt.procs])).rows;
+    const mesmoEstado = (a: any[], b: any[]) => a.length === b.length && a.every((x, i) => x.numero_due === b[i].numero_due && x.at === b[i].at);
+    const nEv = async (dueId: string) => (await one(`SELECT count(*)::int AS n FROM due_eventos WHERE due_id = $1`, [dueId])).n;
+    const sleeps: number[] = [];
+    const fakeSleep = async (ms: number) => { sleeps.push(ms); };
+
+    // ── 25. Reversão NOVA ─────────────────────────────────────────────────────────────────────────────
+    await reset();
+    const ant25 = await procsTxt();
+    const a25 = await proporOk(); await adotar(a25.l.id!);
+    const due25 = (await dueDe(N1)).id as string;
+    const dep25 = await procsTxt();
+    check('25a. (pré) a adoção mudou numero_due E atualizado_em dos 2 processos', dep25.every((p: any, i: number) => p.numero_due === N1 && p.at !== ant25[i].at));
+    const rv25 = await reverterLote(db, LOTE, undefined, { agora: FORA });
+    const L25 = await linha(a25.l.id!);
+    check('25b. reversão NOVA: DU-E criada apagada (due_nfes e eventos em cascata); numero_due E atualizado_em dos processos IDÊNTICOS ao de antes (microssegundos); linha REVERTIDA com due_id NULL',
+      rv25.revertidas.length === 1 && rv25.revertidas[0].tipo === 'NOVA' && rv25.nao_revertidas.length === 0 && !(await dueDe(N1)) && (await nEv(due25)) === 0
+      && (await one(`SELECT count(*)::int AS n FROM due_nfes WHERE due_id = $1`, [due25])).n === 0 && mesmoEstado(await procsTxt(), ant25) && L25.resultado === 'REVERTIDA' && L25.due_id === null, JSON.stringify(rv25));
+    const rv25b = await reverterLote(db, LOTE, undefined, { agora: FORA });
+    check('25c. reverter 2× é idempotente: nada a reverter, nada tocado, sem erro', rv25b.revertidas.length === 0 && rv25b.nao_revertidas.length === 0 && mesmoEstado(await procsTxt(), ant25) && (await linha(a25.l.id!)).resultado === 'REVERTIDA');
+    const a25r = await proporOk(); const r25r = await adotar(a25r.l.id!);
+    check('25d. REVERTIDA libera o índice único: nova consulta + adoção do mesmo número volta a ADOTADA', r25r.ok && r25r.resultado === 'ADOTADA' && !!(await dueDe(N1)));
+
+    // editado depois: numero_due do P2 mudou → NÃO tocado e reportado; P1 restaurado
+    await reset();
+    const ant25e = await procsTxt();
+    const a25e = await proporOk(); await adotar(a25e.l.id!);
+    await db.query(`UPDATE processos SET numero_due = '26BR0000000997', atualizado_em = now() + interval '1 hour' WHERE id = $1`, [P2]);
+    const dep25e = await procsTxt();
+    const rv25e = await reverterLote(db, LOTE, undefined, { agora: FORA });
+    const pos25e = await procsTxt();
+    const iP1 = 0; const iP2 = 1;   // procsTxt ordena por processos.numero: P1 (999911) vem antes de P2 (999912)
+    check('25e. processo EDITADO depois (numero_due outro): fica intacto (número e atualizado_em) e é REPORTADO; o outro é restaurado; a DU-E nossa é apagada',
+      rv25e.revertidas.length === 1 && rv25e.avisos.length === 1 && /NÃO tocado/.test(rv25e.avisos[0])
+      && pos25e[iP2].numero_due === '26BR0000000997' && pos25e[iP2].at === dep25e[iP2].at
+      && pos25e[iP1].numero_due === ant25e[iP1].numero_due && pos25e[iP1].at === ant25e[iP1].at && !(await dueDe(N1)), JSON.stringify({ rv25e, pos25e, ant25e }));
+    // outra edição depois (numero_due ainda é o N): numero_due volta, atualizado_em fica como está
+    await reset();
+    const a25f = await proporOk(); await adotar(a25f.l.id!);
+    await db.query(`UPDATE processos SET atualizado_em = now() + interval '2 hours' WHERE id = $1`, [P1]);
+    const dep25f = await procsTxt();
+    const rv25f = await reverterLote(db, LOTE, undefined, { agora: FORA });
+    const pos25f = await procsTxt();
+    check('25f. edição posterior que não mexeu no número: numero_due restaurado, atualizado_em PRESERVADO (≠ adotada_em) e reportado',
+      rv25f.revertidas.length === 1 && rv25f.avisos.length === 1 && pos25f.every((p: any) => p.numero_due === null)
+      && pos25f.find((p: any) => p.id === P1).at === dep25f.find((p: any) => p.id === P1).at, JSON.stringify(rv25f));
+
+    // reversão em lote PARCIAL (--numeros)
+    await reset();
+    const ant25p = await procsTxt();
+    const c25 = await consultaNum([N1, N2], { [N1]: dtoDe(N1, [CH1]), [N2]: dtoDe(N2, [CH2]) });
+    for (const l of c25.r.linhas) await adotar(l.id!);
+    const rv25p = await reverterLote(db, LOTE, ['26BR000000050-2', '26BR0000000999', 'lixo'], { agora: FORA });
+    const ps25p = await procsTxt();
+    check('25g. reversão PARCIAL por número (com hífen): só N2 volta; N1 segue ADOTADA com DU-E e número; números sem linha ADOTADA e o formato inválido são "ignorados"',
+      rv25p.revertidas.length === 1 && rv25p.revertidas[0].numero === N2 && rv25p.ignoradas.length === 2 && !!(await dueDe(N1)) && !(await dueDe(N2))
+      && (await one(`SELECT resultado FROM due_conciliacao WHERE numero_portal = $1 ORDER BY criado_em DESC LIMIT 1`, [N1])).resultado === 'ADOTADA'
+      && ps25p.filter((p: any) => p.numero_due === N1).length === 1 && ps25p.filter((p: any) => p.numero_due === null).length === 1, JSON.stringify({ rv25p, ps25p }));
+    const rv25q = await reverterLote(db, LOTE, undefined, { agora: FORA });
+    check('25h. depois a reversão do lote inteiro leva o que sobrou; os processos voltam ao estado original', rv25q.revertidas.length === 1 && rv25q.revertidas[0].numero === N1 && mesmoEstado(await procsTxt(), ant25p) && !(await dueDe(N1)));
+
+    // janelas reservadas
+    await reset();
+    const a25j = await proporOk(); await adotar(a25j.l.id!);
+    const rej: any[] = [];
+    for (const h of ['2026-11-30T08:00:00Z', '2026-11-30T08:59:59Z', '2026-11-30T09:30:00Z', '2026-11-30T09:59:59Z']) { try { await reverterLote(db, LOTE, undefined, { agora: new Date(h) }); rej.push(null); } catch (e: any) { rej.push(e.errorCode); } }
+    check('25i. reverter RECUSA nas janelas 08 e 09 UTC (JANELA_RESERVADA) e não toca em nada; a linha segue ADOTADA',
+      rej.every((x) => x === 'JANELA_RESERVADA') && (await linha(a25j.l.id!)).resultado === 'ADOTADA' && !!(await dueDe(N1)));
+    const fronteira = await import('./due-conciliacao').then((m) => [m.janelaReservada(new Date('2026-11-30T07:59:59Z')), m.janelaReservada(new Date('2026-11-30T10:00:00Z'))]);
+    check('25j. fronteiras 07:59:59Z e 10:00:00Z NÃO são janela reservada', fronteira.every((x) => x === false));
+
+    // ── 26. Reversão RASCUNHO ─────────────────────────────────────────────────────────────────────────
+    await reset();
+    const ant26 = await procsTxt();
+    const rasc26 = await criarRascunho([NF1, NF2], [P1, P2]);
+    await db.query(`INSERT INTO due_eventos (due_id, evento, motivo, responsavel, data_evento, origem, criado_em) VALUES ($1, 'RASCUNHO_PREEXISTENTE', 'evento anterior à adoção', 'teste', now() - interval '2 days', 'SISTEMA', now() - interval '2 days')`, [rasc26]);
+    const estadoDe = async () => one(`SELECT status, numero, ruc, json_retorno, json_consulta, situacao_siscomex, canal, data_registro, data_desembaraco, data_averbacao, ambiente, motivo_rejeicao, atualizado_em::text AS at FROM due WHERE id = $1`, [rasc26]);
+    const ant26d = await estadoDe();
+    const a26 = await proporOk(); const r26 = await adotar(a26.l.id!);
+    const L26 = await linha(a26.l.id!);
+    const evAd = (await db.query(`SELECT evento FROM due_eventos WHERE due_id = $1 AND criado_em = $2::timestamptz`, [rasc26, (await one(`SELECT adotada_em::text AS t FROM due_conciliacao WHERE id = $1`, [a26.l.id])).t])).rows;
+    check('26a. (pré) adoção no RASCUNHO: mesma linha due com número e eventos criados no instante adotada_em', r26.ok && r26.tipo_adocao === 'RASCUNHO' && (await estadoDe()).numero === N1 && evAd.length >= 2 && evAd.some((e: any) => e.evento === 'ADOTADA_POR_CONCILIACAO'), JSON.stringify(evAd));
+    const rv26 = await reverterLote(db, LOTE, undefined, { agora: FORA });
+    const dep26d = await estadoDe();
+    check('26b. reversão RASCUNHO: a linha due CONTINUA (mesmo id, nunca DELETE) e volta ao estado anterior campo a campo',
+      rv26.revertidas.length === 1 && rv26.revertidas[0].tipo === 'RASCUNHO' && !!dep26d && JSON.stringify(dep26d) === JSON.stringify(ant26d), JSON.stringify({ rv26, ant26d, dep26d }).slice(0, 600));
+    const evRest = (await db.query(`SELECT evento FROM due_eventos WHERE due_id = $1`, [rasc26])).rows.map((e: any) => e.evento);
+    check('26c. eventos com criado_em = adotada_em removidos; o evento ANTERIOR à adoção permanece; due_nfes e vínculo intactos',
+      evRest.length === 1 && evRest[0] === 'RASCUNHO_PREEXISTENTE' && (await one(`SELECT count(*)::int AS n FROM due_nfes WHERE due_id = $1`, [rasc26])).n === 2, JSON.stringify(evRest));
+    check('26d. numero_due e atualizado_em dos processos restaurados; linha REVERTIDA (due_id preservado, pois a DU-E existe)',
+      mesmoEstado(await procsTxt(), ant26) && (await linha(a26.l.id!)).resultado === 'REVERTIDA' && (await linha(a26.l.id!)).due_id === rasc26);
+    const rv26b = await reverterLote(db, LOTE, undefined, { agora: FORA });
+    check('26e. reverter 2× o RASCUNHO: idempotente — nada reverte de novo, rascunho intacto', rv26b.revertidas.length === 0 && JSON.stringify(await estadoDe()) === JSON.stringify(ant26d) && (await nEv(rasc26)) === 1);
+    // rascunho adotado que mudou de número depois: NÃO reverte (recusa) e NADA é desfeito
+    await reset();
+    const rasc26c = await criarRascunho([NF1, NF2], [P1, P2]);
+    const a26c = await proporOk(); await adotar(a26c.l.id!);
+    await db.query(`UPDATE due SET numero = '26BR0000000612' WHERE id = $1`, [rasc26c]);
+    const rv26c = await reverterLote(db, LOTE, undefined, { agora: FORA });
+    check('26f. DU-E adotada que mudou de número depois: reversão RECUSADA com motivo; linha segue ADOTADA; processos e eventos intocados (savepoint desfeito)',
+      rv26c.revertidas.length === 0 && rv26c.nao_revertidas.length === 1 && (await linha(a26c.l.id!)).resultado === 'ADOTADA' && (await procsTxt()).every((p: any) => p.numero_due === N1) && (await nEv(rasc26c)) >= 2, JSON.stringify(rv26c));
+
+    // ── 18e. LIMITE persistido vale também no consultar-dues (script real, https bloqueado, só softhamdev) ───────
+    await reset();
+    const rodar = (args: string[], env: any = {}) => spawnSync('npx', ['tsx', ...args], { cwd: join(__dirname, '..', '..', '..'), env: { ...process.env, ...env }, encoding: 'utf8', shell: true, timeout: 180000 });
+    const dueCron = await criarRascunho([NF1], [P1]);
+    await db.query(`UPDATE due SET status = 'REGISTRADA', numero = '26BR0000000611', data_registro = now() WHERE id = $1`, [dueCron]);
+    const tent = (o: string) => Number((/HARNESS_HTTPS_TENTATIVAS=(\d+)/.exec(o) || [])[1] ?? NaN);
+    const ctl = rodar(['src/modules/due/consultar-dues-limite.harness.ts']);
+    const hashL = await pessoaHashDoTenant(db);
+    await db.query(`INSERT INTO due_conciliacao (origem, modo, resultado, pessoa_hash, bloqueado_ate, chamadas) VALUES ('BOTAO','POR_NUMERO','LIMITE',$1, now() + interval '1 hour', 0)`, [hashL]);
+    const cLim = rodar(['src/modules/due/consultar-dues-limite.harness.ts']);
+    await db.query(`UPDATE due_conciliacao SET bloqueado_ate = now() - interval '1 minute' WHERE resultado = 'LIMITE' AND pessoa_hash = $1`, [hashL]);
+    const exp = rodar(['src/modules/due/consultar-dues-limite.harness.ts']);
+    check('18e. consultar-dues: SEM LIMITE o script tenta chamar o Portal (controle positivo ≥ 1 tentativa, https bloqueado); COM LIMITE vigente gravado pela conciliação: 0 tentativas e o aviso aparece; LIMITE vencido volta a tentar',
+      tent(ctl.stdout) >= 1 && tent(cLim.stdout) === 0 && /gravado pela conciliação/.test(cLim.stdout) && tent(exp.stdout) >= 1, JSON.stringify({ ctl: tent(ctl.stdout), lim: tent(cLim.stdout), exp: tent(exp.stdout), err: (ctl.stderr || '').slice(0, 300), out: (cLim.stdout || '').slice(-400) }));
+    check('18f. nenhuma saída do consultar-dues/arnês traz o Client-Id nem o segredo de teste', ![ctl, cLim, exp].some((x) => /CHAVE-TESTE|segredo-de-teste/.test(x.stdout + x.stderr)));
+
+    // ── script: --ensaio, --adotar, --reverter (Portal injetado) ──────────────────────────────────────
+    await reset();
+    const dtoMap = { [N1]: dtoDe(N1, [CH1]), [N2]: dtoDe(N2, [CH2]) };
+    const pEns = portalFalso({ dtos: dtoMap });
+    const antE = await procsTxt();
+    const rEns = await ensaioLote(db, 'LOTE-F3B', [N1, N2], { chamarPortal: pEns.fn, sleep: fakeSleep });
+    check('S1. --ensaio: 2 GET, intervalo de 9 s ENTRE as chamadas (1 espera), 2 PROPOSTA, contexto de produção; NENHUMA adoção (sem due, processos intocados)',
+      rEns.chamadas === 2 && pEns.chamadas.length === 2 && sleeps.length === 1 && sleeps[0] === INTERVALO_LOTE_MS && INTERVALO_LOTE_MS === 9000 && rEns.porResultado.PROPOSTA === 2
+      && pEns.ctxs.every((x: any) => x.ambiente === 'producao') && !(await dueDe(N1)) && !(await dueDe(N2)) && mesmoEstado(await procsTxt(), antE), JSON.stringify(rEns));
+    // --adotar: 0 Portal
+    const pAdo = portalFalso({ dtos: dtoMap });
+    const rAdo = await adotarLote(db, 'LOTE-F3B');
+    check('S2. --adotar: adota as PROPOSTA do lote (2 ADOTADA), ZERO chamadas ao Portal (https inalcançado), DU-E criadas e números nos processos',
+      rAdo.porResultado.ADOTADA === 2 && rAdo.chamadas === 0 && pAdo.chamadas.length === 0 && !!(await dueDe(N1)) && !!(await dueDe(N2)) && (await procsTxt()).every((p: any) => !!p.numero_due), JSON.stringify(rAdo));
+    const rAdo2 = await adotarLote(db, 'LOTE-F3B');
+    check('S3. --adotar de novo: nada a adotar (idempotente)', Object.keys(rAdo2.porResultado).length === 0 && rAdo2.linhas.length === 0);
+    // --reverter pelo script
+    const rRev = await reverterLote(db, 'LOTE-F3B', undefined, { agora: FORA });
+    check('S4. --reverter do lote desfaz as 2 adoções e devolve os processos ao estado de antes', rRev.revertidas.length === 2 && mesmoEstado(await procsTxt(), antE) && !(await dueDe(N1)) && !(await dueDe(N2)));
+    // adoção aborta no 1º problema
+    await reset();
+    await ensaioLote(db, 'LOTE-F3B2', [N1, N2], { chamarPortal: portalFalso({ dtos: dtoMap }).fn, sleep: fakeSleep });
+    await db.query(`UPDATE nfes_saida SET status = 'CANCELADA' WHERE id = $1`, [NF1]);
+    const rAb = await adotarLote(db, 'LOTE-F3B2');
+    await db.query(`UPDATE nfes_saida SET status = 'AUTORIZADA' WHERE id = $1`, [NF1]);
+    check('S5. --adotar ABORTA no primeiro problema (N1 → CONFLITO_NFE) e não tenta o resto; N2 segue PROPOSTA',
+      rAb.parado === 'PROBLEMA' && rAb.puladas === 1 && rAb.porResultado.CONFLITO_NFE === 1 && !(await dueDe(N2)) && (await one(`SELECT resultado FROM due_conciliacao WHERE numero_portal = $1 AND lote = 'LOTE-F3B2'`, [N2])).resultado === 'PROPOSTA', JSON.stringify(rAb));
+    // --adotar com filtro de números
+    await reset();
+    await ensaioLote(db, 'LOTE-F3B3', [N1, N2], { chamarPortal: portalFalso({ dtos: dtoMap }).fn, sleep: fakeSleep });
+    const rFil = await adotarLote(db, 'LOTE-F3B3', ['26BR000000050-2']);
+    check('S6. --adotar --numeros adota SÓ o número pedido', rFil.porResultado.ADOTADA === 1 && !(await dueDe(N1)) && !!(await dueDe(N2)));
+    // orçamento por janela de hora (36) descontando o que já foi gasto
+    await reset();
+    await db.query(`INSERT INTO due_conciliacao (origem, modo, resultado, chamadas, lote, numero_portal) VALUES ('BACKFILL','POR_NUMERO','NAO_ENCONTRADA',$1,'LOTE-F3B4','26BR0000000690')`, [ORCAMENTO_LOTE - 1]);
+    const pOrc = portalFalso({ dtos: dtoMap });
+    const rOrc = await ensaioLote(db, 'LOTE-F3B4', [N1, N2], { chamarPortal: pOrc.fn, sleep: fakeSleep });
+    const rOrc2 = await ensaioLote(db, 'LOTE-F3B4', [N1], { chamarPortal: pOrc.fn, sleep: fakeSleep });
+    check('S7. teto de 36 chamadas POR JANELA de hora: com 35 já gastas só 1 sai (a outra fica "não tentada"); com 36 gastas, 0 chamadas',
+      ORCAMENTO_LOTE === 36 && rOrc.chamadas === 1 && rOrc.parado === 'ORCAMENTO' && rOrc.puladas === 1 && rOrc2.chamadas === 0 && rOrc2.parado === 'ORCAMENTO' && pOrc.chamadas.length === 1, JSON.stringify([rOrc, rOrc2]));
+    // PUCX-ER1001 no lote: para e persiste LIMITE
+    await reset();
+    const limE = new SiscomexError('[Siscomex 429] PUCX-ER1001 - Foi atingido o limite de 60 acessos por hora', 429, '');
+    const pLim = portalFalso({ dtos: dtoMap, falhar: () => limE });
+    const rLim = await ensaioLote(db, 'LOTE-F3B5', [N1, N2], { chamarPortal: pLim.fn, sleep: fakeSleep });
+    check('S8. PUCX-ER1001 no 1º GET: PARA (1 chamada), N2 não tentada, LIMITE persistido; a execução seguinte faz 0 chamadas', rLim.parado === 'LIMITE' && pLim.chamadas.length === 1 && rLim.puladas === 1
+      && (await ensaioLote(db, 'LOTE-F3B5', [N1], { chamarPortal: pLim.fn, sleep: fakeSleep })).chamadas === 0 && pLim.chamadas.length === 1, JSON.stringify(rLim));
+    // saída sem chave de 44 dígitos
+    await reset();
+    const errChave = new SiscomexError(`[Siscomex 500] falha em /due?nota-fiscal=${CH1} mais texto`, 500, '');
+    const rEc = await ensaioLote(db, 'LOTE-F3B6', [N1], { chamarPortal: portalFalso({ falhar: () => errChave }).fn, sleep: fakeSleep });
+    const saida: string[] = []; imprimirResumo(rEc, (s) => saida.push(s)); imprimirReversao({ lote: 'x', revertidas: [], avisos: [`DU-E ${CH1}`], nao_revertidas: [], ignoradas: [] }, (s) => saida.push(s));
+    check('S9. a saída impressa nunca traz chave de NF-e de 44 dígitos (mascarada) nem o Client-Id', rEc.porResultado.ERRO_PORTAL === 1 && saida.length >= 3 && !saida.some((l) => /\d{44}/.test(l) || /CHAVE-TESTE/.test(l)) && saida.some((l) => /\[chave\]/.test(l)), saida.join('|').slice(0, 300));
+    // flags e arquivo de números
+    const bad = (a: string[]) => { try { lerArgumentos(a); return false; } catch { return true; } };
+    check('S10. flags: tenant obrigatório; --ensaio exige --lote e --numeros; modos exclusivos; --lote sem modo e flag desconhecida recusados; rotina = só --tenant',
+      bad([]) && bad(['--tenant', 'x', '--ensaio']) && bad(['--tenant', 'x', '--lote', 'L', '--ensaio']) && bad(['--tenant', 'x', '--lote', 'L', '--adotar', '--reverter']) && bad(['--tenant', 'x', '--lote', 'L'])
+      && bad(['--tenant', 'x', '--foo']) && bad(['--tenant', 'a b', '--lote', 'L', '--adotar']) && bad(['--tenant', 'x', '--reverter'])
+      && lerArgumentos(['--tenant', 'x']).modo === 'ROTINA' && lerArgumentos(['--tenant', 'x', '--lote', 'L', '--numeros', 'f.txt', '--ensaio']).modo === 'ENSAIO'
+      && lerArgumentos(['--tenant', 'x', '--lote', 'L', '--reverter', '--numeros', 'f.txt']).modo === 'REVERTER');
+    check('S11. arquivo de números: um por linha, normaliza hífen/caixa, ignora vazias e # comentários, sem duplicata', JSON.stringify(numerosDoTexto('26br000000050-1\r\n\n# nota\n26BR0000000501\n26BR0000000502\n')) === JSON.stringify([N1, N2]));
+    // o script de verdade (processo): recusa DUE_MOCK; --adotar de lote vazio = 0 Portal
+    const sMock = rodar(['scripts/conciliar-dues.ts', '--tenant', TENANT, '--lote', 'LOTE-VAZIO', '--adotar'], { DUE_MOCK: '1' });
+    const sOk = rodar(['scripts/conciliar-dues.ts', '--tenant', TENANT, '--lote', 'LOTE-VAZIO', '--adotar']);
+    const sRot = rodar(['scripts/conciliar-dues.ts', '--tenant', TENANT]);
+    check('S12. script (processo real): DUE_MOCK=1 → recusa (exit 2) sem tocar em nada; --adotar de lote vazio → exit 0 e "chamadas ao Portal: 0"; rotina com conciliacao_modo=DESLIGADA → exit 0, nada feito',
+      sMock.status === 2 && /RECUSADO/.test(sMock.stderr) && sOk.status === 0 && /chamadas ao Portal: 0/.test(sOk.stdout) && sRot.status === 0 && /DESLIGADA/.test(sRot.stdout)
+      && !/CHAVE-TESTE|segredo-de-teste/.test(sMock.stdout + sMock.stderr + sOk.stdout + sOk.stderr + sRot.stdout + sRot.stderr),
+      JSON.stringify({ m: [sMock.status, sMock.stderr.slice(0, 200)], o: [sOk.status, sOk.stdout.slice(-200), sOk.stderr.slice(0, 200)], r: [sRot.status, sRot.stdout.slice(-200), sRot.stderr.slice(0, 200)] }));
+
+    // ── rotina (POR_NOTA, sem lote): DESLIGADA / ENSAIO / AUTOMATICA ──────────────────────────────────────
+    await reset();
+    await db.query(`UPDATE nfes_saida SET criado_em = now() - interval '2 days' WHERE id = ANY($1::uuid[])`, [fixt.nfes]);   // D+2: dentro da cadência
+    // o tenant DEV tem outras NF-e autorizadas (de outros testes): marca-as como "já tentadas" para a rotina só enxergar as nossas
+    await db.query(`INSERT INTO due_conciliacao (origem, modo, resultado, chamadas, lote, nfe_saida_id)
+      SELECT 'ROTINA','POR_NOTA','NAO_ENCONTRADA',0,'TESTE-F3B-EXCLUI', x.nfe_saida_id FROM (${SQL_NFES_BASE_TESTE}) x WHERE NOT (x.nfe_saida_id = ANY($2::uuid[]))`, ['producao', fixt.nfes]);
+    const porNotaMap = { [CH1]: [link(N1)], [CH2]: [link(N1)] };
+    const dtosRot = { [N1]: dtoDe(N1, [CH1, CH2]) };
+    await db.query(`UPDATE config_due SET conciliacao_modo = 'DESLIGADA' WHERE singleton = true`);
+    const pR0 = portalFalso({ porNota: porNotaMap, dtos: dtosRot });
+    const rR0 = await rotina(db, { chamarPortal: pR0.fn, sleep: fakeSleep });
+    check('R1. rotina com conciliacao_modo=DESLIGADA: 0 chamadas, 0 linhas gravadas', rR0.chamadas === 0 && pR0.chamadas.length === 0 && rR0.aviso_modo === 'DESLIGADA'
+      && (await one(`SELECT count(*)::int AS n FROM due_conciliacao WHERE nfe_saida_id = ANY($1::uuid[])`, [fixt.nfes])).n === 0);
+    await db.query(`UPDATE config_due SET conciliacao_modo = 'ENSAIO' WHERE singleton = true`);
+    sleeps.length = 0;
+    const pR1 = portalFalso({ porNota: porNotaMap, dtos: dtosRot });
+    const rR1 = await rotina(db, { chamarPortal: pR1.fn, sleep: fakeSleep });
+    check('R2. rotina ENSAIO: consulta e REGISTRA (1 PROPOSTA, 2 chamadas: a DU-E cobre as 2 NF-e), intervalo de 5 s, NENHUMA adoção',
+      rR1.chamadas === 2 && pR1.chamadas.length === 2 && rR1.porResultado.PROPOSTA === 1 && sleeps.length === 1 && sleeps[0] === INTERVALO_ROTINA_MS && INTERVALO_ROTINA_MS === 5000 && !(await dueDe(N1)), JSON.stringify(rR1));
+    const pR2 = portalFalso({ porNota: porNotaMap, dtos: dtosRot });
+    const rR2 = await rotina(db, { chamarPortal: pR2.fn, sleep: fakeSleep });
+    check('R3. cadência: logo depois (D+2, tentada há minutos) não reconsulta — 0 chamadas', rR2.chamadas === 0 && pR2.chamadas.length === 0);
+    await db.query(`DELETE FROM due_conciliacao WHERE nfe_saida_id = ANY($1::uuid[]) OR numero_portal = $2`, [fixt.nfes, N1]);
+    await db.query(`UPDATE config_due SET conciliacao_modo = 'AUTOMATICA' WHERE singleton = true`);
+    const pR3 = portalFalso({ porNota: porNotaMap, dtos: dtosRot });
+    const rR3 = await rotina(db, { chamarPortal: pR3.fn, sleep: fakeSleep });
+    check('R4. rotina AUTOMATICA: consulta e ADOTA (DU-E criada, números nos processos)', rR3.porResultado.ADOTADA === 1 && !!(await dueDe(N1)) && (await procsTxt()).every((p: any) => p.numero_due === N1), JSON.stringify(rR3));
+    await reset();
+    await db.query(`UPDATE nfes_saida SET criado_em = now() - interval '2 days' WHERE id = ANY($1::uuid[])`, [fixt.nfes]);
+    const pR4 = portalFalso({ porNota: porNotaMap, dtos: dtosRot, falhar: () => limE });
+    const rR4 = await rotina(db, { chamarPortal: pR4.fn, sleep: fakeSleep });
+    check('R5. rotina: PUCX-ER1001 PARA no 1º erro (1 chamada), LIMITE persistido', rR4.parado === 'LIMITE' && pR4.chamadas.length === 1 && (await one(`SELECT count(*)::int AS n FROM due_conciliacao WHERE resultado = 'LIMITE' AND pessoa_hash = $1`, [hashL])).n === 1, JSON.stringify(rR4));
+    await reset();
+    await db.query(`UPDATE nfes_saida SET criado_em = now() - interval '2 days' WHERE id = ANY($1::uuid[])`, [fixt.nfes]);
+    await db.query(`INSERT INTO due_conciliacao (origem, modo, resultado, chamadas, nfe_saida_id) VALUES ('ROTINA','POR_NOTA','NAO_ENCONTRADA',$1,$2)`, [ORCAMENTO_ROTINA, NF1]);
+    const pR5 = portalFalso({ porNota: porNotaMap, dtos: dtosRot });
+    const rR5 = await rotina(db, { chamarPortal: pR5.fn, sleep: fakeSleep });
+    check('R6. rotina: teto de 20 chamadas por hora já usado → 0 chamadas (parado=ORCAMENTO)', ORCAMENTO_ROTINA === 20 && rR5.parado === 'ORCAMENTO' && pR5.chamadas.length === 0);
   } finally {
     // restaura o tenant DEV como estava
-    try { await reset(); } catch { /* melhor esforço */ }
-    await db.query(`UPDATE config_due SET ambiente = $1, chave_client_id = $2, chave_secret_cifrado = $3 WHERE singleton = true`, [cfg0.ambiente, cfg0.chave_client_id, cfg0.chave_secret_cifrado]);
+    try { await reset(); await db.query(`DELETE FROM due_conciliacao WHERE origem = 'ROTINA' AND criado_em >= $1`, [t0]); } catch { /* melhor esforço */ }
+    await db.query(`UPDATE config_due SET ambiente = $1, chave_client_id = $2, chave_secret_cifrado = $3, conciliacao_modo = $4 WHERE singleton = true`, [cfg0.ambiente, cfg0.chave_client_id, cfg0.chave_secret_cifrado, cfg0.conciliacao_modo]);
     await pool.end();
   }
   console.log(`\n${verdes} verdes · ${falhas} falha(s)`);

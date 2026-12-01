@@ -58,7 +58,7 @@ async function semear(db: TenantDB): Promise<{ procId: string; proc2Id: string; 
       VALUES ($1, 999901, now(), $2, $3, $4, 586, 1500, 1500) RETURNING id`, [mem.id, cli.id, usd, inc]);
 
     // itens do processo (2 itens)
-    const itens = (await c.query(`SELECT id, sequencia FROM itens_processo WHERE processo_id = $1 ORDER BY sequencia`, [proc.id])).rows;
+    const itens = (await c.query(`/*NO LOAD BALANCE*/ SELECT id, sequencia FROM itens_processo WHERE processo_id = $1 ORDER BY sequencia`, [proc.id])).rows;
     if (!itens.length) {
       itens.push(await one(`INSERT INTO itens_processo (processo_id, sequencia, codigo_fabrica, descricao, ncm, quantidade, unidade, valor_unitario, valor_total, peso_liquido) VALUES ($1,1,'DUE-CHK-1','PECA DUE CHECK 1','87089990',10,'UN',100,1000,50) RETURNING id, sequencia`, [proc.id]));
       itens.push(await one(`INSERT INTO itens_processo (processo_id, sequencia, codigo_fabrica, descricao, ncm, quantidade, unidade, valor_unitario, valor_total, peso_liquido) VALUES ($1,2,'DUE-CHK-2','PECA DUE CHECK 2','87089990',5,'UN',100,500,25) RETURNING id, sequencia`, [proc.id]));
@@ -67,7 +67,7 @@ async function semear(db: TenantDB): Promise<{ procId: string; proc2Id: string; 
     // nota de entrada (remessa do produtor) + itens + consumo EXPORT (10 e 5)
     let ne = await one(`SELECT id FROM notas_entrada WHERE chave = $1`, [CHAVE_ENTRADA]);
     if (!ne) ne = await one(`INSERT INTO notas_entrada (chave, numero, serie, fornecedor_id, data_emissao) VALUES ($1,'1234','1',$2, now()) RETURNING id`, [CHAVE_ENTRADA, forn.id]);
-    const neis = (await c.query(`SELECT id, numero_item FROM notas_entrada_itens WHERE nota_entrada_id = $1 ORDER BY numero_item`, [ne.id])).rows;
+    const neis = (await c.query(`/*NO LOAD BALANCE*/ SELECT id, numero_item FROM notas_entrada_itens WHERE nota_entrada_id = $1 ORDER BY numero_item`, [ne.id])).rows;
     if (!neis.length) {
       neis.push(await one(`INSERT INTO notas_entrada_itens (nota_entrada_id, numero_item, descricao, ncm, quantidade) VALUES ($1,1,'PECA 1','87089990',100) RETURNING id, numero_item`, [ne.id]));
       neis.push(await one(`INSERT INTO notas_entrada_itens (nota_entrada_id, numero_item, descricao, ncm, quantidade) VALUES ($1,2,'PECA 2','87089990',100) RETURNING id, numero_item`, [ne.id]));
@@ -201,7 +201,7 @@ async function semear(db: TenantDB): Promise<{ procId: string; proc2Id: string; 
   // a produção a um seletor de tela de distância. O teste acompanha o contrato novo.
   const r2 = await call(registrarDue, db, { params: { id: dueId } });
   check('2a. tenant sem registro_habilitado → 409', r2.statusCode === 409 && /desabilitado/i.test(r2.body?.message || ''), `status ${r2.statusCode}: ${r2.body?.message}`);
-  const st2a = (await db.query(`SELECT status FROM due WHERE id = $1`, [dueId])).rows[0]?.status;
+  const st2a = (await db.query(`/*NO LOAD BALANCE*/ SELECT status FROM due WHERE id = $1`, [dueId])).rows[0]?.status;
   check('2b. trava não altera o estado (segue RASCUNHO)', st2a === 'RASCUNHO', st2a);
 
   // ── Aceite 1b: validações do montarXmlInput (transação DESFEITA — o rascunho não é alterado) ──
@@ -235,14 +235,14 @@ async function semear(db: TenantDB): Promise<{ procId: string; proc2Id: string; 
   await db.query(`UPDATE config_due SET ambiente = 'producao' WHERE singleton = true`);
   const r2c = await call(registrarDue, db, { params: { id: dueId } });
   check('2c3. PRODUÇÃO (DU-E e config) sem a chave do servidor → 409 REGISTRO_TRAVADO', r2c.statusCode === 409 && r2c.body?.error === 'REGISTRO_TRAVADO' && /PRODUÇÃO/.test(r2c.body?.message || ''), `status ${r2c.statusCode}: ${r2c.body?.message}`);
-  const st2c = (await db.query(`SELECT status FROM due WHERE id = $1`, [dueId])).rows[0]?.status;
+  const st2c = (await db.query(`/*NO LOAD BALANCE*/ SELECT status FROM due WHERE id = $1`, [dueId])).rows[0]?.status;
   check('2d. portões não alteram o estado (segue RASCUNHO)', st2c === 'RASCUNHO', st2c);
   await db.query(`UPDATE due SET ambiente = 'validacao' WHERE id = $1`, [dueId]);
 
   // ── Aceite 3: validação só com a chave do tenant + mock → REGISTRADA ─────────────
   await db.query(`UPDATE config_due SET ambiente = 'validacao' WHERE singleton = true`);
   const r3 = await call(registrarDue, db, { params: { id: dueId } });
-  const d3 = (await db.query(`SELECT status, numero, ruc, xml_enviado, json_retorno FROM due WHERE id = $1`, [dueId])).rows[0];
+  const d3 = (await db.query(`/*NO LOAD BALANCE*/ SELECT status, numero, ruc, xml_enviado, json_retorno FROM due WHERE id = $1`, [dueId])).rows[0];
   const esp = (await db.query(`/*NO LOAD BALANCE*/ SELECT string_agg(numero_due, ',') AS nd, count(chave_due) AS chaves FROM processos WHERE id = ANY($1::uuid[])`, [[procId, proc2Id]])).rows[0];
   check('3a. VALIDAÇÃO só com a chave do tenant (mock) → 200 REGISTRADA', r3.statusCode === 200 && d3?.status === 'REGISTRADA', `status ${r3.statusCode}/${d3?.status}`);
   check('3b. numero/ruc do PucomexReturn gravados', d3?.numero === '26BR0000000001' && !!d3?.ruc, `${d3?.numero}/${d3?.ruc}`);
@@ -313,7 +313,7 @@ async function semear(db: TenantDB): Promise<{ procId: string; proc2Id: string; 
 
   // ── Aceite 5: consultar + upsert idempotente de eventos ─────────────────────────
   const r5 = await call(consultarDue, db, { params: { id: dueId } }); // mock devolve PucomexReturn (sem eventos) → 200, json_consulta gravado
-  const jc = (await db.query(`SELECT json_consulta FROM due WHERE id = $1`, [dueId])).rows[0]?.json_consulta;
+  const jc = (await db.query(`/*NO LOAD BALANCE*/ SELECT json_consulta FROM due WHERE id = $1`, [dueId])).rows[0]?.json_consulta;
   check('5a. POST /:id/consultar (mock) → 200 e json_consulta gravado', r5.statusCode === 200 && !!jc, `status ${r5.statusCode}`);
   // O mock do cliente devolve sempre PucomexReturn (sem eventosDoHistorico) — a idempotência
   // do upsert é verificada aplicando 2× um payload de consulta. Desde 26/11/2026 o payload é a FORMA REAL
@@ -321,10 +321,10 @@ async function semear(db: TenantDB): Promise<{ procId: string; proc2Id: string; 
   // eventos com nome humano e as datas oficiais no DTO.
   const payload = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'due-consulta-averbada.json'), 'utf8'));
   await aplicarConsultaDue(db, dueId, payload);
-  const n1 = Number((await db.query(`SELECT count(*) c FROM due_eventos WHERE due_id = $1 AND origem='CONSULTA'`, [dueId])).rows[0].c);
+  const n1 = Number((await db.query(`/*NO LOAD BALANCE*/ SELECT count(*) c FROM due_eventos WHERE due_id = $1 AND origem='CONSULTA'`, [dueId])).rows[0].c);
   await aplicarConsultaDue(db, dueId, payload); // repetição — UNIQUE deve ignorar
-  const n2 = Number((await db.query(`SELECT count(*) c FROM due_eventos WHERE due_id = $1 AND origem='CONSULTA'`, [dueId])).rows[0].c);
-  const d5 = (await db.query(`SELECT status, canal, data_desembaraco, data_averbacao FROM due WHERE id = $1`, [dueId])).rows[0];
+  const n2 = Number((await db.query(`/*NO LOAD BALANCE*/ SELECT count(*) c FROM due_eventos WHERE due_id = $1 AND origem='CONSULTA'`, [dueId])).rows[0].c);
+  const d5 = (await db.query(`/*NO LOAD BALANCE*/ SELECT status, canal, data_desembaraco, data_averbacao FROM due WHERE id = $1`, [dueId])).rows[0];
   const nEv = payload.eventosDoHistorico.length;
   check(`5b. upsert de eventos reais: ${nEv} na 1ª aplicação, ${nEv} após repetir (sem duplicar)`, n1 === nEv && n2 === nEv, `${n1}/${n2}`);
   check('5c. status ← situação textual; canal VERDE gravado', d5?.status === 'AVERBADA_SEM_DIVERGENCIA' && d5?.canal === 'VERDE', JSON.stringify(d5));
@@ -350,9 +350,9 @@ async function semear(db: TenantDB): Promise<{ procId: string; proc2Id: string; 
   }
 
   // ── Aceite 6: retificação (25/11/2026) — editar DU-E registrada fica PENDENTE até o envio com motivo ──
-  const snapAntes = (await db.query(`SELECT xml_enviado FROM due WHERE id = $1`, [dueId])).rows[0]?.xml_enviado;
-  const itemR = (await db.query(`SELECT id, peso_liquido FROM due_itens WHERE due_id = $1 ORDER BY sequencia LIMIT 1`, [dueId])).rows[0];
-  const nAlt = async () => Number((await db.query(`SELECT count(*) c FROM due_eventos WHERE due_id = $1 AND evento = 'ALTERACAO_PARA_RETIFICACAO'`, [dueId])).rows[0].c);
+  const snapAntes = (await db.query(`/*NO LOAD BALANCE*/ SELECT xml_enviado FROM due WHERE id = $1`, [dueId])).rows[0]?.xml_enviado;
+  const itemR = (await db.query(`/*NO LOAD BALANCE*/ SELECT id, peso_liquido FROM due_itens WHERE due_id = $1 ORDER BY sequencia LIMIT 1`, [dueId])).rows[0];
+  const nAlt = async () => Number((await db.query(`/*NO LOAD BALANCE*/ SELECT count(*) c FROM due_eventos WHERE due_id = $1 AND evento = 'ALTERACAO_PARA_RETIFICACAO'`, [dueId])).rows[0].c);
   const r6z = await call(updateDue, db, { params: { id: dueId }, body: { itens: [{ id: itemR.id, peso_liquido: itemR.peso_liquido }] } });
   check('6a0. Salvar SEM mudança não abre pendência (nenhum evento de alteração)', r6z.statusCode === 200 && r6z.body?.data?.retificacao?.pendente === false && (await nAlt()) === 0, `status ${r6z.statusCode} alt=${await nAlt()}`);
   const r6a = await call(updateDue, db, { params: { id: dueId }, body: { itens: [{ id: itemR.id, peso_liquido: '123.4567' }] } });
@@ -367,11 +367,11 @@ async function semear(db: TenantDB): Promise<{ procId: string; proc2Id: string; 
   check('6d. retificação sem a chave do tenant → 409 REGISTRO_TRAVADO (mesma trava do registro)', r6d.statusCode === 409 && r6d.body?.error === 'REGISTRO_TRAVADO', `status ${r6d.statusCode}: ${r6d.body?.message}`);
   await db.query(`UPDATE config_due SET registro_habilitado = true WHERE singleton = true`);
   const r6e = await call(retificarDue, db, { params: { id: dueId }, body: { motivo: 'Correção do peso líquido do item 0001 conforme romaneio' } });
-  const evE = (await db.query(`SELECT motivo, informacoes_adicionais, payload FROM due_eventos WHERE due_id = $1 AND evento = 'RETIFICACAO_ENVIADA' ORDER BY data_evento DESC LIMIT 1`, [dueId])).rows[0];
+  const evE = (await db.query(`/*NO LOAD BALANCE*/ SELECT motivo, informacoes_adicionais, payload FROM due_eventos WHERE due_id = $1 AND evento = 'RETIFICACAO_ENVIADA' ORDER BY data_evento DESC LIMIT 1`, [dueId])).rows[0];
   const xmlRet = String(evE?.payload?.xml_enviado || '').replace(/\n\s*/g, '');
   check('6e. VALIDAÇÃO só com a chave do tenant (mock) → 200 e evento RETIFICACAO_ENVIADA com o motivo', r6e.statusCode === 200 && /romaneio/.test(evE?.informacoes_adicionais || ''), `status ${r6e.statusCode}: ${r6e.body?.message}`);
   check('6f. XML da retificação leva DEF (motivo) + UCR (RUC) e o peso NOVO', /<StatementTypeCode>DEF<\/StatementTypeCode>/.test(xmlRet) && /<UCR><TraderAssignedReferenceID>/.test(xmlRet) && /123\.4568/.test(xmlRet), xmlRet.slice(0, 200));
-  const d6 = (await db.query(`SELECT xml_enviado FROM due WHERE id = $1`, [dueId])).rows[0];
+  const d6 = (await db.query(`/*NO LOAD BALANCE*/ SELECT xml_enviado FROM due WHERE id = $1`, [dueId])).rows[0];
   const rG6 = await call(getDue, db, { params: { id: dueId } });
   check('6g. após o envio: pendência fechada e snapshot do REGISTRO intocado', rG6.body?.data?.retificacao?.pendente === false && d6?.xml_enviado === snapAntes, JSON.stringify(rG6.body?.data?.retificacao));
   await call(updateDue, db, { params: { id: dueId }, body: { itens: [{ id: itemR.id, peso_liquido: itemR.peso_liquido }] } });
@@ -390,7 +390,7 @@ async function semear(db: TenantDB): Promise<{ procId: string; proc2Id: string; 
   check('6j2. sem XML guardado mas transmitida daqui (resolução de dúvida) → pode retificar', rG6j2.body?.data?.retificacao?.pode === true, JSON.stringify(rG6j2.body?.data?.retificacao));
   await db.query(`DELETE FROM due_eventos WHERE due_id = $1 AND evento = 'RESOLUCAO_DUVIDA_REGISTRADA'`, [dueId]);
   await db.query(`UPDATE due SET xml_enviado = $2 WHERE id = $1`, [dueId, snapAntes]);
-  const stOrig = (await db.query(`SELECT status FROM due WHERE id = $1`, [dueId])).rows[0].status;
+  const stOrig = (await db.query(`/*NO LOAD BALANCE*/ SELECT status FROM due WHERE id = $1`, [dueId])).rows[0].status;
   await db.query(`UPDATE due SET status = 'CANCELADA_PELO_EXPORTADOR' WHERE id = $1`, [dueId]);
   const r6i = await call(updateDue, db, { params: { id: dueId }, body: { itens: [] } });
   const r6j = await call(retificarDue, db, { params: { id: dueId }, body: { motivo: 'Correção do peso líquido do item 0001 conforme romaneio' } });
@@ -399,11 +399,11 @@ async function semear(db: TenantDB): Promise<{ procId: string; proc2Id: string; 
 
   // ── Aceite 7: LPCO por NCM (25/11/2026) — grava, rejeita NCM de fora, entra no XML e é idempotente ──
   {
-    const st7 = (await db.query(`SELECT status FROM due WHERE id = $1`, [dueId])).rows[0].status;
+    const st7 = (await db.query(`/*NO LOAD BALANCE*/ SELECT status FROM due WHERE id = $1`, [dueId])).rows[0].status;
     await db.query(`UPDATE due SET status = 'RASCUNHO' WHERE id = $1`, [dueId]);
-    const ncm7 = String((await db.query(`SELECT trim(ncm) AS ncm FROM due_itens WHERE due_id = $1 AND ncm IS NOT NULL ORDER BY sequencia LIMIT 1`, [dueId])).rows[0]?.ncm || '');
+    const ncm7 = String((await db.query(`/*NO LOAD BALANCE*/ SELECT trim(ncm) AS ncm FROM due_itens WHERE due_id = $1 AND ncm IS NOT NULL ORDER BY sequencia LIMIT 1`, [dueId])).rows[0]?.ncm || '');
     const rL1 = await call(updateDue, db, { params: { id: dueId }, body: { lpcos: [{ ncm: ncm7, numero: ' e1800000067 ' }, { ncm: ncm7, numero: 'E1700000028' }] } });
-    const gravados = (await db.query(`SELECT numero FROM due_lpco WHERE due_id = $1 ORDER BY numero`, [dueId])).rows.map((x: any) => x.numero).join(',');
+    const gravados = (await db.query(`/*NO LOAD BALANCE*/ SELECT numero FROM due_lpco WHERE due_id = $1 ORDER BY numero`, [dueId])).rows.map((x: any) => x.numero).join(',');
     check('7a. LPCO gravado por NCM (maiúsculas, trim)', rL1.statusCode === 200 && gravados === 'E1700000028,E1800000067', `${rL1.statusCode} ${gravados}`);
     const rL2 = await call(updateDue, db, { params: { id: dueId }, body: { lpcos: [{ ncm: '99999999', numero: 'E1800000067' }] } });
     check('7b. LPCO de NCM que não está na DU-E → 422', rL2.statusCode === 422, String(rL2.statusCode));
@@ -415,7 +415,7 @@ async function semear(db: TenantDB): Promise<{ procId: string; proc2Id: string; 
     const rD = await call(getDue, db, { params: { id: dueId } });
     check('7e. getDue devolve os LPCO', (rD.body?.data?.lpcos || []).length === 2, JSON.stringify(rD.body?.data?.lpcos));
     await call(updateDue, db, { params: { id: dueId }, body: { lpcos: [] } });
-    const resto = Number((await db.query(`SELECT count(*) c FROM due_lpco WHERE due_id = $1`, [dueId])).rows[0].c);
+    const resto = Number((await db.query(`/*NO LOAD BALANCE*/ SELECT count(*) c FROM due_lpco WHERE due_id = $1`, [dueId])).rows[0].c);
     check('7f. conjunto vazio remove os LPCO', resto === 0, String(resto));
     await db.query(`UPDATE due SET status = $2 WHERE id = $1`, [dueId, st7]);
   }
@@ -452,7 +452,7 @@ async function semear(db: TenantDB): Promise<{ procId: string; proc2Id: string; 
         throw new Desfaz8();
       }).catch((e: any) => { if (!(e instanceof Desfaz8)) { check(`8. ${nome} — erro inesperado`, false, String(e?.message || e)); } });
     }
-    const numeroAgora = async (q: any) => (await q.query(`SELECT numero, status FROM due WHERE id = $1`, [dueId])).rows[0];
+    const numeroAgora = async (q: any) => (await q.query(`/*NO LOAD BALANCE*/ SELECT numero, status FROM due WHERE id = $1`, [dueId])).rows[0];
 
     await cenario('nenhuma', 204, null, async (q, r, ch) => {
       const row = await numeroAgora(q);
@@ -469,7 +469,7 @@ async function semear(db: TenantDB): Promise<{ procId: string; proc2Id: string; 
       check('8d. DU-E cancelada no Portal → cancelada e nada gravado', r?.resultado === 'cancelada' && !(await numeroAgora(q)).numero, JSON.stringify(r));
     });
     await cenario('adotada', [link(NUM)], dtoOk, async (q, r, ch) => {
-      const row = (await q.query(`SELECT numero, status, ruc, canal, data_registro, data_desembaraco, json_retorno->>'origem' AS origem FROM due WHERE id = $1`, [dueId])).rows[0];
+      const row = (await q.query(`/*NO LOAD BALANCE*/ SELECT numero, status, ruc, canal, data_registro, data_desembaraco, json_retorno->>'origem' AS origem FROM due WHERE id = $1`, [dueId])).rows[0];
       const det = await call(getDue, q, { params: { id: dueId } });
       check('8e. NF-e batem → adotada: número, RUC, status do Portal, origem DESCOBERTA_NO_PORTAL, 2 chamadas',
         r?.resultado === 'adotada' && row.numero === NUM && row.ruc === dtoOk.ruc && row.status === 'DESEMBARACADA' && row.origem === 'DESCOBERTA_NO_PORTAL' && ch.length === 2, JSON.stringify({ r, row, ch }));
