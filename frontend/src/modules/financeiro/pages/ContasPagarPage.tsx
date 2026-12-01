@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
+import { FotoHero } from '@/shared/components/FotoHero';
 import { RelatorioContasModal } from '../components/RelatorioContasModal';
 import { BaixaLoteModal } from '../components/BaixaLoteModal';
 
@@ -10,7 +11,7 @@ const G = {
   input: 'var(--ae-input-bg, rgba(2,15,28,.5))', panelSolid: 'var(--ae-panel-solid, #06243c)',
   mustard: '#FFD200', green: '#3DD797', red: '#F2606B', navy: '#0B2E49',
 };
-const GRID_BG = `url("data:image/svg+xml,%3Csvg width='40' height='40' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0v40M40 0v40M0 0h40M0 40h40' stroke='%23ffffff' stroke-width='0.4' stroke-opacity='0.06'/%3E%3C/svg%3E")`;
+const mono = "'IBM Plex Mono',monospace";
 const Ico = ({ d, size = 16, color = 'currentColor' }: { d: string; size?: number; color?: string }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: d }} />
 );
@@ -361,23 +362,27 @@ export function ContasPagarPage() {
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '26px 32px 48px', position: 'relative', overflow: 'hidden', flex: 'none' }}>
-        <div style={{ position: 'absolute', top: -40, right: -40, width: 160, height: 160, borderRadius: '50%', background: `radial-gradient(circle, ${G.red}22 0%, transparent 70%)`, pointerEvents: 'none' }} />
-        <div style={{ margin: '0 0', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Ico d={I.arrowUp} size={22} color={G.red} />
-            <div><h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#fff' }}>Contas a Pagar</h1><p style={{ margin: 0, fontSize: 12, color: 'rgba(255,255,255,.5)' }}>Lançamentos, parcelas e vencimentos</p></div>
+      {/* 01/12/2026 — cabeçalho no padrão das telas de exportação (foto da rotina + degradê, FotoHero). */}
+      <div style={{ background: G.hero, position: 'relative', overflow: 'hidden', flex: 'none', borderBottom: '1px solid rgba(255,255,255,.1)' }}>
+        <FotoHero img="contas-pagar.webp" />
+        <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 14, padding: '22px 28px 16px' }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontFamily: mono, fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.16em', color: 'rgba(255,255,255,.65)' }}>
+              <span aria-hidden style={{ width: 4, height: 4, borderRadius: 2, background: G.mustard }} />Financeiro · Pagamentos
+            </div>
+            <h1 style={{ margin: '2px 0 0', fontSize: 32, fontWeight: 600, lineHeight: 1.05, letterSpacing: '-.02em', color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Contas a Pagar</h1>
+            <p style={{ margin: '5px 0 0', fontSize: 13, color: 'rgba(255,255,255,.75)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Lançamentos, parcelas e vencimentos</p>
           </div>
-          <div style={{ display: 'flex', gap: 10 }}>
+          <div style={{ display: 'flex', gap: 10, flex: 'none' }}>
+            <button onClick={() => setLote(true)} title="Marcar várias parcelas e quitar todas de uma vez" style={{ ...btnPri, height: 40, background: G.green, color: '#04231b', display: 'flex', alignItems: 'center', gap: 6 }}><Ico d={I.cifrao} size={15} color="#04231b" /> Baixa em lote</button>
             {/* O relatório do mês para a contabilidade — o antigo tinha, o novo não tinha. */}
-            <button onClick={() => setLote(true)} title="Marcar várias parcelas e quitar todas de uma vez" style={{ ...btnPri, background: G.green, color: '#04231b', display: 'flex', alignItems: 'center', gap: 6 }}><Ico d={I.cifrao} size={15} color="#04231b" /> Baixa em lote</button>
-            <button onClick={() => setRelatorio(true)} title="Relatório de contas pagas ou a pagar no período" style={{ ...btnSec, display: 'flex', alignItems: 'center', gap: 6, borderColor: 'rgba(255,255,255,.3)', color: '#fff' }}><Ico d={I.folha} size={15} /> Relatório</button>
-            <button onClick={() => setNovo(true)} style={{ ...btnPri, display: 'flex', alignItems: 'center', gap: 6 }}><Ico d={I.plus} size={15} /> Nova Conta</button>
+            <button onClick={() => setRelatorio(true)} title="Relatório de contas pagas ou a pagar no período" style={{ ...btnSec, height: 40, display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(255,255,255,.1)', borderColor: 'rgba(255,255,255,.28)', color: '#fff' }}><Ico d={I.folha} size={15} /> Relatório</button>
+            <button onClick={() => setNovo(true)} style={{ ...btnPri, height: 40, background: G.mustard, color: '#1E2D3D', display: 'flex', alignItems: 'center', gap: 6, boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Nova Conta</button>
           </div>
         </div>
       </div>
 
-      <div style={{ margin: '-26px 0 0', padding: '0 32px', position: 'relative', zIndex: 1, flex: 'none' }}>
+      <div style={{ margin: '16px 0 0', padding: '0 28px', position: 'relative', flex: 'none' }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 14 }}>
           {[{ label: 'Total em aberto', value: fmtBRL(totalAberto), color: G.red }, { label: 'Vencido', value: fmtBRL(vencido), color: G.mustard }, { label: 'Contas listadas', value: String(rows.length), color: G.green }].map(({ label, value, color }) => (
             <div key={label} style={{ background: G.card, border: `1px solid ${G.border}`, borderLeft: `4px solid ${color}`, borderRadius: 10, padding: '14px 18px' }}>
@@ -387,7 +392,7 @@ export function ContasPagarPage() {
         </div>
       </div>
 
-      <div style={{ padding: '20px 32px 24px', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+      <div style={{ padding: '14px 28px 24px', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 10, padding: '12px 16px', marginBottom: 14, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', flex: 'none' }}>
           {/* A busca vem primeiro: é por ela que o operador chega numa duplicata específica.
               Procura em descrição, número do documento e nome do fornecedor. */}
