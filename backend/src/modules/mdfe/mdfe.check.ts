@@ -132,6 +132,14 @@ function chaveComDv(base43: string): string {
     r = await call(ctrl.encerrarMdfeCtrl, db, { params: { id: m3 }, body: { municipio_id: cidade.id } });
     check('6. erro real da SEFAZ → 502 e o manifesto continua AUTORIZADO', r.statusCode === 502 && (await um(`SELECT status FROM mdfe WHERE id=$1`, [m3])).status === 'AUTORIZADO', JSON.stringify(r.body));
 
+    // ── 6b (01/12/2026). HTTP 200 com o evento RECUSADO pela SEFAZ (codigo ≠ 135) → 422, nada muda ──
+    // Defeito real visto no cancelamento de NF-e: a ACBr devolve 200 e a recusa vem dentro do corpo.
+    const encOk = roteiro.encerramento;
+    roteiro.encerramento = { status: 200, body: { status: 'rejeitado', codigo_status: 609, motivo_status: 'Rejeição de teste' } as any };
+    r = await call(ctrl.encerrarMdfeCtrl, db, { params: { id: m3 }, body: { municipio_id: cidade.id } });
+    check('6b. encerramento 200 mas RECUSADO (609) → 422 e continua AUTORIZADO', r.statusCode === 422 && /609/.test(r.body?.message || '') && (await um(`SELECT status FROM mdfe WHERE id=$1`, [m3])).status === 'AUTORIZADO', JSON.stringify(r.body));
+    roteiro.encerramento = encOk;
+
     // ── 7. trocar veículo, encerramento FALHA → nenhum rascunho órfão, numeração intacta ──
     const antesN = Number((await um(`SELECT count(*) c FROM mdfe`)).c);
     const antesC = (await um(`SELECT proximo_numero FROM numeracao_fiscal WHERE tipo_documento_codigo='MDFE' ORDER BY serie LIMIT 1`)).proximo_numero;

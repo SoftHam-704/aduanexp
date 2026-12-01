@@ -227,7 +227,17 @@ export async function eventoPdf(req: Request, res: Response, next: NextFunction)
   }
 }
 
-/** Cancelamento da NF-e — justificativa mínimo 15 chars. Atualiza status p/ CANCELADA. */
+/** Códigos da SEFAZ que significam "cancelamento valeu": 135 registrado e vinculado,
+ *  136 registrado sem vínculo, 155 cancelamento homologado fora de prazo. */
+const CANCELAMENTO_OK = [135, 136, 155];
+
+/** Cancelamento da NF-e — justificativa mínimo 15 chars.
+ *
+ *  01/12/2026 — DEFEITO REAL (Colorado, NF-e 17707): a ACBr responde HTTP 200 mesmo quando a
+ *  SEFAZ RECUSA o evento (ex.: 501 "prazo de cancelamento superior ao previsto"); a recusa vem
+ *  DENTRO da resposta. O código antigo gravava CANCELADA só porque a chamada não deu erro, e não
+ *  guardava o evento — a nota seguia AUTORIZADA na SEFAZ e "cancelada" aqui. Agora: a resposta
+ *  vira linha em `nfe_eventos` SEMPRE; o status só muda se a SEFAZ registrou o cancelamento. */
 export async function cancelar(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const db = req.db!; const { id } = req.params;
@@ -235,7 +245,30 @@ export async function cancelar(req: Request, res: Response, next: NextFunction):
     if (justificativa.length < 15) { res.status(400).json({ success: false, message: 'A justificativa precisa ter ao menos 15 caracteres.' }); return; }
     const n = await loadNfe(req);
     if (!n) { res.status(404).json({ success: false, message: 'NF-e sem registro na ACBr.' }); return; }
-    const r = await cancelarNfe(n.amb, n.acbr_id, justificativa);
+    const r: any = await cancelarNfe(n.amb, n.acbr_id, justificativa);
+    const codigo = Number(r?.codigo_status ?? r?.autorizacao?.codigo_status) || null;
+    const motivo: string | null = r?.motivo_status ?? r?.autorizacao?.motivo_status ?? null;
+    const situacao = String(r?.status || '').trim().toLowerCase();
+    // Vale o código da SEFAZ; sem código, só aceita a situação explícita de evento registrado.
+    const valeu = codigo != null ? CANCELAMENTO_OK.includes(codigo) : situacao === 'registrado';
+
+    // O rastro não pode derrubar a resposta (se valeu, o evento JÁ existe na SEFAZ).
+    try {
+      await db.query(
+        `INSERT INTO nfe_eventos (nfe_saida_id, tipo, acbr_evento_id, texto, codigo_status, motivo_status, resposta)
+         VALUES ($1,'CANCELAMENTO',$2,$3,$4,$5,$6)`,
+        [id, extrairEventoId(r), justificativa, codigo, motivo, JSON.stringify(r ?? null)]);
+    } catch (err) {
+      console.error('[cancelamento] resposta da SEFAZ NÃO gravada em nfe_eventos:', err);
+    }
+
+    if (!valeu) {
+      res.status(422).json({ success: false, error: 'CANCELAMENTO_RECUSADO',
+        message: `A SEFAZ NÃO cancelou a nota${codigo ? ` (${codigo}${motivo ? ` — ${motivo}` : ''})` : ''}. Ela continua AUTORIZADA. `
+          + (codigo === 501 ? 'O prazo de cancelamento já passou: fale com o contador sobre o caminho fiscal (cancelamento extemporâneo junto à SEFAZ ou nota de entrada).' : ''),
+        data: r });
+      return;
+    }
     await db.query(`UPDATE nfes_saida SET status='CANCELADA', motivo_rejeicao=$2, atualizado_em=now() WHERE id=$1`, [id, justificativa]);
     res.json({ success: true, data: r });
   } catch (e: any) {

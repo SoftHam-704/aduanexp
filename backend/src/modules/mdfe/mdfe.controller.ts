@@ -733,6 +733,10 @@ export async function cancelarMdfeCtrl(req: Request, res: Response, next: NextFu
     const acbrId = String(m.resposta?.id || '');
     const amb = (m.ambiente === 'producao' ? 'producao' : 'homologacao') as Ambiente;
     const r = await acbrCancelar(amb, acbrId, just);
+    // 01/12/2026 — a ACBr responde 200 mesmo com o evento RECUSADO (defeito visto ao vivo no cancelamento
+    // de NF-e da Colorado): sem esta checagem o MDF-e virava CANCELADO aqui e seguia vivo na SEFAZ.
+    const recusa = recusaDaSefaz(r);
+    if (recusa) { res.status(422).json({ success: false, message: `A SEFAZ NÃO cancelou o MDF-e (${recusa}). Ele continua AUTORIZADO.`, data: r }); return; }
     await db.transaction(async (c) => {
       await c.query(`UPDATE mdfe SET status='CANCELADO', atualizado_em=now() WHERE id=$1`, [id]);
       await c.query(
@@ -745,6 +749,17 @@ export async function cancelarMdfeCtrl(req: Request, res: Response, next: NextFu
     if (e instanceof AcbrError) { res.status(502).json({ success: false, message: e.message }); return; }
     next(e);
   }
+}
+
+/** A ACBr devolve HTTP 200 mesmo quando a SEFAZ RECUSA o evento — o veredito está em `codigo_status`
+ *  (135 registrado e vinculado · 136 registrado sem vínculo). Devolve o motivo da recusa, ou null se valeu.
+ *  Sem código, só a situação explícita diferente de "registrado" conta como recusa. */
+function recusaDaSefaz(r: any, aceitos = [135, 136]): string | null {
+  const cod = Number(r?.codigo_status ?? r?.autorizacao?.codigo_status) || null;
+  const motivo = r?.motivo_status ?? r?.autorizacao?.motivo_status ?? '';
+  if (cod != null) return aceitos.includes(cod) ? null : `${cod}${motivo ? ` — ${motivo}` : ''}`;
+  const st = String(r?.status || '').trim().toLowerCase();
+  return st && st !== 'registrado' ? (motivo || st) : null;
 }
 
 /** Erro de regra de negócio com o status HTTP que a tela deve receber. */
@@ -807,6 +822,10 @@ async function encerrarNaSefaz(db: any, id: string, municipioIdRaw: unknown, aut
     // sincroniza em vez de recusar: o manifesto está mesmo encerrado, só o banco não sabia.
     if (e instanceof AcbrError && await jaEncerradoNaSefaz(amb, acbrId)) r = { reconciliado: true, aviso: e.message };
     else throw e;
+  }
+  if (!r?.reconciliado) {
+    const recusa = recusaDaSefaz(r);
+    if (recusa) throw new ErroMdfe(422, `A SEFAZ NÃO encerrou o MDF-e (${recusa}). Ele continua AUTORIZADO.`);
   }
   await gravarAposSefaz('encerramento', { id, protocolo: r?.protocolo ?? null }, () => db.transaction(async (c: any) => {
     await c.query(
