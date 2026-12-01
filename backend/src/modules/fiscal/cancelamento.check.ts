@@ -16,13 +16,14 @@ function fakeRes() {
   return { statusCode: 200, body: null as any, status(c: number) { this.statusCode = c; return this; }, json(b: any) { this.body = b; return this; } };
 }
 
-const roteiro = { cancelamento: { status: 200, body: {} as any } };
+const roteiro = { cancelamento: { status: 200, body: {} as any }, cce: { status: 200, body: {} as any } };
 function instalarFetch() {
   (globalThis as any).fetch = async (url: any) => {
     const u = String(url);
     const resp = (status: number, body: any) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
     if (!u.includes('/nfe/')) return resp(200, { access_token: 'token-simulado', expires_in: 3600 });
     if (u.includes('/cancelamento')) return resp(roteiro.cancelamento.status, roteiro.cancelamento.body);
+    if (u.includes('/carta-correcao')) return resp(roteiro.cce.status, roteiro.cce.body);
     return resp(200, {});
   };
 }
@@ -72,6 +73,26 @@ function instalarFetch() {
     const e2 = await um(`SELECT codigo_status, acbr_evento_id FROM nfe_eventos WHERE nfe_saida_id=$1`, [n2]);
     check('2. cancelamento registrado (135) → 200 e CANCELADA', r.statusCode === 200 && s2.status === 'CANCELADA', JSON.stringify({ r: r.body, s2 }));
     check('2b. evento 135 gravado', e2?.codigo_status === 135, JSON.stringify(e2));
+
+    // ── 3. CC-e RECUSADA dentro de HTTP 200 → 422, rastro 'CCE_RECUSADA' (fora da lista imprimível) ──
+    const cce = async (id: string) => {
+      const res = fakeRes(); let err: any = null;
+      await ctrl.cartaCorrecao({ db, params: { id }, body: { correcao: 'Placa do veículo correta: ABC1D23' } } as any, res as any, (e: any) => { err = e; });
+      if (err) { res.statusCode = 500; res.body = { message: err.message }; }
+      return res;
+    };
+    roteiro.cce = { status: 200, body: { status: 'rejeitado', codigo_status: 596, motivo_status: 'Rejeição de teste da CC-e' } };
+    r = await cce(n1);
+    const e3 = await um(`SELECT tipo, codigo_status FROM nfe_eventos WHERE nfe_saida_id=$1 AND tipo LIKE 'CCE%'`, [n1]);
+    check('3. CC-e recusada (596) em HTTP 200 → 422 "SEM essa correção"', r.statusCode === 422 && /596/.test(r.body?.message || '') && /SEM essa correção/.test(r.body?.message || ''), JSON.stringify(r.body));
+    check('3b. rastro gravado como CCE_RECUSADA', e3?.tipo === 'CCE_RECUSADA' && e3?.codigo_status === 596, JSON.stringify(e3));
+
+    // ── 4. CC-e aceita (formato real: status registrado, 135) → 200, imprimível, tipo 'CCE' ──
+    roteiro.cce = { status: 200, body: { id: 'evt_chk_cce', status: 'registrado', codigo_status: 135, motivo_status: 'Evento registrado e vinculado a NF-e' } };
+    r = await cce(n1);
+    const e4 = await um(`SELECT tipo, acbr_evento_id FROM nfe_eventos WHERE nfe_saida_id=$1 AND tipo='CCE'`, [n1]);
+    check('4. CC-e aceita (135) → 200 e imprimível', r.statusCode === 200 && r.body?.data?.imprimivel === true, JSON.stringify(r.body));
+    check('4b. gravada como CCE com o id do evento', e4?.tipo === 'CCE' && e4?.acbr_evento_id === 'evt_chk_cce', JSON.stringify(e4));
   } finally {
     await limpar();
     await pool.end().catch(() => {});

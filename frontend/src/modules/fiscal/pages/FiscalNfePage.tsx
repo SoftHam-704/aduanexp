@@ -148,7 +148,8 @@ function CCeModal({ nfe, onClose, onDone }: { nfe: any; onClose: () => void; onD
   // CC-es já registradas desta nota — cada uma imprimível a qualquer momento, não só
   // no instante do envio (pedido do operador em 05/08/2026: "precisa ser impressa").
   useEffect(() => {
-    api.get(`/fiscal/nfe/${nfe.id}/eventos`).then((r) => setEventos(r.data.data || [])).catch(() => setEventos([]));
+    // Só CC-e ACEITAS: desde 01/12/2026 a tabela também guarda cancelamentos e CC-e recusadas (rastro).
+    api.get(`/fiscal/nfe/${nfe.id}/eventos`).then((r) => setEventos((r.data.data || []).filter((e: any) => e.tipo === 'CCE'))).catch(() => setEventos([]));
   }, [nfe.id, busy]);
   async function enviar() {
     if (txt.trim().length < 15) { setErr('A correção precisa ter ao menos 15 caracteres.'); return; }

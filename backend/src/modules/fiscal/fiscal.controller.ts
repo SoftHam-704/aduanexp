@@ -158,6 +158,9 @@ export async function reconsultar(req: Request, res: Response, next: NextFunctio
   } catch (e) { next(e); }
 }
 
+/** Códigos da SEFAZ de evento aceito: 135 registrado e vinculado · 136 registrado sem vínculo. */
+const EVENTO_OK = [135, 136];
+
 /** Carta de Correção eletrônica (CC-e) — Eventos da NF-e. correcao mínimo 15 chars.
  *
  *  A resposta da ACBr era DESCARTADA (`res.json({data: r})` e nada persistido). Sem o id do
@@ -171,22 +174,33 @@ export async function cartaCorrecao(req: Request, res: Response, next: NextFunct
     if (correcao.length < 15) { res.status(400).json({ success: false, message: 'A correção precisa ter ao menos 15 caracteres.' }); return; }
     const n = await loadNfe(req);
     if (!n) { res.status(404).json({ success: false, message: 'NF-e sem registro na ACBr.' }); return; }
-    const r = await cartaCorrecaoNfe(n.amb, n.acbr_id, correcao);
+    const r: any = await cartaCorrecaoNfe(n.amb, n.acbr_id, correcao);
     const eventoId = extrairEventoId(r);
-    // A gravação não pode derrubar a resposta: o evento JÁ foi registrado na SEFAZ neste ponto.
+    // 01/12/2026 — mesma classe de defeito do cancelamento (17707): a ACBr responde 200 mesmo com a
+    // CC-e RECUSADA pela SEFAZ, e a tela dizia "registrada". Veredito = codigo_status (135/136), ou a
+    // situação "registrado" quando não vier código — é o formato das 56 CC-e reais aceitas até hoje.
+    const codigo = Number(r?.codigo_status ?? r?.autorizacao?.codigo_status) || null;
+    const motivo: string | null = r?.motivo_status ?? r?.autorizacao?.motivo_status ?? null;
+    const valeu = codigo != null ? EVENTO_OK.includes(codigo) : String(r?.status || '').trim().toLowerCase() === 'registrado';
+    // A gravação não pode derrubar a resposta: se valeu, o evento JÁ existe na SEFAZ.
     // Falhar aqui e devolver erro faria o operador reenviar uma CC-e que já valeu.
+    // Recusada vira 'CCE_RECUSADA' (rastro), e NÃO entra na lista de correções imprimíveis.
     let registroId: string | null = null;
     try {
       const ins = await db.query(
         `INSERT INTO nfe_eventos (nfe_saida_id, tipo, acbr_evento_id, sequencia, texto, codigo_status, motivo_status, resposta)
-         VALUES ($1,'CCE',$2,$3,$4,$5,$6,$7) RETURNING id`,
-        [id, eventoId, Number((r as any)?.sequencia ?? (r as any)?.nSeqEvento) || null, correcao,
-         Number((r as any)?.codigo_status ?? (r as any)?.autorizacao?.codigo_status) || null,
-         (r as any)?.motivo_status ?? (r as any)?.autorizacao?.motivo_status ?? null,
-         JSON.stringify(r ?? null)]);
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+        [id, valeu ? 'CCE' : 'CCE_RECUSADA', eventoId, Number(r?.sequencia ?? r?.nSeqEvento) || null, correcao,
+         codigo, motivo, JSON.stringify(r ?? null)]);
       registroId = ins.rows[0]?.id || null;
     } catch (err) {
-      console.error('[cce] evento registrado na SEFAZ mas NÃO gravado em nfe_eventos:', err);
+      console.error('[cce] resposta da SEFAZ NÃO gravada em nfe_eventos:', err);
+    }
+    if (!valeu) {
+      res.status(422).json({ success: false, error: 'CCE_RECUSADA',
+        message: `A SEFAZ NÃO registrou a carta de correção${codigo ? ` (${codigo}${motivo ? ` — ${motivo}` : ''})` : ''}. A nota continua SEM essa correção.`,
+        data: r });
+      return;
     }
     res.json({ success: true, data: { ...r, evento_registro_id: registroId, acbr_evento_id: eventoId, imprimivel: !!eventoId } });
   } catch (e: any) {
@@ -229,7 +243,7 @@ export async function eventoPdf(req: Request, res: Response, next: NextFunction)
 
 /** Códigos da SEFAZ que significam "cancelamento valeu": 135 registrado e vinculado,
  *  136 registrado sem vínculo, 155 cancelamento homologado fora de prazo. */
-const CANCELAMENTO_OK = [135, 136, 155];
+const CANCELAMENTO_OK = [...EVENTO_OK, 155];
 
 /** Cancelamento da NF-e — justificativa mínimo 15 chars.
  *
