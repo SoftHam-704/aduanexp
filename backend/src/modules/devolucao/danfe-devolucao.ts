@@ -47,7 +47,8 @@ export function danfeDaDevolucao(payload: any, extras?: { protocolo?: string; ch
     chave: extras?.chave || '',
     nNF: String(ide.nNF ?? ''), serie: String(ide.serie ?? ''),
     tpNF: String(ide.tpNF ?? '1'), natOp: ide.natOp || 'DEVOLUCAO DE COMPRA',
-    dhEmi: hoje(), dhSaiEnt: hoje(),
+    // A data da NOTA (ide.dhEmi, com o fuso dela), não a hora em que alguém abriu a tela.
+    dhEmi: dataDaNota(ide.dhEmi), dhSaiEnt: dataDaNota(ide.dhSaiEnt || ide.dhEmi),
     protocolo: extras?.protocolo || '', protocoloData: '',
     emit: {
       nome: emit.xNome || '', cnpj: emit.CNPJ || '', ie: emit.IE || '', im: '', iest: '',
@@ -104,8 +105,14 @@ export function danfeDaDevolucao(payload: any, extras?: { protocolo?: string; ch
   };
 }
 
-function hoje(): string {
-  const d = new Date();
-  const p = (x: number) => String(x).padStart(2, '0');
-  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+/** "2026-12-01T09:58:36-04:00" → "01/12/2026 09:58:36" (hora local da nota, sem converter fuso).
+ *  Sem dhEmi, cai na hora de MS — o servidor roda em UTC e `getHours()` mostrava +4 h (01/12/2026). */
+export function dataDaNota(dh?: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/.exec(String(dh || ''));
+  if (m) return `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}:${m[6]}`;
+  const f = new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Campo_Grande', day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+  }).format(new Date());
+  return f.replace(',', '');
 }

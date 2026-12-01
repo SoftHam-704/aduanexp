@@ -2,7 +2,8 @@ import { Request, Response, NextFunction } from 'express';
 import { parseNotaFiscalCompleta } from './nfe-fiscal';
 import { buildDevolucaoPayload, SERIE_DEVOLUCAO } from './devolucao-payload';
 import { danfeDaDevolucao } from './danfe-devolucao';
-import { emitirNfe as acbrEmitir, consultarNfe as acbrConsultar, AcbrError, type Ambiente } from '../../services/acbr.service';
+import { extrairDanfe } from '../processos/danfe-dados';
+import { emitirNfe as acbrEmitir, consultarNfe as acbrConsultar, getNfeXml, AcbrError, type Ambiente } from '../../services/acbr.service';
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
 // DEVOLUÇÃO — rascunho, conferência e emissão.
@@ -191,15 +192,36 @@ export async function danfePrevia(req: Request, res: Response, next: NextFunctio
     // `id` e `acbr_id` vão junto: são eles que destravam o DANFE da ACBr em /fiscal/nfe/:id/pdf.
     // Sem eles a tela não teria como oferecer o segundo modelo (escolha do operador, 31/08).
     const ns = (await db.query(
-      `SELECT id, acbr_id, chave_acesso, status FROM nfes_saida
+      `SELECT id, acbr_id, acbr_environment, chave_acesso, status, payload FROM nfes_saida
         WHERE venda_local_id=$1 ORDER BY criado_em DESC LIMIT 1`, [id])).rows[0];
+
+    // 01/12/2026 — DEFEITO REAL (Aquidaban, NF-e 10 série 2, fornecedor PDA): depois de emitida,
+    // esta rota ainda REMONTAVA a nota com o PRÓXIMO número livre (`numeroProjetado` = 11) e a
+    // hora do servidor (UTC), e só trocava a chave pela real (da nº 10). O espelho impresso saía
+    // com número ≠ chave e sem protocolo — e é esse espelho que segue para o fornecedor.
+    // Regra: nota EMITIDA mostra a nota EMITIDA. Autorizada → XML autorizado da ACBr (número,
+    // data e protocolo verdadeiros); se a ACBr falhar, o payload GRAVADO (o que foi transmitido).
+    // Em PROCESSANDO, o payload gravado. Só sem nota viva é que vale a prévia projetada — e aí
+    // SEM chave: a chave de uma nota cancelada/rejeitada não pertence ao número projetado.
+    const emitida = ns && (ns.status === 'AUTORIZADA' || ns.status === 'PROCESSANDO');
+    let danfe: any;
+    if (emitida) {
+      const ambNota = (ns.acbr_environment || m.amb) as Ambiente;
+      if (ns.status === 'AUTORIZADA' && ns.acbr_id) {
+        try { danfe = { ...extrairDanfe(await getNfeXml(ambNota, ns.acbr_id)), ambiente: ambNota }; }
+        catch { /* ACBr fora do ar: cai no payload gravado logo abaixo */ }
+      }
+      if (!danfe) danfe = danfeDaDevolucao(ns.payload || m.payload, { chave: ns.chave_acesso || '' });
+    } else {
+      danfe = danfeDaDevolucao(m.payload, { chave: '' });
+    }
 
     res.json({ success: true, data: {
       pronto: true, ambiente: m.amb, emitida: ns?.status === 'AUTORIZADA',
       nfe_id: ns?.id || null,
       // Só há PDF na ACBr se o documento chegou lá (tem acbr_id) E foi autorizado.
       tem_pdf_acbr: !!(ns?.acbr_id && ns?.status === 'AUTORIZADA'),
-      danfe: danfeDaDevolucao(m.payload, { chave: ns?.chave_acesso || '' }),
+      danfe,
     } });
   } catch (e) { next(e); }
 }
