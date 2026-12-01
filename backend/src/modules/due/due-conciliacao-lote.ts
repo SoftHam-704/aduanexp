@@ -14,6 +14,11 @@ import { ChamarPortal, chamarPortalReal, SQL_NFES_BASE, sqlNfeLivre } from './du
 import { consultarConciliacao, adotarConciliacao, reverterLote, RelatorioReversao, LinhaConciliacao } from './due-conciliacao';
 import { normalizarNumeroDue } from './due-informar';
 
+export const MAX_NAO_ADOTAVEIS = 3;   // D-14
+// não contam como "não adotável": o que já está resolvido (número já local / já adotada)
+const NAO_CONTAM = new Set(['PROPOSTA', 'NUMERO_JA_LOCAL', 'JA_ADOTADA', 'ADOTADA']);
+const naoAdotaveis = (porResultado: Record<string, number>): number =>
+  Object.entries(porResultado).filter(([k]) => !NAO_CONTAM.has(k)).reduce((s, [, v]) => s + v, 0);
 export const ORCAMENTO_LOTE = 36;
 export const INTERVALO_LOTE_MS = 9000;
 export const ORCAMENTO_ROTINA = 20;
@@ -22,14 +27,15 @@ const USUARIO = 'conciliar-dues';
 
 export const USO = `Uso: node dist/scripts/conciliar-dues.js --tenant <schema> [modo]
   --lote <nome> --numeros <arquivo> --ensaio    consulta o Portal (1 GET por DU-E) e grava PROPOSTA/motivo; NÃO adota
-  --lote <nome> --adotar [--numeros <arquivo>]  adota as PROPOSTA do lote (0 chamadas ao Portal)
+  --lote <nome> --adotar [--numeros <arquivo>] [--forcar-nao-adotaveis]  adota as PROPOSTA do lote (0 chamadas ao Portal);
+                                                recusa o lote com mais de 3 não adotáveis, salvo com a flag
   --lote <nome> --reverter [--numeros <arquivo>] desfaz as adoções do lote (fora das janelas 08 e 09 UTC)
   (sem --lote)                                  modo rotina: só roda se config_due.conciliacao_modo ≠ DESLIGADA
   --numeros: arquivo texto, um número de DU-E por linha.`;
 
 export interface Argumentos {
   tenant: string; modo: 'ENSAIO' | 'ADOTAR' | 'REVERTER' | 'ROTINA';
-  lote: string | null; arquivoNumeros: string | null;
+  lote: string | null; arquivoNumeros: string | null; forcarNaoAdotaveis?: boolean;
 }
 
 /** Valida a combinação de flags (lança Error com a mensagem para o operador). */
@@ -41,7 +47,7 @@ export function lerArgumentos(argv: string[]): Argumentos {
     if (!v || v.startsWith('--')) throw new Error(`${f} exige um valor.`);
     return v;
   };
-  const conhecidas = new Set(['--tenant', '--lote', '--numeros', '--ensaio', '--adotar', '--reverter']);
+  const conhecidas = new Set(['--tenant', '--lote', '--numeros', '--ensaio', '--adotar', '--reverter', '--forcar-nao-adotaveis']);
   const valores = new Set(['--tenant', '--lote', '--numeros']);
   for (let i = 0; i < argv.length; i++) {
     if (argv[i].startsWith('--') && !conhecidas.has(argv[i])) throw new Error(`Flag desconhecida: ${argv[i]}`);
@@ -50,11 +56,13 @@ export function lerArgumentos(argv: string[]): Argumentos {
   const tenant = val('--tenant'); const lote = val('--lote'); const arquivoNumeros = val('--numeros');
   const ensaio = argv.includes('--ensaio'); const adotar = argv.includes('--adotar'); const reverter = argv.includes('--reverter');
   if (!tenant || !/^[a-zA-Z0-9_]+$/.test(tenant)) throw new Error('--tenant <schema> é obrigatório (nome simples).');
+  const forcarNaoAdotaveis = argv.includes('--forcar-nao-adotaveis');
+  if (forcarNaoAdotaveis && !adotar) throw new Error('--forcar-nao-adotaveis só vale com --adotar.');
   if ([ensaio, adotar, reverter].filter(Boolean).length > 1) throw new Error('Use só um entre --ensaio, --adotar e --reverter.');
   if (ensaio || adotar || reverter) {
     if (!lote) throw new Error('--ensaio, --adotar e --reverter exigem --lote <nome>.');
     if (ensaio && !arquivoNumeros) throw new Error('--ensaio exige --numeros <arquivo>.');
-    return { tenant, modo: ensaio ? 'ENSAIO' : adotar ? 'ADOTAR' : 'REVERTER', lote, arquivoNumeros };
+    return { tenant, modo: ensaio ? 'ENSAIO' : adotar ? 'ADOTAR' : 'REVERTER', lote, arquivoNumeros, forcarNaoAdotaveis };
   }
   if (lote || arquivoNumeros) throw new Error('--lote/--numeros pedem um modo: --ensaio, --adotar ou --reverter.');
   return { tenant, modo: 'ROTINA', lote: null, arquivoNumeros: null };
@@ -100,17 +108,29 @@ export async function ensaioLote(db: TenantDB, lote: string, numeros: string[], 
   res.chamadas = r.chamadas; res.parado = r.parado; res.puladas = r.puladas.length;
   r.linhas.forEach((l) => anota(res, l));
   if (r.parado === 'ORCAMENTO') res.avisos.push('O teto de chamadas da janela acabou: o restante fica para outra janela.');
+  const nao = naoAdotaveis(res.porResultado);
+  if (nao > MAX_NAO_ADOTAVEIS) res.avisos.push(`AVISO: ${nao} DU-E não adotáveis neste ensaio (mais de ${MAX_NAO_ADOTAVEIS}). O --adotar do lote será recusado sem --forcar-nao-adotaveis; revise o lote.`);
   return res;
 }
 
-/** --adotar: adota as PROPOSTA do lote (a mais recente por número). 0 Portal. Aborta no primeiro que não adotar. */
-export async function adotarLote(db: TenantDB, lote: string, numeros?: string[]): Promise<Resumo> {
+/** --adotar: adota as PROPOSTA do lote (a ÚLTIMA linha por número, de qualquer resultado — só adota se for PROPOSTA). 0 Portal.
+ *  D-14: mais de 3 não adotáveis → recusa o lote inteiro (nada é adotado) salvo `forcar`. Aborta no primeiro que não adotar. */
+export async function adotarLote(db: TenantDB, lote: string, numeros?: string[], opts: { forcar?: boolean } = {}): Promise<Resumo> {
   const res = novoResumo('ADOTAR');
   const filtro = numeros ? numeros.map((n) => normalizarNumeroDue(n)).filter(Boolean) as string[] : null;
-  const propostas = (await db.query(`/*NO LOAD BALANCE*/
-    SELECT DISTINCT ON (numero_portal) id, numero_portal FROM due_conciliacao
-     WHERE lote = $1 AND resultado = 'PROPOSTA' AND numero_portal IS NOT NULL AND ($2::text[] IS NULL OR numero_portal = ANY($2::text[]))
-     ORDER BY numero_portal, criado_em DESC`, [lote, filtro])).rows;
+  const ultimas = (await db.query(`/*NO LOAD BALANCE*/
+    SELECT DISTINCT ON (numero_portal) id, numero_portal, resultado FROM due_conciliacao
+     WHERE lote = $1 AND numero_portal IS NOT NULL AND ($2::text[] IS NULL OR numero_portal = ANY($2::text[]))
+     ORDER BY numero_portal, COALESCE(consultado_em, criado_em) DESC, criado_em DESC`, [lote, filtro])).rows;
+  const contagem: Record<string, number> = {};
+  ultimas.forEach((u: any) => { contagem[u.resultado] = (contagem[u.resultado] || 0) + 1; });
+  const nao = naoAdotaveis(contagem);
+  if (nao > MAX_NAO_ADOTAVEIS && !opts.forcar) {
+    res.parado = 'RECUSADO';
+    res.avisos.push(`RECUSADO: ${nao} DU-E não adotáveis no lote (limite ${MAX_NAO_ADOTAVEIS}; ${Object.entries(contagem).filter(([k]) => !NAO_CONTAM.has(k)).map(([k, v]) => `${k}=${v}`).join(' ')}). Nada foi adotado. Revise o ensaio ou use --forcar-nao-adotaveis.`);
+    return res;
+  }
+  const propostas = ultimas.filter((u: any) => u.resultado === 'PROPOSTA');
   for (let i = 0; i < propostas.length; i++) {
     const p = propostas[i];
     const r = await adotarConciliacao(db, p.id, USUARIO);

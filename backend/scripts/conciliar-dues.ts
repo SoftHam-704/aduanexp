@@ -7,7 +7,8 @@
  *   node dist/scripts/conciliar-dues.js --tenant <schema> --lote <nome> --numeros <arquivo> --ensaio
  *        consulta o Portal (1 GET por DU-E, 9 s de intervalo, ≤ 36 por janela de hora) e grava PROPOSTA/motivo; NÃO adota
  *   node dist/scripts/conciliar-dues.js --tenant <schema> --lote <nome> --adotar [--numeros <arquivo>]
- *        adota as PROPOSTA do lote (ZERO chamadas ao Portal); aborta no primeiro problema
+ *        adota as PROPOSTA do lote (ZERO chamadas ao Portal); aborta no primeiro problema; RECUSA (saída 5) o lote com
+ *        mais de 3 não adotáveis (D-14), salvo com --forcar-nao-adotaveis
  *   node dist/scripts/conciliar-dues.js --tenant <schema> --lote <nome> --reverter [--numeros <arquivo>]
  *        desfaz as adoções do lote numa transação; recusa as janelas 08 e 09 UTC; SOMENTE sob ordem do dono
  *   node dist/scripts/conciliar-dues.js --tenant <schema>
@@ -45,12 +46,12 @@ async function main(): Promise<number> {
 
   const r = await comTravaDeExecucao(tp, a.tenant, async () => {
     if (a.modo === 'ENSAIO') return { resumo: await ensaioLote(db, a.lote!, numeros!) };
-    if (a.modo === 'ADOTAR') return { resumo: await adotarLote(db, a.lote!, numeros) };
+    if (a.modo === 'ADOTAR') return { resumo: await adotarLote(db, a.lote!, numeros, { forcar: !!a.forcarNaoAdotaveis }) };
     if (a.modo === 'REVERTER') return { reversao: await reverter(db, a.lote!, numeros) };
     return { resumo: await rotina(db) };
   });
   if (r === 'OCUPADO') { console.error('[conciliar-dues] outra execução da conciliação está rodando neste tenant — nada feito.'); return 3; }
-  if (r.resumo) { imprimirResumo(r.resumo); return r.resumo.parado === 'PROBLEMA' || r.resumo.parado === 'ERRO_PORTAL' || r.resumo.parado === 'LIMITE' ? 4 : 0; }
+  if (r.resumo) { imprimirResumo(r.resumo); if (r.resumo.parado === 'RECUSADO') return 5; return r.resumo.parado === 'PROBLEMA' || r.resumo.parado === 'ERRO_PORTAL' || r.resumo.parado === 'LIMITE' ? 4 : 0; }
   imprimirReversao(r.reversao!);
   return r.reversao!.nao_revertidas.length ? 4 : 0;
 }

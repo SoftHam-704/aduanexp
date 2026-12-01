@@ -330,6 +330,18 @@ export async function adotarConciliacao(db: TenantDB, conciliacaoId: string, usu
       if (L.resultado === 'ADOTADA') return { ok: true, http: 200, resultado: 'ADOTADA', idempotente: true, due_id: L.due_id, numero: L.numero_portal, tipo_adocao: L.tipo_adocao, message: `DU-E ${L.numero_portal} já estava adotada (nada foi gravado).` };
       if (L.resultado !== 'PROPOSTA') return falha(L.resultado, `Esta consulta está em ${L.resultado} — não pode ser adotada; faça uma nova consulta.`);
 
+      // SUPERADA: consulta mais nova do MESMO número com resultado informativo ≠ PROPOSTA (uma PROPOSTA mais nova é tratada pelo lote e por JA_ADOTADA) invalida esta PROPOSTA
+      if (L.numero_portal) {
+        const nova = (await c.query(`SELECT resultado FROM due_conciliacao WHERE numero_portal = $1 AND id <> $2
+            AND COALESCE(consultado_em, criado_em) > COALESCE($3::timestamptz, $4::timestamptz)
+            AND resultado NOT IN ('PROPOSTA','ADOTADA','JA_ADOTADA','LIMITE','SEM_CREDENCIAL','ERRO_PORTAL','EXPIRADA')
+          ORDER BY COALESCE(consultado_em, criado_em) DESC LIMIT 1`, [L.numero_portal, conciliacaoId, L.consultado_em, L.criado_em])).rows[0];
+        if (nova) {
+          await marcar(c, conciliacaoId, 'EXPIRADA', `Superada por consulta mais nova do mesmo número (${nova.resultado}).`);
+          return falha('EXPIRADA', 'Há uma consulta mais nova desta DU-E — esta ficou superada; adote a mais recente.');
+        }
+      }
+
       const numero: string = L.numero_portal;
       const json = L.json_portal;
       if (L.ambiente !== AMBIENTE) return falha('PROPOSTA', 'A conciliação só adota DU-E do ambiente de produção.');

@@ -596,6 +596,60 @@ async function call(handler: any, db: TenantDB, req: Partial<{ params: any; body
     const rEc = await ensaioLote(db, 'LOTE-F3B6', [N1], { chamarPortal: portalFalso({ falhar: () => errChave }).fn, sleep: fakeSleep });
     const saida: string[] = []; imprimirResumo(rEc, (s) => saida.push(s)); imprimirReversao({ lote: 'x', revertidas: [], avisos: [`DU-E ${CH1}`], nao_revertidas: [], ignoradas: [] }, (s) => saida.push(s));
     check('S9. a saída impressa nunca traz chave de NF-e de 44 dígitos (mascarada) nem o Client-Id', rEc.porResultado.ERRO_PORTAL === 1 && saida.length >= 3 && !saida.some((l) => /\d{44}/.test(l) || /CHAVE-TESTE/.test(l)) && saida.some((l) => /\[chave\]/.test(l)), saida.join('|').slice(0, 300));
+    // ── F3c: PROPOSTA superada por consulta mais nova + D-14 (mais de 3 não adotáveis) ───────────────────
+    const insLinha = (lote: string, numero: string, resultado: string, seg: number) =>
+      db.query(`INSERT INTO due_conciliacao (origem, modo, resultado, chamadas, lote, numero_portal, consultado_em) VALUES ('BACKFILL','POR_NUMERO',$1,1,$2,$3, now() + ($4 || ' seconds')::interval)`, [resultado, lote, numero, String(seg)]);
+    for (const [rot, nova] of [['C1', 'CANCELADA'], ['C2', 'DIVERGENTE']] as [string, string][]) {
+      await reset();
+      const antC = await procsTxt();
+      const { l: lp } = await consultaNum([N1], { [N1]: dtoDe(N1, [CH1, CH2]) });
+      await db.query(`UPDATE due_conciliacao SET lote = 'LOTE-F3C' WHERE id = $1`, [lp.id!]);
+      await insLinha('LOTE-F3C', N1, nova, 2);
+      const rLC = await adotarLote(db, 'LOTE-F3C');
+      const aposLote = (await linha(lp.id!)).resultado;
+      const rDir = await adotarConciliacao(db, lp.id!, 'teste');
+      check(`${rot}. PROPOSTA superada por ${nova} mais nova: o lote não adota (última linha não é PROPOSTA); adoção direta recusa, marca EXPIRADA e numero_due fica intocado`,
+        !rLC.porResultado.ADOTADA && aposLote === 'PROPOSTA' && !rDir.ok && rDir.resultado === 'EXPIRADA' && (await linha(lp.id!)).resultado === 'EXPIRADA' && !(await dueDe(N1)) && mesmoEstado(await procsTxt(), antC), JSON.stringify([rLC, rDir]));
+    }
+    await reset();
+    const { l: lVelha } = await consultaNum([N1], { [N1]: dtoDe(N1, [CH1, CH2]) });
+    await db.query(`UPDATE due_conciliacao SET lote = 'LOTE-F3C', consultado_em = now() - interval '1 hour' WHERE id = $1`, [lVelha.id!]);
+    const { l: lNova } = await consultaNum([N1], { [N1]: dtoDe(N1, [CH1, CH2]) });
+    await db.query(`UPDATE due_conciliacao SET lote = 'LOTE-F3C' WHERE id = $1`, [lNova.id!]);
+    const rC3 = await adotarLote(db, 'LOTE-F3C');
+    check('C3. PROPOSTA superada por outra PROPOSTA mais nova: o lote adota só a mais nova; a antiga fica PROPOSTA (não adotada)',
+      rC3.porResultado.ADOTADA === 1 && (await linha(lNova.id!)).resultado === 'ADOTADA' && (await linha(lVelha.id!)).resultado === 'PROPOSTA' && !!(await dueDe(N1)), JSON.stringify(rC3));
+    await reset();
+    const { l: lOk } = await consultaNum([N1], { [N1]: dtoDe(N1, [CH1, CH2]) });
+    await db.query(`UPDATE due_conciliacao SET lote = 'LOTE-F3C' WHERE id = $1`, [lOk.id!]);
+    const rC4 = await adotarLote(db, 'LOTE-F3C');
+    check('C4. caminho normal: uma PROPOSTA sem consulta mais nova continua sendo adotada', rC4.porResultado.ADOTADA === 1 && !!(await dueDe(N1)) && (await procsTxt()).every((p: any) => p.numero_due === N1), JSON.stringify(rC4));
+
+    // D-14
+    const NN = (i: number) => `26BR00000006${String(10 + i).padStart(2, '0')}`;
+    const montaLote = async (lote: string, qtd: { CANCELADA?: number; NUMERO_JA_LOCAL?: number; JA_ADOTADA?: number }) => {
+      await reset();
+      const { l } = await consultaNum([N1], { [N1]: dtoDe(N1, [CH1, CH2]) });
+      await db.query(`UPDATE due_conciliacao SET lote = $2 WHERE id = $1`, [l.id!, lote]);
+      let k = 0;
+      for (const [res, n] of Object.entries(qtd)) for (let i = 0; i < (n || 0); i++) await insLinha(lote, NN(k++), res, 0);
+    };
+    await montaLote('LOTE-F3C5', { CANCELADA: 4 });
+    const rD4 = await adotarLote(db, 'LOTE-F3C5');
+    check('D1. lote com 4 não adotáveis: RECUSADO (parado=RECUSADO, mensagem clara), nenhuma adoção', rD4.parado === 'RECUSADO' && !rD4.porResultado.ADOTADA && !(await dueDe(N1)) && rD4.avisos.some((a) => /RECUSADO.*4/.test(a)) && /--forcar-nao-adotaveis/.test(rD4.avisos.join(' ')), JSON.stringify(rD4));
+    await montaLote('LOTE-F3C6', { CANCELADA: 3 });
+    const rD3 = await adotarLote(db, 'LOTE-F3C6');
+    check('D2. lote com 3 não adotáveis: adota a PROPOSTA', rD3.parado === null && rD3.porResultado.ADOTADA === 1 && !!(await dueDe(N1)), JSON.stringify(rD3));
+    await montaLote('LOTE-F3C7', { CANCELADA: 4 });
+    const rDf = await adotarLote(db, 'LOTE-F3C7', undefined, { forcar: true });
+    check('D3. com --forcar-nao-adotaveis o lote de 4 não adotáveis é adotado', rDf.parado === null && rDf.porResultado.ADOTADA === 1 && !!(await dueDe(N1)), JSON.stringify(rDf));
+    await montaLote('LOTE-F3C8', { NUMERO_JA_LOCAL: 3, JA_ADOTADA: 3, CANCELADA: 3 });
+    const rDj = await adotarLote(db, 'LOTE-F3C8');
+    check('D4. NUMERO_JA_LOCAL e JA_ADOTADA não contam como não adotáveis (3 + 3 + 3 CANCELADA ⇒ adota)', rDj.parado === null && rDj.porResultado.ADOTADA === 1 && !!(await dueDe(N1)), JSON.stringify(rDj));
+    const ensN = await ensaioLote(db, 'LOTE-F3C9', [NN(0), NN(1), NN(2), NN(3)], { chamarPortal: portalFalso({ dtos: {} }).fn, sleep: fakeSleep });
+    check('D5. no fim do --ensaio, mais de 3 não adotáveis gera AVISO e o resumo por resultado', (ensN.porResultado.NAO_ENCONTRADA ?? 0) === 4 && ensN.avisos.some((a) => /AVISO.*4.*não adotáveis/.test(a)), JSON.stringify(ensN));
+    check('D6. flag --forcar-nao-adotaveis só vale com --adotar', lerArgumentos(['--tenant', 'x', '--lote', 'L', '--adotar', '--forcar-nao-adotaveis']).forcarNaoAdotaveis === true && (() => { try { lerArgumentos(['--tenant', 'x', '--lote', 'L', '--numeros', 'f', '--ensaio', '--forcar-nao-adotaveis']); return false; } catch { return true; } })());
+    await reset();
     // flags e arquivo de números
     const bad = (a: string[]) => { try { lerArgumentos(a); return false; } catch { return true; } };
     check('S10. flags: tenant obrigatório; --ensaio exige --lote e --numeros; modos exclusivos; --lote sem modo e flag desconhecida recusados; rotina = só --tenant',
