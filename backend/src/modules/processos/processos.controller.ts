@@ -1449,6 +1449,15 @@ export async function updateQuantidadeTribProcesso(req: Request, res: Response, 
       res.status(400).json({ success: false, message: 'Informe uma quantidade tributável maior que zero.' });
       return;
     }
+    // 01/12/2026 (Aquidaban, rejeição 817 "unidade tributável incompatível com o NCM"): a UNIDADE tributável também
+    // precisa ser editável — o XML do fornecedor traz PC e a NCM 9403.91.00 exige KG, mas só a quantidade era editável.
+    // Opcional: sem `unidade_tributaria` nada muda além da quantidade (comportamento antigo).
+    const unidadeNova = req.body?.unidade_tributaria == null || String(req.body.unidade_tributaria).trim() === ''
+      ? null : String(req.body.unidade_tributaria).trim().toUpperCase();
+    if (unidadeNova && !/^[A-Z0-9]{1,6}$/.test(unidadeNova)) {
+      res.status(400).json({ success: false, message: 'Unidade tributável inválida (até 6 letras/números, ex.: KG, UN, M2).' });
+      return;
+    }
     const item = (await db.query(
       `SELECT id, quantidade, unidade, quantidade_trib, unidade_tributaria, valor_total
          FROM itens_processo WHERE id = $1 AND processo_id = $2`, [itemId, id])).rows[0];
@@ -1466,11 +1475,15 @@ export async function updateQuantidadeTribProcesso(req: Request, res: Response, 
            SET quantidade_trib = $1::numeric,
                quantidade_trib_original = COALESCE(quantidade_trib_original, quantidade_trib),
                preco_unitario_trib = CASE WHEN $1::numeric > 0 THEN ROUND(valor_total / $1::numeric, 6) ELSE valor_unitario END,
-               peso_liquido = CASE WHEN unidade_tributaria ILIKE 'kg' THEN $1::numeric ELSE peso_liquido END,
+               peso_liquido = CASE WHEN COALESCE($5::text, unidade_tributaria) ILIKE 'kg' THEN $1::numeric ELSE peso_liquido END,
+               unidade_tributaria = COALESCE($5::text, unidade_tributaria),
                trib_ajustada_em = now(), trib_ajustada_por = $2, trib_ajuste_motivo = $3
          WHERE id = $4
          RETURNING quantidade, quantidade_trib, quantidade_trib_original, unidade_tributaria`,
-        [nova, usuario, String(motivo || '').trim() || null, itemId]);
+        [nova, usuario,
+         // rastro da unidade antiga no próprio motivo (sem coluna nova): quem revisar vê "PC→KG"
+         ([String(motivo || '').trim(), unidadeNova && unidadeNova !== item.unidade_tributaria ? `[unidade tributável: ${item.unidade_tributaria || '—'}→${unidadeNova}]` : ''].filter(Boolean).join(' ')) || null,
+         itemId, unidadeNova]);
       await recomputeProcessoTotais(c, id);
       return r.rows[0];
     });

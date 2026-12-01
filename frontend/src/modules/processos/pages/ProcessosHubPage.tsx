@@ -729,6 +729,8 @@ function DetalheItemModal({ processoId, item, bloqueadoFiscal, direta, onClose, 
   // por 2 processos (rateio de carga) recebeu o MESMO fator de correção nos dois, mas só um
   // deveria tê-lo. Agora cada processo corrige o seu, direto, sem afetar os outros.
   const [trib, setTrib] = useState('');
+  // Unidade tributável editável (01/12/2026, Aquidaban: XML de entrada em PC, NCM exige KG — rejeição 817).
+  const [unTrib, setUnTrib] = useState('');
   // Motivo real do ajuste (08/09/2026) — antes ia sempre o mesmo texto fixo ("divergência no
   // XML do fornecedor"), mesmo quando o motivo verdadeiro era outro (conversão física do
   // produto, ex.: M2 nominal × M2 útil). Motivo errado no rastro de auditoria é pior que rastro
@@ -741,6 +743,7 @@ function DetalheItemModal({ processoId, item, bloqueadoFiscal, direta, onClose, 
       const d = r.data.data || []; setRows(d);
       setEdits(Object.fromEntries(d.map((x: any) => [x.id, String(Number(x.quantidade))])));
       setTrib(d[0]?.quantidade_trib != null ? String(Number(d[0].quantidade_trib)) : '');
+      setUnTrib(String(d[0]?.unidade_trib || d[0]?.unidade || '').toUpperCase());
     }).catch(() => setRows([])).finally(() => setLoading(false));
   }, [processoId, item.id]);
   const maxOf = (r: any) => Number(r.saldo || 0) + Number(r.quantidade || 0); // saldo restante + o que este consumo já ocupa
@@ -750,6 +753,8 @@ function DetalheItemModal({ processoId, item, bloqueadoFiscal, direta, onClose, 
   const unitChanged = unit !== '' && Number(unit) !== Number(item.valor_unitario);
   const tribAtual = rows[0]?.quantidade_trib;
   const tribChanged = trib !== '' && trib != null && tribAtual != null && Number(trib) !== Number(tribAtual);
+  const unTribAtual = String(rows[0]?.unidade_trib || rows[0]?.unidade || '').toUpperCase();
+  const unTribChanged = unTrib.trim() !== '' && unTrib.trim().toUpperCase() !== unTribAtual;
   const totalQtd = rows.reduce((a, r) => a + (Number(edits[r.id]) || 0), 0);
   async function salvar() {
     setSv(true); setErr(''); setAvisoNfe(null);
@@ -784,9 +789,10 @@ function DetalheItemModal({ processoId, item, bloqueadoFiscal, direta, onClose, 
       // percebido tarde (lançamento da DU-E no Fazcomex), e o payload já transmitido é snapshot
       // imutável — este UPDATE não o altera, só a leitura interna. `nfe_ativa` no retorno avisa
       // do descompasso quando existir.
-      if (tribChanged) {
+      if (tribChanged || unTribChanged) {
         const resp = await api.put(`/processos/${processoId}/itens/${item.id}/quantidade-trib`, {
           quantidade_trib: Number(trib),
+          ...(unTribChanged ? { unidade_tributaria: unTrib.trim().toUpperCase() } : {}),
           motivo: motivoTrib || 'Correção manual do operador.',
         });
         if (resp.data?.nfe_ativa) { setAvisoNfe(resp.data.nfe_ativa); setSv(false); return; }
@@ -871,7 +877,14 @@ function DetalheItemModal({ processoId, item, bloqueadoFiscal, direta, onClose, 
       {rows.length > 0 && (
         <div style={{ marginTop: 14, paddingTop: 12, borderTop: `1px dashed ${G.hairline}`, display: 'flex', alignItems: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
           <div>
-            <span style={{ ...lbl, fontSize: 12 }}>Qtd tributável deste processo ({rows[0].unidade_trib || rows[0].unidade || '—'})</span>
+            <span style={{ ...lbl, fontSize: 12 }}>Unidade tributável</span>
+            <input
+              value={unTrib} maxLength={6} onChange={(e) => setUnTrib(e.target.value.toUpperCase())}
+              title="Ex.: KG. A SEFAZ recusa (817) quando a unidade não é a que a NCM exige."
+              style={{ ...inp, marginTop: 0, marginBottom: 8, padding: '5px 7px', width: 90, fontFamily: mono, textTransform: 'uppercase' }} />
+          </div>
+          <div>
+            <span style={{ ...lbl, fontSize: 12 }}>Qtd tributável deste processo ({unTrib || rows[0].unidade_trib || rows[0].unidade || '—'})</span>
             <input
               type="number" step="any" min={0}
               value={trib}
@@ -896,7 +909,7 @@ function DetalheItemModal({ processoId, item, bloqueadoFiscal, direta, onClose, 
               motivo de algo que não mudou é ruído. Vai para `trib_ajuste_motivo`, que é como
               alguém revisando meses depois entende "M2 nominal × M2 útil" em vez de ler sempre
               a mesma frase genérica que não dizia nada sobre o caso real. */}
-          {tribChanged && (
+          {(tribChanged || unTribChanged) && (
             <div style={{ flex: '1 1 220px', minWidth: 180 }}>
               <span style={{ ...lbl, fontSize: 12 }}>Motivo do ajuste</span>
               <input
