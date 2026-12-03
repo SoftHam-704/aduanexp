@@ -28,7 +28,7 @@
 
 | # | Passo | Critério de pronto | Situação |
 |---|---|---|---|
-| 1.1 | João registra a 1ª DU-E pelo AduanExp (Colorado, que tem os 17/17 atributos) e mostra a Amarildo/Rubens | DU-E com número de produção gravada na tabela `due` do tenant `colorado` | 🟨 01/12: fatura pedida ao João; falta ligar `DUE_REGISTRO_HABILITADO` no servidor (OK do dono) |
+| 1.1 | João registra a 1ª DU-E pelo AduanExp (Colorado, que tem os 17/17 atributos) e mostra a Amarildo/Rubens | DU-E com número de produção gravada na tabela `due` do tenant `colorado` | 🟨 01/12: fatura pedida ao João; falta ligar `DUE_REGISTRO_HABILITADO` no servidor (OK do dono). **02/12: tentativa à tarde (NF-e 17728–17738, 2 carretas, 1 DU-E) não avançou; o João vai registrar no Portal e o AduanExp puxa de lá. A 1ª DU-E direta segue pendente; falta apurar o que travou. Registrada fora em 02/12 15:21: DU-E 26BR002218710-1. Rateio de peso por quantidade (como o FazComex) publicado em 02/12 e testado no rascunho das 11 notas: bateu com o Portal. Ensaio do XML com LPCO (sem transmitir) bateu nos totais e nas amostras. 03/12: DU-E puxada do Portal para o AduanExp (Registrada, 11 NF-e, 41 itens); valores e pesos por nota batem com os MICs BR630004135/4136 e o CRT BR630004135** |
 | 1.2 | **[DONO]** Cobrar o serviço depois da demonstração | — | ⬜ |
 | 1.3 | Cosmos e Aquidaban: chave de acesso + atributos | Mesmo critério do 1.1 por tenant | ⬜ |
 

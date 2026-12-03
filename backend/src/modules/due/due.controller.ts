@@ -7,6 +7,7 @@ import { atributosPorNcm, dicaAtributoFaltante, exigidosExportacao } from './due
 import { decryptSecret } from '../../shared/utils/crypto';
 import { buildDueXml, DueXmlInput, DueXmlItem, DueXmlNota } from './due-xml-builder';
 import { chamar, SiscomexError, SiscomexCtx, AmbienteDue } from './siscomex.client';
+import { sqlCrtDaDue } from './due-crt';
 
 // DU-E (Declaração Única de Exportação — Siscomex Portal Único). Fase E do blueprint
 // (docs/DUE_BLUEPRINT.md §4.1/§4.3). Integração DIRETA (não passa pela ACBr).
@@ -64,7 +65,7 @@ export async function listDue(req: Request, res: Response, next: NextFunction): 
       SELECT d.id, d.status, d.numero, d.ruc, d.ambiente, d.situacao_siscomex, d.canal,
              to_char(d.data_registro,'DD/MM/YYYY') AS data_registro, d.motivo_rejeicao,
              to_char(d.criado_em,'DD/MM/YYYY') AS criado_em, d.criado_em AS criado_em_iso,
-             d.crt_id, crt.numero AS crt_numero, d.viva,
+             crt.id AS crt_id, crt.numero AS crt_numero, d.viva,
              COALESCE(NULLIF(n.qtd, 0), CASE WHEN d.processo_id IS NOT NULL THEN 1 ELSE 0 END) AS qtd_nfes,
              x.processos AS processo, x.clientes AS cliente_nome,
              -- 25/11/2026 (identidade da DU-E): valor e averbação para os números do topo da lista.
@@ -74,7 +75,7 @@ export async function listDue(req: Request, res: Response, next: NextFunction): 
              COALESCE((d.json_consulta->>'bloqueio')::boolean, false) AS alerta_bloqueio,
              COALESCE((d.json_consulta->>'impedidoDeEmbarque')::boolean, false) AS alerta_impedido
       FROM due d
-      LEFT JOIN crt ON crt.id = d.crt_id
+      ${sqlCrtDaDue('d')}
       LEFT JOIN LATERAL (SELECT count(*)::int AS qtd FROM due_nfes WHERE due_id = d.id) n ON true
       LEFT JOIN LATERAL (SELECT COALESCE(sum(valor_condicao_venda), 0) AS valor FROM due_itens WHERE due_id = d.id) v ON true
       -- 30/11/2026 (conciliação, B-08): DU-E adotada do Portal não tem due_itens — só LEITURA: soma o valor dos itens
@@ -340,9 +341,9 @@ export async function crtsElegiveis(req: Request, res: Response, next: NextFunct
     }
     // CRTs com DU-E viva (inclusive os que já não têm nota livre)
     const vivas = (await db.query(`
-      SELECT d.id, d.status, d.numero, d.crt_id, crt.numero AS crt_numero,
+      SELECT d.id, d.status, d.numero, crt.id AS crt_id, crt.numero AS crt_numero,
              (SELECT count(*)::int FROM due_nfes dn WHERE dn.due_id = d.id) AS qtd_nfes
-        FROM due d JOIN crt ON crt.id = d.crt_id WHERE d.viva AND d.ambiente = $1 ORDER BY d.criado_em DESC`, [amb])).rows;
+        FROM due d ${sqlCrtDaDue('d')} WHERE crt.id IS NOT NULL AND d.viva AND d.ambiente = $1 ORDER BY d.criado_em DESC`, [amb])).rows;
     for (const v of vivas) {
       let g = grupos.get(v.crt_id);
       if (!g) { g = { key: v.crt_id, crt_id: v.crt_id, crt_numero: v.crt_numero, nfes: [], dues_vivas: [] }; grupos.set(v.crt_id, g); }
@@ -408,8 +409,8 @@ async function nfesDaDue(db: Qr, d: any): Promise<any[]> {
 
 async function carregarDue(db: TenantDB, id: string) {
   const d = (await db.query(`
-    SELECT d.*, crt.numero AS crt_numero
-    FROM due d LEFT JOIN crt ON crt.id = d.crt_id WHERE d.id = $1`, [id])).rows[0];
+    SELECT d.*, crt.id AS crt_id, crt.numero AS crt_numero
+    FROM due d ${sqlCrtDaDue('d')} WHERE d.id = $1`, [id])).rows[0];
   if (!d) return null;
   d.nfes = await nfesDaDue(db, d);
   d.qtd_nfes = d.nfes.length;

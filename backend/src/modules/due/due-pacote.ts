@@ -12,6 +12,7 @@
  */
 import { Request, Response, NextFunction } from 'express';
 import { CFG_DUE_COLS } from './due-credencial';
+import { sqlCrtDaDue } from './due-crt';
 
 const SEP = ';';
 const FALTA = 'FALTA';
@@ -35,7 +36,7 @@ export interface PacoteDue { nome_arquivo: string; csv: string; avisos: string[]
 
 export async function montarPacoteDue(db: any, dueId: string): Promise<PacoteDue> {
   const d = (await db.query(`
-    SELECT d.*, crt.numero AS crt_numero FROM due d LEFT JOIN crt ON crt.id = d.crt_id WHERE d.id = $1`, [dueId])).rows[0];
+    SELECT d.*, crt.id AS crt_id, crt.numero AS crt_numero FROM due d ${sqlCrtDaDue('d')} WHERE d.id = $1`, [dueId])).rows[0];
   if (!d) { const e: any = new Error('DU-E não encontrada.'); e.status = 404; throw e; }
   // NF-es da DU-E (1 linha = 1 GoodsShipment): due_nfes; DU-E LEGADA sem vínculo cai no d.processo_id/d.nfe_saida_id.
   let nfes = (await db.query(`

@@ -6,6 +6,7 @@ import { join } from 'path';
 // Semeia um cenário mínimo idempotente (processo + NF-e 7501 AUTORIZADA + itens +
 // consumo_entrada) e verifica os 5 aceites chamando os handlers reais.
 import { pool, createTenantDB, TenantDB } from '../../config/database';
+import { ratearPeso } from './due-rateio';
 import { env } from '../../config/env';
 import { createDue, registrarDue, consultarDue, getDueXmlPreview, aplicarConsultaDue, itensDoPortal, procurarDueNoPortal, consultarDuePorNota, alertasDoPortal, listDue, getDue, crtsElegiveis, conflitoDeViva, espelharNumeroDue, updateDue, retificarDue } from './due.controller';
 
@@ -192,6 +193,34 @@ async function semear(db: TenantDB): Promise<{ procId: string; proc2Id: string; 
     rXml.statusCode === 200 && gs.length === 2 && gs[0].includes(CHAVE_SAIDA) && gs[1].includes(CHAVE_SAIDA2)
     && seqsXml === '0001,0002,0003,0004' && xmlTxt.includes('<ReferencedInvoiceLine>') && !xmlTxt.includes('<UCR>'),
     `status ${rXml.statusCode} gs=${gs.length} seqs=${seqsXml} ${rXml.body?.message || ''}`);
+
+  // ── Aceite 1r: rateio do peso por nota (o SQL contra o banco; a regra está em due-rateio.check.ts) ──
+  {
+    const antes = (await db.query(`/*NO LOAD BALANCE*/ SELECT id, peso_liquido FROM due_itens WHERE due_id = $1`, [dueId])).rows;
+    const payloadAntes = (await db.query(`/*NO LOAD BALANCE*/ SELECT payload FROM nfes_saida WHERE id = $1`, [nfe1])).rows[0]?.payload ?? null;
+    await db.query(`UPDATE nfes_saida SET payload = $2::jsonb WHERE id = $1`, [nfe1, JSON.stringify({ infNFe: { transp: { vol: [{ pesoL: 90 }] } } })]);
+    await db.query(`UPDATE nfes_saida SET payload = payload WHERE id = $1`, [nfe2]);
+    await db.query(`INSERT INTO processo_volumes (processo_id, peso_liquido) SELECT $1, 50 WHERE NOT EXISTS (SELECT 1 FROM processo_volumes WHERE processo_id = $1)`, [proc2Id]);
+    const rr = await call(ratearPeso, db, { params: { id: dueId } });
+    const dep = (await db.query(`/*NO LOAD BALANCE*/ SELECT nfe_saida_id, SUM(peso_liquido)::float AS s FROM due_itens WHERE due_id = $1 GROUP BY 1`, [dueId])).rows;
+    check('1r. ratear-peso: soma de cada nota = pesoL do payload (ou peso do processo sem payload)',
+      rr.statusCode === 200 && dep.find((x: any) => x.nfe_saida_id === nfe1)?.s === 90 && dep.find((x: any) => x.nfe_saida_id === nfe2)?.s > 0,
+      `status ${rr.statusCode} ${rr.body?.message || ''} ${JSON.stringify(dep)}`);
+    await db.query(`UPDATE nfes_saida SET payload = $2::jsonb WHERE id = $1`, [nfe1, payloadAntes ? JSON.stringify(payloadAntes) : null]);
+    for (const x of antes) await db.query(`UPDATE due_itens SET peso_liquido = $2 WHERE id = $1`, [x.id, x.peso_liquido]);
+  }
+
+  // ── Aceite 1s: DU-E criada antes do CRT (due.crt_id NULL) mostra o CRT da cadeia NF-e → MIC → CRT ──
+  {
+    await db.query(`UPDATE due SET crt_id = NULL WHERE id = $1`, [dueId]);
+    const l = (await call(listDue, db, {})).body?.data?.find((x: any) => x.id === dueId);
+    const g = (await call(getDue, db, { params: { id: dueId } })).body?.data;
+    const e = (await call(crtsElegiveis, db, {})).body?.data?.find((x: any) => x.crt_id === crtId);
+    check('1s. sem crt_id gravado: lista, tela e elegíveis mostram o CRT dos MICs',
+      l?.crt_numero === 'DUECHK-CRT' && l.crt_id === crtId && g?.crt_numero === 'DUECHK-CRT' && e?.dues_vivas?.some((v: any) => v.id === dueId),
+      JSON.stringify({ l: l?.crt_numero, g: g?.crt_numero, e: e?.dues_vivas }));
+    await db.query(`UPDATE due SET crt_id = $2 WHERE id = $1`, [dueId, crtId]);
+  }
 
   // ── Aceite 2: TRAVA POR AMBIENTE (contrato reescrito em 07/08/2026) ─────────────
   //   validacao → basta a chave do tenant

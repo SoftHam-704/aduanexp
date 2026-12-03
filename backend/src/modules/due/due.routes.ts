@@ -12,6 +12,7 @@ import {
 // SEM rota de cancelar: a API externa DUEX não tem endpoint de cancelamento
 // (item 2.1#2 do blueprint) — o cancelamento aparece pelos eventos da consulta.
 import { distribuirPeso } from './due-peso';
+import { ratearPeso } from './due-rateio';
 import { pacoteDue } from './due-pacote';
 import { informarRegistroDue } from './due-informar';
 import { consultarConciliacaoHttp, adotarConciliacaoHttp, consultarSchema, adotarSchema } from './due-conciliacao';
@@ -46,6 +47,7 @@ router.get('/:id', getDue);
 router.post('/', createDue);
 router.put('/:id/retificar', retificarDue);
 router.put('/:id', updateDue);
+router.post('/:id/ratear-peso', ratearPeso); // por nota, proporcional à quantidade (itens em KG = quantidade)
 router.post('/:id/distribuir-peso', distribuirPeso); // preenche peso dos itens pelo peso do processo
 router.post('/:id/registrar', registrarDue);
 router.post('/:id/procurar-no-portal', procurarNoPortal);  // DU-E registrada fora: acha pela chave da NF-e e adota se as NF-e baterem (26/11/2026)

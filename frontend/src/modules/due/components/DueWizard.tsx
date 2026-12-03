@@ -390,7 +390,7 @@ export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) 
               content: (
                 <div style={{ maxWidth: 1240 }}>
                   {e.n === 1 && <Passo1 d={d} itens={itens} nfes={nfes} notasDoItem={notasDoItem} />}
-                  {e.n === 2 && <Passo2 nfes={nfes} itens={itens} editavel={!!editavel} setItemField={setItemField} semPeso={semPeso} dueId={id} onPesoDistribuido={load} />}
+                  {e.n === 2 && <Passo2 nfes={nfes} itens={itens} editavel={!!editavel} setItemField={setItemField} semPeso={semPeso} dueId={id} onPesoDistribuido={load} gravarItens={gravarItens} />}
                   {e.n === 3 && <Passo3 nfes={nfes} itens={itens} editavel={!!editavel} setItemField={setItemField} aplicarTodos={aplicarTodos} avancado={avancado} setAvancado={setAvancado} lpcos={lpcos} setLpcos={setLpcos} />}
                   {e.n === 4 && !retificando && <Passo4 d={d} nfes={nfes} itens={itens} config={config} travado={travado} tudoPronto={tudoPronto} pendentes={pendentes} onIr={setPasso} />}
                   {e.n === 4 && retificando && <Passo4Retificacao d={d} itens={itens} config={config} travado={travado} motivo={motivo} setMotivo={setMotivo} />}
@@ -548,13 +548,28 @@ function ResumoPesos({ itens, nfes }: { itens: any[]; nfes: any[] }) {
 }
 
 // ── ETAPA 2 — só o que precisa de atenção vira campo ────────────────────────────────────────
-function Passo2({ nfes, itens, editavel, setItemField, semPeso, dueId, onPesoDistribuido }: any) {
+function Passo2({ nfes, itens, editavel, setItemField, semPeso, dueId, onPesoDistribuido, gravarItens }: any) {
+  const [confirmarRateio, setConfirmarRateio] = useState(false);
+  const [rateando, setRateando] = useState(false);
+  const [rateio, setRateio] = useState<any>(null);
   const [distribuindo, setDistribuindo] = useState(false);
   const [resultado, setResultado] = useState<any>(null);
   const [erroPeso, setErroPeso] = useState('');
 
+  /** Rateio por nota, proporcional à quantidade. Grava antes o que está na tela (a recarga não pode perder edição). */
+  async function ratear() {
+    setConfirmarRateio(false); setRateando(true); setErroPeso(''); setResultado(null); setRateio(null);
+    try {
+      await gravarItens();
+      const r = await api.post(`/due/${dueId}/ratear-peso`);
+      setRateio(r.data.data);
+      onPesoDistribuido();
+    } catch (e: any) { setErroPeso(e?.response?.data?.message || 'Não foi possível ratear o peso.'); }
+    finally { setRateando(false); }
+  }
+
   async function distribuir() {
-    setDistribuindo(true); setErroPeso(''); setResultado(null);
+    setDistribuindo(true); setErroPeso(''); setResultado(null); setRateio(null);
     try {
       const r = await api.post(`/due/${dueId}/distribuir-peso`);
       setResultado(r.data.data);
@@ -571,6 +586,25 @@ function Passo2({ nfes, itens, editavel, setItemField, semPeso, dueId, onPesoDis
       {erroPeso && (
         <div style={{ background: 'rgba(249,63,78,.12)', border: '1px solid rgba(249,63,78,.35)', borderRadius: 10, padding: '11px 15px', marginBottom: 14, fontSize: 12.5, color: G.text }}>
           ⚠ {erroPeso}
+        </div>
+      )}
+      {editavel && (
+        <div style={{ border: `1px solid ${G.accentEdge}`, borderRadius: 10, padding: '11px 15px', marginBottom: 14, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', fontSize: 12.5, color: G.text, lineHeight: 1.5 }}>
+          <div style={{ flex: '1 1 380px', minWidth: 0 }}>
+            {confirmarRateio
+              ? <b style={{ color: G.mustard }}>Os pesos de todos os itens serão recalculados, inclusive os que você editou. Confirma?</b>
+              : <>Item em KG: peso = quantidade. Nos demais, o que sobra do peso líquido de <b>cada nota</b> é dividido pela <b>quantidade</b>.</>}
+          </div>
+          {confirmarRateio && <button onClick={() => setConfirmarRateio(false)} style={{ ...btnSec, color: '#fff', flex: 'none' }}>Cancelar</button>}
+          <button onClick={() => (confirmarRateio ? ratear() : setConfirmarRateio(true))} disabled={rateando || distribuindo} style={{ ...btnPri, flex: 'none' }}>
+            <Ico d={I.check} size={14} color="#04231b" /> {rateando ? 'Rateando…' : confirmarRateio ? 'Sim, ratear' : 'Ratear peso por quantidade'}
+          </button>
+        </div>
+      )}
+      {rateio && (
+        <div style={{ background: 'rgba(46,212,190,.10)', border: `1px solid ${G.accentEdge}`, borderRadius: 10, padding: '11px 15px', marginBottom: 14, fontSize: 12.5, color: G.text, lineHeight: 1.5 }}>
+          <b style={{ color: G.accent }}>✓ Peso rateado</b> — {rateio.mensagem}
+          {(rateio.avisos || []).map((a: string) => <div key={a} style={{ color: G.mustard }}>⚠ {a}</div>)}
         </div>
       )}
       {resultado && (
