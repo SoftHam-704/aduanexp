@@ -7,6 +7,7 @@ import { ehNumeroDue, ehChaveDue, dueParaImpressao } from '../../shared/utils/du
 import { extrairDanfe } from './danfe-dados';
 import { num } from '../../shared/utils/numeric';
 import { porExtenso } from '../../shared/utils/extenso';
+import { SQL_SALDO_EFETIVO_CTE } from '../../shared/utils/saldo-efetivo';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -252,28 +253,8 @@ export async function dashboard(req: Request, res: Response, next: NextFunction)
     // autorizada saía do relógio de prazo — com o prazo correndo e ninguém vendo. Painel com
     // dois denominadores para a mesma palavra não é detalhe: é o que faz quem olha desconfiar
     // dos dois números. Agora estoque, prazo e o gráfico de situação leem a MESMA CTE.
-    const CTE_ITEM = `
-      cons AS (
-        SELECT ce.nota_entrada_item_id, ce.origem, ce.quantidade,
-               (ce.origem = 'EXPORT' AND EXISTS (
-                  SELECT 1 FROM itens_processo ip
-                    JOIN nfes_saida n ON n.processo_id = ip.processo_id
-                   WHERE ip.id = ce.item_processo_id
-                     AND n.tipo = 'EXPORTACAO' AND n.status = 'AUTORIZADA')) AS autorizado
-          FROM consumo_entrada ce
-      ), item AS (
-        SELECT nei.id, nei.nota_entrada_id, nei.quantidade AS comprada, nei.valor_unitario,
-               COALESCE(SUM(c.quantidade) FILTER (WHERE c.origem='EXPORT' AND c.autorizado), 0) AS exp_ok,
-               COALESCE(SUM(c.quantidade) FILTER (WHERE c.origem='EXPORT' AND NOT c.autorizado), 0) AS exp_pend,
-               COALESCE(SUM(c.quantidade) FILTER (WHERE c.origem='INTERNO'), 0) AS interna
-          FROM notas_entrada_itens nei
-          LEFT JOIN cons c ON c.nota_entrada_item_id = nei.id
-         GROUP BY nei.id
-      ), saldo AS (
-        SELECT i.*, (i.comprada - i.exp_ok - i.interna) AS qtd_saldo,
-               (i.comprada - i.exp_ok - i.interna) * i.valor_unitario AS valor_saldo
-          FROM item i
-      )`;
+    // 04/12/2026: a CTE mora em shared/utils/saldo-efetivo.ts — o Painel Financeiro lê a mesma.
+    const CTE_ITEM = SQL_SALDO_EFETIVO_CTE;
 
     // Estoque: comprado que ainda não saiu do país nem foi vendido no interno.
     // É o número que o fisco pergunta e que o caixa sente.

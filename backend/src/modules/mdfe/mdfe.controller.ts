@@ -738,6 +738,8 @@ export async function cancelarMdfeCtrl(req: Request, res: Response, next: NextFu
     if (!m) { res.status(404).json({ success: false, message: 'MDF-e não encontrado.' }); return; }
     if (m.status !== 'AUTORIZADO') { res.status(409).json({ success: false, message: `Só MDF-e AUTORIZADO pode ser cancelado (este está ${m.status}).` }); return; }
     const acbrId = String(m.resposta?.id || '');
+    // 04/12/2026: sem o id da ACBr a chamada ia para `/mdfe//cancelamento` (achado no tenant de demonstração).
+    if (!acbrId) { res.status(409).json({ success: false, message: 'Este MDF-e não tem registro na ACBr — não há como cancelá-lo por aqui. Use "Consultar" para ver a situação.' }); return; }
     const amb = (m.ambiente === 'producao' ? 'producao' : 'homologacao') as Ambiente;
     const r = await acbrCancelar(amb, acbrId, just);
     // 01/12/2026 — a ACBr responde 200 mesmo com o evento RECUSADO (defeito visto ao vivo no cancelamento de NF-e da
@@ -839,6 +841,8 @@ async function encerrarNaSefaz(db: any, id: string, municipioIdRaw: unknown, aut
     : null;
   if (!cid?.codigo_ibge) throw new ErroMdfe(400, 'Informe o município onde a viagem foi encerrada (o evento exige o código IBGE).');
   const acbrId = String(m.resposta?.id || '');
+  // 04/12/2026: sem o id da ACBr a chamada ia para `/mdfe//encerramento` (achado no tenant de demonstração).
+  if (!acbrId) throw new ErroMdfe(409, 'Este MDF-e não tem registro na ACBr — não há como encerrá-lo por aqui. Use "Consultar" para ver a situação.');
   const amb = (m.ambiente === 'producao' ? 'producao' : 'homologacao') as Ambiente;
   // Nomes exatos do DTO `TMdfePedidoEncerramento`. Chutei `municipio` e a ACBr devolveu
   // `InvalidJsonProperty` (07/08/2026) — é `codigo_municipio`, e a data do encerramento é

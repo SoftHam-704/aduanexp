@@ -109,6 +109,15 @@ function fakeRes() {
     r = await nova('CHK990002', { numero_parcelas: 1 });
     r = await nova('CHK990002', { numero_parcelas: 1 });
     check('7. parcela única duplicada → 409 (como antes)', r.statusCode === 409 && r.body?.error === 'CONTA_DUPLICADA', JSON.stringify(r.body));
+
+    // ── 8. parcela paga EM PARTE no sistema antigo (sem ledger): a baixa do restante não apaga o valor antigo ──
+    r = await nova('CHK990003', { numero_parcelas: 1, valor_total: 1000 });
+    const C = await idDe('CHK990003');
+    const pc = await um(`SELECT id FROM fin_parcelas_pagar WHERE id_conta_pagar = $1`, [C]);
+    await q(`UPDATE fin_parcelas_pagar SET valor_pago = 400, data_pagamento = '2030-01-05' WHERE id = $1`, [pc.id]); // como a migração gravou
+    r = await chamar(ctrl.baixaContaPagar, { params: { id: String(C) }, body: { id_parcela: pc.id, data_pagamento: '2030-01-10', valor_pago: 600 } });
+    const p8 = await um(`SELECT status, valor_pago::numeric AS vp, (SELECT count(*)::int FROM fin_baixas_pagar WHERE id_parcela = $1) AS nb FROM fin_parcelas_pagar WHERE id = $1`, [pc.id]);
+    check('8. pago 400 no legado + baixa de 600 → PAGO com 1000 e 2 linhas no extrato', r.statusCode === 200 && p8.status === 'PAGO' && Number(p8.vp) === 1000 && p8.nb === 2, JSON.stringify({ body: r.body, p8 }));
   } catch (e: any) {
     falhas++; console.error('✗ erro inesperado:', e?.message || e);
   } finally {

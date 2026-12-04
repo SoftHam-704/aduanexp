@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { lancarBaixaNoCaixa } from '../livro-caixa/livro-caixa.controller';
 import { acharContaPagarDuplicada, SQL_GEMEAS_CONTA_PAGAR } from '../../shared/utils/conta-pagar-duplicada';
+import { SQL_SALDO_EFETIVO_CTE } from '../../shared/utils/saldo-efetivo';
 
 type Consulta = { query: (sql: string, params?: any[]) => Promise<{ rows: any[] }> };
 
@@ -108,12 +109,14 @@ export async function dashboardSummary(req: Request, res: Response, next: NextFu
     const [estoque, exportado] = await Promise.all([
       // Posição (snapshot), não fluxo: NÃO filtra por período de propósito —
       // "quanto está parado" é hoje, não no mês escolhido.
+      // 04/12/2026: mesma regra do Hub de Exportação (saldo efetivo: só sai do estoque o que tem NF-e de
+      // exportação AUTORIZADA). Antes lia v_saldo_entrada e mostrava outro valor para a mesma palavra.
       db.query(`
-        SELECT COALESCE(SUM(v.qtd_em_estoque * nei.valor_unitario), 0) AS valor,
-               COUNT(*) FILTER (WHERE v.qtd_em_estoque > 0)::int AS itens,
-               COUNT(DISTINCT nei.nota_entrada_id) FILTER (WHERE v.qtd_em_estoque > 0)::int AS notas
-          FROM v_saldo_entrada v
-          JOIN notas_entrada_itens nei ON nei.id = v.nota_entrada_item_id`),
+        WITH ${SQL_SALDO_EFETIVO_CTE}
+        SELECT COALESCE(SUM(valor_saldo), 0) AS valor,
+               COUNT(*) FILTER (WHERE qtd_saldo > 1e-6)::int AS itens,
+               COUNT(DISTINCT nota_entrada_id) FILTER (WHERE qtd_saldo > 1e-6)::int AS notas
+          FROM saldo`),
       // Fluxo: só processo com NF-e AUTORIZADA, dentro do período escolhido.
       db.query(`
         SELECT COALESCE(SUM(p.total_nota), 0) AS valor, COUNT(*)::int AS notas
@@ -638,6 +641,9 @@ export async function baixaContaPagar(req: Request, res: Response, next: NextFun
     if (prc.status === 'CANCELADO') { res.status(409).json({ success: false, message: 'Esta conta está CANCELADA. Lance o pagamento na conta válida do mesmo documento.' }); return; }
     const userId = null; // RepOne created_by é INTEGER; nossos users são UUID → null por ora
     await db.transaction(async (client) => {
+      // 04/12/2026: pagamento migrado (sem ledger) vira baixa ANTES — como na baixa em lote. Sem isto, a baixa do
+      // restante de uma parcela paga em parte no sistema antigo recalculava só pelo ledger e apagava o valor antigo.
+      await materializarPagamentoMigrado(client, Number(id_parcela));
       // $1: trava a parcela e valida o teto pelo LEDGER (fecha o TOCTOU). O abatimento do débito é
       //     valor_pago + desconto (juros vai só p/ o caixa, não abate a dívida — igual ao recompute/quitada).
       const pr = await client.query(`SELECT valor FROM fin_parcelas_pagar WHERE id=$1 FOR UPDATE`, [Number(id_parcela)]);

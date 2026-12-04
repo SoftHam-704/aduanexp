@@ -556,9 +556,10 @@ function CrtForm({ editing, refs, onClose, onSaved }: { editing: any; refs: any;
             <div><span style={lbl}>Moeda</span><select value={f.moeda_id ?? ''} onChange={(e) => set('moeda_id', e.target.value || null)} style={inp}><option value="">—</option>{refs.moedas.map((m: any) => <option key={m.id ?? m.value} value={m.id ?? m.value}>{m.codigo || m.label || m.nome}</option>)}</select></div>
             <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Cliente (importador)</span><select value={f.cliente_id ?? ''} onChange={(e) => set('cliente_id', e.target.value || null)} style={inp}><option value="">—</option>{refs.clientes.map((c: any) => <option key={c.id} value={c.id}>{c.razao_social || c.nome}</option>)}</select></div>
             <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Transportadora</span><select value={f.transportadora_id ?? ''} onChange={(e) => set('transportadora_id', e.target.value || null)} style={inp}><option value="">—</option>{refs.transportadoras.map((t: any) => <option key={t.id} value={t.id}>{t.nome}</option>)}</select></div>
-            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Local de emissão</span><input value={f.local_emissao ?? ''} onChange={(e) => set('local_emissao', e.target.value)} style={inp} /></div>
-            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Local de responsabilidade</span><input value={f.local_responsabilidade ?? ''} onChange={(e) => set('local_responsabilidade', e.target.value)} style={inp} /></div>
-            <div style={{ gridColumn: '1/-1' }}><span style={lbl}>Local/país de entrega</span><input value={f.local_entrega ?? ''} onChange={(e) => set('local_entrega', e.target.value)} style={inp} /></div>
+            {/* 04/12/2026: o quadro do formulário oficial aceita 40 caracteres (varchar(40)) — antes estourava ao salvar. */}
+            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Local de emissão</span><input maxLength={40} title="Até 40 caracteres (quadro do CRT)" value={f.local_emissao ?? ''} onChange={(e) => set('local_emissao', e.target.value)} style={inp} /></div>
+            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Local de responsabilidade</span><input maxLength={40} title="Até 40 caracteres (quadro do CRT)" value={f.local_responsabilidade ?? ''} onChange={(e) => set('local_responsabilidade', e.target.value)} style={inp} /></div>
+            <div style={{ gridColumn: '1/-1' }}><span style={lbl}>Local/país de entrega</span><input maxLength={40} title="Até 40 caracteres (quadro do CRT)" value={f.local_entrega ?? ''} onChange={(e) => set('local_entrega', e.target.value)} style={inp} /></div>
           </Sec>
 
           <Sec n="02" t="Carga · pesos e valores">

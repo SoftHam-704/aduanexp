@@ -182,6 +182,19 @@ function chaveComDv(base43: string): string {
     check('9. banco cai depois do encerramento aceito → 500 "ACEITOU" e avisa que o rascunho foi mantido',
       r.statusCode === 500 && /ACEITOU/.test(String(r.body?.message)) && /foi mantido/.test(String(r.body?.message)), JSON.stringify(r.body));
     check('9b. o rascunho novo continua lá (a SEFAZ já encerrou o antigo)', rascunhos >= 2, `rascunhos=${rascunhos}`);
+
+    // ── 10 (04/12/2026). AUTORIZADO sem id da ACBr → Cancelar e Encerrar recusam SEM chamar a ACBr ──
+    // Achado no tenant de demonstração: a chamada ia para `/mdfe//cancelamento` e `/mdfe//encerramento`.
+    const m6 = (await um(
+      `INSERT INTO mdfe (serie, numero, tipo_emitente, uf_inicio, uf_fim, municipio_carga_id, municipio_carga_nome, municipio_descarga_id, veiculo_id, status, ambiente, resposta, valor_carga, peso_carga)
+       VALUES (1,990006,2,'MS','MS',$1,'CIDADE TESTE',$1,$2,'AUTORIZADO','homologacao',NULL,0,0) RETURNING id`,
+      [cidade.id, veic[0].id])).id as string;
+    const antesCh = chamadas.length;
+    r = await call(ctrl.cancelarMdfeCtrl, db, { params: { id: m6 }, body: { justificativa: 'Teste de cancelamento sem registro na ACBr' } });
+    check('10. cancelar sem id da ACBr → 409 e continua AUTORIZADO', r.statusCode === 409 && /registro na ACBr/.test(r.body?.message || '') && (await um(`SELECT status FROM mdfe WHERE id=$1`, [m6])).status === 'AUTORIZADO', JSON.stringify(r.body));
+    r = await call(ctrl.encerrarMdfeCtrl, db, { params: { id: m6 }, body: { municipio_id: cidade.id } });
+    check('10b. encerrar sem id da ACBr → 409 e continua AUTORIZADO', r.statusCode === 409 && /registro na ACBr/.test(r.body?.message || '') && (await um(`SELECT status FROM mdfe WHERE id=$1`, [m6])).status === 'AUTORIZADO', JSON.stringify(r.body));
+    check('10c. nenhuma chamada saiu para a ACBr', chamadas.length === antesCh, chamadas.slice(antesCh).join(' | '));
   } finally {
     console.error = ce;
     await limpar();

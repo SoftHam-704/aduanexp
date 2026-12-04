@@ -190,9 +190,9 @@ export async function sugestao(req: Request, res: Response, next: NextFunction):
       valor: Number(mics.reduce((s: number, m: any) => s + Number(m.valor || 0), 0).toFixed(2)) || null,
       valor_declarado: Number(mics.reduce((s: number, m: any) => s + Number(m.valor || 0), 0).toFixed(2)) || null,
       valor_frete: Number(mics.reduce((s: number, m: any) => s + Number(m.frete || 0), 0).toFixed(2)) || null,
-      local_emissao: localidade(em.cidade, em.uf, 'BRASIL') || mics[0].alfandega_origem || '',
-      local_responsabilidade: localidade(em.cidade, em.uf, 'BRASIL') || mics[0].alfandega_origem || '',
-      local_entrega: localidade(cli?.cidade, cli?.uf, cli?.pais) || mics[0].local_destino || mics[0].alfandega_destino || '',
+      local_emissao: localidade(em.cidade, em.uf, 'BRASIL') || cabeLocal(mics[0].alfandega_origem),
+      local_responsabilidade: localidade(em.cidade, em.uf, 'BRASIL') || cabeLocal(mics[0].alfandega_origem),
+      local_entrega: localidade(cli?.cidade, cli?.uf, cli?.pais) || cabeLocal(mics[0].local_destino || mics[0].alfandega_destino),
       quantidade: partesVol.length ? `${partesVol.join(' + ')} CONFORME DESCRITO NAS NFS: ${nfsLabel}, EM ANEXO.` : '',
       documentos_anexos: [nfsLabel ? `NFs de ${nfsLabel}` : '', fatura ? `FACTURA COMERCIAL Nº ${fatura}` : '', due ? `DUE: ${due}` : ''].filter(Boolean).join('\n'),
       registro_exportacao: nfs.find((n: any) => n.registro_exportacao)?.registro_exportacao || '', due, fatura_comercial: fatura,
@@ -247,10 +247,30 @@ function semPais(local?: string): string {
   return partes.slice(0, -1).join(' / ');
 }
 
+/** Campos 5, 7 e 8 do CRT: varchar(40), o tamanho do quadro no formulário oficial. */
+const MAX_LOCAL = 40;
+const LOCAL_COLS = ['local_emissao', 'local_responsabilidade', 'local_entrega'] as const;
+const ROTULO_LOCAL: Record<string, string> = { local_emissao: 'Local de emissão', local_responsabilidade: 'Local de responsabilidade', local_entrega: 'Local/país de entrega' };
+
+/** Sugestão "Cidade - UF / PAÍS" que CABE em 40 (04/12/2026: "PEDRO JUAN CABALLERO - AMAMBAY / PARAGUAI"
+ *  tem 41 e o salvar quebrava com o erro cru do banco). Encolhe tirando a UF, depois o país. */
 function localidade(cidade?: string, uf?: string, pais?: string): string {
   const ci = String(cidade || '').trim(); if (!ci) return '';
   const u = String(uf || '').trim(), pa = String(pais || '').trim();
-  return [ci + (u ? ` - ${u}` : ''), pa].filter(Boolean).join(' / ');
+  const opcoes = [[ci + (u ? ` - ${u}` : ''), pa], [ci, pa], [ci + (u ? ` - ${u}` : '')], [ci]]
+    .map((p) => p.filter(Boolean).join(' / '));
+  return opcoes.find((s) => s.length <= MAX_LOCAL) ?? ci.slice(0, MAX_LOCAL);
+}
+const cabeLocal = (s?: string | null) => String(s || '').slice(0, MAX_LOCAL);
+
+/** Recusa com mensagem de negócio o local que não cabe no quadro (antes: 500 com o texto do Postgres). */
+function localGrandeDemais(body: any): string | null {
+  for (const k of LOCAL_COLS) {
+    const v = body?.[k];
+    if (typeof v === 'string' && v.trim().length > MAX_LOCAL)
+      return `${ROTULO_LOCAL[k]} tem ${v.trim().length} caracteres; o quadro do CRT aceita até ${MAX_LOCAL}. Abrevie (ex.: a UF do Paraguai como "PY").`;
+  }
+  return null;
 }
 
 async function carregarCrt(db: any, id: string) {
@@ -391,6 +411,8 @@ export async function createCrt(req: Request, res: Response, next: NextFunction)
   try {
     const db = req.db!; const body = req.body || {};
     if (!String(body.numero || '').trim()) { res.status(400).json({ success: false, message: 'Informe o número do CRT.' }); return; }
+    const grande = localGrandeDemais(body);
+    if (grande) { res.status(400).json({ success: false, message: grande }); return; }
     const cols = HEADER_COLS.filter((k) => body[k] !== undefined);
     const id = await db.transaction(async (c: any) => {
       if (Array.isArray(body.mic_ids) && body.mic_ids.length) await checarTravaCct(c, null, body.mic_ids);
@@ -421,6 +443,8 @@ export async function createCrt(req: Request, res: Response, next: NextFunction)
 export async function updateCrt(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const db = req.db!; const { id } = req.params; const body = req.body || {};
+    const grande = localGrandeDemais(body);
+    if (grande) { res.status(400).json({ success: false, message: grande }); return; }
     const cols = HEADER_COLS.filter((k) => body[k] !== undefined);
     await db.transaction(async (c: any) => {
       await checarTravaCct(c, id, Array.isArray(body.mic_ids) ? body.mic_ids : []);
