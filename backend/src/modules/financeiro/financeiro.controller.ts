@@ -1,6 +1,42 @@
 import { Request, Response, NextFunction } from 'express';
 import { lancarBaixaNoCaixa } from '../livro-caixa/livro-caixa.controller';
-import { acharContaPagarDuplicada } from '../../shared/utils/conta-pagar-duplicada';
+import { acharContaPagarDuplicada, SQL_GEMEAS_CONTA_PAGAR } from '../../shared/utils/conta-pagar-duplicada';
+
+type Consulta = { query: (sql: string, params?: any[]) => Promise<{ rows: any[] }> };
+
+/**
+ * O que já foi PAGO numa conta, olhando as TRÊS fontes (04/12/2026).
+ *
+ * Antes a edição e a tela decidiam só por `fin_contas_pagar.valor_pago` + lançamento no caixa.
+ * Mas a baixa não exige caixa (10/08), e uma baixa estornada deixa o ledger com movimento e
+ * valor líquido zero — nos dois casos a edição REFAZIA as parcelas e o ledger apontava para
+ * parcela que não existe mais. E a exclusão apagava a conta sem apagar `fin_baixas_pagar`
+ * (sem FK): 51 baixas órfãs na Colorado.
+ *   · temPagamento  — há valor pago hoje (cabeçalho, parcelas ou ledger líquido);
+ *   · temHistorico  — há qualquer linha no ledger ou no caixa, mesmo estornada.
+ */
+async function movimentoDaConta(db: Consulta, id: number | string) {
+  const r = (await db.query(`
+    SELECT cp.id, cp.status,
+           COALESCE(cp.valor_pago,0)::numeric AS pago_cab,
+           COALESCE((SELECT SUM(COALESCE(pp.valor_pago,0)) FROM fin_parcelas_pagar pp WHERE pp.id_conta_pagar = cp.id),0)::numeric AS pago_parc,
+           COALESCE((SELECT SUM(CASE WHEN b.tipo='BAIXA' THEN 1 ELSE -1 END * (COALESCE(b.valor_pago,0) + COALESCE(b.desconto,0)))
+                       FROM fin_baixas_pagar b JOIN fin_parcelas_pagar pp ON pp.id = b.id_parcela
+                      WHERE pp.id_conta_pagar = cp.id),0)::numeric AS pago_ledger,
+           (SELECT count(*) FROM fin_baixas_pagar b JOIN fin_parcelas_pagar pp ON pp.id = b.id_parcela
+             WHERE pp.id_conta_pagar = cp.id)::int AS movimentos,
+           (SELECT count(*) FROM livro_caixa_lancamentos l
+             WHERE l.origem='CP' AND l.id_parcela_origem IN (SELECT id FROM fin_parcelas_pagar WHERE id_conta_pagar = cp.id))::int AS caixa,
+           EXISTS (SELECT 1 FROM notas_entrada ne WHERE ne.conta_pagar_id = cp.id) AS veio_de_xml
+      FROM fin_contas_pagar cp WHERE cp.id = $1`, [id])).rows[0];
+  if (!r) return null;
+  const pago = Math.max(Number(r.pago_cab), Number(r.pago_parc), Number(r.pago_ledger));
+  return {
+    status: String(r.status), pago, veioDeXml: !!r.veio_de_xml,
+    temPagamento: pago > 0.005,
+    temHistorico: Number(r.movimentos) > 0 || Number(r.caixa) > 0,
+  };
+}
 
 /**
  * GET /api/financeiro/dashboard/summary?ano=&meses=
@@ -214,17 +250,22 @@ export async function listContasPagar(req: Request, res: Response, next: NextFun
     if (idCentroCusto) { outConds.push(`cp.id_centro_custo = $${i++}`); params.push(idCentroCusto); }
     // Quando há filtro de período, restringe às contas com parcela vencendo no intervalo; senão, todas.
     const temPeriodo = !!(dataInicio || dataFim);
+    // `gemeas`: outras contas com o mesmo doc, valor e vencimento (04/12/2026) — a tela avisa o par.
+    // Conta CANCELADA não tem saldo: não soma no "Total em aberto".
     const r = await db.query(`
+      WITH gm AS (${SQL_GEMEAS_CONTA_PAGAR})
       SELECT cp.id, cp.descricao, cp.numero_documento, cp.valor_total, cp.valor_pago,
              cp.data_emissao, cp.data_vencimento, cp.data_pagamento, cp.status, cp.observacoes,
              f.nome_razao AS fornecedor_nome,
              pc.descricao AS plano_contas_descricao, cc.descricao AS centro_custo_descricao,
-             (cp.valor_total - COALESCE(cp.valor_pago,0)) AS saldo
+             CASE WHEN cp.status = 'CANCELADO' THEN 0 ELSE (cp.valor_total - COALESCE(cp.valor_pago,0)) END AS saldo,
+             CASE WHEN cardinality(gm.gemeas) > 0 THEN gm.gemeas END AS gemeas
       FROM fin_contas_pagar cp
       ${temPeriodo ? `JOIN (
         SELECT pp.id_conta_pagar FROM fin_parcelas_pagar pp
         WHERE ${subConds.join(' AND ')} GROUP BY pp.id_conta_pagar
       ) per ON per.id_conta_pagar = cp.id` : ''}
+      LEFT JOIN gm ON gm.id = cp.id
       LEFT JOIN fin_fornecedores f  ON cp.id_fornecedor  = f.id
       LEFT JOIN fin_plano_contas pc ON cp.id_plano_contas = pc.id
       LEFT JOIN fin_centro_custo cc ON cp.id_centro_custo = cc.id
@@ -238,15 +279,21 @@ export async function getContaPagar(req: Request, res: Response, next: NextFunct
   try {
     const db = req.db!;
     const conta = await db.query(`
-      SELECT cp.*, f.nome_razao AS fornecedor_nome, pc.descricao AS plano_contas_descricao, cc.descricao AS centro_custo_descricao
+      WITH gm AS (${SQL_GEMEAS_CONTA_PAGAR})
+      SELECT cp.*, f.nome_razao AS fornecedor_nome, pc.descricao AS plano_contas_descricao, cc.descricao AS centro_custo_descricao,
+             CASE WHEN cardinality(gm.gemeas) > 0 THEN gm.gemeas END AS gemeas
       FROM fin_contas_pagar cp
+      LEFT JOIN gm ON gm.id = cp.id
       LEFT JOIN fin_fornecedores f  ON cp.id_fornecedor  = f.id
       LEFT JOIN fin_plano_contas pc ON cp.id_plano_contas = pc.id
       LEFT JOIN fin_centro_custo cc ON cp.id_centro_custo = cc.id
       WHERE cp.id = $1`, [req.params.id]);
     if (!conta.rows.length) { res.status(404).json({ success: false, message: 'Conta não encontrada' }); return; }
     const parcelas = await db.query(`SELECT * FROM fin_parcelas_pagar WHERE id_conta_pagar = $1 ORDER BY numero_parcela`, [req.params.id]);
-    res.json({ success: true, data: { ...conta.rows[0], parcelas: parcelas.rows } });
+    // `tem_movimento`: a tela de edição trava valor/vencimento/parcelas por ISTO, não só por valor_pago.
+    const mov = await movimentoDaConta(db, req.params.id);
+    res.json({ success: true, data: { ...conta.rows[0], parcelas: parcelas.rows,
+      tem_movimento: !!mov && (mov.temPagamento || mov.temHistorico) } });
   } catch (e) { next(e); }
 }
 
@@ -272,10 +319,13 @@ export async function createContaPagar(req: Request, res: Response, next: NextFu
     const nParcelas = temExpl ? parcelasExplicitas.length : (Number(numero_parcelas) || 1);
 
     // Trava de duplicidade (22/10/2026): a conta importada do XML em Compras e a lançada à mão
-    // aqui eram a mesma dívida contada duas vezes. Só vale p/ conta de parcela única — com
-    // parcelamento o valor total não é comparável ao de uma conta já existente.
+    // aqui eram a mesma dívida contada duas vezes.
+    // 04/12/2026: vale TAMBÉM para conta parcelada (doc + valor total + 1º vencimento). Antes só
+    // valia com 1 parcela, e as manuais parceladas passavam: 5 pares novos na Colorado depois de
+    // 22/10, e baixas caindo na conta errada. A conta do XML guarda o total e o 1º vencimento no
+    // cabeçalho, então a comparação é a mesma.
     // `forcar_duplicada` = o operador viu o aviso e confirmou que é outra conta mesmo.
-    if (nParcelas === 1 && !req.body.forcar_duplicada) {
+    if (!req.body.forcar_duplicada) {
       const dup = await acharContaPagarDuplicada(db, { numero_documento, valor_total: valorTotalNum, data_vencimento });
       if (dup) {
         res.status(409).json({
@@ -346,23 +396,21 @@ export async function updateContaPagar(req: Request, res: Response, next: NextFu
     const db = req.db!; const { id } = req.params;
     const b = req.body as Record<string, any>;
 
-    const atual = (await db.query(
-      `SELECT cp.id, COALESCE(cp.valor_pago,0) AS valor_pago,
-              (SELECT count(*) FROM livro_caixa_lancamentos l
-                WHERE l.origem='CP' AND l.id_parcela_origem IN
-                      (SELECT id FROM fin_parcelas_pagar WHERE id_conta_pagar = cp.id))::int AS baixas
-         FROM fin_contas_pagar cp WHERE cp.id = $1`, [id])).rows[0];
-    if (!atual) { res.status(404).json({ success: false, message: 'Conta não encontrada.' }); return; }
+    // 04/12/2026: decide pelas três fontes (cabeçalho, parcelas e ledger) e também pelo histórico
+    // estornado — refazer as parcelas deixaria as baixas apontando para parcela inexistente.
+    const mov = await movimentoDaConta(db, id);
+    if (!mov) { res.status(404).json({ success: false, message: 'Conta não encontrada.' }); return; }
 
     if (b.data_vencimento && !dataPlausivel(b.data_vencimento)) { res.status(400).json({ success: false, message: msgDataInvalida('vencimento', b.data_vencimento) }); return; }
     if (b.data_emissao && !dataPlausivel(b.data_emissao)) { res.status(400).json({ success: false, message: msgDataInvalida('emissão', b.data_emissao) }); return; }
-    const temPagamento = Number(atual.valor_pago) > 0 || Number(atual.baixas) > 0;
+    const temPagamento = mov.temPagamento || mov.temHistorico;
     if (temPagamento && (b.valor_total != null || b.data_vencimento || b.numero_parcelas != null)) {
       res.status(409).json({
         success: false, error: 'CONTA_COM_PAGAMENTO',
-        message: 'Esta conta já tem pagamento lançado. Valor, vencimento e parcelamento não podem '
-          + 'ser alterados — estorne a baixa antes. Descrição, documento, fornecedor, plano de '
-          + 'contas e observações continuam editáveis.',
+        message: (mov.temPagamento
+          ? 'Esta conta já tem pagamento lançado. Valor, vencimento e parcelamento não podem ser alterados — estorne a baixa antes. '
+          : 'Esta conta tem pagamento estornado no extrato. Valor, vencimento e parcelamento não podem mais ser alterados — se estiverem errados, exclua a conta (ela fica cancelada, com o extrato preservado) e lance outra. ')
+          + 'Descrição, documento, fornecedor, plano de contas e observações continuam editáveis.',
       });
       return;
     }
@@ -415,18 +463,46 @@ export async function updateContaPagar(req: Request, res: Response, next: NextFu
   } catch (e) { next(e); }
 }
 
+/**
+ * DELETE /api/financeiro/contas-pagar/:id
+ *
+ * 04/12/2026 — antes apagava a conta, as parcelas e o caixa, mas NÃO as baixas (`fin_baixas_pagar`
+ * não tem FK): 51 baixas órfãs na Colorado, R$ 302 mil, de contas pagas excluídas na auditoria
+ * de duplicadas. A gêmea "voltou a ficar aberta" e foi paga de novo com outra data. Agora:
+ *   · conta com valor pago      → RECUSA (409): estorne as baixas no extrato antes;
+ *   · só histórico estornado    → CANCELA (status CANCELADO na conta e nas parcelas), sem apagar
+ *                                 nada: o extrato continua provando o que aconteceu;
+ *   · sem movimento nenhum      → exclui, como antes.
+ */
 export async function deleteContaPagar(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const db = req.db!; const { id } = req.params;
-    const deleted = await db.transaction(async (client) => {
-      // apaga lançamentos de caixa das parcelas (baixas), depois parcelas e conta (fiel ao RepOne)
-      await client.query(`DELETE FROM livro_caixa_lancamentos WHERE origem='CP' AND id_parcela_origem IN (SELECT id FROM fin_parcelas_pagar WHERE id_conta_pagar=$1)`, [id]);
+    const r = await db.transaction(async (client) => {
+      const trava = await client.query('SELECT id FROM fin_contas_pagar WHERE id = $1 FOR UPDATE', [id]);
+      if (!trava.rows.length) return { http: 404, body: { success: false, message: 'Conta não encontrada' } };
+      const mov = (await movimentoDaConta(client, id))!;
+      if (mov.temPagamento) {
+        const pago = mov.pago.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        return { http: 409, body: { success: false, error: 'CONTA_COM_PAGAMENTO',
+          message: `Esta conta tem ${pago} pago e não pode ser excluída — o registro do pagamento se perderia. `
+            + 'Se o pagamento foi lançado na conta errada (ex.: a duplicada), estorne a baixa no Extrato, '
+            + 'lance o pagamento na conta certa e então exclua esta.' } };
+      }
+      if (mov.temHistorico) {
+        if (mov.veioDeXml) {
+          return { http: 409, body: { success: false, message: 'Esta conta foi criada ao importar o XML em Compras e a nota de entrada depende dela. Para limpar uma duplicada, exclua a OUTRA conta do par (a lançada à mão) ou use a seleção em lote.' } };
+        }
+        await client.query(`UPDATE fin_parcelas_pagar SET status = 'CANCELADO' WHERE id_conta_pagar = $1`, [id]);
+        await client.query(`UPDATE fin_contas_pagar SET status = 'CANCELADO' WHERE id = $1`, [id]);
+        return { http: 200, body: { success: true, cancelada: true,
+          message: 'Esta conta tinha pagamento estornado no extrato, por isso foi CANCELADA em vez de apagada: '
+            + 'sai do saldo em aberto, e o histórico continua no Extrato.' } };
+      }
       await client.query('DELETE FROM fin_parcelas_pagar WHERE id_conta_pagar = $1', [id]);
-      const r = await client.query('DELETE FROM fin_contas_pagar WHERE id = $1 RETURNING id', [id]);
-      return r.rows.length > 0;
+      await client.query('DELETE FROM fin_contas_pagar WHERE id = $1', [id]);
+      return { http: 200, body: { success: true, message: 'Conta excluída.' } };
     });
-    if (!deleted) { res.status(404).json({ success: false, message: 'Conta não encontrada' }); return; }
-    res.json({ success: true, message: 'Conta excluída.' });
+    res.status(r.http).json(r.body);
   } catch (e: any) {
     // 22/10/2026: a conta criada ao importar o XML em Compras é referenciada pela nota de entrada
     // (FK sem cascata). Antes isto subia como 500 com o texto cru do Postgres.
@@ -554,8 +630,12 @@ export async function baixaContaPagar(req: Request, res: Response, next: NextFun
     if (!(Number(valor_pago) > 0)) { res.status(400).json({ success: false, message: 'O valor pago deve ser maior que zero.' }); return; }
     if (Number(juros) < 0 || Number(desconto) < 0) { res.status(400).json({ success: false, message: 'Juros e desconto não podem ser negativos.' }); return; }
     // M2: a parcela TEM que pertencer à conta da URL (senão a baixa recai em outra conta, corrompendo o caixa).
-    const prc = (await db.query(`SELECT 1 FROM fin_parcelas_pagar WHERE id=$1 AND id_conta_pagar=$2`, [Number(id_parcela), id])).rows[0];
+    const prc = (await db.query(
+      `SELECT cp.status FROM fin_parcelas_pagar pp JOIN fin_contas_pagar cp ON cp.id = pp.id_conta_pagar
+        WHERE pp.id=$1 AND pp.id_conta_pagar=$2`, [Number(id_parcela), id])).rows[0];
     if (!prc) { res.status(400).json({ success: false, message: 'Parcela não pertence a esta conta a pagar.' }); return; }
+    // 04/12/2026: conta CANCELADA (duplicada com estorno) não recebe baixa — o pagamento vai na conta certa.
+    if (prc.status === 'CANCELADO') { res.status(409).json({ success: false, message: 'Esta conta está CANCELADA. Lance o pagamento na conta válida do mesmo documento.' }); return; }
     const userId = null; // RepOne created_by é INTEGER; nossos users são UUID → null por ora
     await db.transaction(async (client) => {
       // $1: trava a parcela e valida o teto pelo LEDGER (fecha o TOCTOU). O abatimento do débito é
@@ -641,9 +721,13 @@ export async function parcelasAbertas(req: Request, res: Response, next: NextFun
     if (idFornecedor) { extra.push(`cp.id_fornecedor = $${i++}`); params.push(Number(idFornecedor)); }
     if (idCentro) { extra.push(`cp.id_centro_custo = $${i++}`); params.push(Number(idCentro)); }
 
+    // `gemeas` (04/12/2026): contas com o mesmo doc, valor e vencimento — as duas aparecem aqui e,
+    // marcadas juntas, pagariam a mesma dívida duas vezes. A tela avisa.
     const r = await req.db!.query(`
+      WITH gm AS (${SQL_GEMEAS_CONTA_PAGAR})
       SELECT * FROM (
         SELECT pp.id AS id_parcela, pp.id_conta_pagar, pp.numero_parcela,
+               CASE WHEN cardinality(gm.gemeas) > 0 THEN gm.gemeas END AS gemeas,
                cp.numero_documento, cp.descricao,
                COALESCE(f.nome_razao, cp.descricao) AS favorecido,
                COALESCE(NULLIF(TRIM(cc.descricao),''),'(Sem centro)') AS centro,
@@ -662,6 +746,7 @@ export async function parcelasAbertas(req: Request, res: Response, next: NextFun
                    COALESCE(SUM(CASE WHEN b.tipo='BAIXA' THEN b.desconto ELSE -b.desconto END),0) AS desconto
               FROM fin_baixas_pagar b WHERE b.id_parcela = pp.id
           ) lg ON true
+          LEFT JOIN gm ON gm.id = cp.id
           LEFT JOIN fin_fornecedores f  ON f.id  = cp.id_fornecedor
           LEFT JOIN fin_centro_custo cc ON cc.id = cp.id_centro_custo
          WHERE cp.status <> 'CANCELADO'
@@ -700,8 +785,12 @@ export async function baixaLoteContasPagar(req: Request, res: Response, next: Ne
         if (!Number.isFinite(idParcela)) continue;
         // O pagamento migrado vira baixa ANTES de qualquer coisa; daí em diante o ledger manda.
         await materializarPagamentoMigrado(c, idParcela);
-        const pr = await c.query(`SELECT valor, id_conta_pagar FROM fin_parcelas_pagar WHERE id=$1 FOR UPDATE`, [idParcela]);
+        const pr = await c.query(
+          `SELECT pp.valor, pp.id_conta_pagar, cp.status AS status_conta
+             FROM fin_parcelas_pagar pp JOIN fin_contas_pagar cp ON cp.id = pp.id_conta_pagar
+            WHERE pp.id=$1 FOR UPDATE OF pp`, [idParcela]);
         if (!pr.rows.length) { puladas.push({ id: idParcela, motivo: 'parcela não encontrada' }); continue; }
+        if (pr.rows[0].status_conta === 'CANCELADO') { puladas.push({ id: idParcela, motivo: 'conta cancelada' }); continue; }
         const led = await c.query(`
           SELECT COALESCE(SUM(CASE WHEN tipo='BAIXA' THEN valor_pago ELSE -valor_pago END),0) AS pago,
                  COALESCE(SUM(CASE WHEN tipo='BAIXA' THEN desconto ELSE -desconto END),0) AS desc

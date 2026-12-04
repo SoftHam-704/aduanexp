@@ -70,9 +70,19 @@ export function BaixaLoteModal({ onClose, onFeito }: { onClose: () => void; onFe
     [linhas, sel]);
   const totalListado = useMemo(() => linhas.reduce((s, l) => s + Number(l.saldo), 0), [linhas]);
 
+  // 04/12/2026: contas com o mesmo doc, valor e vencimento aparecem as DUAS nesta lista (Colorado:
+  // 94 pares). Marcadas juntas, a mesma dívida é baixada duas vezes — isso o operador precisa ver.
+  const marcadas = useMemo(() => linhas.filter((l) => sel.has(l.id_parcela)), [linhas, sel]);
+  const contasMarcadas = useMemo(() => new Set(marcadas.map((l) => Number(l.id_conta_pagar))), [marcadas]);
+  const paresMarcados = useMemo(() => marcadas.filter((l) =>
+    Array.isArray(l.gemeas) && l.gemeas.some((g: number) => contasMarcadas.has(Number(g)))), [marcadas, contasMarcadas]);
+
   async function confirmar() {
     if (!sel.size) { setErro('Marque as parcelas que deseja baixar.'); return; }
-    if (!confirm(`Baixar ${sel.size} parcela(s), somando ${brl(totalSel)}, com data ${dataPg.split('-').reverse().join('/')}?`)) return;
+    const aviso = paresMarcados.length
+      ? `\n\nATENÇÃO: ${paresMarcados.length} das parcelas marcadas são de contas DUPLICADAS entre si (mesmo documento, valor e vencimento: ${[...new Set(paresMarcados.map((l) => l.numero_documento || '—'))].slice(0, 8).join(', ')}). Baixar as duas paga a mesma dívida duas vezes.`
+      : '';
+    if (!confirm(`Baixar ${sel.size} parcela(s), somando ${brl(totalSel)}, com data ${dataPg.split('-').reverse().join('/')}?${aviso}`)) return;
     setSalvando(true); setErro(''); setMsg('');
     try {
       const r = await api.post('/financeiro/contas-pagar/baixa-lote', {
@@ -150,6 +160,12 @@ export function BaixaLoteModal({ onClose, onFeito }: { onClose: () => void; onFe
                       <td style={td}>{l.vencimento}</td>
                       <td style={{ ...td, fontFamily: "'IBM Plex Mono',monospace", fontSize: 11.5 }}>
                         {[l.numero_documento || '—', String(l.numero_parcela).padStart(2, '0')].join('/')}
+                        {Array.isArray(l.gemeas) && l.gemeas.length > 0 && (
+                          <span className="id-situ id-situ--risco" style={{ marginLeft: 6, fontSize: 10, fontFamily: 'inherit' }}
+                            title={`Possível duplicada: a conta nº ${l.gemeas.join(', nº ')} tem o mesmo documento, valor e vencimento. Baixe só a conta certa.`}>
+                            duplicada?
+                          </span>
+                        )}
                       </td>
                       <td style={td}>{l.favorecido}</td>
                       <td style={{ ...td, color: G.muted }}>{l.centro}</td>

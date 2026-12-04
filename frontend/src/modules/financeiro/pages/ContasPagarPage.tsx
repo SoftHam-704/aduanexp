@@ -28,7 +28,7 @@ const I = {
 const fmtBRL = (v: any) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
 const dBR = (s?: string | null) => (s ? String(s).slice(0, 10).split('-').reverse().join('/') : '—');
 
-interface Conta { id: number; descricao: string; numero_documento: string | null; valor_total: number; valor_pago: number; data_emissao: string | null; data_vencimento: string; status: string; saldo: number; fornecedor_nome: string | null; plano_contas_descricao: string | null; centro_custo_descricao: string | null }
+interface Conta { id: number; descricao: string; numero_documento: string | null; valor_total: number; valor_pago: number; data_emissao: string | null; data_vencimento: string; status: string; saldo: number; fornecedor_nome: string | null; plano_contas_descricao: string | null; centro_custo_descricao: string | null; gemeas?: number[] | null }
 interface Opt { id: number; codigo?: string; descricao: string; tipo?: string }
 
 const inp: React.CSSProperties = { display: 'block', width: '100%', marginTop: 4, padding: '8px 10px', border: `1px solid ${ID.inputBorda}`, borderRadius: 8, fontSize: 13, background: G.input, color: G.text, outline: 'none', boxSizing: 'border-box' };
@@ -43,7 +43,9 @@ function ContaModal({ planos, centros, conta, onClose, onSaved }: { planos: Opt[
   // Conta com pagamento lançado só aceita correção dos campos descritivos — valor, vencimento e
   // parcelamento ficam travados aqui e no servidor. Mexer neles depois da baixa faria o extrato
   // do caixa mentir; para isso existe o estorno.
-  const temPagamento = editando && Number(conta.valor_pago || 0) > 0;
+  // 04/12/2026: `tem_movimento` vem do servidor (cabeçalho, parcelas E extrato de baixas, inclusive
+  // estornadas). Só `valor_pago` deixava passar baixa sem caixa/estornada e as parcelas eram refeitas.
+  const temPagamento = editando && (Number(conta.valor_pago || 0) > 0 || !!conta.tem_movimento);
   // 26/11/2026: na EDIÇÃO o parcelamento começa com o que a conta TEM (antes começava sempre "1 parcela, 30 dias"
   // e salvar uma simples correção de descrição juntava 5 parcelas de 14 dias numa só).
   const parcAtuais: any[] = Array.isArray(conta?.parcelas) ? [...conta.parcelas].sort((x: any, y: any) => x.numero_parcela - y.numero_parcela) : [];
@@ -191,8 +193,20 @@ function VerModal({ id, onClose, onChanged }: { id: number; onClose: () => void;
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, fontSize: 12.5, marginBottom: 16 }}>
               <div><div style={lbl}>Valor total</div><div style={{ color: G.text, fontWeight: 700 }}>{fmtBRL(data.valor_total)}</div></div>
               <div><div style={lbl}>Pago</div><div style={{ color: G.green, fontWeight: 700 }}>{fmtBRL(data.valor_pago)}</div></div>
-              <div><div style={lbl}>Saldo</div><div style={{ color: G.red, fontWeight: 700 }}>{fmtBRL(Number(data.valor_total) - Number(data.valor_pago || 0))}</div></div>
+              <div><div style={lbl}>Saldo</div><div style={{ color: G.red, fontWeight: 700 }}>{data.status === 'CANCELADO' ? '—' : fmtBRL(Number(data.valor_total) - Number(data.valor_pago || 0))}</div></div>
             </div>
+            {/* 04/12/2026: a "baixa que voltou" era o pagamento lançado numa conta e a gêmea aberta. */}
+            {data.status === 'CANCELADO' && (
+              <div style={{ background: tintaDe(G.muted, 14), color: G.text, padding: '8px 12px', borderRadius: 8, fontSize: 12.5, marginBottom: 12 }}>
+                Conta CANCELADA — não recebe pagamento. O extrato abaixo fica como histórico.
+              </div>
+            )}
+            {data.status !== 'CANCELADO' && Array.isArray(data.gemeas) && data.gemeas.length > 0 && (
+              <div style={{ background: tintaDe(G.mustard, 16), color: G.text, padding: '8px 12px', borderRadius: 8, fontSize: 12.5, marginBottom: 12 }}>
+                <b style={{ color: G.mustard }}>Possível duplicada:</b> a conta nº {data.gemeas.join(', nº ')} tem o mesmo documento, valor e vencimento.
+                Confira em qual das duas o pagamento deve ser lançado — pagar nas duas conta a mesma dívida duas vezes.
+              </div>
+            )}
             <div style={{ fontSize: 12, color: G.muted, marginBottom: 6 }}>Parcelas</div>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
               <thead><tr>{['#', 'Vencimento', 'Valor', 'Pago', 'Status', ''].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
@@ -204,7 +218,7 @@ function VerModal({ id, onClose, onChanged }: { id: number; onClose: () => void;
                     <td style={{ padding: '8px 12px', color: G.text }}>{fmtBRL(p.valor)}</td>
                     <td style={{ padding: '8px 12px', color: G.muted }}>{fmtBRL(p.valor_pago)}</td>
                     <td style={{ padding: '8px 12px' }}><span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 5, background: p.status === 'PAGO' ? tintaDe(G.green, 16) : tintaDe(G.mustard, 16), color: p.status === 'PAGO' ? G.green : G.mustard }}>{p.status}</span></td>
-                    <td style={{ padding: '8px 12px', textAlign: 'right' }}>{p.status !== 'PAGO' && <button onClick={() => abrirPg(p)} style={{ ...btnPri, padding: '4px 12px', fontSize: 11, background: G.green, color: '#04231b' }}>Pagar</button>}</td>
+                    <td style={{ padding: '8px 12px', textAlign: 'right' }}>{p.status !== 'PAGO' && p.status !== 'CANCELADO' && data.status !== 'CANCELADO' && <button onClick={() => abrirPg(p)} style={{ ...btnPri, padding: '4px 12px', fontSize: 11, background: G.green, color: '#04231b' }}>Pagar</button>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -317,18 +331,24 @@ export function ContasPagarPage() {
 
   // 22/10/2026: a coluna de ações tinha 96px e, depois que entrou o botão "Baixar", a lixeira
   // ficou cortada — o financeiro achou que não existia exclusão. Largura corrigida no grid.
-  // Excluir apaga TAMBÉM as baixas e os lançamentos do livro caixa da conta (deleteContaPagar);
-  // numa auditoria de duplicadas, apagar a conta PAGA em vez da aberta faria o pagamento sumir
-  // do caixa — por isso a confirmação é explícita quando já há valor pago.
+  // 04/12/2026: conta com valor pago NÃO se exclui mais (o servidor recusa) — excluir a conta paga
+  // de um par duplicado deixou 51 baixas órfãs na Colorado e a gêmea "voltou a ficar aberta".
+  // O caminho é estornar no Extrato e lançar na conta certa. Conta só com pagamento estornado é
+  // CANCELADA pelo servidor em vez de apagada.
   async function excluir(id: number) {
     const c = rows.find((r: any) => r.id === id);
     const pago = Number(c?.valor_pago || 0);
-    const msg = pago > 0
-      ? `ATENÇÃO: esta conta já tem ${fmtBRL(pago)} PAGO.\n\nExcluir apaga também o pagamento e o lançamento no Livro Caixa, e não dá para desfazer.\nSe esta for a conta duplicada, confira se a outra do par é a que tem o pagamento.\n\nExcluir mesmo assim?`
-      : 'Excluir esta conta?';
-    if (!confirm(msg)) return;
-    try { await api.delete(`/financeiro/contas-pagar/${id}`); load(); }
-    catch (e: any) { alert(e?.response?.data?.message || 'Erro ao excluir.'); }
+    if (pago > 0) {
+      alert(`Esta conta tem ${fmtBRL(pago)} PAGO e não pode ser excluída — o registro do pagamento se perderia.\n\n`
+        + 'Se o pagamento foi lançado na conta errada (ex.: a duplicada), abra o Extrato, estorne a baixa, lance o pagamento na conta certa e então exclua esta.');
+      return;
+    }
+    if (!confirm('Excluir esta conta?')) return;
+    try {
+      const r = await api.delete(`/financeiro/contas-pagar/${id}`);
+      if (r.data?.cancelada) alert(r.data.message);
+      load();
+    } catch (e: any) { alert(e?.response?.data?.message || 'Erro ao excluir.'); }
   }
 
   // ── Exclusão em lote (22/10/2026) — auditoria das contas lançadas em duplicidade ─────────────
@@ -358,7 +378,7 @@ export function ContasPagarPage() {
 
   const totalAberto = rows.reduce((s, r) => s + Number(r.saldo || 0), 0);
   const hoje = new Date().toISOString().slice(0, 10);
-  const vencido = rows.filter((r) => r.status !== 'PAGO' && r.data_vencimento < hoje).reduce((s, r) => s + Number(r.saldo || 0), 0);
+  const vencido = rows.filter((r) => r.status !== 'PAGO' && r.status !== 'CANCELADO' && r.data_vencimento < hoje).reduce((s, r) => s + Number(r.saldo || 0), 0);
   const fInp: React.CSSProperties = { padding: '8px 11px', border: `1px solid ${ID.inputBorda}`, borderRadius: 8, fontSize: 13, background: G.input, color: G.text, outline: 'none' };
 
   return (
@@ -428,19 +448,30 @@ export function ContasPagarPage() {
                   onChange={() => alternar(c.id)} />
               ) },
               { key: 'data_vencimento', label: 'Vencimento', render: (c: any) => dBR(c.data_vencimento) },
-              { key: 'descricao', label: 'Descrição', render: (c: any) => <span style={{ color: G.text, fontWeight: 600 }}>{c.descricao}</span> },
+              { key: 'descricao', label: 'Descrição', render: (c: any) => (
+                <span style={{ color: G.text, fontWeight: 600 }}>
+                  {c.descricao}
+                  {/* 04/12/2026: mesmo doc, valor e vencimento em outra conta — o par que fazia "a baixa voltar" */}
+                  {Array.isArray(c.gemeas) && c.gemeas.length > 0 && (
+                    <span className="id-situ id-situ--risco" style={{ marginLeft: 8, fontSize: 10.5 }}
+                      title={`Possível duplicada: a conta nº ${c.gemeas.join(', nº ')} tem o mesmo documento, valor e vencimento. Confira em qual delas o pagamento deve ser lançado.`}>
+                      duplicada?
+                    </span>
+                  )}
+                </span>
+              ) },
               { key: 'fornecedor_nome', label: 'Fornecedor', render: (c: any) => c.fornecedor_nome || '—' },
               { key: 'numero_documento', label: 'Documento', mono: true, render: (c: any) => c.numero_documento || '—' },
               { key: 'valor_total', label: 'Valor', align: 'right', sortValue: (c: any) => Number(c.valor_total), render: (c: any) => fmtBRL(c.valor_total) },
               { key: 'saldo', label: 'Saldo', align: 'right', sortValue: (c: any) => Number(c.saldo), render: (c: any) => <span style={{ color: G.red, fontWeight: 600 }}>{fmtBRL(c.saldo)}</span> },
-              { key: 'status', label: 'Status', render: (c: any) => <span className={`id-situ ${c.status === 'PAGO' ? 'id-situ--ok' : 'id-situ--aviso'}`}>{c.status}</span> },
+              { key: 'status', label: 'Status', render: (c: any) => <span className={`id-situ ${c.status === 'PAGO' ? 'id-situ--ok' : c.status === 'CANCELADO' ? 'id-situ--neutra' : 'id-situ--aviso'}`}>{c.status}</span> },
             ]}
             actions={(c: any) => (
               <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', alignItems: 'center' }}>
                 {/* A BAIXA estava escondida atrás de um ícone de olho rotulado "Ver" — ninguém
                     imaginava que era ali que se paga a duplicata. Agora é um botão escrito, verde
                     e primeiro na linha. Conta já paga volta a ser só consulta. */}
-                {c.status !== 'PAGO' ? (
+                {c.status !== 'PAGO' && c.status !== 'CANCELADO' ? (
                   <button onClick={() => setVer(c.id)} title="Registrar o pagamento desta duplicata"
                     style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '4px 11px', border: 'none', borderRadius: 7, fontSize: 11.5, fontWeight: 700, background: G.green, color: '#04231b', cursor: 'pointer' }}>
                     <Ico d={I.cifrao} size={13} color="#04231b" /> Baixar
