@@ -55,3 +55,6 @@ portal.txt
 *.log
 .DS_Store
 Thumbs.db
+
+# Documentos financeiros e cadastrais do cliente (OEA) — nunca versionar
+docs/OEA_Colorado/

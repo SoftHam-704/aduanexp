@@ -2176,7 +2176,7 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
             <div className="id-meiatinta" style={{ width: '70%' }} />
             <div style={{ fontSize: 13, fontWeight: 600, position: 'relative' }}>Total da nota</div>
             <div style={{ fontFamily: titulo, fontSize: 28, fontWeight: 700, lineHeight: 1.1, color: '#fff', letterSpacing: '-.01em', position: 'relative' }}>{fmtBRL(proc.total_nota)}</div>
-            <div style={{ fontSize: 12.5, position: 'relative' }}>{proc.numero_nota ? `NF-e nº ${proc.numero_nota}` : 'NF-e ainda não emitida'}</div>
+            <div style={{ fontSize: 12.5, position: 'relative' }}>{proc.nfe_numero ? `NF-e nº ${proc.nfe_numero}` : proc.numero_nota ? `NF-e nº ${proc.numero_nota}` : 'NF-e ainda não emitida'}</div>
           </div>
         </div>
 

@@ -607,7 +607,12 @@ export async function getProcesso(req: Request, res: Response, next: NextFunctio
              c.razao_social AS cliente_nome, cor.nome AS corredor_nome, cor.modal_padrao, cor.aduana_saida AS corredor_aduana,
              inc.codigo AS incoterm, mo.codigo AS moeda, pa.nome_pt AS pais_destino,
              tr.nome AS transportadora_nome,
-             vt.placa AS veiculo_placa, vr.placa AS reboque_placa, vs.placa AS semi_placa
+             vt.placa AS veiculo_placa, vr.placa AS reboque_placa, vs.placa AS semi_placa,
+             -- 04/12/2026: nº REAL da NF-e autorizada (mesma regra da lista). processos.numero_nota
+             -- fica vazio em muitos processos autorizados (405 na Colorado) — o cartão "Total da nota"
+             -- dizia "NF-e ainda não emitida" ao lado do selo "NF-e emitida".
+             (SELECT ns.numero FROM nfes_saida ns WHERE ns.processo_id = p.id AND ns.tipo='EXPORTACAO' AND ns.status='AUTORIZADA'
+               ORDER BY ns.criado_em DESC LIMIT 1) AS nfe_numero
       FROM processos p
       JOIN memorandos m ON m.id = p.memorando_id
       JOIN fornecedores f ON f.id = m.fornecedor_id

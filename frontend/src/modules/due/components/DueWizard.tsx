@@ -390,7 +390,7 @@ export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) 
               content: (
                 <div style={{ maxWidth: 1240 }}>
                   {e.n === 1 && <Passo1 d={d} itens={itens} nfes={nfes} notasDoItem={notasDoItem} />}
-                  {e.n === 2 && <Passo2 nfes={nfes} itens={itens} editavel={!!editavel} setItemField={setItemField} semPeso={semPeso} dueId={id} onPesoDistribuido={load} gravarItens={gravarItens} />}
+                  {e.n === 2 && <Passo2 moedaAviso={!d.numero && d.moeda && d.moeda !== 'BRL' ? d.moeda : null} nfes={nfes} itens={itens} editavel={!!editavel} setItemField={setItemField} semPeso={semPeso} dueId={id} onPesoDistribuido={load} gravarItens={gravarItens} />}
                   {e.n === 3 && <Passo3 nfes={nfes} itens={itens} editavel={!!editavel} setItemField={setItemField} aplicarTodos={aplicarTodos} avancado={avancado} setAvancado={setAvancado} lpcos={lpcos} setLpcos={setLpcos} />}
                   {e.n === 4 && !retificando && <Passo4 d={d} nfes={nfes} itens={itens} config={config} travado={travado} tudoPronto={tudoPronto} pendentes={pendentes} onIr={setPasso} />}
                   {e.n === 4 && retificando && <Passo4Retificacao d={d} itens={itens} config={config} travado={travado} motivo={motivo} setMotivo={setMotivo} />}
@@ -548,7 +548,7 @@ function ResumoPesos({ itens, nfes }: { itens: any[]; nfes: any[] }) {
 }
 
 // ── ETAPA 2 — só o que precisa de atenção vira campo ────────────────────────────────────────
-function Passo2({ nfes, itens, editavel, setItemField, semPeso, dueId, onPesoDistribuido, gravarItens }: any) {
+function Passo2({ moedaAviso, nfes, itens, editavel, setItemField, semPeso, dueId, onPesoDistribuido, gravarItens }: any) {
   const [confirmarRateio, setConfirmarRateio] = useState(false);
   const [rateando, setRateando] = useState(false);
   const [rateio, setRateio] = useState<any>(null);
@@ -582,6 +582,12 @@ function Passo2({ nfes, itens, editavel, setItemField, semPeso, dueId, onPesoDis
     <>
       <Titulo t="Valores e pesos"
         s="Os valores já vieram da NF-e. Confira, e preencha o que estiver em vermelho." />
+
+      {moedaAviso && (
+        <div style={{ background: FAIXA.aviso.bg, border: `1px solid ${FAIXA.aviso.borda}`, borderRadius: 10, padding: '11px 15px', marginBottom: 14, fontSize: 12.5, color: G.text, lineHeight: 1.5 }}>
+          ⚠ <b>Esta DU-E está em {moedaAviso}, mas os valores vieram da NF-e em R$.</b> O sistema não converte: informe os valores em {moedaAviso} antes de registrar.
+        </div>
+      )}
 
       {erroPeso && (
         <div style={{ background: 'rgba(249,63,78,.12)', border: '1px solid rgba(249,63,78,.35)', borderRadius: 10, padding: '11px 15px', marginBottom: 14, fontSize: 12.5, color: G.text }}>

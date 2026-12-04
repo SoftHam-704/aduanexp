@@ -504,6 +504,9 @@ export async function createDue(req: Request, res: Response, next: NextFunction)
       if (new Set(rows.map((r) => r.pais_id)).size > 1) throw httpErr(422, `A DU-E aceita um único país de importador; a seleção mistura ${paises.join(', ')}.`);
       const moedas = [...new Set(rows.map((r) => r.moeda))];
       if (moedas.length > 1) throw httpErr(422, `A DU-E tem uma só moeda; a seleção mistura ${moedas.join(', ')}.`);
+      // 04/12/2026: a NF-e é sempre em R$ e não há cotação gravada — em moeda estrangeira os valores
+      // copiados abaixo precisam ser convertidos pelo operador. Só avisa, não bloqueia.
+      if (moedas[0] !== 'BRL') avisos.push(`DU-E em ${moedas[0]}: os valores vieram da NF-e em R$ — converta para ${moedas[0]} na etapa 2 antes de registrar.`);
       const importadores = [...new Set(rows.map((r) => r.cliente_nome).filter(Boolean))];
       if (importadores.length > 1) avisos.push(`A seleção tem importadores diferentes (${importadores.join(', ')}) — confirme que é o mesmo importador na DU-E.`);
 
