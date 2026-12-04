@@ -101,7 +101,7 @@ function ContaModal({ planos, centros, conta, onClose, onSaved }: { planos: Opt[
       <div style={{ background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 14, padding: 26, width: 560, maxWidth: '100%', margin: 'auto', boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
           <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: G.text }}>{editando ? 'Editar Conta a Pagar' : 'Nova Conta a Pagar'}</h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted }}><Ico d={I.x} size={18} /></button>
+          <button data-atalho="fechar" onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted }}><Ico d={I.x} size={18} /></button>
         </div>
         <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
           {error && <div style={{ background: tintaDe(G.red, 14), color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13 }}>{error}</div>}
@@ -143,8 +143,8 @@ function ContaModal({ planos, centros, conta, onClose, onSaved }: { planos: Opt[
           )}
           <label style={lbl}>Observações<textarea value={form.observacoes} onChange={(e) => set('observacoes', e.target.value)} rows={2} style={{ ...inp, resize: 'vertical' }} /></label>
           <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-            <button type="button" onClick={onClose} style={btnSec}>Cancelar</button>
-            <button type="submit" disabled={saving} style={{ ...btnPri, opacity: saving ? 0.6 : 1 }}>{saving ? 'Salvando…' : 'Salvar'}</button>
+            <button data-atalho="fechar" type="button" onClick={onClose} style={btnSec}>Cancelar</button>
+            <button data-atalho="salvar" type="submit" disabled={saving} style={{ ...btnPri, opacity: saving ? 0.6 : 1 }}>{saving ? 'Salvando…' : 'Salvar'}</button>
           </div>
         </form>
       </div>
@@ -187,7 +187,7 @@ function VerModal({ id, onClose, onChanged }: { id: number; onClose: () => void;
       <div style={{ background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 14, padding: 26, width: 680, maxWidth: '100%', margin: 'auto', boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
           <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: G.text }}>{data?.descricao || 'Conta'}</h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted }}><Ico d={I.x} size={18} /></button>
+          <button data-atalho="fechar" onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted }}><Ico d={I.x} size={18} /></button>
         </div>
         {!data ? <div style={{ color: G.muted, padding: 20 }}>Carregando…</div> : (
           <>
@@ -252,7 +252,7 @@ function VerModal({ id, onClose, onChanged }: { id: number; onClose: () => void;
                   <label style={lbl}>Observações<input value={pf.observacoes} onChange={(e) => setPf({ ...pf, observacoes: e.target.value })} style={inp} /></label>
                 </div>
                 <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 12 }}>
-                  <button type="button" onClick={() => setPg(null)} style={btnSec}>Cancelar</button>
+                  <button data-atalho="fechar" type="button" onClick={() => setPg(null)} style={btnSec}>Cancelar</button>
                   <button type="submit" disabled={sv} style={{ ...btnPri, background: G.green, color: '#04231b' }}>{sv ? 'Pagando…' : 'Confirmar pagamento'}</button>
                 </div>
               </form>
@@ -392,7 +392,7 @@ export function ContasPagarPage() {
           <button onClick={() => setLote(true)} title="Marcar várias parcelas e quitar todas de uma vez" className="id-btn id-btn--marca"><Ico d={I.cifrao} size={15} /> Baixa em lote</button>
           {/* O relatório do mês para a contabilidade — o antigo tinha, o novo não tinha. */}
           <button onClick={() => setRelatorio(true)} title="Relatório de contas pagas ou a pagar no período" className="id-btn id-btn--sec"><Ico d={I.folha} size={15} /> Relatório</button>
-          <button onClick={() => setNovo(true)} className="id-btn id-btn--acao"><Ico d={I.plus} size={15} /> Nova Conta</button>
+          <button data-atalho="novo" onClick={() => setNovo(true)} className="id-btn id-btn--acao"><Ico d={I.plus} size={15} /> Nova Conta</button>
         </>}>
         {/* Status em pílulas, como os filtros da DU-E (mesmo estado `fStatus` do combo de antes) */}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }} role="group" aria-label="Filtrar por status">
@@ -418,7 +418,7 @@ export function ContasPagarPage() {
             <span style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: G.muted, display: 'flex' }}>
               <Ico d={I.lupa} size={15} />
             </span>
-            <input
+            <input data-atalho="busca"
               value={busca} onChange={(e) => setBusca(e.target.value)}
               placeholder="Buscar por fornecedor, descrição ou nº do documento…"
               style={{ ...fInp, width: '100%', boxSizing: 'border-box', paddingLeft: 32 }} />

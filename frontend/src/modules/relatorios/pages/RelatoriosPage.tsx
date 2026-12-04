@@ -291,7 +291,7 @@ export function RelatoriosPage() {
               </div>
             ) : (
               <label style={lbl}>Produto (código ou descrição)
-                <input value={termo} onChange={(e) => setTermo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && podeGerar && gerar()}
+                <input data-atalho="busca" value={termo} onChange={(e) => setTermo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && podeGerar && gerar()}
                   placeholder="ex.: CIALLAR ou 63549" style={inp} />
               </label>
             )}

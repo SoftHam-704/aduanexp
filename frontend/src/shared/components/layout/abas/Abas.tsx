@@ -5,6 +5,8 @@ import { useAbasStore, MAX_ABAS, PAINEL, type Aba } from '@/shared/stores/useAba
 import { GROUPS } from '../BarraLateral';
 import { AbaAtivaContext } from './abaAtiva';
 import { useNaoSalvo } from './useNaoSalvo';
+import { useAtalhos } from '../atalhos/useAtalhos';
+import { AjudaAtalhos } from '../atalhos/AjudaAtalhos';
 import './abas.css';
 
 /** Qual TELA é este endereço. Os cinco relatórios são uma tela só. */
@@ -83,37 +85,34 @@ Se fechar a aba, o que não foi salvo se perde. Fechar mesmo assim?`)) return;
     if (a.id === tela) { anterior.current = null; navigate((abas[i + 1] ?? abas[i - 1] ?? PAINEL).url); }
   }
 
-  // Alt+W fecha a aba da frente (Ctrl+W é do navegador). Ctrl junto fica de fora: é o AltGr do teclado.
-  const atalho = useRef<() => void>(() => {});
-  atalho.current = () => { const a = abas.find((x) => x.id === tela); if (a && a.id !== PAINEL.id) fecharAba(a); };
-  useEffect(() => {
-    const tecla = (e: KeyboardEvent) => {
-      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.code !== 'KeyW') return;
-      e.preventDefault();
-      if (!e.repeat) atalho.current();
-    };
-    window.addEventListener('keydown', tecla);
-    return () => window.removeEventListener('keydown', tecla);
-  }, []);
+  const [ajuda, setAjuda] = useState(false);
+  useAtalhos({
+    irPara: (to) => { setAjuda(false); navigate(to); },
+    irParaAba: (i) => { if (abas[i]) { setAjuda(false); navigate(abas[i].url); } },
+    fecharAba: () => { const a = abas.find((x) => x.id === tela); if (a && a.id !== PAINEL.id) fecharAba(a); },   // Ctrl+W é do navegador
+    ajuda: () => setAjuda((v) => !v),
+    digitado: (raiz) => temNaoSalvo(tela, raiz),
+  });
 
   return (
     <>
       <div className="id-raiz" style={{ display: 'contents' }}>
         <div className="abas" role="tablist" aria-label="Telas abertas">
-          {abas.map((a) => (
+          {abas.map((a, i) => (
             <div key={a.id} className={`aba${a.id === tela ? ' aba--ativa' : ''}${a.id === arrastando ? ' aba--arrastando' : ''}`}
               draggable={a.id !== PAINEL.id}
               onDragStart={(e) => { setArrastando(a.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', a.id); }}
               onDragOver={(e) => { if (arrastando) { e.preventDefault(); mover(arrastando, a.id); } }}
               onDrop={(e) => e.preventDefault()}
               onDragEnd={() => setArrastando(null)}>
-              <button type="button" role="tab" aria-selected={a.id === tela} className="aba__nome" title={a.titulo} onClick={() => navigate(a.url)}>{a.titulo}</button>
+              <button type="button" role="tab" aria-selected={a.id === tela} className="aba__nome" title={`${a.titulo} (Alt+${i + 1})`} onClick={() => navigate(a.url)}>{a.titulo}</button>
               {a.id !== PAINEL.id && <button type="button" className="aba__x" aria-label={`Fechar ${a.titulo}`} title="Fechar (Alt+W)" onClick={() => fecharAba(a)}>×</button>}
             </div>
           ))}
           {aviso && <div className="abas__aviso" role="alert">{aviso}</div>}
         </div>
       </div>
+      {ajuda && <AjudaAtalhos aoFechar={() => setAjuda(false)} />}
       <div className="telas">
         {abas.filter((a) => a.id === tela || visitadas.includes(a.id)).map((a) => {
           const ativa = a.id === tela;

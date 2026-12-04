@@ -843,7 +843,7 @@ export function ConfiguracoesPage() {
           {okDue && <div style={{ padding: 11, color: C.accentBright, fontSize: 12.5, border: `1px solid ${C.accentEdge}`, borderRadius: 10, background: C.accentSoft, display: 'flex', gap: 8, alignItems: 'center' }}><IconCheck /> {okDue}</div>}
 
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <button type="button" onClick={salvarDue} disabled={savingDue || !isMaster} title={!isMaster ? 'Somente administrador (master) pode salvar' : undefined} style={{ ...btnPrimary, opacity: (savingDue || !isMaster) ? 0.6 : 1, cursor: (savingDue || !isMaster) ? 'not-allowed' : 'pointer' }}>{savingDue ? 'Salvando…' : 'Salvar'}</button>
+            <button data-atalho="salvar" type="button" onClick={salvarDue} disabled={savingDue || !isMaster} title={!isMaster ? 'Somente administrador (master) pode salvar' : undefined} style={{ ...btnPrimary, opacity: (savingDue || !isMaster) ? 0.6 : 1, cursor: (savingDue || !isMaster) ? 'not-allowed' : 'pointer' }}>{savingDue ? 'Salvando…' : 'Salvar'}</button>
           </div>
         </div>
       )}
@@ -853,7 +853,7 @@ export function ConfiguracoesPage() {
 
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 18 }}>
         <button style={btnGhost} onClick={() => window.history.back()}>Fechar</button>
-        <button style={{ ...btnPrimary, opacity: saving ? 0.6 : 1 }} onClick={salvar} disabled={saving}>{saving ? 'Salvando…' : 'Salvar configuração'}</button>
+        <button data-atalho="salvar" style={{ ...btnPrimary, opacity: saving ? 0.6 : 1 }} onClick={salvar} disabled={saving}>{saving ? 'Salvando…' : 'Salvar configuração'}</button>
       </div>
     </div>
   );

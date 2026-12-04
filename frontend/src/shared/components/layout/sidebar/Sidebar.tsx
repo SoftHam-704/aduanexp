@@ -20,6 +20,8 @@ import "./sidebar.css";
 export type SidebarItem = {
   id: string;
   label: string;
+  /** Atalho de teclado, mostrado à direita do item. */
+  atalho?: string;
   /** Item da tela atual (destaque). */
   ativo?: boolean;
   /** Uma linha que diz o que o item FAZ; a busca também a lê. */
@@ -273,6 +275,7 @@ export function Sidebar({
                         onClick={item.onSelect}
                       >
                         <span className="sb-item-label">{item.label}</span>
+                        {item.atalho && <kbd className="sb-kbd">{item.atalho}</kbd>}
                         {(item.emBreve || !item.onSelect) && <span className="sb-soon">em breve</span>}
                       </button>
                     </li>

@@ -83,8 +83,8 @@ function InformarRegistroModal({ alvo, onClose, onSaved }: { alvo: { id: string;
           <span>Registrada no Portal de <b>PRODUÇÃO</b> (não é treinamento/validação). Só assim o número vai para o Hub, o checklist e o campo 36 do MIC.</span>
         </label>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-          <button onClick={onClose} className="id-btn id-btn--sec">Cancelar</button>
-          <button onClick={salvar} disabled={sv || !numero.trim()} className="id-btn id-btn--acao">{sv ? 'Salvando…' : 'Salvar'}</button>
+          <button data-atalho="fechar" onClick={onClose} className="id-btn id-btn--sec">Cancelar</button>
+          <button data-atalho="salvar" onClick={salvar} disabled={sv || !numero.trim()} className="id-btn id-btn--acao">{sv ? 'Salvando…' : 'Salvar'}</button>
         </div>
       </div>
     </div>
@@ -200,7 +200,7 @@ export function DuePage() {
             <h1 className="id-titulo-hero">DU-E <span>Declaração Única de Exportação</span></h1>
             <div style={{ fontSize: 13, color: 'var(--id-texto-2)' }}>Do CRT à averbação, sem abrir o Siscomex. Uma DU-E por CRT, com todas as NF-e de exportação dele.</div>
           </div>
-          <button onClick={() => setShowNovo(true)} className="id-btn id-btn--acao" style={{ flex: 'none' }}><Ico d={I.plus} size={15} /> Nova DU-E</button>
+          <button data-atalho="novo" onClick={() => setShowNovo(true)} className="id-btn id-btn--acao" style={{ flex: 'none' }}><Ico d={I.plus} size={15} /> Nova DU-E</button>
         </div>
         <div style={{ margin: '14px 0 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }} role="group" aria-label="Filtrar por situação">
@@ -351,7 +351,7 @@ function NovaDueModal({ onClose, onCreated, onLote }: { onClose: () => void; onC
             <div className="id-titulo" style={{ fontSize: 18, fontWeight: 700, color: '#fff' }}>Nova DU-E — escolha o CRT</div>
             <div style={{ fontSize: 12, color: 'var(--id-texto-3)' }}>Uma DU-E leva todas as NF-e 7501 autorizadas do CRT. Quem já tem DU-E aparece marcado — clique para abrir.</div>
           </div>
-          <button onClick={onClose} className="id-icone" aria-label="Fechar" style={{ color: '#fff' }}><Ico d={I.x} size={17} /></button>
+          <button data-atalho="fechar" onClick={onClose} className="id-icone" aria-label="Fechar" style={{ color: '#fff' }}><Ico d={I.x} size={17} /></button>
         </div>
         {err && <div style={{ background: 'color-mix(in srgb, var(--id-risco) 12%, transparent)', color: G.risco, padding: '8px 20px', fontSize: 12.5, flex: 'none' }}>⚠ {err}</div>}
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>

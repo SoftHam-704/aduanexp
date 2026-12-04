@@ -89,8 +89,8 @@ export function FichaShell({ sections, active, onActive, onSave, onCancel, savin
         <button type="button" style={{ ...btn, opacity: idx === 0 ? 0.45 : 1 }} disabled={idx === 0} onClick={() => go(-1)}>‹ Anterior</button>
         <button type="button" style={{ ...btn, opacity: idx === sections.length - 1 ? 0.45 : 1 }} disabled={idx === sections.length - 1} onClick={() => go(1)}>Próxima ›</button>
         <span style={{ width: 1, height: 22, background: 'var(--ae-border)', margin: '0 2px' }} />
-        {onCancel && <button type="button" style={btn} onClick={onCancel} disabled={saving}>Fechar</button>}
-        {onSave && <button type="button" style={btn} onClick={onSave} disabled={saving}>{saving ? 'Salvando…' : saveLabel}</button>}
+        {onCancel && <button type="button" data-atalho="fechar" style={btn} onClick={onCancel} disabled={saving}>Fechar</button>}
+        {onSave && <button type="button" data-atalho="salvar" style={btn} onClick={onSave} disabled={saving}>{saving ? 'Salvando…' : saveLabel}</button>}
         {footerActions}
       </div>
     </div>

@@ -31,7 +31,7 @@ function MsgModal({ uid, onClose }: { uid: string; onClose: () => void }) {
       <div style={{ background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 14, padding: 22, width: 760, maxWidth: '100%', maxHeight: '88vh', display: 'flex', flexDirection: 'column', boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
           <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: G.text }}>{m?.assunto || (err ? 'Erro' : 'Carregando…')}</h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted }}><Ico d={I.x} size={18} /></button>
+          <button data-atalho="fechar" onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted }}><Ico d={I.x} size={18} /></button>
         </div>
         {err && <div style={{ color: G.red, fontSize: 13, marginTop: 10 }}>{err}</div>}
         {m && <>
@@ -41,7 +41,7 @@ function MsgModal({ uid, onClose }: { uid: string; onClose: () => void }) {
             {m.html ? <div dangerouslySetInnerHTML={{ __html: m.html }} /> : <pre style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit', margin: 0 }}>{m.texto || '(sem conteúdo)'}</pre>}
           </div>
         </>}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}><button onClick={onClose} style={btnSec}>Fechar</button></div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}><button data-atalho="fechar" onClick={onClose} style={btnSec}>Fechar</button></div>
       </div>
     </div>
   );

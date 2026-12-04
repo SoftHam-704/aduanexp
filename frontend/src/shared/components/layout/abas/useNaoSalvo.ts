@@ -35,8 +35,10 @@ export function useNaoSalvo(telaAtiva: string) {
     mexidos.current.set(id, s.add(form));
   }, []);
   // O React pode reaproveitar a caixa para outra coisa: só conta se ela AINDA é janela ou editor.
-  const temNaoSalvo = useCallback((id: string) => [...(mexidos.current.get(id) ?? [])]
-    .some((el) => el.isConnected && (el.matches(EDITOR) || getComputedStyle(el).position === 'fixed')), []);
+  // `dentroDe` limita a pergunta a um pedaço da aba (a janela da frente, no Esc).
+  const temNaoSalvo = useCallback((id: string, dentroDe?: Element) => [...(mexidos.current.get(id) ?? [])]
+    .some((el) => el.isConnected && (el.matches(EDITOR) || getComputedStyle(el).position === 'fixed')
+      && (!dentroDe || el.contains(dentroDe) || dentroDe.contains(el))), []);
   const esquecer = useCallback((id: string) => { mexidos.current.delete(id); }, []);
 
   return { anotar, temNaoSalvo, esquecer };

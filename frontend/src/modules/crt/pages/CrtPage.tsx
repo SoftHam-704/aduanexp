@@ -69,7 +69,7 @@ function CrtSugeridosModal({ grupos, carregando, onMontar, onClose }: { grupos: 
             <div style={{ fontSize: 18, fontWeight: 700, color: '#fff' }}>CRTs sugeridos</div>
             <div style={{ fontSize: 12.5, color: G.muted, marginTop: 3 }}>MICs ainda sem CRT, agrupados por importador, transportadora e dia. “Montar CRT” abre o formulário já preenchido — você só confere e salva.</div>
           </div>
-          <button onClick={onClose} aria-label="Fechar" style={{ background: 'none', border: 'none', color: G.muted, cursor: 'pointer', padding: 4 }}><Ico d={I.x} size={16} /></button>
+          <button data-atalho="fechar" onClick={onClose} aria-label="Fechar" style={{ background: 'none', border: 'none', color: G.muted, cursor: 'pointer', padding: 4 }}><Ico d={I.x} size={16} /></button>
         </div>
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', borderTop: `1px solid ${G.border}` }}>
           {carregando && <div style={{ padding: 24, textAlign: 'center', color: G.muted, fontSize: 13 }}>Carregando…</div>}
@@ -166,7 +166,7 @@ export function CrtPage() {
             <button onClick={() => setSugAberto(true)} title="MICs ainda sem CRT, já agrupados por importador, transportadora e dia" style={{ ...btnPri, flex: 'none', height: 40, background: 'rgba(255,255,255,.1)', color: '#fff', border: '1px solid rgba(255,255,255,.28)' }}>
               CRTs sugeridos{sug.length ? ` (${sug.length})` : ''}
             </button>
-            <button onClick={novo} style={{ ...btnPri, flex: 'none', height: 40, background: G.mustard, color: '#1E2D3D', boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Novo CRT</button>
+            <button data-atalho="novo" onClick={novo} style={{ ...btnPri, flex: 'none', height: 40, background: G.mustard, color: '#1E2D3D', boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Novo CRT</button>
           </div>
         </div>
       </div>
@@ -333,7 +333,7 @@ function CrtPrintModal({ id, onClose }: { id: string; onClose: () => void }) {
         <span style={{ fontSize: 13, fontWeight: 700 }}>Carta de Porte (CRT){d ? ` · ${d.numero}` : ''}</span>
         <div style={{ display: 'flex', gap: 10 }}>
           <button onClick={imprimir} disabled={!d} style={{ ...btnPri }}><Ico d={I.printer} size={14} color="#04231b" /> Imprimir</button>
-          <button onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.3)' }}><Ico d={I.x} size={15} /> Fechar</button>
+          <button data-atalho="fechar" onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.3)' }}><Ico d={I.x} size={15} /> Fechar</button>
         </div>
       </div>
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto', background: '#555', borderRadius: 8, padding: 16, display: 'flex', justifyContent: 'center', alignItems: 'flex-start' }}>
@@ -545,8 +545,8 @@ function CrtForm({ editing, refs, onClose, onSaved }: { editing: any; refs: any;
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
           <span className="id-situ id-situ--neutra">{sel.size} {sel.size === 1 ? 'MIC' : 'MICs'}</span>
           <span className="id-situ id-situ--neutra" style={{ fontFamily: tec }}>{fmtBRL(totalSel)}</span>
-          <button onClick={onClose} className="id-btn id-btn--sec">Cancelar</button>
-          <button onClick={salvar} disabled={saving} className="id-btn id-btn--acao" style={{ opacity: saving ? .6 : 1 }}>{saving ? 'Salvando…' : 'Finalizar CRT'}</button>
+          <button data-atalho="fechar" onClick={onClose} className="id-btn id-btn--sec">Cancelar</button>
+          <button data-atalho="salvar" onClick={salvar} disabled={saving} className="id-btn id-btn--acao" style={{ opacity: saving ? .6 : 1 }}>{saving ? 'Salvando…' : 'Finalizar CRT'}</button>
         </div>
       </div>
       {err && <div role="alert" style={{ background: 'color-mix(in srgb, var(--id-risco) 14%, transparent)', color: 'var(--id-risco)', padding: '9px 28px', fontSize: 13.5, flex: 'none' }}>⚠ {err}</div>}

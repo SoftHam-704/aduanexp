@@ -95,7 +95,7 @@ function ConferenciaModal({ mic, tipos, ambiente, onClose, onEnviado }: { mic: a
               {tipos.map((t) => <option key={t.codigo} value={t.codigo}>{t.codigo} — {t.descricao}</option>)}
             </select>
           </label>
-          <button onClick={salvarDados} disabled={sv} style={btn}>Salvar no MIC</button>
+          <button data-atalho="salvar" onClick={salvarDados} disabled={sv} style={btn}>Salvar no MIC</button>
         </div>
         {p?.pendencias?.length > 0 && (
           <div style={{ border: `1px solid ${G.red}55`, borderRadius: 10, padding: '10px 14px', background: `${G.red}12` }}>
@@ -130,7 +130,7 @@ function ConferenciaModal({ mic, tipos, ambiente, onClose, onEnviado }: { mic: a
         )}
         <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10 }}>
           {pendenteSalvar && p && !p.pendencias?.length && <span style={{ fontSize: 12.5, color: G.amber, marginRight: 'auto' }}>Você alterou frete/tipo de volume — clique em “Salvar no MIC” antes de manifestar.</span>}
-          <button onClick={onClose} disabled={sv} style={btn}>Fechar</button>
+          <button data-atalho="fechar" onClick={onClose} disabled={sv} style={btn}>Fechar</button>
           {!confirmar
             ? <button onClick={() => setConfirmar(true)} disabled={!ok || sv} style={{ ...btnPri, opacity: ok ? 1 : 0.45, cursor: ok ? 'pointer' : 'not-allowed' }}>Manifestar no CCT</button>
             : <button onClick={enviar} disabled={sv} style={btnPri}>{sv ? 'Transmitindo…' : 'Sim, transmitir'}</button>}
@@ -159,7 +159,7 @@ function ResultadosModal({ resultados, onClose }: { resultados: any[]; onClose: 
             {r.status === 'EM_DUVIDA' && <div style={{ color: G.amber, marginTop: 4 }}>A conexão caiu depois do envio. Use “Consultar” na linha do MIC — o sistema confere no Portal se entrou. Não reenvie antes disso.</div>}
           </div>
         ))}
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}><button onClick={onClose} style={btnPri}>OK</button></div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}><button data-atalho="fechar" onClick={onClose} style={btnPri}>OK</button></div>
       </div>
     </div>
   );
@@ -191,7 +191,7 @@ function ResolverModal({ mic, onClose, onSaved }: { mic: any; onClose: () => voi
           <input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: consultei pela DU-E no Portal às 15h, não há manifestação" style={inp} />
         </label>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-          <button onClick={onClose} style={btn}>Cancelar</button>
+          <button data-atalho="fechar" onClick={onClose} style={btn}>Cancelar</button>
           <button onClick={salvar} disabled={sv || !desfecho || motivo.trim().length < 10} style={btnPri}>{sv ? 'Salvando…' : 'Registrar'}</button>
         </div>
       </div>
@@ -228,8 +228,8 @@ function ChaveForm({ alvo, onClose, onSaved }: { alvo: { transportadora_id: stri
           <label style={lbl}>Validade (a que o Portal mostrou)<input type="date" value={f.expira_em} onChange={(e) => set('expira_em', e.target.value)} style={inp} /></label>
         </div>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-          <button onClick={onClose} style={btn}>Cancelar</button>
-          <button onClick={salvar} disabled={sv || !f.client_id || !f.client_secret} style={btnPri}>{sv ? 'Salvando…' : 'Salvar chave'}</button>
+          <button data-atalho="fechar" onClick={onClose} style={btn}>Cancelar</button>
+          <button data-atalho="salvar" onClick={salvar} disabled={sv || !f.client_id || !f.client_secret} style={btnPri}>{sv ? 'Salvando…' : 'Salvar chave'}</button>
         </div>
       </div>
     </div>
@@ -362,7 +362,7 @@ function AbaConfig({ cfg, isMaster, onSaved }: { cfg: any; isMaster: boolean; on
       </div>
       {isMaster && (
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-          <button onClick={salvar} disabled={sv} style={btnPri}>{sv ? 'Salvando…' : 'Salvar configuração'}</button>
+          <button data-atalho="salvar" onClick={salvar} disabled={sv} style={btnPri}>{sv ? 'Salvando…' : 'Salvar configuração'}</button>
           {ok && <span style={{ color: G.green, fontSize: 13 }}>✓ Salvo</span>}
         </div>
       )}
@@ -452,7 +452,7 @@ export function CctPage() {
         {aba === 'manifestacoes' && (
           <>
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', flex: 'none' }}>
-              <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar MIC, placa, transportadora, cliente, CRT…" style={{ ...inp, maxWidth: 420 }} />
+              <input data-atalho="busca" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar MIC, placa, transportadora, cliente, CRT…" style={{ ...inp, maxWidth: 420 }} />
               <span style={{ fontSize: 12.5, color: G.muted }}>{rows.length} MIC{rows.length === 1 ? '' : 's'} dos últimos 60 dias</span>
               <button onClick={load} style={{ ...btn, marginLeft: 'auto' }}>Atualizar</button>
             </div>

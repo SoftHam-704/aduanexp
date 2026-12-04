@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import type { CrudModule, CrudField, CrudOption } from './CrudModule';
 import { FotoHero } from '@/shared/components/FotoHero';
-import { useAbaAtiva } from '@/shared/components/layout/abas/abaAtiva';
 import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 const mono = "'IBM Plex Mono',monospace";
@@ -92,14 +91,7 @@ export function CrudPage({ module }: { module: CrudModule }) {
   // campo condicional: só exibe se a dependência casar
   const isVisible = (f: CrudField) => !f.showWhen || f.showWhen.in.includes(form?.[f.showWhen.field]);
 
-  // Esc fecha (intencional). Clique fora NÃO fecha (evita perder dados).
-  const abaAtiva = useAbaAtiva();   // Esc só vale na aba que está na frente
-  useEffect(() => {
-    if (!form || !abaAtiva) return;
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') setForm(null); };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  }, [form, abaAtiva]);
+  // Esc fecha pelo atalho geral (`useAtalhos`). Clique fora NÃO fecha (evita perder dados).
 
   const openForm = (data: Record<string, any>) => { setErro(''); setActive(0); setPwShow({}); setConfirms({}); setForm(data); };
   const set = (name: string, value: any) => setForm((f) => ({ ...(f || {}), [name]: value }));
@@ -315,7 +307,7 @@ export function CrudPage({ module }: { module: CrudModule }) {
             <h1 style={{ margin: '2px 0 0', fontSize: 32, fontWeight: 600, lineHeight: 1.05, letterSpacing: '-.02em', color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{module.title}</h1>
             {module.descricao && <p style={{ margin: '5px 0 0', fontSize: 13, color: 'rgba(255,255,255,.75)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{module.descricao}</p>}
           </div>
-          <button onClick={() => openForm(module.emptyForm())} style={{ ...btnPrimary, flex: 'none', height: 40, padding: '0 18px', fontSize: 13.5, background: '#FFD200', color: '#1E2D3D', whiteSpace: 'nowrap', boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}>+ Novo {module.singular}</button>
+          <button data-atalho="novo" onClick={() => openForm(module.emptyForm())} style={{ ...btnPrimary, flex: 'none', height: 40, padding: '0 18px', fontSize: 13.5, background: '#FFD200', color: '#1E2D3D', whiteSpace: 'nowrap', boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}>+ Novo {module.singular}</button>
         </div>
       </div>
 
@@ -323,7 +315,7 @@ export function CrudPage({ module }: { module: CrudModule }) {
       <div style={{ flex: 'none', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, padding: '10px 28px', borderBottom: `1px solid ${C.border}`, background: 'var(--ae-panel)' }}>
         <div style={{ position: 'relative', flex: '1 1 260px', minWidth: 200 }}>
           <svg aria-hidden width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: C.subtle }}><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></svg>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Buscar em ${module.title.toLowerCase()}…`} aria-label="Buscar" style={{ ...inputCss, paddingLeft: 34, height: 36 }} />
+          <input data-atalho="busca" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Buscar em ${module.title.toLowerCase()}…`} aria-label="Buscar" style={{ ...inputCss, paddingLeft: 34, height: 36 }} />
         </div>
         <span style={{ flex: 'none', fontFamily: mono, fontSize: 12, color: C.muted, border: `1px solid ${C.border}`, borderRadius: 7, padding: '3px 9px', fontVariantNumeric: 'tabular-nums' }}>
           {loading ? 'carregando…' : `${visiveis.length} registro${visiveis.length === 1 ? '' : 's'}`}
@@ -453,9 +445,9 @@ export function CrudPage({ module }: { module: CrudModule }) {
                   </>}
                 </div>
                 <div style={{ display: 'flex', gap: 10 }}>
-                  <button onClick={() => setForm(null)} style={btnGhost}>Cancelar</button>
+                  <button data-atalho="fechar" onClick={() => setForm(null)} style={btnGhost}>Cancelar</button>
                   {!form.id && <button onClick={() => save(true)} disabled={saving} style={{ ...btnGhost, color: C.accentBright, borderColor: C.accentEdge }}>Salvar e adicionar outro</button>}
-                  <button onClick={() => save(false)} disabled={saving} style={{ ...btnPrimary, opacity: saving ? 0.6 : 1 }}>{saving ? 'Salvando…' : `Salvar ${module.singular}`}</button>
+                  <button data-atalho="salvar" onClick={() => save(false)} disabled={saving} style={{ ...btnPrimary, opacity: saving ? 0.6 : 1 }}>{saving ? 'Salvando…' : `Salvar ${module.singular}`}</button>
                 </div>
               </div>
             </div>

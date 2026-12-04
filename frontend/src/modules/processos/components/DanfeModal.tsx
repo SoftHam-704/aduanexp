@@ -416,7 +416,7 @@ export function DanfeModal({ processoId, nfeId, onClose }: { processoId?: string
         <div style={{ display: 'flex', gap: 10 }}>
           <button onClick={() => folha.current && exportarPdf(folha.current, `DANFE-${d?.nNF || 'nfe'}.pdf`)} disabled={!d} style={{ ...btn, background: '#FFD200', color: '#1E2D3D' }}>Exportar PDF</button>
           <button onClick={imprimir} disabled={!d} style={{ ...btn, background: '#3DD797', color: '#04231b' }}>Imprimir</button>
-          <button onClick={onClose} style={{ ...btn, background: 'transparent', border: '1px solid rgba(255,255,255,.3)', color: '#fff', fontWeight: 400 }}>Fechar</button>
+          <button data-atalho="fechar" onClick={onClose} style={{ ...btn, background: 'transparent', border: '1px solid rgba(255,255,255,.3)', color: '#fff', fontWeight: 400 }}>Fechar</button>
         </div>
       </div>
 

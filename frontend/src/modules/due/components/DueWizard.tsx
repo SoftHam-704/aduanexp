@@ -252,7 +252,7 @@ export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) 
     return (
       <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
         <div className="id-det-cab">
-          <button onClick={onClose} style={{ ...btnSec, color: '#fff' }}><Ico d={I.back} size={15} /> Voltar</button>
+          <button data-atalho="fechar" onClick={onClose} style={{ ...btnSec, color: '#fff' }}><Ico d={I.back} size={15} /> Voltar</button>
         </div>
         <div style={{ flex: 1, display: 'grid', placeItems: 'center', color: G.muted }}>{loading ? 'Carregando…' : 'DU-E não encontrada.'}</div>
       </div>
@@ -299,7 +299,7 @@ export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) 
       {/* ── Cabeçalho ──────────────────────────────────────────────────────────── */}
       <div className="id-det-cab">
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-          <button onClick={onClose} style={{ ...btnSec, color: '#fff' }}><Ico d={I.back} size={15} /> Voltar</button>
+          <button data-atalho="fechar" onClick={onClose} style={{ ...btnSec, color: '#fff' }}><Ico d={I.back} size={15} /> Voltar</button>
           <div style={{ minWidth: 0 }}>
             <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#fff', fontFamily: titulo, display: 'flex', alignItems: 'baseline', gap: 10, whiteSpace: 'nowrap' }}>
               {d.numero
@@ -328,7 +328,7 @@ export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) 
               title="Sai da retificação. O que já foi salvo continua pendente; o que não foi salvo é descartado."
               style={{ ...btnSec, color: '#fff' }}>Sair da retificação</button>
           )}
-          {editavel && <button onClick={salvar} disabled={saving || enviandoRetif} style={{ ...btnSec, color: '#fff' }}><Ico d={I.save} size={14} /> {saving ? 'Salvando…' : 'Salvar'}</button>}
+          {editavel && <button data-atalho="salvar" onClick={salvar} disabled={saving || enviandoRetif} style={{ ...btnSec, color: '#fff' }}><Ico d={I.save} size={14} /> {saving ? 'Salvando…' : 'Salvar'}</button>}
         </div>
       </div>
 
@@ -603,7 +603,7 @@ function Passo2({ moedaAviso, nfes, itens, editavel, setItemField, semPeso, dueI
               ? <b style={{ color: G.mustard }}>Os pesos de todos os itens serão recalculados, inclusive os que você editou. Confirma?</b>
               : <>Item em KG: peso = quantidade. Nos demais, o que sobra do peso líquido de <b>cada nota</b> é dividido pela <b>quantidade</b>.</>}
           </div>
-          {confirmarRateio && <button onClick={() => setConfirmarRateio(false)} style={{ ...btnSec, color: '#fff', flex: 'none' }}>Cancelar</button>}
+          {confirmarRateio && <button data-atalho="fechar" onClick={() => setConfirmarRateio(false)} style={{ ...btnSec, color: '#fff', flex: 'none' }}>Cancelar</button>}
           <button onClick={() => (confirmarRateio ? ratear() : setConfirmarRateio(true))} disabled={rateando || distribuindo} style={{ ...btnPri, flex: 'none' }}>
             <Ico d={I.check} size={14} color="#04231b" /> {rateando ? 'Rateando…' : confirmarRateio ? 'Sim, ratear' : 'Ratear peso por quantidade'}
           </button>
@@ -1159,7 +1159,7 @@ function XmlModal({ dueId, retificacao, motivo, onClose }: { dueId: string; reti
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.7)', zIndex: 1000, display: 'flex', flexDirection: 'column', padding: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, color: '#fff' }}>
         <span style={{ fontSize: 13, fontWeight: 700 }}>{retificacao ? 'XML da RETIFICAÇÃO' : 'XML da DU-E'} · prévia (não transmite)</span>
-        <button onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.3)' }}>Fechar</button>
+        <button data-atalho="fechar" onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.3)' }}>Fechar</button>
       </div>
       <pre style={{ flex: 1, minHeight: 0, overflow: 'auto', background: '#0b1622', color: '#cfe', padding: 16, borderRadius: 8, fontSize: 12, fontFamily: mono, margin: 0 }}>
         {erro || xml || 'Gerando…'}

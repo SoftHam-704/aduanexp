@@ -93,7 +93,7 @@ export function RevisaoProprietariosPage() {
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: G.text, cursor: 'pointer' }}>
               <input type="checkbox" checked={soMdfe} onChange={(e) => setSoMdfe(e.target.checked)} /> Só o que trava o MDF-e
             </label>
-            <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nome, documento ou placa" aria-label="Buscar proprietário" style={{ ...inp, width: 280 }} />
+            <input data-atalho="busca" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nome, documento ou placa" aria-label="Buscar proprietário" style={{ ...inp, width: 280 }} />
           </div>
         )}
 

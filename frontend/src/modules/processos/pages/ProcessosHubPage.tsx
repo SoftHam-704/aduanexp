@@ -106,7 +106,7 @@ function Modal({ title, onClose, children, width = 460, chips, selo }: { title: 
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 'none' }}>
               {selo}
-              <button className="id-icone" onClick={onClose} aria-label="Fechar" style={{ color: '#fff', padding: 8 }}><Ico d={I.x} size={20} /></button>
+              <button data-atalho="fechar" className="id-icone" onClick={onClose} aria-label="Fechar" style={{ color: '#fff', padding: 8 }}><Ico d={I.x} size={20} /></button>
             </div>
           </div>
           {chips && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>{chips}</div>}
@@ -213,7 +213,7 @@ function MemorandoModal({ editing, fornecedores, funcionarios, proximoNumero, on
           />
         </label>
         {semEstoque && <div style={{ background: 'rgba(245,158,10,.12)', color: G.mustard, padding: '8px 12px', borderRadius: 8, fontSize: 12.5 }}>⚠️ Este fornecedor não tem notas de entrada com saldo. O processo deste memorando nascerá com estoque vazio — confira o CNPJ.</div>}
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}><button type="button" onClick={onClose} style={btnSec}>Cancelar</button><button type="submit" disabled={sv} style={btnPri}>{sv ? 'Salvando…' : editing ? 'Salvar' : 'Criar memorando'}</button></div>
+        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}><button data-atalho="fechar" type="button" onClick={onClose} style={btnSec}>Cancelar</button><button data-atalho="salvar" type="submit" disabled={sv} style={btnPri}>{sv ? 'Salvando…' : editing ? 'Salvar' : 'Criar memorando'}</button></div>
       </form>
     </Modal>
   );
@@ -283,7 +283,7 @@ function NovoProcessoModal({ memo, clientes, corredores, incoterms, onClose, onS
           <label style={lbl}>Incoterm<select value={f.incoterm_id} onChange={(e) => setF({ ...f, incoterm_id: e.target.value })} style={inp}><option value="">—</option>{incoterms.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
           <label style={lbl}>Data<input type="date" value={f.data} onChange={(e) => setF({ ...f, data: e.target.value })} style={inp} /></label>
         </div>
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}><button type="button" onClick={onClose} style={btnSec}>Cancelar</button><button type="submit" disabled={sv} style={btnPri}>{sv ? 'Salvando…' : 'Criar processo'}</button></div>
+        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}><button data-atalho="fechar" type="button" onClick={onClose} style={btnSec}>Cancelar</button><button data-atalho="salvar" type="submit" disabled={sv} style={btnPri}>{sv ? 'Salvando…' : 'Criar processo'}</button></div>
       </form>
     </Modal>
   );
@@ -317,7 +317,7 @@ function MarcarDocModal({ processoId, doc, onClose, onSaved }: { processoId: str
         <label style={lbl}>Observação<input value={observacao} onChange={(e) => setObservacao(e.target.value)} style={inp} /></label>
         <label style={lbl}>Anexo (PDF/imagem){st.tem_arquivo && !file && <span style={{ color: G.green, fontWeight: 400, textTransform: 'none', letterSpacing: 0 }}> · já anexado: {st.arquivo_nome}</span>}
           <input type="file" accept="application/pdf,image/*" onChange={(e) => setFile(e.target.files?.[0] || null)} style={{ ...inp, padding: 7 }} /></label>
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}><button type="button" onClick={onClose} style={btnSec}>Cancelar</button><button type="submit" disabled={sv} style={btnPri}>{sv ? 'Salvando…' : 'Confirmar'}</button></div>
+        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}><button data-atalho="fechar" type="button" onClick={onClose} style={btnSec}>Cancelar</button><button data-atalho="salvar" type="submit" disabled={sv} style={btnPri}>{sv ? 'Salvando…' : 'Confirmar'}</button></div>
       </form>
     </Modal>
   );
@@ -382,7 +382,7 @@ function VincularEstoqueModal({ processoId, onClose, onSaved }: { processoId: st
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
           <span style={{ fontSize: 12, color: G.subtle }}>{selKeys.length} item(ns) · total venda <b style={{ color: G.green }}>{fmtBRL(totalSel)}</b></span>
           <div style={{ display: 'flex', gap: 10 }}>
-            <button type="button" onClick={onClose} style={btnSec}>Cancelar</button>
+            <button data-atalho="fechar" type="button" onClick={onClose} style={btnSec}>Cancelar</button>
             <button type="button" onClick={submit} disabled={sv || !selKeys.length} style={{ ...btnPri, opacity: selKeys.length ? 1 : .5 }}>{sv ? 'Vinculando…' : 'Vincular ao processo'}</button>
           </div>
         </div>
@@ -687,8 +687,8 @@ function ProcessoEditModal({ proc, onClose, onSaved }: { proc: any; onClose: () 
       </div>
 
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 14 }}>
-        <button type="button" onClick={onClose} style={btnSec}>Cancelar</button>
-        <button type="button" onClick={submit} disabled={sv} style={{ ...btnSec, marginLeft: 'auto' }}>{sv ? 'Salvando…' : 'Salvar'}</button>
+        <button data-atalho="fechar" type="button" onClick={onClose} style={btnSec}>Cancelar</button>
+        <button data-atalho="salvar" type="button" onClick={submit} disabled={sv} style={{ ...btnSec, marginLeft: 'auto' }}>{sv ? 'Salvando…' : 'Salvar'}</button>
         <button type="button" onClick={finalizarEEmitir} disabled={sv} title="Salvar a fase final e abrir o espelho da NF-e para conferência" style={{ ...btnPri, padding: '10px 18px', cursor: sv ? 'default' : 'pointer', opacity: sv ? .6 : 1 }}><Ico d={I.eye} size={15} /> Salvar/Espelho NF-e</button>
       </div>
       {finalizar && <EspelhoModal processoId={proc.id} finalizar onClose={() => setFinalizar(false)} />}
@@ -924,10 +924,10 @@ function DetalheItemModal({ processoId, item, bloqueadoFiscal, direta, onClose, 
       )}
 
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 14 }}>
-        <button onClick={onClose} style={btnSec}>Cancelar</button>
+        <button data-atalho="fechar" onClick={onClose} style={btnSec}>Cancelar</button>
         {(() => {
           const haAlgoParaSalvar = tribChanged || (!bloqueadoFiscal && (changed.length > 0 || loteChanged || validadeChanged || unitChanged || descPesoChanged));
-          return <button onClick={salvar} disabled={sv || !haAlgoParaSalvar} style={{ ...btnPri, opacity: sv || !haAlgoParaSalvar ? .5 : 1 }}>{sv ? 'Salvando…' : 'Salvar'}</button>;
+          return <button data-atalho="salvar" onClick={salvar} disabled={sv || !haAlgoParaSalvar} style={{ ...btnPri, opacity: sv || !haAlgoParaSalvar ? .5 : 1 }}>{sv ? 'Salvando…' : 'Salvar'}</button>;
         })()}
       </div>
     </Modal>
@@ -1004,7 +1004,7 @@ function CartaModal({ processoId, onClose }: { processoId: string; onClose: () =
           ))}
         </div>
       </div>
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}><button onClick={onClose} style={btnSec}>Fechar</button></div>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}><button data-atalho="fechar" onClick={onClose} style={btnSec}>Fechar</button></div>
     </Modal>
   );
 }
@@ -1123,7 +1123,7 @@ function MemorandoExportModal({ memorandoId, onClose }: { memorandoId: string; o
           </div>
         )}
       </div>
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}><button onClick={onClose} style={btnSec}>Fechar</button></div>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}><button data-atalho="fechar" onClick={onClose} style={btnSec}>Fechar</button></div>
     </Modal>
   );
 }
@@ -1153,7 +1153,7 @@ function NcmFiltroModal({ memorando, procs, onClose, onEscolher }: { memorando: 
         </select>
       </label>
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-        <button onClick={onClose} style={btnSec}>Cancelar</button>
+        <button data-atalho="fechar" onClick={onClose} style={btnSec}>Cancelar</button>
         <button onClick={() => onEscolher(sel || null)} style={btnPri}><Ico d={I.file} size={14} color="#04231b" /> Gerar relatório</button>
       </div>
     </Modal>
@@ -1243,7 +1243,7 @@ function NcmNotaModal({ memorandoId, processoId, onClose }: { memorandoId: strin
           </div>
         )}
       </div>
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}><button onClick={onClose} style={btnSec}>Fechar</button></div>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}><button data-atalho="fechar" onClick={onClose} style={btnSec}>Fechar</button></div>
     </Modal>
   );
 }
@@ -1514,12 +1514,12 @@ function EspelhoModal({ processoId, onClose, finalizar }: { processoId: string; 
             <input type="checkbox" checked={conf} onChange={(e) => setConf(e.target.checked)} /> Confiro que o preview da nota está correto e aprovo a emissão.
           </label>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-            <button onClick={onClose} style={btnSec}>{emitRes?.emitida ? 'Fechar' : 'Cancelar'}</button>
+            <button data-atalho="fechar" onClick={onClose} style={btnSec}>{emitRes?.emitida ? 'Fechar' : 'Cancelar'}</button>
             <button onClick={aprovarEmitir} disabled={!conf || emitting || emitRes?.emitida} style={{ ...btnMarca, opacity: (conf && !emitRes?.emitida) ? 1 : .5 }}>{emitRes?.emitida ? '✓ Emitida' : (emitting ? 'Emitindo…' : '✓ Emitir NF-e')}</button>
           </div>
         </div>
       ) : (
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}><button onClick={onClose} style={btnSec}>Fechar</button></div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}><button data-atalho="fechar" onClick={onClose} style={btnSec}>Fechar</button></div>
       )}
     </Modal>
   );
@@ -1688,13 +1688,13 @@ function ImportarXmlModal({ processoId, direta, onClose, onSaved }: { processoId
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <span style={{ fontSize: 12, color: G.subtle }}>{items.filter((i) => i.sel).length} item(ns) · total venda <b style={{ color: G.green }}>{fmtBRL(totalVenda)}</b></span>
               <div style={{ display: 'flex', gap: 10 }}>
-                <button type="button" onClick={onClose} style={btnSec}>Cancelar</button>
+                <button data-atalho="fechar" type="button" onClick={onClose} style={btnSec}>Cancelar</button>
                 <button type="button" onClick={confirmar} disabled={sv} style={btnPri}>{sv ? 'Importando…' : 'Confirmar'}</button>
               </div>
             </div>
           </>
         )}
-        {!prev && !loading && <div style={{ display: 'flex', justifyContent: 'flex-end' }}><button onClick={onClose} style={btnSec}>Cancelar</button></div>}
+        {!prev && !loading && <div style={{ display: 'flex', justifyContent: 'flex-end' }}><button data-atalho="fechar" onClick={onClose} style={btnSec}>Cancelar</button></div>}
       </div>
     </Modal>
   );
@@ -1874,7 +1874,7 @@ export function ProcessosHubPage() {
             <span style={{ position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)', color: 'var(--id-texto-3)', display: 'flex' }}><Ico d={I.search} size={15} /></span>
             {/* 22/09/2026: busca agora também aceita Nº de processo ou Nº de NF-e (número puro) —
                 acha o memorando pai e ignora o filtro de ano/andamento nesse caso. */}
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Fornecedor / referência / Nº processo / Nº NF-e…" style={{ width: '100%', boxSizing: 'border-box', padding: '9px 14px 9px 36px', borderRadius: 999, border: '1px solid var(--id-contorno)', background: 'rgb(4 17 19 / .55)', color: '#fff', fontSize: 13, outline: 'none' }} />
+            <input data-atalho="busca" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Fornecedor / referência / Nº processo / Nº NF-e…" style={{ width: '100%', boxSizing: 'border-box', padding: '9px 14px 9px 36px', borderRadius: 999, border: '1px solid var(--id-contorno)', background: 'rgb(4 17 19 / .55)', color: '#fff', fontSize: 13, outline: 'none' }} />
           </div>
           {/* KPIs */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 'auto' }}>
@@ -1884,7 +1884,7 @@ export function ProcessosHubPage() {
             {kpiChip('Peso', fmtPeso(Number(kpis.peso || 0)), 'var(--id-fio)')}
           </div>
           <button onClick={() => setFila(true)} title="Lançar o nº da nota e emitir vários processos em sequência, de qualquer fornecedor" style={{ ...btnSec, color: '#fff' }}><Ico d={I.ship} size={14} /> Fila de Emissão</button>
-          <button onClick={() => { setEditMemo(null); setModal('memo'); }} style={btnPri}><Ico d={I.plus} size={15} /> Novo Memorando</button>
+          <button data-atalho="novo2" onClick={() => { setEditMemo(null); setModal('memo'); }} style={btnPri}><Ico d={I.plus} size={15} /> Novo Memorando</button>
         </div>
       </div>
 
@@ -1947,7 +1947,7 @@ export function ProcessosHubPage() {
                   <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
                     <button onClick={() => setMemoDoc(selMemo)} title="Imprimir o Memorando de Exportação (consolida os processos)" style={{ ...btnSec, padding: '8px 14px' }}><Ico d={I.file} size={14} /> Memorando Export.</button>
                     <button onClick={() => setNcmFiltro(selMemo)} title="Relatório de itens por NCM — de uma nota ou do memorando todo" style={{ ...btnSec, padding: '8px 14px' }}><Ico d={I.file} size={14} /> NCM por Nota</button>
-                    <button onClick={() => setModal('proc')} style={{ ...btnPri }}><Ico d={I.plus} size={14} /> Novo Processo</button>
+                    <button data-atalho="novo" onClick={() => setModal('proc')} style={{ ...btnPri }}><Ico d={I.plus} size={14} /> Novo Processo</button>
                   </div>
                 </div>
                 <DataGrid
@@ -2090,7 +2090,7 @@ function MenuImprimir({ itens }: { itens: ItemMenu[] }) {
   useEffect(() => {
     if (!aberto) return;
     const fora = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setAberto(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setAberto(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setAberto(false); } };
     document.addEventListener('mousedown', fora); document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('mousedown', fora); document.removeEventListener('keydown', esc); };
   }, [aberto]);
@@ -2164,7 +2164,7 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
               ? <span className="id-situ id-situ--ok"><span className="id-ponto" />NF-e emitida</span>
               : <span className="id-situ id-situ--aviso"><span className="id-ponto" />NF-e pendente</span>}
             <button onClick={excluir} style={{ ...btnSec, color: G.red, borderColor: 'color-mix(in srgb, var(--id-risco) 50%, transparent)', padding: '6px 12px' }}><Ico d={I.trash} size={14} /> Excluir</button>
-            <button onClick={onClose} title="Fechar detalhe" style={{ ...btnSec, padding: '6px 12px' }}><Ico d={I.x} size={15} /> Fechar</button>
+            <button data-atalho="fechar" onClick={onClose} title="Fechar detalhe" style={{ ...btnSec, padding: '6px 12px' }}><Ico d={I.x} size={15} /> Fechar</button>
           </div>
         </div>
 

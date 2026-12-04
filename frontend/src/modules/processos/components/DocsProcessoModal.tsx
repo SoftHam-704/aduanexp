@@ -55,7 +55,7 @@ export function DocsProcessoModal({ processoId, tipo, onClose }: { processoId: s
           )}
           <button onClick={imprimir} disabled={!d} title={paisagem ? 'Folha deitada. Para PDF, escolha "Salvar como PDF" na impressão.' : undefined}
             style={{ ...btn, background: '#3DD797', color: '#04231b' }}>Imprimir</button>
-          <button onClick={onClose} style={{ ...btn, background: 'transparent', color: '#fff', border: '1px solid rgba(255,255,255,.3)' }}>Fechar</button>
+          <button data-atalho="fechar" onClick={onClose} style={{ ...btn, background: 'transparent', color: '#fff', border: '1px solid rgba(255,255,255,.3)' }}>Fechar</button>
         </div>
       </div>
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto', background: '#555', borderRadius: 8, padding: 16, display: 'flex', justifyContent: 'center', alignItems: 'flex-start' }}>

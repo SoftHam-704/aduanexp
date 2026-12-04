@@ -94,7 +94,7 @@ export function DevolucaoPage() {
             <h1 style={{ margin: '2px 0 0', fontSize: 32, fontWeight: 600, lineHeight: 1.05, letterSpacing: '-.02em', color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Devolução de Compra</h1>
             <p style={{ margin: '5px 0 0', fontSize: 13, color: 'rgba(255,255,255,.75)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>NF-e ao fornecedor · espelha os impostos da nota de origem</p>
           </div>
-          <button onClick={() => setEditando({})} style={{ ...btnPri, flex: 'none', height: 40, background: G.mustard, color: '#1E2D3D', boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Nova Devolução</button>
+          <button data-atalho="novo" onClick={() => setEditando({})} style={{ ...btnPri, flex: 'none', height: 40, background: G.mustard, color: '#1E2D3D', boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Nova Devolução</button>
         </div>
       </div>
 
@@ -332,13 +332,13 @@ function Editor({ id, onClose, onSaved, onDanfe }: { id?: string; onClose: () =>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 9, flex: 'none' }}>
-          <button onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.22)' }}>
+          <button data-atalho="fechar" onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.22)' }}>
             <Ico d={I.x} size={15} /> Fechar
           </button>
           <button onClick={conferir} disabled={!podeSalvar || sv} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.35)', opacity: podeSalvar ? 1 : .45 }}>
             <Ico d={I.olho} size={15} /> Conferir DANFE
           </button>
-          <button onClick={salvarESair} disabled={!podeSalvar || sv} style={{ ...btnSec, background: 'rgba(255,255,255,.10)', color: '#fff', borderColor: 'rgba(255,255,255,.3)', opacity: podeSalvar ? 1 : .45 }}>
+          <button data-atalho="salvar" onClick={salvarESair} disabled={!podeSalvar || sv} style={{ ...btnSec, background: 'rgba(255,255,255,.10)', color: '#fff', borderColor: 'rgba(255,255,255,.3)', opacity: podeSalvar ? 1 : .45 }}>
             <Ico d={I.save} size={15} /> {sv ? 'Salvando…' : 'Salvar rascunho'}
           </button>
           <button onClick={emitir} disabled={!podeSalvar || emitindo || emitRes?.emitida}

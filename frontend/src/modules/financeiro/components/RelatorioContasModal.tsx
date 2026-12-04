@@ -100,7 +100,7 @@ export function RelatorioContasModal({ onClose }: { onClose: () => void }) {
           <button onClick={() => folha.current && exportarPdf(folha.current, `contas-${modo}-${de}-a-${ate}.pdf`)} disabled={!dados}
             style={{ ...btn, background: '#fff', color: ID.tinta }}>Exportar PDF</button>
           <button onClick={imprimir} disabled={!dados} style={{ ...btn, background: 'transparent', border: '1px solid var(--id-contorno)', color: '#fff' }}>Imprimir</button>
-          <button onClick={onClose} style={{ ...btn, background: 'transparent', border: '1px solid rgba(255,255,255,.3)', color: '#fff', fontWeight: 400 }}>Fechar</button>
+          <button data-atalho="fechar" onClick={onClose} style={{ ...btn, background: 'transparent', border: '1px solid rgba(255,255,255,.3)', color: '#fff', fontWeight: 400 }}>Fechar</button>
         </div>
       </div>
 

@@ -138,7 +138,7 @@ export function DanfeDevolucaoModal({ id, onClose }: { id: string; onClose: () =
             style={{ ...btn, background: '#FFD200', color: '#1E2D3D', opacity: pronto ? 1 : .5 }}>Exportar PDF</button>
           <button onClick={imprimir} disabled={!pronto}
             style={{ ...btn, background: '#3DD797', color: '#04231b', opacity: pronto ? 1 : .5 }}>Imprimir</button>
-          <button onClick={onClose} style={{ ...btn, background: 'transparent', border: '1px solid rgba(255,255,255,.3)', color: '#fff', fontWeight: 400 }}>Fechar</button>
+          <button data-atalho="fechar" onClick={onClose} style={{ ...btn, background: 'transparent', border: '1px solid rgba(255,255,255,.3)', color: '#fff', fontWeight: 400 }}>Fechar</button>
         </div>
       </div>
 

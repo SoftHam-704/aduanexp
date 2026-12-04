@@ -92,7 +92,7 @@ export function ChaveamentoPage() {
             <h1 style={{ margin: '2px 0 0', fontSize: 32, fontWeight: 600, lineHeight: 1.05, letterSpacing: '-.02em', color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Chaveamento de Notas</h1>
             <p style={{ margin: '5px 0 0', fontSize: 13, color: 'rgba(255,255,255,.75)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Prova de fim específico · amarra item da NF-e de exportação ao item da nota de compra</p>
           </div>
-          <button onClick={novo} style={{ ...btnPri, flex: 'none', height: 40, background: G.mustard, color: '#1E2D3D', boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Novo Chaveamento</button>
+          <button data-atalho="novo" onClick={novo} style={{ ...btnPri, flex: 'none', height: 40, background: G.mustard, color: '#1E2D3D', boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Novo Chaveamento</button>
         </div>
       </div>
       <div style={{ margin: '16px 0 0', padding: '0 28px 24px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex' }}>
@@ -169,9 +169,9 @@ function ChaveamentoForm({ editing, onClose, onSaved }: { editing: any; onClose:
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.25)' }}><Ico d={I.x} size={14} /> Cancelar</button>
+          <button data-atalho="fechar" onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.25)' }}><Ico d={I.x} size={14} /> Cancelar</button>
           {!isNew && <button onClick={() => baixarXlsx(editing.id, editing.numero)} style={{ ...btnPri, background: G.mustard, color: '#1E2D3D' }}><Ico d={I.down} size={14} color="#1E2D3D" /> Baixar planilha</button>}
-          {isNew && <button onClick={salvar} disabled={saving} style={{ ...btnPri, background: G.mustard, color: '#1E2D3D', opacity: saving ? .6 : 1 }}>{saving ? 'Salvando…' : 'Salvar'}</button>}
+          {isNew && <button data-atalho="salvar" onClick={salvar} disabled={saving} style={{ ...btnPri, background: G.mustard, color: '#1E2D3D', opacity: saving ? .6 : 1 }}>{saving ? 'Salvando…' : 'Salvar'}</button>}
         </div>
       </div>
 

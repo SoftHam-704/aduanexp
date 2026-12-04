@@ -48,7 +48,7 @@ function VerModal({ id, onClose }: { id: number; onClose: () => void }) {
       <div style={{ background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 14, padding: 24, width: 760, maxWidth: '100%', margin: 'auto', boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
           <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: G.text }}>NF-e {d?.numero} · {d?.emitente_nome || d?.fornecedor_nome}</h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted }}><Ico d={I.x} size={18} /></button>
+          <button data-atalho="fechar" onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted }}><Ico d={I.x} size={18} /></button>
         </div>
         {!d ? <div style={{ color: G.muted, padding: 20 }}>Carregando…</div> : (
           <>
@@ -207,7 +207,7 @@ export function ComprasPage() {
         <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 18 }}>
           <div style={{ display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
             <input ref={fileRef} type="file" accept=".xml,text/xml,application/xml" style={{ display: 'none' }} onChange={(e) => onFile(e.target.files?.[0])} />
-            <button onClick={() => fileRef.current?.click()} disabled={importing} style={{ ...btnPri, display: 'flex', alignItems: 'center', gap: 8, opacity: importing ? 0.6 : 1 }}><Ico d={I.upload} size={16} color="#04231b" /> {importing ? 'Importando…' : 'Importar XML'}</button>
+            <button data-atalho="novo" onClick={() => fileRef.current?.click()} disabled={importing} style={{ ...btnPri, display: 'flex', alignItems: 'center', gap: 8, opacity: importing ? 0.6 : 1 }}><Ico d={I.upload} size={16} color="#04231b" /> {importing ? 'Importando…' : 'Importar XML'}</button>
             <div><div style={lbl}>% acréscimo (margem)</div><input type="number" step="0.01" min="0" value={pctAcr} onChange={(e) => setPctAcr(e.target.value)} style={{ ...inp, width: 110 }} title="Vem de Configurações › Dados gerais. Aplicado sobre o custo → valor de venda dos itens" /></div>
             {/* Vazio = usa o frete/IPI que vier no XML. Preenchido = manda o valor real (o caso
                 do caminhão que quebrou no trajeto, despesa que não está em nota nenhuma). */}
@@ -235,7 +235,7 @@ export function ComprasPage() {
         <div style={{ position: 'relative', flex: '1 1 280px', maxWidth: 420 }}>
           <div style={lbl}>Buscar</div>
           <span style={{ position: 'absolute', left: 10, top: 30, color: G.muted, display: 'flex' }}><Ico d={I.search} size={14} /></span>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nº, chave, fornecedor ou produto…" style={{ ...inp, width: '100%', boxSizing: 'border-box', paddingLeft: 32 }} />
+          <input data-atalho="busca" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nº, chave, fornecedor ou produto…" style={{ ...inp, width: '100%', boxSizing: 'border-box', paddingLeft: 32 }} />
         </div>
         <div><div style={lbl}>De</div><input type="date" value={dataDe} onChange={(e) => setDataDe(e.target.value)} style={inp} /></div>
         <div><div style={lbl}>Até</div><input type="date" value={dataAte} onChange={(e) => setDataAte(e.target.value)} style={inp} /></div>

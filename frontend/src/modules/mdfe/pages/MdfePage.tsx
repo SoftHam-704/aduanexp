@@ -180,7 +180,7 @@ export function MdfePage() {
           <div style={{ display: 'flex', gap: 10, flex: 'none' }}>
             <button onClick={() => setImportar(true)} title="Aprende a frota (veículos, reboques, proprietários, motoristas) com os XMLs de MDF-e já autorizados em outro sistema"
               style={{ ...btnSec, height: 40, color: '#fff', borderColor: 'rgba(255,255,255,.3)' }}><Ico d={I.filePlus} size={15} color="#fff" /> Importar XMLs</button>
-            <button onClick={novo} style={{ ...btnPri, flex: 'none', height: 40, background: G.mustard, color: '#1E2D3D', boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Novo MDF-e</button>
+            <button data-atalho="novo" onClick={novo} style={{ ...btnPri, flex: 'none', height: 40, background: G.mustard, color: '#1E2D3D', boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Novo MDF-e</button>
           </div>
         </div>
       </div>
@@ -358,7 +358,7 @@ function HistoricoModal({ mdfe, onClose }: { mdfe: any; onClose: () => void }) {
             );
           })}
         </div>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}><button onClick={onClose} style={btnSec}>Fechar</button></div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}><button data-atalho="fechar" onClick={onClose} style={btnSec}>Fechar</button></div>
       </div>
     </div>
   );
@@ -478,7 +478,7 @@ function ImportarXmlModal({ onClose }: { onClose: () => void }) {
           </div>
         )}
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 16 }}>
-          <button onClick={onClose} disabled={busy === 'gravando'} style={btnSec}>{feito ? 'Fechar' : 'Cancelar'}</button>
+          <button data-atalho="fechar" onClick={onClose} disabled={busy === 'gravando'} style={btnSec}>{feito ? 'Fechar' : 'Cancelar'}</button>
           {plano && !feito && temOQueGravar && (
             <button onClick={() => chamar(true)} disabled={!!busy} style={{ ...btnPri, opacity: busy ? .6 : 1 }}>
               {busy === 'gravando' ? 'Gravando…' : `Confirmar e gravar (${nCriar + nCompletar} veículo(s), ${nMot} motorista(s))`}
@@ -568,7 +568,7 @@ function EncerrarLoteModal({ mdfes, onClose }: { mdfes: any[]; onClose: (houveEn
           })}
         </div>
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 16 }}>
-          <button onClick={() => onClose(enviou)} disabled={rodando} style={btnSec}>{enviou ? 'Fechar' : 'Cancelar'}</button>
+          <button data-atalho="fechar" onClick={() => onClose(enviou)} disabled={rodando} style={btnSec}>{enviou ? 'Fechar' : 'Cancelar'}</button>
           {pendentes.length > 0 && (
             <button onClick={concluir} disabled={rodando || !prontos} style={{ ...btnPri, opacity: rodando || !prontos ? .5 : 1 }}>
               <Ico d={I.flag} size={14} color="#04231b" /> {rodando ? 'Encerrando…' : `Concluir ${pendentes.length} viagem(ns)`}
@@ -599,7 +599,7 @@ function EncerrarModal({ mdfe, onClose, onConfirm }: { mdfe: any; onClose: () =>
           <LocalEncerramento mdfe={mdfe} valor={local} onChange={setLocal} />
         </div>
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 18 }}>
-          <button onClick={onClose} style={btnSec}>Cancelar</button>
+          <button data-atalho="fechar" onClick={onClose} style={btnSec}>Cancelar</button>
           <button onClick={() => id && onConfirm(Number(id))} disabled={!id} style={{ ...btnPri, opacity: id ? 1 : .5 }}>
             <Ico d={I.flag} size={14} color="#04231b" /> Concluir viagem
           </button>
@@ -641,7 +641,7 @@ function EmailMdfeModal({ mdfe, mdfes, onClose }: { mdfe?: any; mdfes?: any[]; o
           <div><span style={lbl}>Mensagem (opcional)</span><textarea value={msg} onChange={(e) => setMsg(e.target.value)} rows={3} placeholder="Segue em anexo o MDF-e…" style={{ ...inp, resize: 'vertical' }} /></div>
         </div>
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 18 }}>
-          <button onClick={onClose} style={btnSec}>Cancelar</button>
+          <button data-atalho="fechar" onClick={onClose} style={btnSec}>Cancelar</button>
           <button onClick={enviar} disabled={busy} style={{ ...btnPri, opacity: busy ? .6 : 1 }}>{busy ? 'Enviando…' : 'Enviar e-mail'}</button>
         </div>
       </div>
@@ -744,7 +744,7 @@ function EventoModal({ tipo, mdfe, onClose, onFeito }: {
 
         {erro && <div style={{ marginTop: 12, padding: '8px 10px', borderRadius: 8, fontSize: 12, background: 'rgba(242,96,107,.12)', color: G.red, border: '1px solid rgba(242,96,107,.3)' }}>{erro}</div>}
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 18 }}>
-          <button onClick={onClose} disabled={busy} style={btnSec}>Cancelar</button>
+          <button data-atalho="fechar" onClick={onClose} disabled={busy} style={btnSec}>Cancelar</button>
           <button onClick={confirmar} disabled={!pronto || busy} style={{ ...btnPri, opacity: pronto && !busy ? 1 : .5 }}>
             {busy ? 'Enviando…' : tipo === 'veiculo' ? 'Encerrar e abrir rascunho' : 'Enviar à SEFAZ'}
           </button>
@@ -1235,7 +1235,7 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
             </h1>
           </div>
         </div>
-        <button onClick={fechar} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.25)' }}>Fechar</button>
+        <button data-atalho="fechar" onClick={fechar} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.25)' }}>Fechar</button>
       </div>
 
       {err && stage === 'edit' && <div style={{ flex: 'none', margin: '12px 28px 0', background: 'rgba(242,96,107,.14)', color: G.red, padding: '9px 13px', borderRadius: 8, fontSize: 12.5 }}>{err}</div>}

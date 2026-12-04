@@ -96,7 +96,7 @@ export function ProformaPage() {
             <h1 style={{ margin: '2px 0 0', fontSize: 32, fontWeight: 600, lineHeight: 1.05, letterSpacing: '-.02em', color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Factura Proforma</h1>
             <p style={{ margin: '5px 0 0', fontSize: 13, color: 'rgba(255,255,255,.75)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Proposta comercial avulsa · não gera NF-e nem movimenta estoque</p>
           </div>
-          <button onClick={novo} style={{ ...btnPri, flex: 'none', height: 40, background: G.mustard, color: '#1E2D3D', boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Nova Proforma</button>
+          <button data-atalho="novo" onClick={novo} style={{ ...btnPri, flex: 'none', height: 40, background: G.mustard, color: '#1E2D3D', boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Nova Proforma</button>
         </div>
       </div>
 
@@ -279,8 +279,8 @@ function ProformaForm({ editing, onClose, onSaved }: { editing: any; onClose: ()
             {editing._novo ? 'Nova Factura Proforma' : `Proforma ${f.referencia}`}
           </h1>
           <div style={{ display: 'flex', gap: 10 }}>
-            <button onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.25)' }}>Cancelar</button>
-            <button onClick={salvar} disabled={sv} style={btnPri}><Ico d={I.check} size={15} color="#04231b" /> {sv ? 'Salvando…' : 'Salvar'}</button>
+            <button data-atalho="fechar" onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.25)' }}>Cancelar</button>
+            <button data-atalho="salvar" onClick={salvar} disabled={sv} style={btnPri}><Ico d={I.check} size={15} color="#04231b" /> {sv ? 'Salvando…' : 'Salvar'}</button>
           </div>
         </div>
       </div>
@@ -476,7 +476,7 @@ function ProformaPrint({ id, onClose }: { id: string; onClose: () => void }) {
         <span style={{ fontSize: 13, fontWeight: 700 }}>Factura Proforma{d ? ` · ${d.referencia}` : ''}</span>
         <div style={{ display: 'flex', gap: 10 }}>
           <button onClick={imprimir} disabled={!d} style={btnPri}><Ico d={I.printer} size={14} color="#04231b" /> Imprimir</button>
-          <button onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.3)' }}><Ico d={I.x} size={15} /> Fechar</button>
+          <button data-atalho="fechar" onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.3)' }}><Ico d={I.x} size={15} /> Fechar</button>
         </div>
       </div>
       <div style={{ flex: 1, overflow: 'auto', background: '#666', padding: 16 }}>

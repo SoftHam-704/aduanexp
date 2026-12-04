@@ -86,7 +86,7 @@ export function SelectBusca({
       // formulário junto e cria o registro com a seleção que o usuário ainda ia conferir.
       e.preventDefault();
       if (filtradas[idx]) escolher(filtradas[idx]);
-    } else if (e.key === 'Escape') { setAberto(false); setBusca(''); }
+    } else if (e.key === 'Escape') { if (aberto) e.preventDefault(); setAberto(false); setBusca(''); }
   }
 
   return (

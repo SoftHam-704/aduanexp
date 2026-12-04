@@ -94,7 +94,7 @@ export function FaturaPage() {
             <h1 style={{ margin: '2px 0 0', fontSize: 32, fontWeight: 600, lineHeight: 1.05, letterSpacing: '-.02em', color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Faturas Agregadas</h1>
             <p style={{ margin: '5px 0 0', fontSize: 13, color: 'rgba(255,255,255,.75)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Fatura comercial consolidando vários processos</p>
           </div>
-          <button onClick={novo} style={{ ...btnPri, flex: 'none', height: 40, background: G.mustard, color: '#1E2D3D', boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Nova Fatura</button>
+          <button data-atalho="novo" onClick={novo} style={{ ...btnPri, flex: 'none', height: 40, background: G.mustard, color: '#1E2D3D', boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Nova Fatura</button>
         </div>
       </div>
       <div style={{ margin: '16px 0 0', padding: '0 28px 24px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex' }}>
@@ -156,7 +156,7 @@ function FaturaPrintModal({ id, onClose }: { id: string; onClose: () => void }) 
             disabled={!d} title="Gera o arquivo PDF — formato adotado para envio à aduana paraguaia"
             style={{ ...btnPri, background: G.mustard, color: '#1E2D3D' }}><Ico d={I.baixar} size={14} color="#1E2D3D" /> Exportar PDF</button>
           <button onClick={imprimir} disabled={!d} style={{ ...btnPri }}><Ico d={I.printer} size={14} color="#04231b" /> Imprimir</button>
-          <button onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.3)' }}><Ico d={I.x} size={15} /> Fechar</button>
+          <button data-atalho="fechar" onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.3)' }}><Ico d={I.x} size={15} /> Fechar</button>
         </div>
       </div>
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto', background: '#555', borderRadius: 8, padding: 16, display: 'flex', justifyContent: 'center', alignItems: 'flex-start' }}>
@@ -285,7 +285,7 @@ function PackListModal({ id, idioma, onClose }: { id: string; idioma: 'pt' | 'en
             disabled={!d} title="Gera o arquivo PDF — formato adotado para envio à aduana paraguaia"
             style={{ ...btnPri, background: G.mustard, color: '#1E2D3D' }}><Ico d={I.baixar} size={14} color="#1E2D3D" /> Exportar PDF</button>
           <button onClick={imprimir} disabled={!d} style={{ ...btnPri }}><Ico d={I.printer} size={14} color="#04231b" /> Imprimir</button>
-          <button onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.3)' }}><Ico d={I.x} size={15} /> Fechar</button>
+          <button data-atalho="fechar" onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.3)' }}><Ico d={I.x} size={15} /> Fechar</button>
         </div>
       </div>
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto', background: '#555', borderRadius: 8, padding: 16, display: 'flex', justifyContent: 'center', alignItems: 'flex-start' }}>
@@ -404,8 +404,8 @@ function FaturaForm({ editing, clientes, onClose, onSaved }: { editing: any; cli
           <h1 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: '#fff' }}>{isNew ? 'Nova Fatura' : `Fatura ${f.numero}`} <span style={{ fontSize: 12, color: 'rgba(255,255,255,.5)', fontWeight: 400 }}>· {sel.size} processo(s) · {fmtBRL(totalSel)}</span></h1>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
-          <button onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.25)' }}>Cancelar</button>
-          <button onClick={salvar} disabled={saving} style={{ ...btnPri, background: G.mustard, color: '#1E2D3D', opacity: saving ? .6 : 1 }}>{saving ? 'Salvando…' : 'Salvar Fatura'}</button>
+          <button data-atalho="fechar" onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.25)' }}>Cancelar</button>
+          <button data-atalho="salvar" onClick={salvar} disabled={saving} style={{ ...btnPri, background: G.mustard, color: '#1E2D3D', opacity: saving ? .6 : 1 }}>{saving ? 'Salvando…' : 'Salvar Fatura'}</button>
         </div>
       </div>
       {err && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '8px 32px', fontSize: 13, flex: 'none' }}>⚠ {err}</div>}

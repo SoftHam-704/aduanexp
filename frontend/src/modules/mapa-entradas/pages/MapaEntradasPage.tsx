@@ -269,7 +269,7 @@ export function MapaEntradasPage() {
             <select value={limiteDias} onChange={(e) => setLimiteDias(Number(e.target.value))} style={{ ...inp, width: 92, height: 30 }}>
               {LIMITES_DIAS.map((d) => <option key={d} value={d}>{d} dias</option>)}
             </select>
-            <input value={termo} onChange={(e) => setTermo(e.target.value)} placeholder="NF, chave, fornecedor ou NF-e de saída" style={{ ...inp, marginLeft: 'auto', width: 280 }} />
+            <input data-atalho="busca" value={termo} onChange={(e) => setTermo(e.target.value)} placeholder="NF, chave, fornecedor ou NF-e de saída" style={{ ...inp, marginLeft: 'auto', width: 280 }} />
             <button type="button" onClick={exportar} disabled={exportando || !linhas.length} title="Leva para o Excel o mapa do período (com o filtro de situação)"
               style={{ ...chip(false), opacity: exportando || !linhas.length ? .5 : 1 }}>{exportando ? 'Gerando…' : '⬇ Excel'}</button>
           </div>

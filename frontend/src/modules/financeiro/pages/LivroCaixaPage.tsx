@@ -39,7 +39,7 @@ function Modal({ title, onClose, children, width = 460 }: { title: string; onClo
       <div style={{ background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 14, padding: 24, width, maxWidth: '100%', margin: 'auto', boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
           <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: G.text }}>{title}</h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted }}><Ico d={I.x} size={18} /></button>
+          <button data-atalho="fechar" onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted }}><Ico d={I.x} size={18} /></button>
         </div>
         {children}
       </div>
@@ -66,7 +66,7 @@ function ContaModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
           <label style={lbl}>Saldo inicial<input type="number" step="0.01" value={f.saldo_inicial} onChange={(e) => setF({ ...f, saldo_inicial: e.target.value })} style={inp} /></label>
         </div>
         <label style={lbl}>Data do saldo inicial<input type="date" value={f.data_saldo_inicial} onChange={(e) => setF({ ...f, data_saldo_inicial: e.target.value })} style={inp} /></label>
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}><button type="button" onClick={onClose} style={btnSec}>Cancelar</button><button type="submit" disabled={sv} style={btnPri}>{sv ? 'Salvando…' : 'Salvar'}</button></div>
+        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}><button data-atalho="fechar" type="button" onClick={onClose} style={btnSec}>Cancelar</button><button data-atalho="salvar" type="submit" disabled={sv} style={btnPri}>{sv ? 'Salvando…' : 'Salvar'}</button></div>
       </form>
     </Modal>
   );
@@ -96,7 +96,7 @@ function LancModal({ contaId, planos, centros, onClose, onSaved }: { contaId: nu
           <label style={lbl}>Centro de custo<select value={f.id_centro_custo} onChange={(e) => setF({ ...f, id_centro_custo: e.target.value })} style={inp}><option value="">—</option>{centros.map((c) => <option key={c.id} value={c.id}>{c.descricao}</option>)}</select></label>
         </div>
         <label style={lbl}>Plano de contas<select value={f.id_plano_contas} onChange={(e) => setF({ ...f, id_plano_contas: e.target.value })} style={inp}><option value="">—</option>{planos.map((p) => <option key={p.id} value={p.id}>{p.codigo} — {p.descricao}</option>)}</select></label>
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}><button type="button" onClick={onClose} style={btnSec}>Cancelar</button><button type="submit" disabled={sv} style={btnPri}>{sv ? 'Salvando…' : 'Salvar'}</button></div>
+        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}><button data-atalho="fechar" type="button" onClick={onClose} style={btnSec}>Cancelar</button><button data-atalho="salvar" type="submit" disabled={sv} style={btnPri}>{sv ? 'Salvando…' : 'Salvar'}</button></div>
       </form>
     </Modal>
   );
@@ -122,7 +122,7 @@ function TransfModal({ contas, onClose, onSaved }: { contas: Conta[]; onClose: (
           <label style={lbl}>Data<input type="date" value={f.data} onChange={(e) => setF({ ...f, data: e.target.value })} style={inp} /></label>
         </div>
         <label style={lbl}>Histórico<input value={f.historico} onChange={(e) => setF({ ...f, historico: e.target.value })} style={inp} placeholder="Transferência entre contas" /></label>
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}><button type="button" onClick={onClose} style={btnSec}>Cancelar</button><button type="submit" disabled={sv} style={btnPri}>{sv ? 'Salvando…' : 'Transferir'}</button></div>
+        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}><button data-atalho="fechar" type="button" onClick={onClose} style={btnSec}>Cancelar</button><button type="submit" disabled={sv} style={btnPri}>{sv ? 'Salvando…' : 'Transferir'}</button></div>
       </form>
     </Modal>
   );
@@ -158,7 +158,7 @@ export function LivroCaixaPage() {
         desc="Contas, lançamentos e transferências — o saldo de cada conta, dia a dia."
         acoes={<>
           <button onClick={() => setM('transf')} className="id-btn id-btn--sec"><Ico d={I.swap} size={15} /> Transferência</button>
-          <button onClick={() => setM('conta')} className="id-btn id-btn--acao"><Ico d={I.plus} size={15} /> Nova Conta</button>
+          <button data-atalho="novo2" onClick={() => setM('conta')} className="id-btn id-btn--acao"><Ico d={I.plus} size={15} /> Nova Conta</button>
         </>}>
         {/* Contas em pílulas (como os filtros da DU-E): a marcada abre o extrato. Saldo negativo = ponto vermelho. */}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }} role="group" aria-label="Conta">
@@ -180,7 +180,7 @@ export function LivroCaixaPage() {
             <span className={`id-situ id-situ--neutra`} style={{ textTransform: 'capitalize' }}>{contaSel.conta_tipo}</span>
             <span style={lbl}>de</span><input type="date" value={de} onChange={(e) => setDe(e.target.value)} style={{ ...inp, marginTop: 0, width: 'auto' }} />
             <span style={lbl}>até</span><input type="date" value={ate} onChange={(e) => setAte(e.target.value)} style={{ ...inp, marginTop: 0, width: 'auto' }} />
-            <button onClick={() => setM('lanc')} className="id-btn id-btn--acao" style={{ marginLeft: 'auto' }}><Ico d={I.plus} size={14} /> Novo Lançamento</button>
+            <button data-atalho="novo" onClick={() => setM('lanc')} className="id-btn id-btn--acao" style={{ marginLeft: 'auto' }}><Ico d={I.plus} size={14} /> Novo Lançamento</button>
           </div>
 
           {extrato && (

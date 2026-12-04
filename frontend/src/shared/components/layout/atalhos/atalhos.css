@@ -1,0 +1,17 @@
+/* O atalho aparece no próprio botão, para ninguém precisar decorar. */
+[data-atalho="novo"]::after, [data-atalho="novo2"]::after, [data-atalho="salvar"]::after {
+  margin-left: 8px; font: 600 11px/1 var(--id-f-tecnica, ui-monospace, monospace); opacity: .65; white-space: nowrap;
+}
+[data-atalho="novo"]::after { content: "F2"; }
+[data-atalho="novo2"]::after { content: "Shift+F2"; }
+[data-atalho="salvar"]::after { content: "Ctrl+S"; }
+
+.atl { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0, 0, 0, .6); }
+.atl__caixa { width: 760px; max-width: 100%; max-height: 100%; overflow: auto; padding: 20px 22px; border-radius: 14px; border: 1px solid var(--id-borda); background: #0c1214; color: var(--id-texto); }
+.atl__cab { display: flex; align-items: center; justify-content: space-between; font-size: 16px; }
+.atl__x { height: 32px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--id-borda); background: transparent; color: inherit; cursor: pointer; font-size: 13px; }
+.atl__colunas { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0 28px; }
+.atl h3 { margin: 16px 0 8px; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--id-texto-3); }
+.atl__linha { display: grid; grid-template-columns: 108px 1fr; align-items: baseline; gap: 10px; padding: 4px 0; font-size: 13px; }
+.atl kbd { justify-self: start; padding: 2px 7px; border-radius: 5px; border: 1px solid var(--id-borda); font: 600 12px var(--id-f-tecnica, ui-monospace, monospace); }
+.atl p { margin: 16px 0 0; font-size: 12px; color: var(--id-texto-3); }

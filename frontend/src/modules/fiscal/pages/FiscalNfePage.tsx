@@ -112,7 +112,7 @@ function CancelarModal({ nfe, onClose, onDone }: { nfe: any; onClose: () => void
       <div style={{ background: G.panelSolid, border: `1px solid ${G.red}`, borderRadius: 14, padding: 24, width: 560, maxWidth: '100%', boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
           <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: G.red }}>Cancelar NF-e {nfe.numero}</h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted }}><Ico d={I.x} size={18} /></button>
+          <button data-atalho="fechar" onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted }}><Ico d={I.x} size={18} /></button>
         </div>
         <p style={{ fontSize: 12, color: G.muted, marginTop: 0 }}>
           Cancelar é <b style={{ color: G.red }}>irreversível</b> e só vale dentro do prazo legal (via de regra <b style={{ color: G.muted }}>24 horas</b> após a autorização).
@@ -147,7 +147,7 @@ function CancelarModal({ nfe, onClose, onDone }: { nfe: any; onClose: () => void
           <input value={conf} onChange={(e) => setConf(e.target.value)} style={{ ...inp, fontFamily: mono, width: 200 }} />
         </div>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 14 }}>
-          <button onClick={onClose} style={btnSec}>Fechar</button>
+          <button data-atalho="fechar" onClick={onClose} style={btnSec}>Fechar</button>
           <button onClick={enviar} disabled={busy || !okTxt || !okConf}
             style={{ ...btnSec, background: (okTxt && okConf) ? G.red : 'transparent', color: (okTxt && okConf) ? '#2a0508' : G.muted, border: 'none', fontWeight: 700, cursor: (okTxt && okConf) ? 'pointer' : 'not-allowed' }}>
             {busy ? 'Cancelando…' : 'Cancelar NF-e'}
@@ -206,7 +206,7 @@ function CCeModal({ nfe, onClose, onDone }: { nfe: any; onClose: () => void; onD
       <div style={{ background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 14, padding: 24, width: 560, maxWidth: '100%', boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
           <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: G.text }}>Carta de Correção · NF-e {nfe.numero}</h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted }}><Ico d={I.x} size={18} /></button>
+          <button data-atalho="fechar" onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted }}><Ico d={I.x} size={18} /></button>
         </div>
         <p style={{ fontSize: 12, color: G.muted, marginTop: 0 }}>A CC-e corrige dados que <b style={{ color: G.muted }}>não alteram valores, impostos nem o destinatário</b>. Para esses casos, é cancelamento/recusa.</p>
         {err && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 10 }}>{err}</div>}
@@ -231,7 +231,7 @@ function CCeModal({ nfe, onClose, onDone }: { nfe: any; onClose: () => void; onD
           </div>
         )}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 14 }}>
-          <button onClick={onClose} style={btnSec}>Fechar</button>
+          <button data-atalho="fechar" onClick={onClose} style={btnSec}>Fechar</button>
           <button onClick={enviar} disabled={busy} style={{ ...btnSec, background: G.green, color: '#04231b', border: 'none', fontWeight: 700 }}>{busy ? 'Enviando…' : 'Enviar CC-e'}</button>
         </div>
       </div>
@@ -340,7 +340,7 @@ export function FiscalNfePage() {
           <button onClick={() => { setDe(inicioMesAnterior); setAte(hojeISO); }} title="Voltar ao período padrão (mês anterior até hoje)"
             style={{ ...btnSec, padding: '8px 12px' }}>Período padrão</button>
           <div style={{ flex: 1, minWidth: 180 }}><div style={lbl}>Busca (nº, processo, destinatário, chave)</div>
-            <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && load()} placeholder="Digite e Enter…" style={{ ...inp, width: '100%', boxSizing: 'border-box' }} />
+            <input data-atalho="busca" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && load()} placeholder="Digite e Enter…" style={{ ...inp, width: '100%', boxSizing: 'border-box' }} />
           </div>
           <button onClick={load} style={btnSec}><Ico d={I.sync} size={15} /> Pesquisar</button>
         </div>
@@ -413,7 +413,7 @@ function EmailModal({ nfe, onClose }: { nfe: any; onClose: () => void }) {
       <div style={{ background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 14, padding: 24, width: 520, maxWidth: '100%', boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
           <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: G.text }}>Enviar NF-e {nfe.numero} por e-mail</h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted }}><Ico d={I.x} size={18} /></button>
+          <button data-atalho="fechar" onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted }}><Ico d={I.x} size={18} /></button>
         </div>
         <p style={{ fontSize: 12, color: G.muted, marginTop: 0 }}>Anexa a <b style={{ color: G.muted }}>DANFE (PDF)</b> e o <b style={{ color: G.muted }}>XML</b>. Usa o SMTP de Configurações → E-mail.</p>
         {err && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 10 }}>{err}</div>}
@@ -423,7 +423,7 @@ function EmailModal({ nfe, onClose }: { nfe: any; onClose: () => void }) {
         <label style={{ ...lbl, display: 'block', marginBottom: 4 }}>Mensagem (opcional)</label>
         <textarea value={msg} onChange={(e) => setMsg(e.target.value)} rows={4} placeholder="Segue em anexo a NF-e de exportação…" style={{ ...inp, width: '100%', boxSizing: 'border-box', resize: 'vertical', lineHeight: 1.5 }} />
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 14 }}>
-          <button onClick={onClose} style={btnSec}>Cancelar</button>
+          <button data-atalho="fechar" onClick={onClose} style={btnSec}>Cancelar</button>
           <button onClick={enviar} disabled={busy} style={{ ...btnSec, background: G.green, color: '#04231b', border: 'none', fontWeight: 700 }}>{busy ? 'Enviando…' : 'Enviar e-mail'}</button>
         </div>
       </div>

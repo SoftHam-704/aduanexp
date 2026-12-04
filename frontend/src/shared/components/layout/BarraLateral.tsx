@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '@/shared/stores/useAuthStore';
 import { useAbasStore } from '@/shared/stores/useAbasStore';
 import { useIris } from '../iris/useIris';
+import { atalhoDaRota } from './atalhos/mapa';
 import { Sidebar, type SidebarSection } from './sidebar/Sidebar';
 import '@/shared/styles/identidade.css';
 
@@ -137,6 +138,7 @@ export function BarraLateral() {
       items: g.items.map((it) => ({
         id: it.to,
         label: it.label,
+        atalho: atalhoDaRota(it.to),
         onSelect: () => navigate(it.to),
         ativo: pathname === it.to || pathname.startsWith(it.to + '/'),
       })),

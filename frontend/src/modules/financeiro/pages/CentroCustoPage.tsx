@@ -70,7 +70,7 @@ function CentroModal({ initial, onClose, onSaved }: { initial: Partial<Centro> |
       <div style={{ background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 14, padding: 26, width: 480, maxWidth: '100%', margin: 'auto', boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
           <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: G.text }}>{editando ? 'Editar Centro de Custo' : 'Novo Centro de Custo'}</h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted }}><Ico d={I.x} size={18} /></button>
+          <button data-atalho="fechar" onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted }}><Ico d={I.x} size={18} /></button>
         </div>
         <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
           {error && <div style={{ background: tintaDe(G.red, 14), color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13 }}>{error}</div>}
@@ -87,8 +87,8 @@ function CentroModal({ initial, onClose, onSaved }: { initial: Partial<Centro> |
             </label>
           )}
           <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 4 }}>
-            <button type="button" onClick={onClose} style={btnSecondary}>Cancelar</button>
-            <button type="submit" disabled={saving} style={{ ...btnPrimary, opacity: saving ? 0.6 : 1 }}>{saving ? 'Salvando…' : 'Salvar'}</button>
+            <button data-atalho="fechar" type="button" onClick={onClose} style={btnSecondary}>Cancelar</button>
+            <button data-atalho="salvar" type="submit" disabled={saving} style={{ ...btnPrimary, opacity: saving ? 0.6 : 1 }}>{saving ? 'Salvando…' : 'Salvar'}</button>
           </div>
         </form>
       </div>
@@ -138,7 +138,7 @@ export function CentroCustoPage() {
         desc="Por indústria, operação ou área — é por ele que se separa quanto custou cada frente."
         acoes={<>
           <button onClick={() => setAjuda(true)} title="Ajuda" className="id-btn id-btn--sec" style={{ width: 36, padding: 0, justifyContent: 'center' }}><Ico d={I.help} size={17} /></button>
-          <button onClick={() => setModal({ open: true, item: null })} className="id-btn id-btn--acao"><Ico d={I.plus} size={15} /> Novo Centro</button>
+          <button data-atalho="novo" onClick={() => setModal({ open: true, item: null })} className="id-btn id-btn--acao"><Ico d={I.plus} size={15} /> Novo Centro</button>
         </>} />
 
       <div style={{ padding: '14px 32px 20px', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -149,7 +149,7 @@ export function CentroCustoPage() {
         ]} />
 
         <div className="id-cartao" style={{ padding: '12px 16px', flex: 'none' }}>
-          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por código ou descrição…"
+          <input data-atalho="busca" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por código ou descrição…"
             style={{ ...inputStyle, marginTop: 0 }} />
         </div>
 
@@ -185,7 +185,7 @@ export function CentroCustoPage() {
                 <span style={{ width: 38, height: 38, borderRadius: 11, background: G.navy, display: 'grid', placeItems: 'center' }}><Ico d={I.help} size={19} color="#fff" /></span>
                 <div><h2 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: G.text }}>Centro de Custo × Plano de Contas</h2><p style={{ margin: 0, fontSize: 11, color: G.muted }}>Guia rápido</p></div>
               </div>
-              <button onClick={() => setAjuda(false)} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: G.muted, padding: 4 }}><Ico d={I.x} size={18} /></button>
+              <button data-atalho="fechar" onClick={() => setAjuda(false)} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: G.muted, padding: 4 }}><Ico d={I.x} size={18} /></button>
             </div>
             <div style={{ padding: '18px 22px', display: 'flex', flexDirection: 'column', gap: 12 }}>
               {[

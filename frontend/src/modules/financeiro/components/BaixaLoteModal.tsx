@@ -104,7 +104,7 @@ export function BaixaLoteModal({ onClose, onFeito }: { onClose: () => void; onFe
             <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#fff' }}>Baixa em lote</h2>
             <p style={{ margin: 0, fontSize: 11.5, color: 'rgba(255,255,255,.55)' }}>Marque as parcelas pagas e quite todas de uma vez</p>
           </div>
-          <button onClick={onClose} style={{ ...btn, background: 'transparent', border: '1px solid rgba(255,255,255,.3)', color: '#fff', fontWeight: 400 }}>Fechar</button>
+          <button data-atalho="fechar" onClick={onClose} style={{ ...btn, background: 'transparent', border: '1px solid rgba(255,255,255,.3)', color: '#fff', fontWeight: 400 }}>Fechar</button>
         </div>
 
         <div style={{ padding: '12px 20px', borderBottom: `1px solid ${G.border}`, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
