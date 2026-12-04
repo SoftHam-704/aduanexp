@@ -1,3 +1,4 @@
+import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 import { Fragment, useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { SeloSituacao, situacao, ETAPAS_CAMINHO, Ambiente } from './dueVisual';
@@ -167,9 +168,10 @@ export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) 
       if (!manterItens) setLpcos((dd.lpcos || []).map((l: any) => ({ ncm: String(l.ncm).trim(), numero: String(l.numero) })));
       if (!manterItens) setItens((dd.itens || []).map((it: any) => ({ ...it, _enq: (it.enquadramentos || []).join(', '), _atr: JSON.stringify(it.atributos ?? []) })));
       setConfig(cfg);
-    }).catch(() => setD(null)).finally(() => setLoading(false));
+    }).catch(() => { if (!d) setD(null); }).finally(() => setLoading(false));   // falha numa recarga não apaga a tela
   }
   useEffect(() => { load(); }, [id]);
+  useRecarregarAoVoltar(() => load(true));   // voltou à aba: atualiza situação e eventos, mantendo o digitado
 
   const retif = d?.retificacao || {};
   const editavel = d && (['RASCUNHO', 'REJEITADA'].includes(d.status) || (retificando && retif.pode));

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import type { CrudModule, CrudField, CrudOption } from './CrudModule';
 import { FotoHero } from '@/shared/components/FotoHero';
+import { useAbaAtiva } from '@/shared/components/layout/abas/abaAtiva';
+import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 const mono = "'IBM Plex Mono',monospace";
 const C = {
@@ -59,24 +61,24 @@ export function CrudPage({ module }: { module: CrudModule }) {
   const sectioned = module.layout === 'sections';
   const secs = module.sections;
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (silencioso?: unknown) => {
+    if (silencioso !== true) setLoading(true);
     try { const { data } = await api.get(ep, { params: q ? { q } : {} }); setRows(data.data || []); }
     finally { setLoading(false); }
   }, [ep, q]);
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);
 
-  useEffect(() => {
-    (async () => {
-      const urls = [...new Set(module.fields.map((f) => f.optionsUrl).filter(Boolean) as string[])];
-      const out: Record<string, any[]> = {};
-      await Promise.all(urls.map(async (u) => {
-        try { const { data } = await api.get(u); out[u] = data.data || []; } catch { out[u] = []; }
-      }));
-      setAsyncRows(out);
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const loadOpcoes = async () => {
+    const urls = [...new Set(module.fields.map((f) => f.optionsUrl).filter(Boolean) as string[])];
+    const out: Record<string, any[]> = {};
+    await Promise.all(urls.map(async (u) => {
+      try { const { data } = await api.get(u); out[u] = data.data || []; } catch { out[u] = []; }
+    }));
+    setAsyncRows(out);
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { loadOpcoes(); }, []);
+  useRecarregarAoVoltar(() => { load(true).catch(() => {}); loadOpcoes(); });
 
   // opções de um select (estáticas, ou de optionsUrl com filtro optionsWhere)
   const optionsFor = (f: CrudField): CrudOption[] => {
@@ -91,12 +93,13 @@ export function CrudPage({ module }: { module: CrudModule }) {
   const isVisible = (f: CrudField) => !f.showWhen || f.showWhen.in.includes(form?.[f.showWhen.field]);
 
   // Esc fecha (intencional). Clique fora NÃO fecha (evita perder dados).
+  const abaAtiva = useAbaAtiva();   // Esc só vale na aba que está na frente
   useEffect(() => {
-    if (!form) return;
+    if (!form || !abaAtiva) return;
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape') setForm(null); };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
-  }, [form]);
+  }, [form, abaAtiva]);
 
   const openForm = (data: Record<string, any>) => { setErro(''); setActive(0); setPwShow({}); setConfirms({}); setForm(data); };
   const set = (name: string, value: any) => setForm((f) => ({ ...(f || {}), [name]: value }));

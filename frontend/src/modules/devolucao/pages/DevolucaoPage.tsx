@@ -3,6 +3,7 @@ import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
 import { FotoHero } from '@/shared/components/FotoHero';
 import { DanfeDevolucaoModal } from '../components/DanfeDevolucaoModal';
+import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
 // DEVOLUÇÃO DE COMPRA — saída não-exportação (finNFe=4).
@@ -52,11 +53,13 @@ export function DevolucaoPage() {
   const [danfeId, setDanfeId] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
 
-  function load() {
-    setLoading(true);
-    api.get('/devolucao').then((r) => setRows(r.data.data || [])).catch(() => setRows([])).finally(() => setLoading(false));
+  function load(silencioso?: unknown) {
+    const quieto = silencioso === true;
+    if (!quieto) setLoading(true);
+    api.get('/devolucao').then((r) => setRows(r.data.data || [])).catch(() => { if (!quieto) setRows([]); }).finally(() => setLoading(false));
   }
   useEffect(() => { load(); }, []);
+  useRecarregarAoVoltar(() => load(true));
 
   async function emitirDaLista(d: any) {
     if (!confirm(`Emitir a devolução para ${d.fornecedor_nome || 'o fornecedor'}?\n\nIsso transmite uma NF-e à SEFAZ — é fato fiscal.`)) return;

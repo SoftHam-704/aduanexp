@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
 import { FinHero, FinKpis, ID, tintaDe, pilAcao, pilSec } from '../components/FinVisual';
+import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 // 01/12/2026 — identidade da DU-E (`.id-raiz`): tokens no lugar das cores fixas; mostarda sai.
 const G = {
@@ -136,8 +137,10 @@ export function LivroCaixaPage() {
   const [m, setM] = useState<'' | 'conta' | 'lanc' | 'transf'>('');
 
   function loadContas() { api.get('/livro-caixa/contas').then((r) => { setContas(r.data.data || []); if (sel == null && r.data.data?.[0]) setSel(r.data.data[0].id); }).catch(() => {}); }
-  function loadExtrato() { if (sel == null) return; api.get('/livro-caixa/lancamentos', { params: { conta_id: sel, de, ate } }).then((r) => setExtrato(r.data.data)).catch(() => setExtrato(null)); }
-  useEffect(() => { loadContas(); api.get('/financeiro/plano-contas').then((r) => setPlanos(r.data.data || [])).catch(() => {}); api.get('/financeiro/centro-custo').then((r) => setCentros(r.data.data || [])).catch(() => {}); /* eslint-disable-next-line */ }, []);
+  function loadExtrato(silencioso?: unknown) { if (sel == null) return; api.get('/livro-caixa/lancamentos', { params: { conta_id: sel, de, ate } }).then((r) => setExtrato(r.data.data)).catch(() => { if (silencioso !== true) setExtrato(null); }); }
+  function loadRefs() { api.get('/financeiro/plano-contas').then((r) => setPlanos(r.data.data || [])).catch(() => {}); api.get('/financeiro/centro-custo').then((r) => setCentros(r.data.data || [])).catch(() => {}); }
+  useRecarregarAoVoltar(() => { loadContas(); loadExtrato(true); loadRefs(); });
+  useEffect(() => { loadContas(); loadRefs(); /* eslint-disable-next-line */ }, []);
   useEffect(() => { loadExtrato(); /* eslint-disable-next-line */ }, [sel, de, ate]);
 
   async function delLanc(id: number, origem: string) {

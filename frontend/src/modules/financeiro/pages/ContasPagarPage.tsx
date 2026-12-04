@@ -4,6 +4,7 @@ import { DataGrid } from '@/shared/components/DataGrid';
 import { RelatorioContasModal } from '../components/RelatorioContasModal';
 import { BaixaLoteModal } from '../components/BaixaLoteModal';
 import { FinHero, FinKpis, ID, tintaDe, pilAcao, pilSec } from '../components/FinVisual';
+import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 // 01/12/2026 — identidade da DU-E (`.id-raiz`): tokens no lugar das cores fixas; mostarda sai.
 const G = {
@@ -306,8 +307,8 @@ export function ContasPagarPage() {
     return () => clearTimeout(t);
   }, [busca]);
 
-  function load() {
-    setLoading(true);
+  function load(silencioso?: unknown) {
+    if (silencioso !== true) setLoading(true);
     const params: any = {};
     if (fStatus) params.status = fStatus;
     if (di) params.dataInicio = di;
@@ -324,10 +325,12 @@ export function ContasPagarPage() {
       setEditar(c);
     } catch { alert('Não foi possível abrir a conta para edição.'); }
   }
-  useEffect(() => {
+  function loadRefs() {
     api.get('/financeiro/plano-contas').then((r) => setPlanos((r.data.data || []).filter((p: Opt) => p.tipo === 'D'))).catch(() => {});
     api.get('/financeiro/centro-custo').then((r) => setCentros(r.data.data || [])).catch(() => {});
-  }, []);
+  }
+  useEffect(() => { loadRefs(); }, []);
+  useRecarregarAoVoltar(() => { load(true); loadRefs(); });
 
   // 22/10/2026: a coluna de ações tinha 96px e, depois que entrou o botão "Baixar", a lixeira
   // ficou cortada — o financeiro achou que não existia exclusão. Largura corrigida no grid.

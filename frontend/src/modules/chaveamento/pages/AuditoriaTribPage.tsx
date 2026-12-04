@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
+import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 // AUDITORIA DE QUANTIDADE TRIBUTÁVEL — 08/09/2026.
 // Origem: a Cosmos teve NF-es com qTrib divergente do padrão (a Colorado não faz isso). A
@@ -37,11 +38,13 @@ export function AuditoriaTribPage() {
   const [loading, setLoading] = useState(true);
   const [aberto, setAberto] = useState<Set<string>>(new Set());
 
-  function load() {
-    setLoading(true);
-    api.get('/processos/auditoria/trib-ajustada').then((r) => setRows(r.data.data || [])).catch(() => setRows([])).finally(() => setLoading(false));
+  function load(silencioso?: unknown) {
+    const quieto = silencioso === true;
+    if (!quieto) setLoading(true);
+    api.get('/processos/auditoria/trib-ajustada').then((r) => setRows(r.data.data || [])).catch(() => { if (!quieto) setRows([]); }).finally(() => setLoading(false));
   }
   useEffect(() => { load(); }, []);
+  useRecarregarAoVoltar(() => load(true));
 
   const toggle = (id: string) => setAberto((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const alertas = rows.filter((r) => r.alerta_diverge_do_transmitido).length;

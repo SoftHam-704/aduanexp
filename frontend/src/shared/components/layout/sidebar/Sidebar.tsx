@@ -9,12 +9,12 @@ import "./sidebar.css";
  * (3) marca no topo e ferramentas (tema, recarga, instalar) no rodapé, por slots; (4) o acordeão abre sozinho na
  * seção da tela atual; (5) a barra começa no topo da janela e termina acima da barra de status; (6) piso de 12px;
  * (7) o selo do assistente é configurável ("em preparo" — a IRIS ainda não responde). O que o modelo faz:
- *  · TRILHO de 64 px (padrão) que se expande por cima do conteúdo ao passar o mouse; ou FIXO em 260 px (desmarcando "Auto-ocultar");
+ *  · TRILHO de 64 px (padrão) que se expande empurrando o conteúdo ao passar o mouse; ou FIXO em 260 px (desmarcando "Auto-ocultar");
  *  · acordeão por seção: a altura vem do conteúdo (grid-template-rows 0fr → 1fr), sem número mágico por seção;
  *  · busca sem acento e sem caixa, que abre as seções que casam;
  *  · pontinho antes de cada subitem, seta que gira, item "em breve" apagado que não clica;
  *  · rodapé com auto-ocultar, empresa, usuário e sair; cartão opcional do assistente;
- *  · o espaço que a barra RESERVA vai para a variável CSS `--sb-w` no <html>: o conteúdo usa `margin-left: var(--sb-w)`.
+ *  · a largura atual da barra vai para a variável CSS `--sb-w` no <html>: o conteúdo usa `margin-left: var(--sb-w)`.
  */
 
 export type SidebarItem = {
@@ -149,15 +149,15 @@ export function Sidebar({
 
   const expandida = !autoOcultar || hover;
   const largura = expandida ? FULL_W : RAIL_W;
-  const reservado = autoOcultar ? RAIL_W : FULL_W;
 
-  /* O espaço reservado vira variável CSS do documento; sai de cena junto com a barra. */
+  /* A largura ATUAL vira variável CSS do documento: a barra aberta EMPURRA o conteúdo, não cobre os
+     formulários (pedido do dono, 04/12/2026 — como no RepOne). Sai de cena junto com a barra. */
   useEffect(() => {
-    document.documentElement.style.setProperty("--sb-w", `${reservado}px`);
+    document.documentElement.style.setProperty("--sb-w", `${largura}px`);
     return () => {
       document.documentElement.style.removeProperty("--sb-w");
     };
-  }, [reservado]);
+  }, [largura]);
 
   const alternarAutoOcultar = (v: boolean) => {
     setAutoOcultar(v);

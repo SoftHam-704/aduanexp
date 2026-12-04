@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { FotoHero } from '@/shared/components/FotoHero';
+import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 // Revisão dos proprietários (27/11/2026). O que a criação do cadastro de proprietários NÃO decidiu sozinha — grafias
 // diferentes do mesmo dono, tipo legado ("0" do Delphi, "TAC" sem dizer qual), cidade/país/IE/documento divergentes — e
@@ -49,6 +50,7 @@ export function RevisaoProprietariosPage() {
       .catch((e) => setErro(e?.response?.data?.message || 'Não foi possível carregar a revisão.'));
   }
   useEffect(() => { carregar(); api.get('/ref/paises').then((r) => setPaises(r.data.data || [])).catch(() => {}); }, []);
+  useRecarregarAoVoltar(() => carregar(sel));
 
   const lista = useMemo(() => {
     const q = busca.trim().toUpperCase(); const qd = q.replace(/[^0-9A-Z]/g, '');
@@ -123,7 +125,7 @@ export function RevisaoProprietariosPage() {
           </div>
 
           {/* Detalhe do proprietário escolhido — rola por dentro */}
-          <div style={{ minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div data-form-aba style={{ minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
             {!atual && dados && <div style={{ padding: 18, fontSize: 12.5, color: G.muted }}>Escolha um proprietário na lista.</div>}
             {atual && (
               <>

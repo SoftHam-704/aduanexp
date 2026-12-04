@@ -6,6 +6,7 @@ import { DocsProcessoModal, type TipoDocProcesso } from '../components/DocsProce
 import { DataGrid } from '@/shared/components/DataGrid';
 import { Fios } from '@/shared/components/IdentidadeFundo';
 import { FotoHero } from '@/shared/components/FotoHero';
+import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 // Identidade nova do AduanExp (25/11/2026 — mesma da DU-E): a página é renderizada dentro de `.id-raiz`
 // (shared/styles/identidade.css). Cor é SINAL — teal = ok, âmbar = atenção, vermelho = risco; o mostarda da
@@ -1804,23 +1805,31 @@ export function ProcessosHubPage() {
   const abrirRef = useRef<string | null>(null); // processo a abrir assim que a lista do memorando carregar
   const [fornecedores, setFornecedores] = useState<Opt[]>([]); const [clientes, setClientes] = useState<Opt[]>([]); const [corredores, setCorredores] = useState<any[]>([]); const [incoterms, setIncoterms] = useState<Opt[]>([]); const [funcionarios, setFuncionarios] = useState<any[]>([]);
 
-  function loadMemos() {
+  function loadMemos(silencioso?: unknown) {
     api.get('/processos/memorandos', { params: { ano, q, andamento: soAndamento ? 1 : 0 } }).then((r) => {
       const lista = r.data.data.memorandos || [];
       setMemos(lista); setKpis(r.data.data.kpis || {}); setProximoNumero(r.data.data.proximo_numero || 0);
       // 22/09/2026: busca por Nº de processo/NF-e (número puro) — se achou exatamente 1
       // memorando, seleciona direto (o operador não precisa clicar de novo pra ver o processo).
-      if (/^\d+$/.test(q.trim()) && lista.length === 1) setSelMemo(lista[0]);
+      if (silencioso !== true && /^\d+$/.test(q.trim()) && lista.length === 1) setSelMemo(lista[0]);
     }).catch(() => {});
   }
   useEffect(() => { const t = setTimeout(loadMemos, 200); return () => clearTimeout(t); /* eslint-disable-next-line */ }, [ano, q, soAndamento]);
-  useEffect(() => {
+  function loadRefs() {
     api.get('/cadastros/fornecedores').then((r) => setFornecedores(r.data.data || [])).catch(() => {});
     api.get('/cadastros/clientes').then((r) => setClientes(r.data.data || [])).catch(() => {});
     api.get('/ref/corredores').then((r) => setCorredores(r.data.data || [])).catch(() => {});
     api.get('/ref/incoterms').then((r) => setIncoterms(r.data.data || [])).catch(() => {});
     api.get('/cadastros/usuarios').then((r) => setFuncionarios(r.data.data || [])).catch(() => {});
-  }, []);
+  }
+  useEffect(() => { loadRefs(); }, []);
+  // Voltou para a aba: atualiza as listas e o processo aberto SEM perder o memorando e o processo selecionados.
+  useRecarregarAoVoltar(() => {
+    loadMemos(true); loadRefs();
+    if (selMemo) api.get('/processos', { params: { memorando_id: selMemo.id } }).then((r) => setProcs(r.data.data || [])).catch(() => {});
+    if (selProc) api.get(`/processos/${selProc}`).then((r) => setProc(r.data.data))
+      .catch((e) => { if (e?.response?.status === 404) { setSelProc(null); setProc(null); } });
+  });
   useEffect(() => {
     if (!selMemo) { setProcs([]); return; }
     setLoadingP(true); setSelProc(null); setProc(null);

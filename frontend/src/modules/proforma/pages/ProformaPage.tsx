@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
 import { FotoHero } from '@/shared/components/FotoHero';
+import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 // Factura Proforma — serviço AVULSO. Não vira processo, não gera NF-e, não movimenta estoque.
 // Item sem cadastro é o caso NORMAL: tudo aqui é texto. Ver docs/PROFORMA_ESTUDO.md §1b.
@@ -48,11 +49,13 @@ export function ProformaPage() {
   const [printId, setPrintId] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ t: 'ok' | 'erro'; x: string } | null>(null);
 
-  function load() {
-    setLoading(true);
-    api.get('/proforma').then((r) => setRows(r.data.data || [])).catch(() => setRows([])).finally(() => setLoading(false));
+  function load(silencioso?: unknown) {
+    const quieto = silencioso === true;
+    if (!quieto) setLoading(true);
+    api.get('/proforma').then((r) => setRows(r.data.data || [])).catch(() => { if (!quieto) setRows([]); }).finally(() => setLoading(false));
   }
   useEffect(() => { load(); }, []);
+  useRecarregarAoVoltar(() => load(true));
 
   async function novo() {
     const n = await api.get('/proforma/proximo-numero').then((r) => r.data.data).catch(() => ({ proximo: null }));

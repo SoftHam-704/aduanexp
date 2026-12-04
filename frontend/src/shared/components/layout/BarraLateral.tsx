@@ -1,13 +1,14 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '@/shared/stores/useAuthStore';
+import { useAbasStore } from '@/shared/stores/useAbasStore';
 import { useIris } from '../iris/useIris';
 import { Sidebar, type SidebarSection } from './sidebar/Sidebar';
 import '@/shared/styles/identidade.css';
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
 // BARRA LATERAL — o menu de navegação mora na ESQUERDA (pedido do dono, 26/11/2026), no MODELO do menu do
-// RepOne V2 (`RepOne v2/recados/sidebar-portavel`): trilho de 64px que se expande POR CIMA do conteúdo ao passar
+// RepOne V2 (`RepOne v2/recados/sidebar-portavel`): trilho de 64px que se expande EMPURRANDO o conteúdo ao passar
 // o mouse (ou fica fixo em 260px desmarcando "Auto-ocultar"), busca sem acento, acordeão por seção, pontinho
 // nos subitens, cartão do assistente e rodapé com empresa/usuário. O componente-base está em ./sidebar/.
 //
@@ -46,7 +47,7 @@ function InstalarApp({ expandida }: { expandida: boolean }) {
 type Item = { label: string; to: string };
 type Group = { key: string; label: string; tone?: 'accent' | 'neutral'; items: Item[]; /** nível mínimo para ver o grupo (o servidor também barra) */ minRole?: 'gerencia' };
 
-const GROUPS: Group[] = [
+export const GROUPS: Group[] = [
   { key: 'cadastros', label: 'Cadastros', items: [
     { label: 'Fornecedores', to: '/cadastros/fornecedores' },
     { label: 'Clientes', to: '/cadastros/clientes' },
@@ -122,7 +123,7 @@ export function BarraLateral() {
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
   const abrirIris = useIris((s) => s.abrir);
-  const sair = () => { logout(); navigate('/login'); };
+  const sair = () => { useAbasStore.getState().reiniciar(''); logout(); navigate('/login'); };   // sair fecha todas as abas
 
   const secoes: SidebarSection[] = useMemo(() => {
     const noHub = pathname === '/';

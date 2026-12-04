@@ -1,0 +1,18 @@
+/* Barra de abas (PageControl). Largura fixa por aba, como no TDI.pas; tokens da identidade. */
+.abas { position: relative; flex: none; display: flex; align-items: flex-end; gap: 2px; height: 40px; padding: 6px 10px 0; background: var(--id-abismo); border-bottom: 1px solid var(--id-borda); }
+.aba { flex: 0 1 150px; min-width: 0; display: flex; align-items: center; height: 34px; border: 1px solid var(--id-borda); border-bottom: 0; border-radius: 9px 9px 0 0; background: var(--id-abismo-2); color: var(--id-texto-3); }
+.aba:hover { color: var(--id-texto); background: var(--id-cartao-2); }
+.aba--ativa, .aba--ativa:hover { background: var(--id-petroleo); border-color: var(--id-teal-marca); color: var(--id-forte); box-shadow: inset 0 2px 0 var(--id-ok); }
+.aba--arrastando { opacity: .55; }
+.aba__nome { flex: 1; min-width: 0; height: 100%; padding: 0 4px 0 12px; border: 0; background: none; color: inherit; font: 600 12.5px 'Inter Variable', system-ui, sans-serif; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.aba:first-child .aba__nome { padding-right: 12px; }
+.aba__x { flex: none; width: 24px; height: 24px; margin-right: 4px; border: 0; border-radius: 6px; background: none; color: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
+.aba__x:hover { background: rgba(249, 63, 78, .22); color: #fff; }
+.aba__nome:focus-visible, .aba__x:focus-visible { outline: 2px solid var(--id-ok); outline-offset: -2px; }
+.abas__aviso { position: absolute; top: 44px; right: 14px; z-index: 60; padding: 9px 14px; border: 1px solid var(--id-aviso); border-radius: 9px; background: var(--id-cartao); color: var(--id-texto); font-size: 12.5px; box-shadow: 0 10px 30px rgba(0, 0, 0, .4); }
+
+/* Cada tela ocupa a área toda e rola por dentro; as escondidas continuam montadas. */
+.telas { position: relative; flex: 1; min-height: 0; }
+.tela { position: absolute; inset: 0; display: flex; flex-direction: column; overflow-y: auto; }
+.tela--oculta { visibility: hidden; pointer-events: none; }
+@media print { .abas { display: none; } .tela--oculta { display: none; } }

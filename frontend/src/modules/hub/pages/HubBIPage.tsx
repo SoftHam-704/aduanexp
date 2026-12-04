@@ -5,6 +5,7 @@ import { api } from '@/shared/lib/api';
 import { useNetworkMap, HubPage } from './HubPage';
 import { OeaModal, useAvisoOea } from '../components/AvisoOea';
 import { PainelAvisos, montarAvisos, useAvisoCct } from '../components/PainelAvisos';
+import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════
 // PAINEL BI (18/11/2026) — revisão integral do Hub com a skill consultor-bi + dataviz.
@@ -505,13 +506,15 @@ function PainelBI({ onClassico }: { onClassico: () => void }) {
   const [erro, setErro] = useState('');
   const jan = useMemo(() => janelas(periodo), [periodo]);
 
-  useEffect(() => { api.get('/processos/dashboard').then((r) => setOp(r.data.data)).catch(() => {}); }, []);
+  const [recarga, setRecarga] = useState(0);
+  useRecarregarAoVoltar(() => setRecarga((n) => n + 1));
+  useEffect(() => { api.get('/processos/dashboard').then((r) => setOp(r.data.data)).catch(() => {}); }, [recarga]);
   useEffect(() => {
     try { localStorage.setItem('aduanexp.hub.periodo', periodo); } catch { /* */ }
     setCarregando(true); setErro('');
     api.get('/processos/dashboard-bi', { params: jan }).then((r) => setBi(r.data.data))
       .catch((e) => setErro(e?.response?.data?.message || 'Não foi possível carregar os indicadores.')).finally(() => setCarregando(false));
-  }, [jan, periodo]);
+  }, [jan, periodo, recarga]);
 
   return <PainelBIView periodo={periodo} setPeriodo={setPeriodo} op={op} bi={bi} carregando={carregando} erro={erro} onClassico={onClassico} irPara={nav} />;
 }

@@ -3,6 +3,7 @@ import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
 import { FotoHero } from '@/shared/components/FotoHero';
 import { exportarPdf } from '@/shared/lib/dom-pdf';
+import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 const G = {
   hero: '#06243C', card: 'var(--ae-panel)', border: 'var(--ae-border)',
@@ -59,8 +60,9 @@ export function FaturaPage() {
   const [packList, setPackList] = useState<{ id: string; idioma: 'pt' | 'en' } | null>(null);
   const [clientes, setClientes] = useState<any[]>([]);
 
-  function load() { setLoading(true); api.get('/faturas').then((r) => setRows(r.data.data || [])).catch(() => setRows([])).finally(() => setLoading(false)); }
+  function load(silencioso?: unknown) { const quieto = silencioso === true; if (!quieto) setLoading(true); api.get('/faturas').then((r) => setRows(r.data.data || [])).catch(() => { if (!quieto) setRows([]); }).finally(() => setLoading(false)); }
   useEffect(() => { load(); }, []);
+  useRecarregarAoVoltar(() => load(true));
   useEffect(() => { if (editing) api.get('/cadastros/clientes').then((r) => setClientes(r.data.data || [])).catch(() => {}); }, [editing]);
 
   async function novo() {

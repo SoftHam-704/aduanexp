@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
+import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 // ── tokens do Hub (port fiel do DS/AduanExp Hub.dc.html) ──
 export const HUB_CSS = `
@@ -230,7 +231,9 @@ export function HubPage() {
   const nav = useNavigate();
   const mapRef = useRef<HTMLCanvasElement>(null);
   useNetworkMap(mapRef);
-  useEffect(() => { api.get('/processos/dashboard').then((r) => setD(r.data.data)).catch(() => {}); }, []);
+  const [recarga, setRecarga] = useState(0);
+  useRecarregarAoVoltar(() => setRecarga((n) => n + 1));
+  useEffect(() => { api.get('/processos/dashboard').then((r) => setD(r.data.data)).catch(() => {}); }, [recarga]);
 
   const k = d?.kpis || {};
   const recentes = d?.recentes || [];

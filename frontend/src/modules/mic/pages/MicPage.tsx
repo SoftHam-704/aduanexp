@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
 import { FotoHero } from '@/shared/components/FotoHero';
+import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 const G = {
   hero: '#06243C', card: 'var(--ae-panel)', border: 'var(--ae-border)',
@@ -210,11 +211,14 @@ export function MicPage() {
   const [sug, setSug] = useState<any[]>([]); const [sugCarregando, setSugCarregando] = useState(true); const [sugAberto, setSugAberto] = useState(false);
   const [refs, setRefs] = useState<{ transportadoras: any[]; clientes: any[]; veiculos: any[]; motoristas: any[]; moedas: any[] }>({ transportadoras: [], clientes: [], veiculos: [], motoristas: [], moedas: [] });
 
-  function load() {
-    setLoading(true); api.get('/mic').then((r) => setRows(r.data.data || [])).catch(() => setRows([])).finally(() => setLoading(false));
-    setSugCarregando(true); api.get('/mic/sugeridos').then((r) => setSug(r.data.data || [])).catch(() => setSug([])).finally(() => setSugCarregando(false));
+  function load(silencioso?: unknown) {
+    const quieto = silencioso === true;
+    if (!quieto) { setLoading(true); setSugCarregando(true); }
+    api.get('/mic').then((r) => setRows(r.data.data || [])).catch(() => { if (!quieto) setRows([]); }).finally(() => setLoading(false));
+    api.get('/mic/sugeridos').then((r) => setSug(r.data.data || [])).catch(() => { if (!quieto) setSug([]); }).finally(() => setSugCarregando(false));
   }
   useEffect(() => { load(); }, []);
+  useRecarregarAoVoltar(() => load(true));
   useEffect(() => {
     if (!editing) return;
     Promise.all([

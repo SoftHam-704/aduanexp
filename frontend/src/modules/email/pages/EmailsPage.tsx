@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
+import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 const G = {
   hero: '#06243C', card: 'var(--ae-panel)', border: 'var(--ae-border)',
@@ -53,12 +54,14 @@ export function EmailsPage() {
   const [erro, setErro] = useState('');
   const [open, setOpen] = useState<string | null>(null);
 
-  function load() {
-    setLoading(true); setErro('');
+  function load(silencioso?: unknown) {
+    const quieto = silencioso === true;
+    if (!quieto) { setLoading(true); setErro(''); }
     const url = tab === 'entrada' ? '/email/inbox' : '/email/enviados';
-    api.get(url).then((r) => setRows(r.data.data || [])).catch((e) => { setRows([]); setErro(e?.response?.data?.message || 'Falha ao carregar.'); }).finally(() => setLoading(false));
+    api.get(url).then((r) => setRows(r.data.data || [])).catch((e) => { if (quieto) return; setRows([]); setErro(e?.response?.data?.message || 'Falha ao carregar.'); }).finally(() => setLoading(false));
   }
   useEffect(() => { load(); /* eslint-disable-next-line */ }, [tab]);
+  useRecarregarAoVoltar(() => load(true));
 
   const Tab = ({ id, label, icon }: { id: 'entrada' | 'saida'; label: string; icon: string }) => (
     <button onClick={() => setTab(id)} style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '9px 16px', border: 'none', background: 'none', cursor: 'pointer', fontSize: 13, fontWeight: tab === id ? 700 : 500, color: tab === id ? G.accent : G.muted, borderBottom: `2px solid ${tab === id ? 'var(--ae-accent)' : 'transparent'}`, marginBottom: -1 }}>

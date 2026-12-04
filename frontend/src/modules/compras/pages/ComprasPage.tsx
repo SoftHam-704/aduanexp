@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
+import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 const G = {
   hero: '#06243C', card: 'var(--ae-panel)', border: 'var(--ae-border)',
@@ -138,8 +139,8 @@ export function ComprasPage() {
   const [dataDe, setDataDe] = useState('');
   const [dataAte, setDataAte] = useState('');
 
-  function load() {
-    setLoading(true);
+  function load(silencioso?: unknown) {
+    if (silencioso !== true) setLoading(true);
     api.get('/compras/notas', { params: { q: q || undefined, data_de: dataDe || undefined, data_ate: dataAte || undefined } })
       .then((r) => setRows(r.data.data || [])).catch(() => {}).finally(() => setLoading(false));
   }
@@ -150,7 +151,12 @@ export function ComprasPage() {
     const c = new URLSearchParams(window.location.search).get('chave')?.replace(/\D/g, '') || '';
     if (c.length === 44) { setChave(c); setChaveOpen(true); }
   }, []);
-  useEffect(() => { api.get('/financeiro/plano-contas').then((r) => setPlanos((r.data.data || []).filter((p: Opt) => p.tipo === 'D'))).catch(() => {}); api.get('/financeiro/centro-custo').then((r) => setCentros(r.data.data || [])).catch(() => {});
+  function loadRefs() {
+    api.get('/financeiro/plano-contas').then((r) => setPlanos((r.data.data || []).filter((p: Opt) => p.tipo === 'D'))).catch(() => {});
+    api.get('/financeiro/centro-custo').then((r) => setCentros(r.data.data || [])).catch(() => {});
+  }
+  useRecarregarAoVoltar(() => { load(true); loadRefs(); });
+  useEffect(() => { loadRefs();
     // Margem padrão da empresa. Falha silenciosa de propósito: se a rota não responder, o campo
     // fica em 0 e o operador digita — não vale travar a importação por causa de uma sugestão.
     api.get('/config/emitente').then((r) => {

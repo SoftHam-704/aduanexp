@@ -3,6 +3,7 @@ import { lazy, Suspense, type ReactElement } from 'react';
 import { IrisModal } from '@/shared/components/iris/IrisModal';
 import { useIris, useAtalhoIris } from '@/shared/components/iris/useIris';
 import { BarraLateral } from '@/shared/components/layout/BarraLateral';
+import { AreaDeAbas } from '@/shared/components/layout/abas/Abas';
 import { StatusBar } from '@/shared/components/layout/StatusBar';
 import { AuthGuard } from '@/shared/components/AuthGuard';
 import { useAuthStore } from '@/shared/stores/useAuthStore';
@@ -81,8 +82,8 @@ function AppShell() {
     <div style={{ height: '100%', display: 'flex', overflow: 'hidden', background: 'var(--ae-bg-grad)', color: 'var(--ae-text)' }}>
       <BarraLateral />
       {/* A barra é fixa e o conteúdo se afasta dela pela variável --sb-w (64px no trilho, 260px fixa) — modelo do RepOne V2. */}
-      <main style={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', paddingBottom: 38, marginLeft: 'var(--sb-w, 64px)', transition: 'margin-left 200ms' }}>
-        <Routes>
+      <main style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', paddingBottom: 38, marginLeft: 'var(--sb-w, 64px)', transition: 'margin-left 200ms cubic-bezier(0.2, 0.8, 0.2, 1)' }}>
+        <AreaDeAbas>
           <Route path="/" element={<HubRoot />} />
           <Route path="/cadastros/fornecedores" element={<FornecedoresPage />} />
           <Route path="/cadastros/clientes" element={<ClientesExportacaoPage />} />
@@ -121,7 +122,7 @@ function AppShell() {
           <Route path="/:group" element={<ModulePlaceholder />} />
           <Route path="/:group/:item" element={<ModulePlaceholder />} />
           <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        </AreaDeAbas>
       </main>
       <StatusBar />
       <AvisoNovaVersao />

@@ -4,6 +4,7 @@ import { DueDetail } from '../components/DueWizard';
 import { SeloSituacao, situacao, Ambiente } from '../components/dueVisual';
 import { FotoHero } from '@/shared/components/FotoHero';
 import { DataGrid } from '@/shared/components/DataGrid';
+import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 // DU-E (Declaração Única de Exportação — Siscomex Portal Único). Lista × detalhe (selectedId null = lista);
 // modais e subcomponentes SEMPRE no escopo do módulo (nunca definidos dentro do render).
@@ -144,9 +145,10 @@ export function DuePage() {
   const [filtro, setFiltro] = useState<Filtro>('todas');
   const [crtsSemDue, setCrtsSemDue] = useState<number | null>(null);
 
-  function load() {
-    setLoading(true);
-    api.get('/due').then((r) => setRows(r.data.data || [])).catch(() => setRows([])).finally(() => setLoading(false));
+  function load(silencioso?: unknown) {
+    const quieto = silencioso === true;
+    if (!quieto) setLoading(true);
+    api.get('/due').then((r) => setRows(r.data.data || [])).catch(() => { if (!quieto) setRows([]); }).finally(() => setLoading(false));
     api.get('/due/crts-elegiveis')
       // Só CRT com NF-e dos últimos 30 dias: CRT antigo sem DU-E aqui teve a DU-E feita pelo despachante, fora do sistema.
       .then((r) => setCrtsSemDue((r.data.data || []).filter((g: any) => g.crt_id && g.qtd_nfes > 0 && g.compativel
@@ -154,6 +156,7 @@ export function DuePage() {
       .catch(() => setCrtsSemDue(null));
   }
   useEffect(() => { load(); }, []);
+  useRecarregarAoVoltar(() => load(true));
 
   const contagem = useMemo(() => {
     const c: Record<Filtro, number> = { todas: rows.length, rascunho: 0, andamento: 0, averbada: 0, problema: 0 };
@@ -181,7 +184,7 @@ export function DuePage() {
 
   if (selectedId) {
     return (
-      <div className="id-raiz" style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <div key="detalhe" data-form-aba className="id-raiz" style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         <DueDetail id={selectedId} onClose={() => { setSelectedId(null); load(); }} />
       </div>
     );

@@ -5,6 +5,7 @@ import { FotoHero } from '@/shared/components/FotoHero';
 import { useAuthStore } from '@/shared/stores/useAuthStore';
 import { FichaShell } from '@/shared/components/FichaShell';
 import type { FichaSection } from '@/shared/components/FichaShell';
+import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 // MDF-e (modelo 58) — módulo DFe. Cobre o trecho BRASILEIRO do transporte; MIC e CRT cobrem o
 // internacional. Padrões visuais copiados do CRT/MIC para a tela não parecer de outro sistema.
@@ -71,11 +72,13 @@ export function MdfePage() {
   const [editing, setEditing] = useState<any>(null);
   const [msg, setMsg] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null);
 
-  function load() {
-    setLoading(true);
-    api.get('/mdfe').then((r) => setRows(r.data.data || [])).catch(() => setRows([])).finally(() => setLoading(false));
+  function load(silencioso?: unknown) {
+    const quieto = silencioso === true;
+    if (!quieto) setLoading(true);
+    api.get('/mdfe').then((r) => setRows(r.data.data || [])).catch(() => { if (!quieto) setRows([]); }).finally(() => setLoading(false));
   }
   useEffect(() => { load(); }, []);
+  useRecarregarAoVoltar(() => load(true));
 
   async function novo() {
     const n = await api.get('/mdfe/proximo-numero').then((r) => r.data.data).catch(() => ({ serie: 1, proximo: 1 }));

@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
 import { FotoHero } from '@/shared/components/FotoHero';
+import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 // MAPA DE ENTRADAS × SAÍDAS (11/11/2026). Pergunta do operador: "como verifico as notas de entrada que já
 // foram exportadas?". Modelo: Mapa de Pedidos do RepOne v2 — período (atalhos + De/Até), filtro opcional,
@@ -149,7 +150,9 @@ export function MapaEntradasPage() {
   const [sel, setSel] = useState<any>(null);
   const [exportando, setExportando] = useState(false);
 
-  useEffect(() => { api.get('/cadastros/fornecedores').then((r) => setFornecedores(r.data.data || [])).catch(() => {}); }, []);
+  const [recarga, setRecarga] = useState(0);
+  useRecarregarAoVoltar(() => setRecarga((n) => n + 1));
+  useEffect(() => { api.get('/cadastros/fornecedores').then((r) => setFornecedores(r.data.data || [])).catch(() => {}); }, [recarga]);
   const periodoValido = !!de && !!ate && de <= ate;
   useEffect(() => {
     if (!periodoValido) return;
@@ -161,7 +164,7 @@ export function MapaEntradasPage() {
         .finally(() => setLoading(false));
     }, 250);
     return () => clearTimeout(t);
-  }, [de, ate, fornecedor, periodoValido]);
+  }, [de, ate, fornecedor, periodoValido, recarga]);
 
   /** Sai do foco do painel e volta ao mapa normal (últimos 90 dias, sem filtro de saldo antigo). */
   function sairDoFoco() {

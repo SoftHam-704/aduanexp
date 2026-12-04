@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { avisarGravacao } from './mudancas';
 
 // Mesma origem: o Node serve front + API. Em dev, o proxy do Vite encaminha /api → :3001.
 export const api = axios.create({
@@ -15,7 +16,7 @@ api.interceptors.request.use((config) => {
 
 // 401 → limpa sessão e manda pro login
 api.interceptors.response.use(
-  (r) => r,
+  (r) => { if (r.config.method !== 'get') avisarGravacao(); return r; },
   (err) => {
     if (err.response?.status === 401) {
       localStorage.removeItem('ae_token');

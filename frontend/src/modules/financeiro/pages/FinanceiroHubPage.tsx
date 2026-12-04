@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '@/shared/lib/api';
 import { FotoHero } from '@/shared/components/FotoHero';
 import '@/shared/styles/identidade.css';
+import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 // 01/12/2026 — Painel Financeiro na IDENTIDADE da DU-E/Processos (`.id-raiz`, shared/styles/identidade.css),
 // a pedido do dono ("quero no padrão DU-E"). Troca a PELE, não a planta: os mesmos números, o mesmo período,
@@ -101,11 +102,13 @@ export function FinanceiroHubPage() {
   const [data, setData] = useState<DashData | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const [recarga, setRecarga] = useState(0);
+  useRecarregarAoVoltar(() => setRecarga((n) => n + 1));
   useEffect(() => {
     setLoading(true);
     api.get('/financeiro/dashboard/summary', { params: { ano, meses: meses.join(',') } })
       .then((r) => r.data.success && setData(r.data.data)).catch(() => {}).finally(() => setLoading(false));
-  }, [ano, meses]);
+  }, [ano, meses, recarga]);
 
   const toggleMes = (m: number) => setMeses((p) => (p.includes(m) ? p.filter((x) => x !== m) : [...p, m].sort((a, b) => a - b)));
 

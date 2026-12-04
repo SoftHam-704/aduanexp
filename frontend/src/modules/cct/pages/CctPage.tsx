@@ -3,6 +3,7 @@ import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
 import { FotoHero } from '@/shared/components/FotoHero';
 import { useAuthStore } from '@/shared/stores/useAuthStore';
+import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 // CCT — manifestação dos dados de embarque do MIC/DTA no Portal Único, pelo TRANSPORTADOR (26/11/2026).
 // Backend: backend/src/modules/cct/*. Levantamento: docs/due/CCT_MANIFESTACAO_2026-11-26.md.
@@ -253,7 +254,8 @@ function AbaChaves({ isMaster }: { isMaster: boolean }) {
   const [loading, setLoading] = useState(true);
   const [alvo, setAlvo] = useState<any>(null);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
-  const load = useCallback(() => { setLoading(true); api.get('/cct/chaves').then((r) => setRows(r.data.data)).finally(() => setLoading(false)); }, []);
+  const load = useCallback((silencioso?: unknown) => { if (silencioso !== true) setLoading(true); api.get('/cct/chaves').then((r) => setRows(r.data.data)).finally(() => setLoading(false)); }, []);
+  useRecarregarAoVoltar(() => load(true));
   useEffect(() => { load(); }, [load]);
   async function testar(tid: string, ambiente: string) {
     setMsg(null);
@@ -386,12 +388,13 @@ export function CctPage() {
   const [resolvendo, setResolvendo] = useState<any>(null);
 
   const loadCfg = useCallback(() => api.get('/cct/config').then((r) => setCfg(r.data.data)).catch((e) => setErro(erroMsg(e, 'Erro ao carregar o CCT.'))), []);
-  const load = useCallback(() => {
-    setLoading(true);
+  const load = useCallback((silencioso?: unknown) => {
+    if (silencioso !== true) setLoading(true);
     api.get('/cct/mics', { params: { dias: 60 } }).then((r) => { setDados(r.data.data); setErro(''); })
       .catch((e) => setErro(erroMsg(e, 'Erro ao carregar os MICs.'))).finally(() => setLoading(false));
   }, []);
   useEffect(() => { loadCfg(); load(); }, [loadCfg, load]);
+  useRecarregarAoVoltar(() => load(true));
 
   async function consultar(m: any) {
     setConsultando(m.manif_id); setErro(''); setAviso('');

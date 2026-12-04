@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import '@/shared/styles/identidade.css';
+import { useAbaAtiva } from '@/shared/components/layout/abas/abaAtiva';
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
 // AVISO DA CERTIFICAÇÃO OEA — painel inicial (26/11/2026, pedido do dono).
@@ -41,13 +42,14 @@ export function OeaModal({ aberto, aoFechar, aoDispensar }: { aberto: boolean; a
   const fecharRef = useRef<HTMLButtonElement>(null);
 
   // Esc fecha; o foco vai para o botão do modal ao abrir.
+  const abaAtiva = useAbaAtiva();
   useEffect(() => {
-    if (!aberto) return;
+    if (!aberto || !abaAtiva) return;
     const aoTeclar = (e: KeyboardEvent) => { if (e.key === 'Escape') aoFechar(); };
     window.addEventListener('keydown', aoTeclar);
     fecharRef.current?.focus({ preventScroll: true });
     return () => window.removeEventListener('keydown', aoTeclar);
-  }, [aberto, aoFechar]);
+  }, [aberto, aoFechar, abaAtiva]);
 
   if (!aberto) return null;
   return (

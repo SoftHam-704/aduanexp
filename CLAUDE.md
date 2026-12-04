@@ -19,7 +19,9 @@
   `auth`/`tenant`/`validate`/`errorHandler`; `shared/{permissions,roles,utils}`. `routes → controller` (query pg direta).
 - **Frontend:** **React 19 + Vite + TS** + **axios** + **zustand** + **react-router-dom**. Módulos
   `src/modules/<x>/{pages,components,utils}`; `shared/{lib/api.ts (axios), stores (zustand), components/layout, hooks, utils}`.
-- ⚠️ **NÃO** usar Drizzle/Hono/Cloudflare/wouter/sistema-de-abas (eram do MastersExport). O DDL `db/*.sql` já é
+- ✅ **Abas (PageControl)** — decisão do dono (02 e 04/12/2026): modelo do `TDI.pas` (Delphi) e do RepOne; ver
+  `frontend/src/shared/components/layout/abas/`. Tela que escuta teclado em `window` usa `useAbaAtiva()`.
+- ⚠️ **NÃO** usar Drizzle/Hono/Cloudflare/wouter (eram do MastersExport). O DDL `db/*.sql` já é
   SQL puro → encaixa no estilo RepOne. ✅ **JWT real** → RBAC do Hub enforçado no servidor (MastersExport não tinha token).
 - **DS:** AduanExp/SoftHam (areia #E8E1D4, navy #28374A, mostarda #FFD200); **Hub Financeiro do RepOne** = referência de layout.
 - Referência viva: `e:\Sistemas_ia\RepOne` (copiar o padrão de app.ts, modules/financeiro, middleware, shared/lib/api).

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
+import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 // ENVIO DE XML AO CONTADOR — 10/09/2026. Port da rotina do legado Delphi (uXmlContab.pas): o
 // operador escolhe um período, o sistema junta os XMLs das NF-es de EXPORTAÇÃO autorizadas nesse
@@ -65,9 +66,10 @@ export function EnvioContadorPage() {
   const fornecedor = fornecedores.find((f) => f.id === fornecedorId) || null;
   const paraFornecedor = !!fornecedor;
 
-  function carregar() {
+  function carregar(silencioso?: unknown) {
     if (!dataDe || !dataAte) return;
-    setLoading(true); setMsg(''); setErr('');
+    const quieto = silencioso === true;
+    if (!quieto) { setLoading(true); setMsg(''); setErr(''); }
     api.get('/email/contador/pendentes', { params: { data_de: dataDe, data_ate: dataAte, ...(fornecedorId ? { fornecedor_id: fornecedorId } : {}) } })
       .then((r) => {
         // 27/11/2026: NF-es de exportação + MDF-es do período numa lista só (um .zip único ao contador).
@@ -84,12 +86,15 @@ export function EnvioContadorPage() {
         // marca à mão, olhando a badge de aviso.
         // Nota com mercadoria de MAIS DE UM fornecedor: o XML inteiro (itens e valores do outro) iria junto —
         // nunca pré-selecionada num envio a fornecedor; o operador marca à mão sabendo disso.
-        setSel(new Set(rows.filter((n: any) => !n.ja_enviada && !(n.n_fornecedores > 1)).map((n: any) => n.key)));
+        // Na atualização silenciosa, o que o operador marcou ou desmarcou fica; a regra vale só para linha nova.
+        const vistas = new Set(quieto ? pendentes.map((n: any) => n.key) : []);
+        setSel((atual) => new Set(rows.filter((n: any) => (vistas.has(n.key) ? atual.has(n.key) : !n.ja_enviada && !(n.n_fornecedores > 1))).map((n: any) => n.key)));
       })
-      .catch((e) => { setPendentes([]); setSel(new Set()); setErr(e?.response?.data?.message || ''); })
+      .catch((e) => { if (quieto) return; setPendentes([]); setSel(new Set()); setErr(e?.response?.data?.message || ''); })
       .finally(() => setLoading(false));
   }
   useEffect(() => { carregar(); /* eslint-disable-next-line */ }, [dataDe, dataAte, fornecedorId]);
+  useRecarregarAoVoltar(() => carregar(true));
   useEffect(() => {
     api.get('/email/contador/fornecedores').then((r) => {
       setFornecedores(r.data.data || []); setFiltroHabilitado(!!r.data.habilitado);
@@ -201,7 +206,7 @@ export function EnvioContadorPage() {
         </div>
 
         {/* Envio */}
-        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 16 }}>
+        <div data-form-aba style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 16 }}>
           {err && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 12 }}>{err}</div>}
           {msg && <div style={{ background: G.accentSoft, color: G.green, padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}><Ico d={I.check} size={14} color={G.green} /> {msg}</div>}
           <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 12, marginBottom: 12 }}>

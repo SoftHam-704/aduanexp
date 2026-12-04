@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
 import { FotoHero } from '@/shared/components/FotoHero';
+import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 // CHAVEAMENTO DE NOTAS — prova de fim específico para a SEFAZ.
 // Reconstrução da tela do legado (shExport → Movimentação → Chaveamento Notas), com duas
@@ -58,8 +59,9 @@ export function ChaveamentoPage() {
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<any>(null);
 
-  function load() { setLoading(true); api.get('/chaveamento').then((r) => setRows(r.data.data || [])).catch(() => setRows([])).finally(() => setLoading(false)); }
+  function load(silencioso?: unknown) { const quieto = silencioso === true; if (!quieto) setLoading(true); api.get('/chaveamento').then((r) => setRows(r.data.data || [])).catch(() => { if (!quieto) setRows([]); }).finally(() => setLoading(false)); }
   useEffect(() => { load(); }, []);
+  useRecarregarAoVoltar(() => load(true));
 
   async function novo() {
     const prox = await api.get('/chaveamento/proximo-numero').then((r) => r.data.data.proximo).catch(() => '');

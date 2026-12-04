@@ -3,6 +3,7 @@ import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
 import { FotoHero } from '@/shared/components/FotoHero';
 import { DanfeModal } from '@/modules/processos/components/DanfeModal';
+import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 const G = {
   hero: '#06243C', card: 'var(--ae-panel)', border: 'var(--ae-border)',
@@ -255,16 +256,23 @@ export function FiscalNfePage() {
   // dualidade, motor DOM→PDF da casa) já existia mas só era acessível a partir do processo.
   const [danfeOpen, setDanfeOpen] = useState(false);
 
-  function load() {
-    setLoading(true);
+  function load(silencioso?: unknown) {
+    const quieto = silencioso === true;
+    if (!quieto) setLoading(true);
     const p = new URLSearchParams();
     p.set('operacao', operacao);
     if (status) p.set('status', status);
     if (q.trim()) p.set('q', q.trim());
     if (de) p.set('de', de); if (ate) p.set('ate', ate);
-    api.get(`/fiscal/nfe?${p.toString()}`).then((r) => { setRows(r.data.data || []); setSel(null); }).catch(() => setRows([])).finally(() => setLoading(false));
+    api.get(`/fiscal/nfe?${p.toString()}`).then((r) => {
+      const lista = r.data.data || [];
+      setRows(lista);
+      // Atualização silenciosa mantém a nota selecionada (já com a situação nova).
+      setSel((s: any) => (quieto && s ? lista.find((n: any) => n.id === s.id) ?? null : null));
+    }).catch(() => { if (!quieto) setRows([]); }).finally(() => setLoading(false));
   }
   useEffect(() => { load(); /* eslint-disable-next-line */ }, [operacao, status, de, ate]);
+  useRecarregarAoVoltar(() => load(true));
 
   async function abrirPdf(n: any) {
     try { const r = await api.get(`/fiscal/nfe/${n.id}/pdf`, { responseType: 'blob' }); const url = URL.createObjectURL(r.data); window.open(url, '_blank'); setTimeout(() => URL.revokeObjectURL(url), 60_000); }

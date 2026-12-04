@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
 import { FinHero, FinKpis, ID, tintaDe, pilAcao, pilSec } from '../components/FinVisual';
+import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 // 01/12/2026 — identidade da DU-E (`.id-raiz`): tokens no lugar das cores fixas; mostarda sai.
 const G = {
@@ -102,11 +103,12 @@ export function PlanoContasPage() {
   const [modal, setModal] = useState<{ open: boolean; item: Partial<PlanoItem> | null }>({ open: false, item: null });
   const [helpOpen, setHelpOpen] = useState(false);
 
-  function load() {
-    setLoading(true);
+  function load(silencioso?: unknown) {
+    if (silencioso !== true) setLoading(true);
     api.get('/financeiro/plano-contas').then((r) => r.data.success && setItems(r.data.data)).catch(() => {}).finally(() => setLoading(false));
   }
   useEffect(() => { load(); }, []);
+  useRecarregarAoVoltar(() => load(true));
 
   async function handleDelete(id: number) {
     if (!confirm('Inativar esta conta?')) return;

@@ -319,7 +319,7 @@ export function ConfiguracoesPage() {
   if (loading) return <div style={{ maxWidth: 980, margin: '0 auto', padding: 22, color: C.subtle }}>Carregando…</div>;
 
   return (
-    <div style={{ maxWidth: 980, margin: '0 auto', padding: 22, color: C.text }}>
+    <div key="editor" data-form-aba style={{ maxWidth: 980, margin: '0 auto', padding: 22, color: C.text }}>
       <div style={{ marginBottom: 16 }}>
         <div style={{ fontSize: 18, fontWeight: 600 }}>Configuração do Emitente</div>
         <div style={{ fontSize: 11, color: C.subtle, marginTop: 2 }}>Dados fiscais, documentos, certificado digital e padrões da NF-e de exportação.</div>
