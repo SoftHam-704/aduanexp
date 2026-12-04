@@ -87,6 +87,18 @@ function CancelarModal({ nfe, onClose, onDone }: { nfe: any; onClose: () => void
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const okTxt = txt.trim().length >= 15;
   const okConf = conf.trim().toUpperCase() === 'CANCELAR';
+  // Alerta (não bloqueia): documentos que usam a nota e idade acima de 24 h.
+  const [sinais, setSinais] = useState<{ horas: number; vinculos: { tipo: string; numero: string; situacao: string | null }[] } | null>(null);
+  const [semSinais, setSemSinais] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    api.get(`/fiscal/nfe/${nfe.id}/sinais-cancelamento`)
+      .then((r) => { if (vivo) setSinais(r.data.data); })
+      .catch(() => { if (vivo) setSemSinais(true); });
+    return () => { vivo = false; };
+  }, [nfe.id]);
+  const vinculos = sinais?.vinculos || [];
+  const foraDe24h = !!sinais && sinais.horas >= 24;
   async function enviar() {
     if (!okTxt) { setErr('A justificativa precisa ter ao menos 15 caracteres.'); return; }
     if (!okConf) { setErr('Digite CANCELAR para confirmar.'); return; }
@@ -105,6 +117,24 @@ function CancelarModal({ nfe, onClose, onDone }: { nfe: any; onClose: () => void
           Cancelar é <b style={{ color: G.red }}>irreversível</b> e só vale dentro do prazo legal (via de regra <b style={{ color: G.muted }}>24 horas</b> após a autorização).
           Não cancele nota cuja mercadoria já circulou — nesse caso o caminho é a recusa pelo destinatário.
         </p>
+        {(vinculos.length > 0 || foraDe24h) && (
+          <div role="alert" style={{ background: 'rgba(255,210,0,.10)', border: '1px solid rgba(255,210,0,.45)', borderRadius: 10, padding: '11px 14px', marginBottom: 12, fontSize: 12.5, color: G.text, lineHeight: 1.55, maxHeight: '32vh', overflowY: 'auto' }}>
+            <b>⚠ Atenção antes de cancelar: há risco de multa.</b>
+            {vinculos.length > 0 && (
+              <div style={{ marginTop: 6 }}>
+                Esta nota está em documentos de transporte ou despacho. Confirme que a mercadoria <b>não saiu</b>:
+                <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+                  {vinculos.map((v, i) => <li key={i}>{v.tipo} <b style={{ fontFamily: mono }}>{v.numero}</b>{v.situacao ? ` — ${v.situacao.replace(/_/g, ' ').toLowerCase()}` : ''}</li>)}
+                </ul>
+              </div>
+            )}
+            {foraDe24h && <div style={{ marginTop: 6 }}>Emitida há <b>{sinais!.horas >= 48 ? `${Math.floor(sinais!.horas / 24)} dias` : `${sinais!.horas} horas`}</b>, além das 24 horas usuais. Confirme o prazo com o contador.</div>}
+            <div style={{ marginTop: 6, color: G.muted }}>
+              Multa sobre o valor de referência de IBS/CBS, inclusive na exportação: 66% por cancelar depois do fato gerador e 33% por cancelar fora do prazo (LC 214/2025, art. 341-G, XVII).
+            </div>
+          </div>
+        )}
+        {semSinais && <div style={{ fontSize: 12, color: G.muted, marginBottom: 10 }}>⚠ Não foi possível verificar se a nota está em MIC, MDF-e ou DU-E. Confira antes de cancelar.</div>}
         <div style={{ fontSize: 11.5, color: G.muted, marginBottom: 10, fontFamily: mono }}>
           {nfe.chave_acesso || '—'} · {nfe.acbr_environment === 'producao' ? '⚠ PRODUÇÃO' : 'homologação'}
         </div>

@@ -245,6 +245,35 @@ export async function eventoPdf(req: Request, res: Response, next: NextFunction)
   }
 }
 
+/** 04/12/2026 — sinais para o ALERTA da tela de cancelamento (só avisa, nunca bloqueia): idade da
+ *  nota e documentos de transporte/despacho que a usam, indício de que o fato gerador já ocorreu
+ *  (multas da LC 214/2025, art. 341-G, XVII). Somente leitura. */
+export async function sinaisCancelamento(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!; const { id } = req.params;
+    const nfe = (await db.query(
+      `SELECT chave_acesso, floor(extract(epoch FROM now() - criado_em) / 3600)::int AS horas FROM nfes_saida WHERE id = $1`, [id])).rows[0];
+    if (!nfe) { res.status(404).json({ success: false, message: 'NF-e não encontrada.' }); return; }
+    const vinculos = (await db.query(`
+      SELECT 'MIC' AS tipo, m.numero::text AS numero, NULL::text AS situacao
+        FROM mic_nfes_saida x JOIN mic m ON m.id = x.mic_id
+       WHERE x.nfe_saida_id = $1 AND m.ativo
+      UNION ALL
+      SELECT DISTINCT 'MDF-e', m.numero::text, m.status::text
+        FROM mdfe_documentos d JOIN mdfe m ON m.id = d.mdfe_id
+       WHERE (d.nfe_saida_id = $1 OR d.chave = $2) AND m.ativo AND m.status IN ('PROCESSANDO','AUTORIZADO','ENCERRADO')
+      UNION ALL
+      SELECT 'DU-E', COALESCE(d.numero, 'sem número')::text, d.status::text
+        FROM due_nfes x JOIN due d ON d.id = x.due_id
+       WHERE x.nfe_saida_id = $1 AND x.viva
+      UNION ALL
+      SELECT 'Manifestação CCT (MIC)', m.numero::text, c.status::text
+        FROM mic_nfes_saida x JOIN mic m ON m.id = x.mic_id JOIN mic_manifestacoes_cct c ON c.mic_id = m.id
+       WHERE x.nfe_saida_id = $1 AND c.viva`, [id, nfe.chave_acesso])).rows;
+    res.json({ success: true, data: { horas: nfe.horas, vinculos } });
+  } catch (e) { next(e); }
+}
+
 /** 155 = cancelamento homologado FORA do prazo (além de 135/136, que o veredito já aceita). */
 const CANCELAMENTO_EXTRA_OK = [155];
 
