@@ -177,8 +177,9 @@ function grupoProp(v: MdfeVeiculo, cnpjEmit: string): Record<string, unknown> | 
     ...docGrupo(doc),
     RNTRC: dig(v.proprietario_rntrc) || falta(`RNTRC do proprietário do veículo ${v.placa}`),
     xNome: String(v.proprietario_nome || '').trim() || falta(`nome do proprietário do veículo ${v.placa}`),
-    ...(v.proprietario_ie ? { IE: dig(v.proprietario_ie) } : {}),
-    ...(v.proprietario_uf ? { UF: String(v.proprietario_uf).toUpperCase() } : {}),
+    // Schema 3.00: IE e UF são um grupo — só vão JUNTOS (UF sem IE = "Element 'UF' is unexpected", 1ª emissão real, 07/12/2026).
+    ...(v.proprietario_ie && v.proprietario_uf
+      ? { IE: /isent/i.test(String(v.proprietario_ie)) ? 'ISENTO' : dig(v.proprietario_ie), UF: String(v.proprietario_uf).toUpperCase() } : {}),
     tpProp: tpProp(v.proprietario_tipo) ?? falta(`tipo do proprietário do veículo ${v.placa} (TAC agregado, TAC independente ou outros)`),
   };
 }
@@ -199,6 +200,10 @@ export function buildMdfePayload(input: MdfeInput): Record<string, unknown> {
     cUF: UF_CODE[uf] ?? falta(`código da UF ${uf}`),
     tpAmb: ambiente === 'producao' ? 1 : 2,
     tpEmit: cab.tipo_emitente,
+    // tpTransp: só quando o veículo de tração tem proprietário ≠ emitente (grupo prop). CNPJ → 1 ETC (rejeição 744,
+    // 1ª emissão real 07/12/2026); CPF → 2 TAC. ponytail: CTC (3, cooperativa) não existe no cadastro ainda.
+    ...(dig(veiculo.proprietario_doc) && dig(veiculo.proprietario_doc) !== cnpj
+      ? { tpTransp: dig(veiculo.proprietario_doc).length === 11 ? 2 : 1 } : {}),
     mod: 58,
     serie: cab.serie,
     nMDF: cab.numero,
