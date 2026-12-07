@@ -841,6 +841,8 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
   }, [selecionadas.length === 1 ? selecionadas[0].chave_acesso : '']); // eslint-disable-line react-hooks/exhaustive-deps
   const totalValor = selecionadas.reduce((a, n) => a + Number(n.valor || 0), 0);
   const totalPeso = selecionadas.reduce((a, n) => a + Number(n.peso || 0), 0);
+  // Peso que vai no manifesto: o informado pelo operador ou, vazio, a soma das notas.
+  const pesoEfetivo = Number(f.peso_informado) > 0 ? Number(f.peso_informado) : totalPeso;
 
   function toggleNfe(id: string) {
     setSel((s) => { const ns = new Set(s); ns.has(id) ? ns.delete(id) : ns.add(id); return ns; });
@@ -933,7 +935,7 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
   function montarPayload() {
     return {
       ...f,
-      valor_carga: totalValor, peso_carga: totalPeso,
+      valor_carga: totalValor, peso_carga: pesoEfetivo, peso_informado: Number(f.peso_informado) > 0 ? Number(f.peso_informado) : null,
       condutores: cond.filter((c) => String(c.nome || '').trim()),
       reboques: reb.filter(Boolean).map((id) => ({ veiculo_id: id })),
       seg_averbacoes: averbTxt.split('\n'),
@@ -1076,7 +1078,12 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
         ))}
       </div>
       <div style={{ display: 'flex', gap: 24, justifyContent: 'flex-end', marginTop: 12, paddingTop: 12, borderTop: `1px solid ${G.border}` }}>
-        <div style={{ textAlign: 'right' }}><span style={lbl}>Peso total (bruto)</span><div style={{ fontFamily: mono, fontSize: 15, fontWeight: 700, color: G.text }}>{q4(totalPeso)} kg</div></div>
+        <div style={{ marginRight: 'auto', width: 230 }}>
+          <span style={lbl}>Peso real da carga (kg), se diferente</span>
+          <input inputMode="numeric" value={f.peso_informado ? Math.round(Number(f.peso_informado)) : ''} placeholder="vazio = soma das notas"
+            onChange={(e) => set('peso_informado', Number(soDig(e.target.value).slice(0, 6)) || null)} style={{ ...inp, fontFamily: mono }} />
+        </div>
+        <div style={{ textAlign: 'right' }}><span style={lbl}>Peso das notas (bruto)</span><div style={{ fontFamily: mono, fontSize: 15, fontWeight: 700, color: G.text }}>{q4(totalPeso)} kg</div></div>
         <div style={{ textAlign: 'right' }}><span style={lbl}>Valor da carga</span><div style={{ fontFamily: mono, fontSize: 15, fontWeight: 700, color: G.accent }}>{fmtBRL(totalValor)}</div></div>
       </div>
     </div>
@@ -1244,7 +1251,7 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
         <FichaShell sections={secoes} active={secao} onActive={setSecao} onCancel={fechar} onSave={rascunho} saving={!!busy} saveLabel="Salvar rascunho"
           footerInfo={
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12, fontFamily: mono, fontSize: 12.5, color: G.muted }}>
-              Carga <b style={{ color: G.text }}>{fmtBRL(totalValor)}</b> · <b style={{ color: G.text }}>{q4(totalPeso)} kg</b>
+              Carga <b style={{ color: G.text }}>{fmtBRL(totalValor)}</b> · <b style={{ color: G.text }}>{q4(pesoEfetivo)} kg</b>
               {salvo && <span style={{ color: G.green, fontFamily: 'inherit' }}>✓ rascunho salvo</span>}
             </span>
           }
@@ -1286,10 +1293,15 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
               <div style={{ padding: '11px 14px', borderRadius: 10, background: 'rgba(61,215,151,.12)', border: '1px solid rgba(61,215,151,.4)', color: G.green, fontSize: 13, fontWeight: 600 }}>
                 Sem pendências — pronto para transmitir em {ambienteConf}{ambienteConf === 'PRODUÇÃO' ? ' (valor fiscal real)' : ' (sem valor fiscal)'}
               </div>
+              {Number(f.peso_informado) > 0 && Number(f.peso_informado) !== totalPeso && (
+                <div style={{ padding: '10px 14px', borderRadius: 10, border: `1px solid ${G.mustard}`, color: G.text, fontSize: 12.5 }}>
+                  Atenção: peso informado <b>{q4(pesoEfetivo)} kg</b>; a soma das notas é <b>{q4(totalPeso)} kg</b>. Vai para a SEFAZ o peso informado.
+                </div>
+              )}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
                 <div style={card}><span style={lbl}>Rota</span><div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>{f.uf_inicio} → {f.uf_fim}</div><div style={{ fontSize: 11.5, color: G.subtle }}>{cidCarga.find((c) => c.id === f.municipio_carga_id)?.nome || '—'} → {cidDesc.find((c) => c.id === f.municipio_descarga_id)?.nome || '—'}</div></div>
                 <div style={card}><span style={lbl}>Veículo</span><div style={{ fontFamily: mono, fontSize: 13, fontWeight: 700, color: G.text }}>{[refs.veiculos.find((v) => v.id === f.veiculo_id)?.placa, ...reb.map((id) => refs.veiculos.find((v) => v.id === id)?.placa)].filter(Boolean).join(' / ') || '—'}</div><div style={{ fontSize: 11.5, color: G.subtle }}>{cond.map((c) => c.nome).join(', ') || '—'}</div></div>
-                <div style={card}><span style={lbl}>Carga</span><div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>{f.produto_predominante || '—'}</div><div style={{ fontFamily: mono, fontSize: 11.5, color: G.subtle }}>{q4(totalPeso)} kg · {fmtBRL(totalValor)}</div></div>
+                <div style={card}><span style={lbl}>Carga</span><div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>{f.produto_predominante || '—'}</div><div style={{ fontFamily: mono, fontSize: 11.5, color: G.subtle }}>{q4(pesoEfetivo)} kg · {fmtBRL(totalValor)}</div></div>
               </div>
               <div style={card}>
                 <span style={lbl}>Documentos ({selecionadas.length})</span>

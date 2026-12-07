@@ -26,7 +26,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const COLS = [
   'serie', 'tipo_emitente', 'uf_inicio', 'uf_fim', 'municipio_carga_id', 'municipio_carga_nome',
-  'transportadora_id', 'veiculo_id', 'rntrc', 'produto_predominante', 'valor_carga', 'peso_carga',
+  'transportadora_id', 'veiculo_id', 'rntrc', 'produto_predominante', 'valor_carga', 'peso_carga', 'peso_informado',
   'unidade_peso', 'data_emissao', 'data_inicio_viagem', 'observacoes',
   // 27/11/2026 — dados REAIS que antes eram inventados (db/mdfe_dados_reais_2026-11-27.sql).
   'municipio_descarga_id', 'seg_resp', 'seg_resp_doc', 'seg_nome', 'seg_cnpj', 'seg_apolice', 'seg_averbacoes',
@@ -50,6 +50,8 @@ function sanear(b: Record<string, any>): Record<string, any> {
       .map((a: any) => String(a ?? '').trim()).filter(Boolean);
     o.seg_averbacoes = lista.length ? lista : null;
   }
+  // 07/12/2026 — peso real da carga digitado pelo operador (kg); vazio = soma das notas (nota de vasilhame dobrava o peso).
+  if (tem('peso_informado')) o.peso_informado = Number(o.peso_informado) > 0 ? Number(o.peso_informado) : null;
   if (tem('municipio_descarga_id')) o.municipio_descarga_id = Number(o.municipio_descarga_id) || null;
   for (const k of ['ncm_predominante', 'cep_carrega', 'cep_descarrega']) if (tem(k)) o[k] = String(o[k] ?? '').replace(/\D/g, '') || null;
   if (tem('tipo_carga')) o.tipo_carga = /^\d{1,2}$/.test(String(o.tipo_carga ?? '')) ? String(o.tipo_carga).padStart(2, '0') : null;
@@ -528,7 +530,7 @@ async function montarInput(db: any, id: string): Promise<MdfeInput> {
       municipio_carga_uf: mcarga.uf || null, municipio_descarga_uf: mdesc.uf || null,
       produto_predominante: m.produto_predominante,
       tipo_carga: m.tipo_carga, ncm_predominante: m.ncm_predominante, cep_carrega: m.cep_carrega, cep_descarrega: m.cep_descarrega,
-      valor_carga: Number(m.valor_carga || 0), peso_carga: documentos.length ? Number(pesoDocs.toFixed(4)) : Number(m.peso_carga || 0),
+      valor_carga: Number(m.valor_carga || 0), peso_carga: Number(m.peso_informado) > 0 ? Number(m.peso_informado) : documentos.length ? Number(pesoDocs.toFixed(4)) : Number(m.peso_carga || 0),
       unidade_peso: Number(m.unidade_peso) === 2 ? 2 : 1,
       rntrc: m.rntrc, data_emissao: m.data_emissao, data_inicio_viagem: m.data_inicio_viagem,
       observacoes: m.observacoes,
