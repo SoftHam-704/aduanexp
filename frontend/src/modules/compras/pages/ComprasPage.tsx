@@ -127,7 +127,9 @@ export function ComprasPage() {
   const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
   // 03/09/2026: a margem nasce com o padrão da empresa (Configurações › Dados gerais) porque o
   // operador esquecia de informar — e nota com margem 0 vende pelo preço de custo.
-  const [pctAcr, setPctAcr] = useState('0');
+  const [pctAcr, setPctAcr] = useState('');
+  // Sem margem (> 0) o XML não entra: o valor de venda sairia igual ao de compra.
+  const faltaMargem = () => { if (Number(pctAcr) > 0) return false; setMsg(''); setErr('Informe o % de acréscimo antes de importar o XML.'); return true; };
   const [custoAdic, setCustoAdic] = useState('');   // vazio = usa o que vier no XML
   const [planos, setPlanos] = useState<Opt[]>([]); const [centros, setCentros] = useState<Opt[]>([]);
   const [plano, setPlano] = useState(''); const [centro, setCentro] = useState('');
@@ -167,6 +169,7 @@ export function ComprasPage() {
 
   async function onFile(f?: File) {
     if (!f) return;
+    if (faltaMargem()) { if (fileRef.current) fileRef.current.value = ''; return; }
     setErr(''); setMsg(''); setImporting(true);
     try {
       const xml = await readFile(f);
@@ -187,6 +190,7 @@ export function ComprasPage() {
   }
   async function buscarChave() {
     if (onlyDigits(chave).length !== 44) { setErr('A chave precisa ter 44 dígitos.'); return; }
+    if (faltaMargem()) return;
     setErr(''); setMsg(''); setBusy('chave');
     try { const { data } = await api.post('/compras/consulta-chave', { chave, percentual_acrescimo: Number(pctAcr) || 0, custo_adicional: custoAdic === '' ? null : Number(custoAdic) || 0, id_plano_contas: plano || null, id_centro_custo: centro || null }); setMsg(data.message || 'Importada.'); setTimeout(() => setMsg(''), 5000); setChave(''); setChaveOpen(false); load(); }
     catch (e: any) { setErr(e?.response?.data?.message || 'Falha na consulta por chave.'); }
@@ -207,8 +211,8 @@ export function ComprasPage() {
         <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 18 }}>
           <div style={{ display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
             <input ref={fileRef} type="file" accept=".xml,text/xml,application/xml" style={{ display: 'none' }} onChange={(e) => onFile(e.target.files?.[0])} />
-            <button data-atalho="novo" onClick={() => fileRef.current?.click()} disabled={importing} style={{ ...btnPri, display: 'flex', alignItems: 'center', gap: 8, opacity: importing ? 0.6 : 1 }}><Ico d={I.upload} size={16} color="#04231b" /> {importing ? 'Importando…' : 'Importar XML'}</button>
-            <div><div style={lbl}>% acréscimo (margem)</div><input type="number" step="0.01" min="0" value={pctAcr} onChange={(e) => setPctAcr(e.target.value)} style={{ ...inp, width: 110 }} title="Vem de Configurações › Dados gerais. Aplicado sobre o custo → valor de venda dos itens" /></div>
+            <button data-atalho="novo" onClick={() => { if (!faltaMargem()) fileRef.current?.click(); }} disabled={importing} style={{ ...btnPri, display: 'flex', alignItems: 'center', gap: 8, opacity: importing ? 0.6 : 1 }}><Ico d={I.upload} size={16} color="#04231b" /> {importing ? 'Importando…' : 'Importar XML'}</button>
+            <div><div style={lbl}>% acréscimo (margem) *</div><input type="number" step="0.01" min="0" value={pctAcr} onChange={(e) => setPctAcr(e.target.value)} style={{ ...inp, width: 110 }} title="Vem de Configurações › Dados gerais. Aplicado sobre o custo → valor de venda dos itens" /></div>
             {/* Vazio = usa o frete/IPI que vier no XML. Preenchido = manda o valor real (o caso
                 do caminhão que quebrou no trajeto, despesa que não está em nota nenhuma). */}
             <div><div style={lbl}>Custo adicional</div><input type="number" step="0.01" min="0" value={custoAdic} onChange={(e) => setCustoAdic(e.target.value)} placeholder="do XML" style={{ ...inp, width: 120 }} title="Frete, IPI e outras despesas que compõem o custo. Vazio = usa o que vier no XML. Rateado entre os itens antes da margem." /></div>

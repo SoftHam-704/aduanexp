@@ -241,10 +241,12 @@ export async function parsePreview(req: Request, res: Response, next: NextFuncti
 
 export async function importarXml(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
+    // 07/12/2026 (dono, 2º pedido): XML não entra sem margem — mesma regra da importação dentro do processo.
+    if (!(Number(req.body.percentual_acrescimo) > 0)) { res.status(400).json({ success: false, error: 'MARGEM_OBRIGATORIA', message: 'Informe o (%) de margem antes de importar — sem ele o valor de venda sai igual ao de compra.' }); return; }
     const { xml } = req.body as Record<string, any>;
     if (!xml || typeof xml !== 'string') { res.status(400).json({ success: false, message: 'Envie o conteúdo do XML.' }); return; }
     let r;
-    try { r = await importarNFe(req.db!, xml, { origem: 'MANUAL', percentual_acrescimo: req.body.percentual_acrescimo, id_plano_contas: req.body.id_plano_contas, id_centro_custo: req.body.id_centro_custo }); }
+    try { r = await importarNFe(req.db!, xml, { origem: 'MANUAL', percentual_acrescimo: req.body.percentual_acrescimo, custo_adicional: req.body.custo_adicional, id_plano_contas: req.body.id_plano_contas, id_centro_custo: req.body.id_centro_custo }); }
     catch (e: any) { res.status(400).json({ success: false, message: e.message }); return; }
     if (r.duplicada) { res.status(409).json({ success: false, message: 'Esta NF-e já foi importada (chave duplicada).', data: r }); return; }
     res.json({ success: true, message: `NF-e importada (${r.itens} item(ns))${r.conta_pagar_id ? ' + conta a pagar gerada' : ''}.`, data: r });
@@ -285,6 +287,8 @@ export async function sincronizarDistribuicao(req: Request, res: Response, next:
 /** POST /api/compras/consulta-chave  { chave, gerar_conta_pagar? } */
 export async function consultaChave(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
+    // 07/12/2026 (dono, 2º pedido): XML não entra sem margem — mesma regra da importação dentro do processo.
+    if (!(Number(req.body.percentual_acrescimo) > 0)) { res.status(400).json({ success: false, error: 'MARGEM_OBRIGATORIA', message: 'Informe o (%) de margem antes de importar — sem ele o valor de venda sai igual ao de compra.' }); return; }
     const chave = digits(String(req.body.chave || ''));
     if (chave.length !== 44) { res.status(400).json({ success: false, message: 'Informe a chave de acesso (44 dígitos).' }); return; }
     const { cnpj, ambiente } = await emitenteAcbr(req);
@@ -298,7 +302,7 @@ export async function consultaChave(req: Request, res: Response, next: NextFunct
     let xml: string;
     try { xml = await acbr.distribuicaoXml(ambiente, doc.id); } catch (e: any) { res.status(400).json({ success: false, message: e?.message || 'Falha ao baixar o XML.' }); return; }
     let r;
-    try { r = await importarNFe(req.db!, xml, { origem: 'CHAVE', nsu: doc.nsu, percentual_acrescimo: req.body.percentual_acrescimo, id_plano_contas: req.body.id_plano_contas, id_centro_custo: req.body.id_centro_custo }); }
+    try { r = await importarNFe(req.db!, xml, { origem: 'CHAVE', nsu: doc.nsu, percentual_acrescimo: req.body.percentual_acrescimo, custo_adicional: req.body.custo_adicional, id_plano_contas: req.body.id_plano_contas, id_centro_custo: req.body.id_centro_custo }); }
     catch (e: any) { res.status(400).json({ success: false, message: e.message }); return; }
     if (r.duplicada) { res.status(409).json({ success: false, message: 'Esta NF-e já foi importada.', data: r }); return; }
     res.json({ success: true, message: `NF-e ${r.chave.slice(25, 34)} importada (${r.itens} item(ns)).`, data: r });
