@@ -24,29 +24,18 @@ const AUMENTO_FONTE = 1;
 const f = (px: number) => e(px + AUMENTO_FONTE);
 const preto = '#000';
 
-/** Régua do quadro "DADOS DOS PRODUTOS / SERVIÇOS", em px do modelo oficial. */
-const COLUNAS: { rot: string; larg: number; al: 'left' | 'center' | 'right' }[] = [
-  // 18/08/2026 — CÓDIGO alargado de 60,47 para 66 e a DESCRIÇÃO reduzida na mesma medida
-  // (a soma 281,95 é preservada, senão os percentuais da tabela deixam de fechar).
-  // Motivo: os códigos da casa têm 13 caracteres ("0107.00018.00") e, com o +1px de fonte de
-  // 14/08, deixaram de caber — o código saía impresso POR CIMA da descrição. A régua oficial
-  // vale como proporção, mas coluna que não comporta o dado real vira documento ilegível.
-  { rot: 'CÓDIGO\nPRODUTO', larg: 66, al: 'center' },
-  { rot: 'DESCRIÇÃO DO PRODUTO / SERVIÇO', larg: 215.95, al: 'left' },
-  { rot: 'NCM/SH', larg: 37.8, al: 'center' },
-  { rot: 'O/CST', larg: 26.46, al: 'center' },
-  { rot: 'CFOP', larg: 24.57, al: 'center' },
-  { rot: 'UNID', larg: 22.68, al: 'center' },            // uCom ⏎ uTrib
-  { rot: 'QTDE', larg: 51.02, al: 'right' },             // qCom ⏎ qTrib
-  { rot: 'VALOR\nUNITÁRIO', larg: 45.35, al: 'right' },  // vUnCom ⏎ vUnTrib
-  { rot: 'VALOR\nDESCONTO', larg: 39.31, al: 'right' },
-  { rot: 'VALOR\nTOTAL', larg: 45.35, al: 'right' },
-  { rot: 'BASE DE\nCÁLC. ICMS', larg: 45.35, al: 'right' },
-  { rot: 'VALOR\nICMS', larg: 41.57, al: 'right' },
-  { rot: 'VALOR\nIPI', larg: 41.57, al: 'right' },
-  { rot: 'ALÍQ.\nICMS', larg: 20.79, al: 'center' },
-  { rot: 'ALÍQ.\nIPI', larg: 20.79, al: 'center' },
-];
+/**
+ * Quadro "DADOS DOS PRODUTOS / SERVIÇOS": as colunas do modelo oficial da Reforma
+ * (`E:\Acbr\Exemplos\ACBrDFe\ACBrNFe\Delphi\Report\NFe\DANFeRetrato_RTC.fr3`), com duas réguas
+ * de largura, ambas somando 744,57. Sem IBS/CBS/IS no item (exportação, imune), as colunas de
+ * tributos só levam ICMS e a folga vai para a descrição.
+ */
+const TITULOS = ['DESCRIÇÃO DO PRODUTO / SERVIÇO', 'CST /\nCFOP', 'QTD / UN', 'VLR UNIT', 'VLR TOTAL', 'BASES DE CÁLCULO', 'ALÍQUOTAS', 'VALOR DOS TRIBUTOS'];
+const COM_TRIBUTOS = [115.78, 48.9, 66, 62, 62, 106, 111.78, 172.11];
+const SEM_TRIBUTOS = [284.67, 46, 68, 60, 62, 72, 66, 85.9];
+
+/** Código do Regime Tributário, como a NT 2026.010 manda imprimir. */
+const CRT: Record<string, string> = { '1': '1 - SIMPLES NACIONAL', '2': '2 - SIMPLES NACIONAL, EXCESSO DE SUBLIMITE', '3': '3 - REGIME NORMAL', '4': '4 - MEI' };
 
 /** Nº da NF-e como o DANFE imprime: 9 dígitos em grupos de 3 — 17333 vira 000.017.333. */
 const nNFe = (v: any) => String(v ?? '').padStart(9, '0').replace(/(\d{3})(?=\d)/g, '$1.');
@@ -68,7 +57,7 @@ const cel: React.CSSProperties = { borderRight: linha, borderBottom: linha, padd
 const rotulo: React.CSSProperties = { fontSize: f(7), lineHeight: 1.1, color: preto, whiteSpace: 'pre-line' };
 const VALOR = 11;
 const caixa: React.CSSProperties = { borderRight: linha, borderBottom: linha, padding: `${e(1)}px ${e(3)}px`, boxSizing: 'border-box', minWidth: 0 };
-const faixa: React.CSSProperties = { fontSize: f(7), fontWeight: 700, color: preto, padding: `${e(1.5)}px 0 ${e(0.5)}px` };
+const faixa: React.CSSProperties = { fontSize: f(8), fontWeight: 700, color: preto, padding: `${e(3)}px ${e(1)}px ${e(0.5)}px`, borderBottom: `1px solid ${preto}`, borderRight: `1px solid ${preto}` };
 
 /** Campo do DANFE: rótulo miúdo em cima, valor embaixo. */
 function Campo({ label, valor, flex, largura, alinhar = 'left', forte, alturaMin, compacto, semBordaDireita }:
@@ -82,6 +71,15 @@ function Campo({ label, valor, flex, largura, alinhar = 'left', forte, alturaMin
     }}>
       <div style={compacto ? { ...rotulo, fontSize: f(6.2), whiteSpace: 'nowrap' } : rotulo}>{label}</div>
       <div style={{ fontSize: f(VALOR), lineHeight: 1.15, textAlign: alinhar, fontWeight: forte ? 700 : 400, minHeight: e(alturaMin ?? 9), overflowWrap: 'anywhere' }}>{valor ?? ''}</div>
+    </div>
+  );
+}
+
+/** Linha de campos com as larguras do modelo oficial. */
+function Faixa({ campos }: { campos: [string, any, number][] }) {
+  return (
+    <div style={{ display: 'flex' }}>
+      {campos.map(([label, valor, larg]) => <Campo key={label} label={label} valor={valor} flex={larg} />)}
     </div>
   );
 }
@@ -131,6 +129,51 @@ function Barras({ chave }: { chave: string }) {
   );
 }
 
+/** Rótulo à esquerda e número à direita. Sem pontilhado: o exportador de PDF não recorta o excesso. */
+function Pilha({ linhas }: { linhas: [string, string][] }) {
+  return (
+    <div style={{ flex: 1, minWidth: 0 }}>
+      {linhas.map(([nome, valor]) => (
+        <div key={nome} style={{ display: 'flex', justifyContent: 'space-between', gap: e(2), whiteSpace: 'nowrap' }}>
+          <span>{nome}</span>
+          <span>{valor}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Alíquotas e valores vão em duas colunas lado a lado, separadas por barra. */
+function Pares({ esquerda, direita }: { esquerda: [string, string][]; direita: [string, string][] }) {
+  return (
+    <div style={{ display: 'flex', gap: e(2) }}>
+      <Pilha linhas={esquerda} />
+      <div>{direita.map(([nome]) => <div key={nome}>/</div>)}</div>
+      <Pilha linhas={direita} />
+    </div>
+  );
+}
+
+/** Só entra o tributo que o XML traz (NT 2026.010, item 4.6). */
+function tributosDoItem(it: any) {
+  const g = it.rtc?.ibsCbs; const is = it.rtc?.is;
+  const bases: [string, string][] = [['ICMS', m2v(it.vBC)]];
+  const aliq: [string, string][] = [['ICMS', `${m2v(it.pICMS)}%`]];
+  const val: [string, string][] = [['ICMS', m2v(it.vICMS)]];
+  const aliq2: [string, string][] = [];
+  const val2: [string, string][] = [];
+  if (g) {
+    bases.push(['IBS / CBS', m2v(g.vBC)]);
+    aliq.push(['IBS UF', `${m2v(g.uf.p)}%`], ['IBS MUN', `${m2v(g.mun.p)}%`]);
+    val.push(['IBS UF', m2v(g.uf.v)], ['IBS MUN', m2v(g.mun.v)]);
+    aliq2.push(['CBS', `${m2v(g.cbs.p)}%`]);
+    val2.push(['CBS', m2v(g.cbs.v)]);
+  }
+  if (it.vIPI > 0) { aliq2.push(['IPI', `${m2v(it.pIPI)}%`]); val2.push(['IPI', m2v(it.vIPI)]); }
+  if (is) { bases.push(['IS', m2v(is.vBC)]); aliq2.push(['IS', `${m2v(is.p)}%`]); val2.push(['IS', m2v(is.v)]); }
+  return { bases, aliq, aliq2, val, val2 };
+}
+
 /**
  * A folha do DANFE.
  */
@@ -138,6 +181,9 @@ export function DanfeFolha({ d, refFolha }: { d: any; refFolha?: React.Ref<HTMLD
   const emit = d?.emit || {}; const dest = d?.dest || {}; const tot = d?.total || {};
   const tr = d?.transp || {}; const vol = d?.vol || {};
   const impressoEm = new Date().toLocaleString('pt-BR');
+  const temRtc = (d?.itens || []).some((it: any) => it.rtc?.ibsCbs || it.rtc?.is);
+  const larguras = temRtc ? COM_TRIBUTOS : SEM_TRIBUTOS;
+  const pct = (i: number) => `${(larguras[i] / 744.57) * 100}%`;
   return (
     <div ref={refFolha} style={{
       background: '#fff', width: LARG, minHeight: ALT_PAGINA, color: preto,
@@ -226,19 +272,24 @@ export function DanfeFolha({ d, refFolha }: { d: any; refFolha?: React.Ref<HTMLD
           <Campo label="INSCR. ESTADUAL DO SUBST. TRIBUTÁRIO" valor={emit.iest} />
           <Campo label="CNPJ" valor={emit.cnpj} />
         </div>
+        <div style={{ display: 'flex' }}>
+          <Campo label="CÓDIGO DO REGIME TRIBUTÁRIO" valor={CRT[emit.crt] || emit.crt} />
+          {/* Campo reservado pela NT: sem conteúdo enquanto não houver tag no XML. */}
+          <Campo label="TIPO DE REGIME DE APURAÇÃO DO IBS E DA CBS" />
+        </div>
 
         {/* ── DESTINATÁRIO ────────────────────────────────────────────────────────── */}
         <div style={faixa}>DESTINATÁRIO / REMETENTE</div>
         <div style={{ display: 'flex' }}>
           <Campo label="NOME / RAZÃO SOCIAL" valor={dest.nome} flex={3} forte />
           <Campo label="CNPJ / CPF" valor={dest.cnpj} largura={130} />
-          <Campo label="DATA DA EMISSÃO" valor={d.dhEmi} largura={80} alinhar="center" />
+          <Campo label="DATA DA EMISSÃO" valor={d.dhEmi} largura={100} alinhar="center" />
         </div>
         <div style={{ display: 'flex' }}>
           <Campo label="ENDEREÇO" valor={dest.endereco} flex={3} forte />
           <Campo label="BAIRRO / DISTRITO" valor={dest.bairro} flex={1} />
           <Campo label="CEP" valor={dest.cep} largura={70} alinhar="center" />
-          <Campo label="DATA DA SAÍDA" valor={d.dhSaiEnt} largura={80} alinhar="center" />
+          <Campo label="DATA DA SAÍDA" valor={d.dhSaiEnt} largura={100} alinhar="center" />
         </div>
         <div style={{ display: 'flex' }}>
           <Campo label="MUNICÍPIO" valor={dest.municipio} flex={2} forte />
@@ -248,36 +299,47 @@ export function DanfeFolha({ d, refFolha }: { d: any; refFolha?: React.Ref<HTMLD
           <Campo label="INSCRIÇÃO ESTADUAL" valor={dest.ie} largura={108} />
         </div>
 
-        {/* ── FATURA / DUPLICATAS ─────────────────────────────────────────────────── */}
-        <div style={faixa}>FATURA / DUPLICATAS</div>
+        {/* ── TOTAIS (NT 2026.010) — larguras medidas no modelo oficial ────────────── */}
+        <div style={faixa}>TOTAL DOS PRODUTOS E TOTAL DA NOTA</div>
+        <Faixa campos={[
+          ['VALOR TOTAL DOS PRODUTOS', m2v(tot.vProd), 125.76], ['VALOR DO FRETE', m2v(tot.vFrete), 168.67],
+          ['VALOR DO SEGURO', m2v(tot.vSeg), 170.67], ['DESCONTO', m2v(tot.vDesc), 157.7],
+          ['OUTRAS DESPESAS ACESSÓRIAS', m2v(tot.vOutro), 121.77],
+        ]} />
         <div style={{ display: 'flex' }}>
-          <div style={{ ...caixa, flex: 1, minHeight: e(20) }} />
+          <Campo label="VALOR TOTAL DA NOTA" valor={m2v(tot.vNF)} largura={125.76} forte />
+          <div style={{ ...caixa, flex: 1 }} />
         </div>
-
-        {/* ── CÁLCULO DO IMPOSTO ──────────────────────────────────────────────────── */}
-        <div style={faixa}>CÁLCULO DO IMPOSTO</div>
-        <div style={{ display: 'flex' }}>
-          <Campo label="BASE DE CÁLC. DO ICMS" valor={m2v(tot.vBC)} alinhar="right" compacto />
-          <Campo label="VALOR DO ICMS" valor={m2v(tot.vICMS)} alinhar="right" compacto />
-          <Campo label="BASE DE CÁLC. ICMS S.T." valor={m2v(tot.vBCST)} alinhar="right" compacto />
-          <Campo label="VALOR DO ICMS SUBST." valor={m2v(tot.vST)} alinhar="right" compacto />
-          <Campo label="V. IMP. IMPORTAÇÃO" valor={m2v(tot.vII)} alinhar="right" compacto />
-          <Campo label="V. ICMS UF REMET." valor={m2v(tot.vICMSUFRemet)} alinhar="right" compacto />
-          <Campo label="VALOR DO FCP" valor={m2v(tot.vFCP)} alinhar="right" compacto />
-          <Campo label="VALOR DO PIS" valor={m2v(tot.vPIS)} alinhar="right" compacto />
-          <Campo label="V. TOTAL PRODUTOS" valor={m2v(tot.vProd)} alinhar="right" forte compacto />
-        </div>
-        <div style={{ display: 'flex' }}>
-          <Campo label="VALOR DO FRETE" valor={m2v(tot.vFrete)} alinhar="right" compacto />
-          <Campo label="VALOR DO SEGURO" valor={m2v(tot.vSeg)} alinhar="right" compacto />
-          <Campo label="DESCONTO" valor={m2v(tot.vDesc)} alinhar="right" compacto />
-          <Campo label="OUTRAS DESPESAS" valor={m2v(tot.vOutro)} alinhar="right" compacto />
-          <Campo label="VALOR TOTAL IPI" valor={m2v(tot.vIPI)} alinhar="right" compacto />
-          <Campo label="V. ICMS UF DEST." valor={m2v(tot.vICMSUFDest)} alinhar="right" compacto />
-          <Campo label="V. TOT. TRIB." valor={m2v(tot.vTotTrib)} alinhar="right" compacto />
-          <Campo label="VALOR DA COFINS" valor={m2v(tot.vCOFINS)} alinhar="right" compacto />
-          <Campo label="V. TOTAL DA NOTA" valor={m2v(tot.vNF)} alinhar="right" forte compacto />
-        </div>
+        <div style={faixa}>TOTAL DO ICMS / IPI</div>
+        <Faixa campos={[
+          ['BASE DE CÁLCULO DO ICMS', m2v(tot.vBC), 120.77], ['VALOR DO ICMS', m2v(tot.vICMS), 173.67],
+          ['BASE DE CÁLCULO DO ICMS ST', m2v(tot.vBCST), 170.67], ['VALOR DO ICMS ST', m2v(tot.vST), 157.7],
+          ['VALOR DO IPI', m2v(tot.vIPI), 121.77],
+        ]} />
+        {/* Quadros facultativos: só aparecem quando a nota traz o valor. */}
+        {(tot.vFCP || tot.vFCPST || tot.vICMSUFDest || tot.vFCPUFDest) > 0 && (
+          <Faixa campos={[
+            ['VALOR DO FCP', m2v(tot.vFCP), 145.72], ['VALOR DO FCP RETIDO POR ST', m2v(tot.vFCPST), 189.64],
+            ['VALOR DO DIFAL NA UF DE DESTINO', m2v(tot.vICMSUFDest), 217.58], ['VALOR DO FCP NA UF DE DESTINO', m2v(tot.vFCPUFDest), 191.63],
+          ]} />
+        )}
+        {(tot.vICMSMono || tot.vICMSMonoReten) > 0 && (
+          <Faixa campos={[
+            ['BC DO ICMS MONOFÁSICO', q4(tot.qBCMono), 145.72], ['VALOR DO ICMS MONOFÁSICO', m2v(tot.vICMSMono), 189.64],
+            ['BC DO ICMS MONOFÁSICO POR RETENÇÃO', q4(tot.qBCMonoReten), 217.58], ['VALOR DO ICMS MONOF. POR RETENÇÃO', m2v(tot.vICMSMonoReten), 191.63],
+          ]} />
+        )}
+        <div style={faixa}>TOTAL DO IBS / CBS / IS</div>
+        <Faixa campos={[
+          ['VALOR DA CBS', m2v(tot.vCBS), 165.68], ['VALOR DO IBS UF', m2v(tot.vIBSUF), 208.6],
+          ['VALOR DO IBS MUNICÍPIO', m2v(tot.vIBSMun), 210.6], ['VALOR DO IMPOSTO SELETIVO', m2v(tot.vIS), 159.69],
+        ]} />
+        {(tot.vIBSMono || tot.vCBSMono || tot.vIBSMonoReten || tot.vCBSMonoReten) > 0 && (
+          <Faixa campos={[
+            ['VALOR DO IBS MONOFÁSICO', m2v(tot.vIBSMono), 146.72], ['VALOR DA CBS MONOFÁSICA', m2v(tot.vCBSMono), 123.76],
+            ['VALOR DO IBS MONOFÁSICO POR RETENÇÃO', m2v(tot.vIBSMonoReten), 308.41], ['CBS MONOF. POR RETENÇÃO', m2v(tot.vCBSMonoReten), 165.68],
+          ]} />
+        )}
 
         {/* ── TRANSPORTADOR / VOLUMES ─────────────────────────────────────────────── */}
         <div style={faixa}>TRANSPORTADOR / VOLUMES TRANSPORTADOS</div>
@@ -308,49 +370,43 @@ export function DanfeFolha({ d, refFolha }: { d: any; refFolha?: React.Ref<HTMLD
         <div style={faixa}>DADOS DOS PRODUTOS / SERVIÇOS</div>
         <div style={{ flex: '1 0 auto', display: 'flex', flexDirection: 'column', minHeight: e(120) }}>
           <table style={{ borderCollapse: 'collapse', width: '100%', tableLayout: 'fixed' }}>
-            <colgroup>{COLUNAS.map((c, i) => <col key={i} style={{ width: `${(c.larg / 744.57) * 100}%` }} />)}</colgroup>
+            <colgroup>{TITULOS.map((_, i) => <col key={i} style={{ width: pct(i) }} />)}</colgroup>
             <thead>
-              <tr>{COLUNAS.map((c, i) => (
-                <th key={i} style={{ ...cel, ...rotulo, fontSize: f(6.2), fontWeight: 400, textAlign: 'center', padding: `${e(1)}px ${e(2)}px` }}>{c.rot}</th>
+              <tr>{TITULOS.map((titulo, i) => (
+                <th key={i} style={{ ...cel, ...rotulo, fontSize: f(6.4), fontWeight: 700, textAlign: 'center', verticalAlign: 'middle' }}>{titulo}</th>
               ))}</tr>
             </thead>
             <tbody>
               {d.itens.map((it: any) => {
                 const divergem = (it.uCom || '').toUpperCase() !== (it.uTrib || '').toUpperCase();
-                const cels = [
-                  it.cProd, it.xProd, it.ncm, `${it.origem}/${it.cst}`, it.cfop,
-                  duasLinhas(it.uCom, it.uTrib, it.uCom, it.uTrib, !!it.uTrib),
-                  duasLinhas(it.uCom, it.uTrib, q4(it.qCom), q4(it.qTrib), divergem && it.qTrib > 0),
-                  duasLinhas(it.uCom, it.uTrib, q4(it.vUnCom), q4(it.vUnTrib), divergem && it.vUnTrib > 0),
-                  m2v(it.vDesc), m2v(it.vProd), m2v(it.vBC), m2v(it.vICMS), m2v(it.vIPI), m2v(it.pICMS), m2v(it.pIPI),
-                ];
-                // CÓDIGO (0) e DESCRIÇÃO (1) quebram dentro da própria célula. Sem isso, um
-                // código sem espaços não tem onde quebrar e transborda para a coluna vizinha —
-                // foi o que imprimiu código sobre descrição (18/08/2026).
+                const trib = tributosDoItem(it);
+                // Quantidade e unidade na mesma linha; com unidades iguais, uma linha só.
+                const quantidades = duasLinhas(it.uCom, it.uTrib, `${q4(it.qCom)} ${it.uCom}`, `${q4(it.qTrib)} ${it.uTrib}`, divergem && it.qTrib > 0);
+                const td: React.CSSProperties = { ...cel, fontSize: f(6.6), whiteSpace: 'pre-line' };
                 return (
                   <tr key={it.nItem}>
-                    {cels.map((v, i) => (
-                      <td key={i} style={{ ...cel, textAlign: COLUNAS[i].al, whiteSpace: 'pre-line', overflowWrap: (i === 0 || i === 1) ? 'anywhere' : 'normal' }}>{v}</td>
-                    ))}
+                    <td style={{ ...td, overflowWrap: 'anywhere' }}>
+                      {it.cProd} - {it.xProd}
+                      <div style={{ textAlign: 'right' }}>NCM {it.ncm}{it.rtc?.cClassTrib ? ` · cClassTrib ${it.rtc.cClassTrib}` : ''}</div>
+                      {it.vDesc > 0 && <div style={{ textAlign: 'right' }}>Desconto {m2v(it.vDesc)}</div>}
+                    </td>
+                    <td style={td}><Pilha linhas={[['CST', `${it.origem}${it.cst}`], ['CFOP', it.cfop]]} /></td>
+                    <td style={{ ...td, textAlign: 'right' }}>{quantidades}</td>
+                    <td style={{ ...td, textAlign: 'right' }}>{duasLinhas(it.uCom, it.uTrib, q4(it.vUnCom), q4(it.vUnTrib), divergem && it.vUnTrib > 0)}</td>
+                    <td style={{ ...td, textAlign: 'right' }}>{m2v(it.vProd)}</td>
+                    <td style={td}><Pilha linhas={trib.bases} /></td>
+                    <td style={td}><Pares esquerda={trib.aliq} direita={trib.aliq2} /></td>
+                    <td style={td}><Pares esquerda={trib.val} direita={trib.val2} /></td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
-          <div style={{ flex: 1, display: 'flex', minHeight: e(30) }}>
-            {COLUNAS.map((c, i) => (
-              <div key={i} style={{ width: `${(c.larg / 744.57) * 100}%`, borderRight: linha, borderBottom: linha, boxSizing: 'border-box' }} />
+          <div style={{ flex: 1, display: 'flex', minHeight: e(6) }}>
+            {TITULOS.map((_, i) => (
+              <div key={i} style={{ width: pct(i), borderRight: linha, borderBottom: linha, boxSizing: 'border-box' }} />
             ))}
           </div>
-        </div>
-
-        {/* ── CÁLCULO DO ISSQN ────────────────────────────────────────────────────── */}
-        <div style={faixa}>CÁLCULO DO ISSQN</div>
-        <div style={{ display: 'flex' }}>
-          <Campo label="INSCRIÇÃO MUNICIPAL" valor={emit.im} />
-          <Campo label="VALOR TOTAL DOS SERVIÇOS" valor={m2v(0)} alinhar="right" />
-          <Campo label="BASE DE CÁLCULO DO ISSQN" valor={m2v(0)} alinhar="right" compacto />
-          <Campo label="VALOR DO ISSQN" valor={m2v(0)} alinhar="right" />
         </div>
 
         {/* ── DADOS ADICIONAIS ────────────────────────────────────────────────────── */}

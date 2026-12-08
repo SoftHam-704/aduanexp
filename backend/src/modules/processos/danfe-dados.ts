@@ -12,6 +12,14 @@ import { blocks, block, tag } from '../compras/nfe-xml';
 
 const n = (v: string): number => (v ? Number(v) : 0);
 
+/** Reforma Tributária (NT 2026.010). `null` = o grupo não está no XML e, pela NT, não se imprime. */
+export interface DanfeTributo { p: number; v: number }
+export interface DanfeItemRtc {
+  cClassTrib: string;
+  ibsCbs: { vBC: number; uf: DanfeTributo; mun: DanfeTributo; cbs: DanfeTributo } | null;
+  is: { vBC: number; p: number; v: number } | null;
+}
+
 export interface DanfeItem {
   nItem: number; cProd: string; xProd: string; ncm: string; cfop: string;
   origem: string; cst: string;
@@ -19,6 +27,7 @@ export interface DanfeItem {
   uTrib: string; qTrib: number; vUnTrib: number;
   vDesc: number; vProd: number;
   vBC: number; vICMS: number; pICMS: number; vIPI: number; pIPI: number;
+  rtc: DanfeItemRtc;
   infAdProd: string;
 }
 
@@ -43,6 +52,27 @@ function dataBr(iso: string, comHora = false): string {
   return comHora && m[4] ? `${d} ${m[4]}:${m[5]}:${m[6]}` : d;
 }
 
+/** Alíquota a imprimir: com redução (grupo gRed), vale a efetiva (NT 2026.010, item 4.3). */
+function tributo(grupo: string, aliq: string, valor: string): DanfeTributo {
+  return { p: n(tag(block(grupo, 'gRed'), 'pAliqEfet') || tag(grupo, aliq)), v: n(tag(grupo, valor)) };
+}
+
+function itemRtc(imposto: string): DanfeItemRtc {
+  const ibs = block(imposto, 'IBSCBS');
+  const g = block(ibs, 'gIBSCBS');
+  const is = block(imposto, 'IS');
+  return {
+    cClassTrib: tag(ibs, 'cClassTrib'),
+    ibsCbs: g ? {
+      vBC: n(tag(g, 'vBC')),
+      uf: tributo(block(g, 'gIBSUF'), 'pIBSUF', 'vIBSUF'),
+      mun: tributo(block(g, 'gIBSMun'), 'pIBSMun', 'vIBSMun'),
+      cbs: tributo(block(g, 'gCBS'), 'pCBS', 'vCBS'),
+    } : null,
+    is: is ? { vBC: n(tag(is, 'vBCIS')), p: n(tag(is, 'pIS')), v: n(tag(is, 'vIS')) } : null,
+  };
+}
+
 /** Endereço numa linha, como o DANFE imprime. */
 function endereco(e: string): string {
   return [tag(e, 'xLgr'), tag(e, 'nro') && `, ${tag(e, 'nro')}`, tag(e, 'xCpl') && ` ${tag(e, 'xCpl')}`]
@@ -59,6 +89,7 @@ export function extrairDanfe(xmlBruto: string): DanfeDados {
   const emitB = block(inf, 'emit');
   const destB = block(inf, 'dest');
   const totB = block(block(inf, 'total'), 'ICMSTot');
+  const rtcB = block(block(inf, 'total'), 'IBSCBSTot');
   const transpB = block(inf, 'transp');
   const transportaB = block(transpB, 'transporta');
   const veicB = block(transpB, 'veicTransp');
@@ -88,6 +119,7 @@ export function extrairDanfe(xmlBruto: string): DanfeDados {
       vDesc: n(tag(prod, 'vDesc')), vProd: n(tag(prod, 'vProd')),
       vBC: n(tag(icms, 'vBC')), vICMS: n(tag(icms, 'vICMS')), pICMS: n(tag(icms, 'pICMS')),
       vIPI: n(tag(ipi, 'vIPI')), pIPI: n(tag(ipi, 'pIPI')),
+      rtc: itemRtc(imp),
       infAdProd: tag(det, 'infAdProd'),
     };
   });
@@ -120,6 +152,15 @@ export function extrairDanfe(xmlBruto: string): DanfeDados {
       vPIS: n(tag(totB, 'vPIS')), vCOFINS: n(tag(totB, 'vCOFINS')), vOutro: n(tag(totB, 'vOutro')),
       vNF: n(tag(totB, 'vNF')), vTotTrib: n(tag(totB, 'vTotTrib')), vFCP: n(tag(totB, 'vFCP')),
       vICMSUFRemet: n(tag(totB, 'vICMSUFRemet')), vICMSUFDest: n(tag(totB, 'vICMSUFDest')),
+      vFCPST: n(tag(totB, 'vFCPST')), vFCPUFDest: n(tag(totB, 'vFCPUFDest')),
+      qBCMono: n(tag(totB, 'qBCMono')), vICMSMono: n(tag(totB, 'vICMSMono')),
+      qBCMonoReten: n(tag(totB, 'qBCMonoReten')), vICMSMonoReten: n(tag(totB, 'vICMSMonoReten')),
+      // IBS / CBS / IS
+      vCBS: n(tag(block(rtcB, 'gCBS'), 'vCBS')), vIBSUF: n(tag(block(rtcB, 'gIBSUF'), 'vIBSUF')),
+      vIBSMun: n(tag(block(rtcB, 'gIBSMun'), 'vIBSMun')),
+      vIS: n(tag(block(block(inf, 'total'), 'ISTot'), 'vIS')),
+      vIBSMono: n(tag(block(rtcB, 'gMono'), 'vIBSMono')), vCBSMono: n(tag(block(rtcB, 'gMono'), 'vCBSMono')),
+      vIBSMonoReten: n(tag(block(rtcB, 'gMono'), 'vIBSMonoReten')), vCBSMonoReten: n(tag(block(rtcB, 'gMono'), 'vCBSMonoReten')),
     },
     transp: {
       modFrete: tag(transpB, 'modFrete'),
