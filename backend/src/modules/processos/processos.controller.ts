@@ -5,6 +5,7 @@ import { emitirNfe as acbrEmitir, consultarNfe as acbrConsultar, getNfeXml as ac
 import { buildNfeExportPayload } from './nfe-export-payload';
 import { ehNumeroDue, ehChaveDue, dueParaImpressao } from '../../shared/utils/due';
 import { extrairDanfe } from './danfe-dados';
+import { nfeAutorizada } from '../../shared/utils/sefaz';
 import { num } from '../../shared/utils/numeric';
 import { porExtenso } from '../../shared/utils/extenso';
 import { SQL_SALDO_EFETIVO_CTE } from '../../shared/utils/saldo-efetivo';
@@ -1996,7 +1997,7 @@ export async function emitirNfe(req: Request, res: Response, next: NextFunction)
       motivo = e instanceof AcbrError ? e.message : (e?.message || 'Erro ao transmitir à ACBr.');
     }
 
-    const autorizada = codigo === 100 || codigo === 150;
+    const autorizada = nfeAutorizada(codigo);
     if (!codigo && !acbrId) {
       // Transmissão falhou ANTES de sair (rede/ACBr fora) → nada chegou à SEFAZ.
       // Remove a reserva p/ liberar reemissão (senão a PROCESSANDO órfã sem acbr_id travaria o processo).

@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { nfeAutorizada } from '../../shared/utils/sefaz';
 import { vereditoEvento, descreve } from '../../shared/utils/veredito-evento';
 import { getNfeXml, getNfePdf, getEventoPdf, extrairEventoId, consultarNfe, cartaCorrecaoNfe, cancelarNfe, baixarLogotipo, AcbrError, type Ambiente } from '../../services/acbr.service';
 import { extrairDanfe } from '../processos/danfe-dados';
@@ -147,7 +148,7 @@ export async function reconsultar(req: Request, res: Response, next: NextFunctio
     let status: string | null = null;
     if (situacao === 'cancelado') status = 'CANCELADA';
     else if (situacao === 'rejeitado') status = 'REJEITADA';
-    else if (codigo === 100 || codigo === 150) status = 'AUTORIZADA';
+    else if (nfeAutorizada(codigo)) status = 'AUTORIZADA';
     else if (codigo === 101 || codigo === 151) status = 'CANCELADA';
     else if (codigo) status = 'REJEITADA';
     else if (situacao === 'erro') status = 'REJEITADA';

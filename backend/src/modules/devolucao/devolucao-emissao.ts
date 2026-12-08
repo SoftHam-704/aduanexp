@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { parseNotaFiscalCompleta } from './nfe-fiscal';
 import { buildDevolucaoPayload, SERIE_DEVOLUCAO } from './devolucao-payload';
 import { danfeDaDevolucao } from './danfe-devolucao';
+import { nfeAutorizada } from '../../shared/utils/sefaz';
 import { extrairDanfe } from '../processos/danfe-dados';
 import { emitirNfe as acbrEmitir, consultarNfe as acbrConsultar, getNfeXml, AcbrError, type Ambiente } from '../../services/acbr.service';
 
@@ -302,7 +303,7 @@ export async function emitir(req: Request, res: Response, next: NextFunction): P
         return;
       }
 
-      const autorizada = codigo === 100 || codigo === 150;
+      const autorizada = nfeAutorizada(codigo);
       const status = autorizada ? 'AUTORIZADA' : (codigo ? 'REJEITADA' : 'PROCESSANDO');
       await db.query(
         `UPDATE nfes_saida SET status=$1, acbr_id=$2, acbr_status=$3, chave_acesso=$4, motivo_rejeicao=$5 WHERE id=$6`,
