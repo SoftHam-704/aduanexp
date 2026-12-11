@@ -1,5 +1,5 @@
 import { CrudModule } from '@/shared/crud/CrudModule';
-import type { CrudField, CrudColumn } from '@/shared/crud/CrudModule';
+import type { CrudField, CrudColumn, CrudCompletude } from '@/shared/crud/CrudModule';
 
 export class TransportadoraModule extends CrudModule {
   endpoint = 'cadastros/transportadoras';
@@ -40,6 +40,16 @@ export class TransportadoraModule extends CrudModule {
     { name: 'autorizacao_ocasional_vencimento', label: 'Vencimento da autorização', type: 'date', span: 4, section: 'CCT — Portal Único', showWhen: { field: 'tipo_transporte', in: ['OCASIONAL'] } },
     { name: 'apolice_seguro', label: 'Apólice de seguro (opcional)', span: 4, section: 'CCT — Portal Único', mono: true, maxLength: 20 },
     { name: 'apolice_vencimento', label: 'Vencimento da apólice', type: 'date', span: 4, section: 'CCT — Portal Único' },
+  ];
+
+  completude: CrudCompletude[] = [
+    { rotulo: 'CNPJ', campo: 'cnpj', ok: (f) => String(f.cnpj || '').replace(/\D/g, '').length === 14 },
+    { rotulo: 'Razão social', campo: 'nome' },
+    { rotulo: 'RNTRC', campo: 'rntrc' },
+    { rotulo: 'Tipo de transporte', campo: 'tipo_transporte' },
+    { rotulo: 'Licença TNTI/TETI em dia', ok: (f) => !!f.licenca_internacional && !(f.licenca_internacional_vencimento && String(f.licenca_internacional_vencimento).slice(0, 10) < new Date().toISOString().slice(0, 10)) },
+    { rotulo: 'CEP e endereço', ok: (f) => String(f.cep || '').replace(/\D/g, '').length === 8 && !!f.endereco },
+    { rotulo: 'Telefone ou e-mail', ok: (f) => !!(f.telefone || f.email) },
   ];
 
   columns: CrudColumn[] = [

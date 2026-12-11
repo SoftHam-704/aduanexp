@@ -249,6 +249,20 @@ export function CrudPage({ module }: { module: CrudModule }) {
     );
   };
 
+  const completudeJsx = completude && (
+    <div aria-label="Completude do cadastro">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 }}>
+        <span style={{ ...labelCss, marginBottom: 0 }}>Completude</span>
+        <b style={{ fontFamily: mono, fontSize: 13, color: corCompl(completude.pct) }}>{completude.pct}%</b>
+      </div>
+      <div role="progressbar" aria-valuenow={completude.pct} aria-valuemin={0} aria-valuemax={100} style={{ height: 5, borderRadius: 3, background: C.inputBorder, overflow: 'hidden' }}>
+        <div style={{ width: `${completude.pct}%`, height: '100%', background: corCompl(completude.pct) }} />
+      </div>
+      <div style={{ fontSize: 12, color: C.subtle, marginTop: 7, lineHeight: 1.45 }}>
+        {completude.falta.length === 0 ? 'Nada pendente para emitir.' : <>Falta: {completude.falta.join(', ')}.</>}
+      </div>
+    </div>
+  );
   const fieldsOf = (sec: string) => module.fields.filter((f) => (f.section || 'Dados') === sec && isVisible(f));
 
   return (
@@ -335,20 +349,7 @@ export function CrudPage({ module }: { module: CrudModule }) {
                         </div>
                       );
                     })}
-                    {completude && (
-                      <div style={{ marginTop: 12, paddingTop: 12, borderTop: `1px solid var(--ae-hairline)` }} aria-label="Completude do cadastro">
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 }}>
-                          <span style={{ ...labelCss, marginBottom: 0 }}>Completude</span>
-                          <b style={{ fontFamily: mono, fontSize: 13, color: corCompl(completude.pct) }}>{completude.pct}%</b>
-                        </div>
-                        <div role="progressbar" aria-valuenow={completude.pct} aria-valuemin={0} aria-valuemax={100} style={{ height: 5, borderRadius: 3, background: C.inputBorder, overflow: 'hidden' }}>
-                          <div style={{ width: `${completude.pct}%`, height: '100%', background: corCompl(completude.pct) }} />
-                        </div>
-                        <div style={{ fontSize: 12, color: C.subtle, marginTop: 7, lineHeight: 1.45 }}>
-                          {completude.falta.length === 0 ? 'Nada pendente para emitir.' : <>Falta: {completude.falta.join(', ')}.</>}
-                        </div>
-                      </div>
-                    )}
+                    {completude && <div style={{ marginTop: 12, paddingTop: 12, borderTop: `1px solid var(--ae-hairline)` }}>{completudeJsx}</div>}
                     {ficha && (
                       <div style={{ marginTop: 12, paddingTop: 12, borderTop: `1px solid var(--ae-hairline)`, fontSize: 12, lineHeight: 1.5 }} aria-label="Cartão da Receita Federal">
                         <div style={{ ...labelCss, marginBottom: 6 }}>Receita Federal</div>
@@ -390,6 +391,7 @@ export function CrudPage({ module }: { module: CrudModule }) {
                       <div className="idc-grade" style={{ gap: 12 }}>{fieldsOf(s).map(renderCell)}</div>
                     </div>
                   ))}
+                  {completude && <div style={{ marginTop: 4, paddingTop: 12, borderTop: `1px solid var(--ae-hairline)` }}>{completudeJsx}</div>}
                   {erro && <div role="alert" style={{ ...caixaErro, marginBottom: 8 }}>⚠ {erro}</div>}
                 </div>
               )}

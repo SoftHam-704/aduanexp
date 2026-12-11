@@ -1,5 +1,5 @@
 import { CrudModule } from '@/shared/crud/CrudModule';
-import type { CrudField, CrudColumn } from '@/shared/crud/CrudModule';
+import type { CrudField, CrudColumn, CrudCompletude } from '@/shared/crud/CrudModule';
 
 // Proprietários de veículo — cadastro PRÓPRIO (27/11/2026, benchmark SimplesCTe). Antes o dono era repetido dentro de
 // cada veículo; agora é uma linha só e todos os veículos dele apontam para ela: corrigiu aqui, vale para todos.
@@ -39,6 +39,14 @@ export class ProprietarioModule extends CrudModule {
     { name: 'endereco', label: 'Endereço (dono estrangeiro — CCT)', span: 12, section: 'Endereço', maxLength: 120,
       hint: 'Só é exigido quando o dono é estrangeiro (a manifestação de carga no CCT pede).' },
     { name: 'ativo', label: 'Situação', type: 'switch', span: 2, section: 'Identificação' },
+  ];
+
+  completude: CrudCompletude[] = [
+    { rotulo: 'Documento', campo: 'documento' },
+    { rotulo: 'Nome', campo: 'nome' },
+    { rotulo: 'Tipo para o MDF-e', campo: 'tp_prop' },
+    { rotulo: 'RNTRC', campo: 'rntrc' },
+    { rotulo: 'UF e cidade', ok: (f) => !!(f.uf && f.cidade) },
   ];
 
   columns: CrudColumn[] = [
