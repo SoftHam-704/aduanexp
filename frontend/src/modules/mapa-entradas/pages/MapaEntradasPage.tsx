@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
 import '@/shared/styles/identidade.css';
@@ -50,6 +50,23 @@ const SIT: Record<Sit, { rotulo: string; cor: string; dica: string }> = {
 const FILTROS_SIT: ('TODAS' | Sit)[] = ['TODAS', 'EM_ESTOQUE', 'PARCIAL', 'EXPORTADA', 'BAIXADA'];
 const LIMITES_DIAS = [60, 90, 180];
 
+// FAIXAS DE PRAZO (ideia do protótipo "Chaveamento & Auditoria", 11/12/2026). Mesmas faixas e cores do Painel:
+// vencido, vence em até 30 dias, 31 a 60 e mais de 60, contadas pelo prazo escolhido no seletor de dias.
+// Só entra nota com saldo PARADO (regra do Painel: comprado − exportado com NF-e autorizada − venda interna).
+type Faixa = 'vencido' | 'critico' | 'atencao' | 'seguro';
+const FAIXAS_PRAZO: { k: Faixa; rot: string; cor: string }[] = [
+  { k: 'vencido', rot: 'Vencido', cor: '#C4353F' },
+  { k: 'critico', rot: 'Vence em até 30 d', cor: '#E5484D' },
+  { k: 'atencao', rot: '31 a 60 dias', cor: '#5C7D96' },
+  { k: 'seguro', rot: 'Mais de 60 dias', cor: '#1FAE84' },
+];
+const faixaDe = (dias: number, limite: number): Faixa => {
+  const resta = limite - dias;
+  return resta < 0 ? 'vencido' : resta <= 30 ? 'critico' : resta <= 60 ? 'atencao' : 'seguro';
+};
+const corDaFaixa = (f: Faixa) => FAIXAS_PRAZO.find((x) => x.k === f)!.cor;
+const PARADO = 0.005;
+
 function Badge({ s }: { s: Sit }) {
   const c = SIT[s];
   return <span title={c.dica} style={{ fontSize: 12, fontWeight: 600, padding: '2px 8px', borderRadius: 99, color: c.cor, border: `1px solid color-mix(in srgb, ${c.cor} 40%, transparent)`, background: `color-mix(in srgb, ${c.cor} 12%, transparent)`, whiteSpace: 'nowrap' }}>{c.rotulo}</span>;
@@ -63,9 +80,12 @@ async function baixar(url: string, params: any, nome: string) {
   setTimeout(() => URL.revokeObjectURL(u), 60_000);
 }
 
-function ItensDaNota({ nota, onFechar }: { nota: any; onFechar: () => void }) {
+function ItensDaNota({ nota, limite, onFechar }: { nota: any; limite: number; onFechar: () => void }) {
+  const navegar = useNavigate();
   const [itens, setItens] = useState<any[] | null>(null);
   const [erro, setErro] = useState('');
+  const parada = nota.v_parado > PARADO;
+  const faixa = faixaDe(nota.dias, limite);
   useEffect(() => {
     setItens(null); setErro('');
     api.get(`/mapa-entradas/${nota.id}/itens`).then((r) => setItens(r.data.data || [])).catch(() => setErro('Não foi possível carregar os itens.'));
@@ -80,6 +100,19 @@ function ItensDaNota({ nota, onFechar }: { nota: any; onFechar: () => void }) {
         </div>
         <button className="id-icone" onClick={onFechar} title="Fechar" style={{ color: G.muted, fontSize: 18, lineHeight: 1 }}>×</button>
       </div>
+      {parada && (
+        <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--id-borda)' }}>
+          <div style={{ ...rot, letterSpacing: '.08em', textTransform: 'uppercase', fontFamily: mono, fontWeight: 500 }}>Decisão fiscal · fim específico</div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 }}>
+            <div><div style={rot}>Parado em estoque</div><div style={{ fontFamily: mono, fontWeight: 700, color: G.text }}>{fmtBRL(nota.v_parado)}</div></div>
+            <div><div style={rot}>Prazo decorrido</div><div style={{ fontFamily: mono, fontWeight: 700, color: corDaFaixa(faixa) }}>{nota.dias} de {limite} dias</div></div>
+          </div>
+          <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+            <button type="button" className="id-btn id-btn--compacto" onClick={() => navegar('/exportacao/processos')} title="Abre os Processos para vincular o saldo desta nota a uma exportação">Vincular em processo</button>
+            <button type="button" className="id-btn id-btn--sec id-btn--compacto" disabled title="Em breve: a rotina de Venda Local ainda não existe. Ela vai permitir dar baixa deste saldo no mercado interno.">Converter em venda local</button>
+          </div>
+        </div>
+      )}
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '8px 14px 14px' }}>
         {erro && <div style={{ color: G.red, fontSize: 12.5 }}>{erro}</div>}
         {!itens && !erro && <div style={{ color: G.muted, fontSize: 12.5, padding: 12 }}>Carregando itens…</div>}
@@ -142,6 +175,7 @@ export function MapaEntradasPage() {
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState('');
   const [sit, setSit] = useState<'TODAS' | Sit>('TODAS');
+  const [faixa, setFaixa] = useState<Faixa | null>(null);
   const [soAntigas, setSoAntigas] = useState(!!focoIni);
   const [limiteDias, setLimiteDias] = useState(focoIni?.limite ?? 90);
   const [termo, setTermo] = useState('');
@@ -173,11 +207,20 @@ export function MapaEntradasPage() {
   function escolher(id: Periodo) { const i = intervalo(id); setPeriodo(id); setDe(i.de); setAte(i.ate); }
 
   const resumo = useMemo(() => {
-    const r = { n: linhas.length, comprado: 0, exportado: 0, interno: 0, estoque: 0, por: {} as Record<string, number>, antigas: 0 };
+    const r = {
+      n: linhas.length, comprado: 0, exportado: 0, interno: 0, estoque: 0, por: {} as Record<string, number>, antigas: 0,
+      parado: 0, notasParadas: 0,
+      faixas: { vencido: { n: 0, valor: 0 }, critico: { n: 0, valor: 0 }, atencao: { n: 0, valor: 0 }, seguro: { n: 0, valor: 0 } } as Record<Faixa, { n: number; valor: number }>,
+    };
     for (const l of linhas) {
       r.comprado += l.v_comprado; r.exportado += l.v_exportado; r.interno += l.v_interno; r.estoque += l.v_estoque;
       r.por[l.situacao] = (r.por[l.situacao] || 0) + 1;
       if (l.v_estoque > 0.005 && l.dias > limiteDias) r.antigas++;
+      if (l.v_parado > PARADO) {
+        r.parado += l.v_parado; r.notasParadas++;
+        const f = faixaDe(l.dias, limiteDias);
+        r.faixas[f].n++; r.faixas[f].valor += l.v_parado;
+      }
     }
     return r;
   }, [linhas, limiteDias]);
@@ -186,8 +229,9 @@ export function MapaEntradasPage() {
     const t = termo.trim().toLowerCase();
     return linhas.filter((l) => (sit === 'TODAS' || l.situacao === sit)
       && (!soAntigas || (l.v_estoque > 0.005 && l.dias > limiteDias))
+      && (!faixa || (l.v_parado > PARADO && faixaDe(l.dias, limiteDias) === faixa))
       && (!t || String(l.numero).includes(t) || String(l.chave || '').includes(t) || String(l.fornecedor || '').toLowerCase().includes(t) || String(l.saidas || '').includes(t)));
-  }, [linhas, sit, soAntigas, limiteDias, termo]);
+  }, [linhas, sit, soAntigas, limiteDias, termo, faixa]);
 
   const leitura = !resumo.n ? 'Nenhuma nota de entrada no período escolhido.'
     : `${resumo.n} nota${resumo.n > 1 ? 's' : ''} de entrada (${fmtBRL(resumo.comprado)} em custo de itens): `
@@ -249,6 +293,31 @@ export function MapaEntradasPage() {
           <div className="ide-linha" style={{ display: 'block', background: 'var(--ae-accent-soft)', color: G.text, fontSize: 13.5 }}>
             {loading ? 'Montando o mapa…' : leitura}
           </div>
+          {!loading && resumo.notasParadas > 0 && (
+            <div className="ide-linha" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 8 }}>
+              <button type="button" onClick={() => setFaixa(null)} aria-pressed={!faixa}
+                title={`Saldo que ainda não saiu em NF-e de exportação autorizada nem em venda interna. O prazo do fim específico segue correndo. Contado em ${limiteDias} dias (seletor abaixo).`}
+                className="id-cartao" style={{ textAlign: 'left', padding: '8px 12px', cursor: 'pointer', outline: !faixa ? '1px solid var(--id-ok)' : 'none' }}>
+                <div style={{ ...rot, fontFamily: mono, fontWeight: 500, letterSpacing: '.06em', textTransform: 'uppercase' }}>Parado em estoque</div>
+                <div style={{ fontFamily: mono, fontSize: 17, fontWeight: 700, color: G.text, marginTop: 2 }}>{fmtBRL(resumo.parado)}</div>
+                <div style={{ fontSize: 12, color: G.muted }}>{resumo.notasParadas} NF · prazo de {limiteDias} dias</div>
+              </button>
+              {FAIXAS_PRAZO.map((f) => {
+                const v = resumo.faixas[f.k]; const ativa = faixa === f.k;
+                return (
+                  <button key={f.k} type="button" onClick={() => setFaixa(ativa ? null : f.k)} aria-pressed={ativa}
+                    title={ativa ? 'Clique de novo para mostrar todas as notas' : `Mostrar só as notas na faixa "${f.rot}"`}
+                    className="id-cartao" style={{ textAlign: 'left', padding: '8px 12px', cursor: 'pointer', outline: ativa ? `1px solid ${f.cor}` : 'none', opacity: v.n || ativa ? 1 : .55 }}>
+                    <div style={{ ...rot, display: 'flex', alignItems: 'center', gap: 6, fontFamily: mono, fontWeight: 500, letterSpacing: '.06em', textTransform: 'uppercase', color: f.cor }}>
+                      <i style={{ width: 7, height: 7, borderRadius: 99, background: f.cor, display: 'inline-block' }} />{f.rot}
+                    </div>
+                    <div style={{ fontFamily: mono, fontSize: 17, fontWeight: 700, color: G.text, marginTop: 2 }}>{v.n} NF</div>
+                    <div style={{ fontSize: 12, color: G.muted, fontFamily: mono }}>{fmtBRL(v.valor)}</div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
           {meta?.truncado && (
             <div role="alert" className="ide-linha" style={{ display: 'block', background: 'color-mix(in srgb, var(--id-risco) 12%, transparent)', color: G.text }}>
               O período tem mais de {meta.limite.toLocaleString('pt-BR')} notas e a tela traz só as primeiras. Escolha um fornecedor ou um período menor.
@@ -287,7 +356,16 @@ export function MapaEntradasPage() {
                   { key: 'v_estoque', label: 'Saldo', align: 'right', width: 130, sortValue: (l: any) => l.v_estoque, render: (l: any) => <span style={{ color: l.v_estoque > 0.005 ? G.blue : G.muted, fontWeight: l.v_estoque > 0.005 ? 700 : 400 }}>{fmtBRL(l.v_estoque)}</span> },
                   { key: 'pct', label: '% exp.', align: 'right', width: 78, sortValue: (l: any) => (l.v_comprado > 0 ? l.v_exportado / l.v_comprado : 0), render: (l: any) => (l.v_comprado > 0 ? `${num((l.v_exportado / l.v_comprado) * 100, 0)}%` : '—') },
                   { key: 'situacao', label: 'Situação', width: 118, render: (l: any) => <Badge s={l.situacao} /> },
-                  { key: 'dias', label: 'Dias', align: 'right', width: 64, sortValue: (l: any) => l.dias, render: (l: any) => <span style={{ color: l.v_estoque > 0.005 && l.dias > limiteDias ? G.red : G.muted, fontWeight: l.v_estoque > 0.005 && l.dias > limiteDias ? 700 : 400 }}>{l.dias}</span> },
+                  { key: 'dias', label: 'Prazo', width: 150, sortValue: (l: any) => l.dias, render: (l: any) => {
+                    if (!(l.v_parado > PARADO)) return <span style={{ color: G.muted, fontFamily: mono }}>{l.dias} d</span>;
+                    const cor = corDaFaixa(faixaDe(l.dias, limiteDias));
+                    return (
+                      <div title={`${l.dias} dias desde a emissão, de ${limiteDias} (hipótese escolhida no seletor)`}>
+                        <div style={{ fontFamily: mono, fontSize: 12, color: cor, fontWeight: 700 }}>{l.dias}d / {limiteDias}d · {Math.round((l.dias / limiteDias) * 100)}%</div>
+                        <div style={{ height: 3, borderRadius: 2, background: 'rgba(255,255,255,.1)', marginTop: 3, overflow: 'hidden' }}><div style={{ width: `${Math.min(100, (l.dias / limiteDias) * 100)}%`, height: '100%', background: cor }} /></div>
+                      </div>
+                    );
+                  } },
                   { key: 'saidas', label: 'NF-e de saída', render: (l: any) => <span style={{ fontFamily: mono, fontSize: 12 }}>{l.saidas || '—'}</span> },
                 ]}
                 footer={(rs: any[]) => ({
@@ -300,7 +378,7 @@ export function MapaEntradasPage() {
               />
               </div>
             </div>
-            {sel && <ItensDaNota nota={sel} onFechar={() => setSel(null)} />}
+            {sel && <ItensDaNota nota={sel} limite={limiteDias} onFechar={() => setSel(null)} />}
           </div>
         </>
       )}

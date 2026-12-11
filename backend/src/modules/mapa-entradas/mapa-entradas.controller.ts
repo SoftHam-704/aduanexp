@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { gerarXlsx } from '../../shared/xlsx';
+import { SQL_SALDO_EFETIVO_CTE } from '../../shared/utils/saldo-efetivo';
 
 /**
  * MAPA DE ENTRADAS × SAÍDAS (11/11/2026) — pergunta do operador da Cosmos: "como verifico as notas de
@@ -32,7 +33,7 @@ function filtros(req: Request) {
 
 async function carregarMapa(db: any, de: string | null, ate: string | null, forn: string | null) {
   const r = await db.query(`
-    WITH n AS (
+    WITH ${SQL_SALDO_EFETIVO_CTE}, n AS (
       SELECT ne.id, ne.numero, ne.serie, ne.chave, ne.data_emissao, ne.valor_total, ne.fornecedor_id, ne.emitente_nome
         FROM notas_entrada ne
        WHERE ne.ativo = true
@@ -70,6 +71,15 @@ async function carregarMapa(db: any, de: string | null, ate: string | null, forn
        WHERE nei.nota_entrada_id IN (SELECT id FROM n)
        GROUP BY nei.nota_entrada_id
     )
+    , ef AS (
+      -- SALDO PARADO (mesma regra do Painel): comprado − exportado com NF-e AUTORIZADA − venda interna. Mercadoria
+      -- vinculada a processo sem nota autorizada continua parada e o prazo do fim específico segue correndo.
+      SELECT s.nota_entrada_id,
+             sum(GREATEST(s.qtd_saldo, 0) * s.valor_unitario) AS v_parado
+        FROM saldo s
+       WHERE s.nota_entrada_id IN (SELECT id FROM n) AND s.qtd_saldo > ${EPS}
+       GROUP BY s.nota_entrada_id
+    )
     SELECT n.id, n.numero, n.serie, n.chave, to_char(n.data_emissao, 'YYYY-MM-DD') AS emissao,
            (current_date - n.data_emissao::date)::int AS dias,
            n.fornecedor_id, COALESCE(f.nome, n.emitente_nome) AS fornecedor,
@@ -81,11 +91,13 @@ async function carregarMapa(db: any, de: string | null, ate: string | null, forn
            COALESCE(a.v_estoque, 0)::float8   AS v_estoque,
            COALESCE(a.itens_consumidos, 0) AS itens_consumidos,
            COALESCE(a.itens_com_saldo, 0)  AS itens_com_saldo,
-           COALESCE(sai.saidas, '') AS saidas
+           COALESCE(sai.saidas, '') AS saidas,
+           COALESCE(ef.v_parado, 0)::float8    AS v_parado
       FROM n
       LEFT JOIN fornecedores f ON f.id = n.fornecedor_id
       LEFT JOIN agg a ON a.nota_entrada_id = n.id
       LEFT JOIN sai   ON sai.nota_entrada_id = n.id
+      LEFT JOIN ef    ON ef.nota_entrada_id = n.id
      ORDER BY n.data_emissao DESC NULLS LAST, n.numero`, [de, ate, forn]);
 
   const truncado = r.rows.length > LIMITE;
