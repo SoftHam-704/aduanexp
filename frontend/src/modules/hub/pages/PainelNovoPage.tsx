@@ -152,7 +152,27 @@ export function PainelNovoView({ periodo, setPeriodo, op, bi, carregando, erro, 
 
         <section className="idp-bento">
           <Vidro i={0} className="idp-heroi" style={carregando ? { filter: 'opacity(0.55)' } : undefined}>
-            <div className="idp-heroi__pontos" /><div className="idp-heroi__seda" /><span className="id-mais" />
+            <div className="idp-heroi__pontos" /><div className="idp-heroi__seda" />
+            <div className="idp-heroi__radar" aria-hidden="true">
+              <div className="idp-radar__palco">
+                <div className="idp-radar__giro">
+                  <div className="idp-radar__cone" />
+                  <div className="idp-radar__raio" />
+                </div>
+                <svg viewBox="0 0 600 600" fill="none">
+                  <circle cx="300" cy="300" r="285" stroke="#68ACBF" strokeOpacity="0.11" />
+                  <circle cx="300" cy="300" r="225" stroke="#9CB9C1" strokeOpacity="0.11" strokeDasharray="3 6" />
+                  <circle cx="300" cy="300" r="165" stroke="#68ACBF" strokeOpacity="0.14" />
+                  <circle cx="300" cy="300" r="105" stroke="#9CB9C1" strokeOpacity="0.13" strokeDasharray="2 5" />
+                  <circle cx="300" cy="300" r="48" stroke="#68ACBF" strokeOpacity="0.18" />
+                  <line x1="300" y1="0" x2="300" y2="600" stroke="#9CB9C1" strokeOpacity="0.09" />
+                  <line x1="0" y1="300" x2="600" y2="300" stroke="#9CB9C1" strokeOpacity="0.09" />
+                  <circle cx="300" cy="300" r="8" fill="#9A3412" fillOpacity="0.28" />
+                  <circle cx="300" cy="300" r="2.5" fill="#C2410C" fillOpacity="0.9" />
+                </svg>
+              </div>
+            </div>
+            <span className="id-mais" />
             <div>
               <div className="idp-rot">Exportado no período</div>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap', marginTop: 6 }}>
