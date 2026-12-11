@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { CrudModule } from '@/shared/crud/CrudModule';
 import { Placa } from '@/shared/components/Placa';
-import type { CrudField, CrudColumn, CrudOption } from '@/shared/crud/CrudModule';
+import type { CrudCompletude, CrudField, CrudColumn, CrudOption } from '@/shared/crud/CrudModule';
 
 // ── Silhuetas (viewBox 0 0 64 32, traço em currentColor) — 27/11, benchmark SimplesCTe: o operador reconhece o
 // veículo pela FORMA; o código da SEFAZ (tpRod/tpCar) é tradução do sistema, não pergunta para ele.
@@ -99,6 +99,18 @@ export class VeiculoModule extends CrudModule {
         ? `Cadastro antigo sem vínculo: ${form.proprietario_nome || '?'} ${form.proprietario_cpf_cnpj ? `(${form.proprietario_cpf_cnpj})` : '(sem documento)'} — escolha o dono na lista ou cadastre-o em Cadastros → Proprietários.`
         : 'Não está na lista? Cadastre em Cadastros → Proprietários. Se o veículo é da própria empresa, o dono é ela mesma.') },
     { name: 'proprietario_responsavel', label: 'Responsável pelo Veículo', span: 4, section: 'Proprietário', maxLength: 120 },
+  ];
+
+  completude: CrudCompletude[] = [
+    { rotulo: 'Tipo', campo: 'tipo' },
+    { rotulo: 'Placa', ok: (f) => String(f.placa || '').replace(/[^A-Za-z0-9]/g, '').length >= 7 },
+    { rotulo: 'UF', campo: 'uf' },
+    { rotulo: 'Renavam', campo: 'renavam' },
+    { rotulo: 'Chassi', campo: 'chassi' },
+    { rotulo: 'Tara', ok: (f) => Number(f.tara_kg || f.tara) > 0 },
+    { rotulo: 'Capacidade de carga', ok: (f) => ['Cavalo'].includes(f.tipo) || Number(f.capacidade_kg || f.capacidade) > 0 },
+    { rotulo: 'Tipo de rodado e carroceria', ok: (f) => !['Cavalo', 'Truck'].includes(f.tipo) || !!(f.tipo_rodado && f.tipo_carroceria) },
+    { rotulo: 'Proprietário', campo: 'proprietario_id' },
   ];
 
   columns: CrudColumn[] = [

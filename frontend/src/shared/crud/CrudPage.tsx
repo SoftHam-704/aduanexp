@@ -26,6 +26,7 @@ export function CrudPage({ module }: { module: CrudModule }) {
   const [saving, setSaving] = useState(false);
   const [erro, setErro] = useState('');
   const [lookupField, setLookupField] = useState<string | null>(null);
+  const [ncmInfo, setNcmInfo] = useState<{ codigo: string; ok: boolean; descricao?: string } | null>(null);  // consulta oficial do NCM
   const [ficha, setFicha] = useState<CnpjFicha | null>(null);   // cartão da Receita (só leitura, vem da última consulta)
   const [asyncRows, setAsyncRows] = useState<Record<string, any[]>>({}); // chave = optionsUrl
   const [active, setActive] = useState(0);
@@ -71,7 +72,7 @@ export function CrudPage({ module }: { module: CrudModule }) {
 
   // Esc fecha pelo atalho geral (`useAtalhos`). Clique fora NÃO fecha (evita perder dados).
 
-  const openForm = (data: Record<string, any>) => { setErro(''); setFicha(null); setActive(0); setPwShow({}); setConfirms({}); setForm(data); };
+  const openForm = (data: Record<string, any>) => { setErro(''); setFicha(null); setNcmInfo(null); setActive(0); setPwShow({}); setConfirms({}); setForm(data); };
   const set = (name: string, value: any) => setForm((f) => ({ ...(f || {}), [name]: value }));
   const onField = (f: CrudField, raw: string) => set(f.name, f.mask ? module.applyMask(f, raw) : raw);
   const runLookup = async (f: CrudField) => {
@@ -81,6 +82,10 @@ export function CrudPage({ module }: { module: CrudModule }) {
       if (f.mask === 'cnpj') {
         const r = await module.lookupCnpjFicha(form[f.name] || '');
         if (r) { setForm((cur) => ({ ...(cur || {}), ...r.patch })); setFicha(r.ficha); }
+      } else if (f.mask === 'ncm') {
+        const d = String(form[f.name] || '').replace(/\D/g, '');
+        if (d.length === 8) { const r = await module.lookupNcm(d); setNcmInfo(r ? { codigo: d, ok: true, descricao: r.descricao } : { codigo: d, ok: false }); }
+        else setNcmInfo(null);
       } else if (f.mask === 'cep') {
         const p = await module.lookupCep(form[f.name] || '');
         if (p) setForm((cur) => ({ ...(cur || {}), ...p }));
@@ -215,7 +220,7 @@ export function CrudPage({ module }: { module: CrudModule }) {
     if (f.type === 'textarea') {
       return <textarea value={v ?? ''} onChange={(e) => set(f.name, e.target.value)} rows={3} style={{ ...inputCss, resize: 'vertical' }} />;
     }
-    if (f.mask === 'cnpj' || f.mask === 'cep') {
+    if (f.mask === 'cnpj' || f.mask === 'cep' || f.mask === 'ncm') {
       return (
         <div style={{ display: 'flex', gap: 6 }}>
           <input value={v ?? ''} placeholder={f.placeholder} maxLength={f.maxLength} onChange={(e) => onField(f, e.target.value)} onBlur={() => runLookup(f)} style={{ ...inputCss, fontFamily: mono }} />
@@ -239,6 +244,11 @@ export function CrudPage({ module }: { module: CrudModule }) {
           {pwEdit && <span style={{ textTransform: 'none', letterSpacing: 0, color: C.subtle, fontSize: 12 }}>deixe em branco para manter</span>}
         </label>
         {renderControl(f)}
+        {f.mask === 'ncm' && ncmInfo && ncmInfo.codigo === String(form?.[f.name] || '').replace(/\D/g, '') && (
+          <div style={{ fontSize: 12, marginTop: 5, lineHeight: 1.4, color: ncmInfo.ok ? C.accent : C.warn }}>
+            {ncmInfo.ok ? `✓ ${ncmInfo.descricao}` : 'NCM não encontrado na tabela oficial — confira o código. Pode salvar mesmo assim.'}
+          </div>
+        )}
         {(f.hint || f.hintLink) && (
           <div style={{ fontSize: 12, color: C.subtle, marginTop: 5, lineHeight: 1.4 }}>
             {typeof f.hint === 'function' ? f.hint(form?.[f.name], form) : f.hint}

@@ -1,5 +1,5 @@
 import { CrudModule } from '@/shared/crud/CrudModule';
-import type { CrudField, CrudColumn } from '@/shared/crud/CrudModule';
+import type { CrudCompletude, CrudField, CrudColumn } from '@/shared/crud/CrudModule';
 
 const ORIGEM = [
   { value: '0', label: '0 - Nacional' },
@@ -30,7 +30,7 @@ export class ProdutoModule extends CrudModule {
     { name: 'ativo', label: 'Situação', type: 'switch', span: 2, section: 'Identificação' },
     { name: 'descricao', label: 'Descrição (NF-e)', span: 12, section: 'Identificação' },
     // Fiscal
-    { name: 'ncm', label: 'NCM', span: 3, section: 'Fiscal', mono: true, maxLength: 8, placeholder: '00000000' },
+    { name: 'ncm', label: 'NCM', span: 3, section: 'Fiscal', mono: true, mask: 'ncm', maxLength: 8, placeholder: '00000000' },
     { name: 'cest', label: 'CEST', span: 3, section: 'Fiscal', mono: true },
     { name: 'origem', label: 'Origem (ICMS)', type: 'select', span: 6, section: 'Fiscal', options: ORIGEM },
     { name: 'unidade', label: 'Unidade Comercial', span: 3, section: 'Fiscal' },
@@ -41,6 +41,17 @@ export class ProdutoModule extends CrudModule {
     { name: 'preco_venda', label: 'Preço Venda', type: 'number', span: 2, section: 'Pesos & Preços' },
     { name: 'preco_venda2', label: 'Preço Venda 2', type: 'number', span: 2, section: 'Pesos & Preços' },
     { name: 'margem', label: 'Margem (%)', type: 'number', span: 2, section: 'Pesos & Preços' },
+  ];
+
+  completude: CrudCompletude[] = [
+    { rotulo: 'Fornecedor', campo: 'fornecedor_id' },
+    { rotulo: 'Nome', campo: 'nome' },
+    { rotulo: 'Código de fábrica', campo: 'codigo_fabrica' },
+    { rotulo: 'NCM com 8 dígitos', ok: (f) => String(f.ncm || '').replace(/\D/g, '').length === 8 },
+    { rotulo: 'Origem (ICMS)', campo: 'origem' },
+    { rotulo: 'Unidade', campo: 'unidade' },
+    { rotulo: 'Peso líquido', ok: (f) => Number(f.peso_liquido) > 0 },
+    { rotulo: 'Peso bruto', ok: (f) => Number(f.peso_bruto) > 0 },
   ];
 
   columns: CrudColumn[] = [

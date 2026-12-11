@@ -1,5 +1,5 @@
 import { CrudModule } from '@/shared/crud/CrudModule';
-import type { CrudField, CrudColumn } from '@/shared/crud/CrudModule';
+import type { CrudCompletude, CrudField, CrudColumn } from '@/shared/crud/CrudModule';
 
 export class MotoristaModule extends CrudModule {
   endpoint = 'cadastros/motoristas';
@@ -27,6 +27,15 @@ export class MotoristaModule extends CrudModule {
     { name: 'cnh_vencimento', label: 'Vencimento CNH', type: 'date', span: 4, section: 'Dados' },
     { name: 'email', label: 'E-mail', type: 'email', span: 12, section: 'Dados', placeholder: 'motorista@email.com' },
     { name: 'observacoes', label: 'Observações', type: 'textarea', span: 12, section: 'Dados' },
+  ];
+
+  completude: CrudCompletude[] = [
+    { rotulo: 'Nome', campo: 'nome' },
+    { rotulo: 'CPF ou RG/Cédula', ok: (f) => !!(String(f.cpf || '').replace(/\D/g, '').length === 11 || f.rg_cedula) },
+    { rotulo: 'Tipo do documento', ok: (f) => !!f.documento_tipo || String(f.cpf || '').replace(/\D/g, '').length === 11 },
+    { rotulo: 'CNH e categoria', ok: (f) => !!(f.cnh && f.cnh_categoria) },
+    { rotulo: 'CNH em dia', ok: (f) => !!f.cnh_vencimento && String(f.cnh_vencimento).slice(0, 10) >= new Date().toISOString().slice(0, 10) },
+    { rotulo: 'Telefone', campo: 'telefone' },
   ];
 
   columns: CrudColumn[] = [

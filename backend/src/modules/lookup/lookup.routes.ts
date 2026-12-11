@@ -35,4 +35,10 @@ router.get('/cep/:cep', (req: Request, res, next) => {
   proxy(`https://brasilapi.com.br/api/cep/v2/${d}`, res, next);
 });
 
+router.get('/ncm/:ncm', (req: Request, res, next) => {
+  const d = String(req.params.ncm).replace(/\D/g, '');
+  if (d.length !== 8) { res.status(400).json({ success: false, error: 'NCM_INVALIDO' }); return; }
+  proxy(`https://brasilapi.com.br/api/ncm/v1/${d}`, res, next);
+});
+
 export default router;

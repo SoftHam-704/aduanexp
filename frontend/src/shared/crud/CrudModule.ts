@@ -11,7 +11,7 @@ export interface CrudField {
   span?: number;            // 1..12 (grid)
   section?: string;
   mono?: boolean;
-  mask?: 'cnpj' | 'cpf' | 'cep';
+  mask?: 'cnpj' | 'cpf' | 'cep' | 'ncm';
   placeholder?: string;
   /** `help` e `icon` só aparecem no tipo 'cards' (icon = SVG interno, viewBox 0 0 64 32, traço em currentColor). */
   options?: CrudOption[];
@@ -105,6 +105,7 @@ export abstract class CrudModule {
     if (field.mask === 'cnpj') return this.maskCnpj(v);
     if (field.mask === 'cpf') return this.maskCpf(v);
     if (field.mask === 'cep') return this.maskCep(v);
+    if (field.mask === 'ncm') return v.replace(/\D/g, '').slice(0, 8);
     return v;
   }
 
@@ -141,6 +142,16 @@ export abstract class CrudModule {
 
   async lookupCnpj(cnpj: string): Promise<Record<string, any> | null> {
     return (await this.lookupCnpjFicha(cnpj))?.patch ?? null;
+  }
+
+  /** Consulta oficial do NCM (BrasilAPI/Siscomex): devolve a descrição, ou `null` se o código não existe. */
+  async lookupNcm(ncm: string): Promise<{ codigo: string; descricao: string } | null> {
+    const d = ncm.replace(/\D/g, '');
+    if (d.length !== 8) return null;
+    try {
+      const { data } = await api.get('/lookup/ncm/' + d);
+      return { codigo: data.data.codigo, descricao: data.data.descricao };
+    } catch { return null; }
   }
 
   /** Autofill por CEP (BrasilAPI) → patch. */
