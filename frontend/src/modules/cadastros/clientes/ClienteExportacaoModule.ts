@@ -1,5 +1,5 @@
 import { CrudModule } from '@/shared/crud/CrudModule';
-import type { CrudField, CrudColumn } from '@/shared/crud/CrudModule';
+import type { CrudField, CrudColumn, CrudCompletude } from '@/shared/crud/CrudModule';
 
 export class ClienteExportacaoModule extends CrudModule {
   endpoint = 'cadastros/clientes';
@@ -28,6 +28,15 @@ export class ClienteExportacaoModule extends CrudModule {
     // Contato
     { name: 'email', label: 'E-mail', type: 'email', span: 6, section: 'Contato' },
     { name: 'observacoes', label: 'Observações', type: 'textarea', span: 12, section: 'Contato' },
+  ];
+
+  completude: CrudCompletude[] = [
+    { rotulo: 'Documento / Tax ID', campo: 'documento' },
+    { rotulo: 'Razão social', campo: 'razao_social' },
+    { rotulo: 'País', campo: 'pais_id' },
+    { rotulo: 'Cidade e endereço', ok: (f) => !!(f.cidade && f.endereco) },
+    { rotulo: 'Moeda e incoterm', ok: (f) => !!(f.moeda_padrao_id && f.incoterm_padrao_id) },
+    { rotulo: 'E-mail', campo: 'email' },
   ];
 
   columns: CrudColumn[] = [

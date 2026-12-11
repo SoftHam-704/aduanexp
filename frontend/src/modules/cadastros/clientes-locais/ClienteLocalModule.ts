@@ -1,5 +1,5 @@
 import { CrudModule } from '@/shared/crud/CrudModule';
-import type { CrudField, CrudColumn } from '@/shared/crud/CrudModule';
+import type { CrudField, CrudColumn, CrudCompletude } from '@/shared/crud/CrudModule';
 
 export class ClienteLocalModule extends CrudModule {
   endpoint = 'cadastros/clientes-locais';
@@ -29,6 +29,15 @@ export class ClienteLocalModule extends CrudModule {
     { name: 'observacoes', label: 'Observações', type: 'textarea', span: 12, section: 'Contato' },
     // Comercial
     { name: 'percentual_acrescimo', label: '% Acréscimo (s/ base exportação)', type: 'number', span: 4, section: 'Comercial' },
+  ];
+
+  completude: CrudCompletude[] = [
+    { rotulo: 'CNPJ/CPF', campo: 'cpf_cnpj', ok: (f) => String(f.cpf_cnpj || '').replace(/\D/g, '').length >= 11 },
+    { rotulo: 'Razão social', campo: 'nome' },
+    { rotulo: 'Inscrição estadual', campo: 'inscricao_estadual' },
+    { rotulo: 'CEP e endereço', ok: (f) => String(f.cep || '').replace(/\D/g, '').length === 8 && !!f.endereco },
+    { rotulo: 'UF', campo: 'uf' },
+    { rotulo: 'Telefone ou e-mail', ok: (f) => !!(f.telefone || f.celular || f.email) },
   ];
 
   columns: CrudColumn[] = [

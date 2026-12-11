@@ -30,6 +30,12 @@ export interface CrudField {
   hintLink?: { label: string; href: string };
 }
 
+/** Item da barra de completude do editor: "o que falta para este cadastro virar nota sem recusa". */
+export interface CrudCompletude { rotulo: string; campo?: string; ok?: (form: Record<string, any>) => boolean }
+
+/** Cartão da Receita Federal exibido ao lado do editor (só leitura; quem decide é o operador). */
+export interface CnpjFicha { situacao: string; porte: string; capital: number | null; abertura: string; cnae: string; natureza: string }
+
 export interface CrudOption { value: any; label: string; help?: string; icon?: string }
 
 export interface CrudColumn {
@@ -54,6 +60,8 @@ export abstract class CrudModule {
   heroImg?: string;
   abstract fields: CrudField[];
   abstract columns: CrudColumn[];
+  /** Itens da barra de completude (opcional). Sem lista, o editor não mostra a barra. */
+  completude?: CrudCompletude[];
 
   get sections(): string[] {
     return [...new Set(this.fields.map((f) => f.section || 'Dados'))];
@@ -100,24 +108,39 @@ export abstract class CrudModule {
     return v;
   }
 
-  /** Autofill por CNPJ (BrasilAPI) → patch do form. Override p/ mapear outros campos. */
-  async lookupCnpj(cnpj: string): Promise<Record<string, any> | null> {
+  /** Autofill por CNPJ (BrasilAPI) → patch do form + ficha da Receita. Override p/ mapear outros campos. */
+  async lookupCnpjFicha(cnpj: string): Promise<{ patch: Record<string, any>; ficha: CnpjFicha } | null> {
     const d = cnpj.replace(/\D/g, '');
     if (d.length !== 14) return null;
     try {
       const { data } = await api.get('/lookup/cnpj/' + d);
       const j = data.data;
+      const cnae = j.cnae_fiscal ? `${j.cnae_fiscal}${j.cnae_fiscal_descricao ? ' · ' + j.cnae_fiscal_descricao : ''}` : '';
       return {
-        nome: j.razao_social || '',
-        nome_fantasia: j.nome_fantasia || '',
-        endereco: [j.descricao_tipo_de_logradouro, j.logradouro].filter(Boolean).join(' '),
-        numero: j.numero ? String(j.numero) : '',
-        bairro: j.bairro || '',
-        uf: j.uf || '',
-        cep: j.cep ? this.maskCep(String(j.cep)) : '',
-        email: j.email || '',
+        patch: {
+          nome: j.razao_social || '',
+          nome_fantasia: j.nome_fantasia || '',
+          endereco: [j.descricao_tipo_de_logradouro, j.logradouro].filter(Boolean).join(' '),
+          numero: j.numero ? String(j.numero) : '',
+          bairro: j.bairro || '',
+          uf: j.uf || '',
+          cep: j.cep ? this.maskCep(String(j.cep)) : '',
+          email: j.email || '',
+        },
+        ficha: {
+          situacao: j.descricao_situacao_cadastral || '',
+          porte: j.porte || j.descricao_porte || '',
+          capital: j.capital_social != null && j.capital_social !== '' ? Number(j.capital_social) : null,
+          abertura: j.data_inicio_atividade || '',
+          cnae,
+          natureza: j.natureza_juridica || '',
+        },
       };
     } catch { return null; }
+  }
+
+  async lookupCnpj(cnpj: string): Promise<Record<string, any> | null> {
+    return (await this.lookupCnpjFicha(cnpj))?.patch ?? null;
   }
 
   /** Autofill por CEP (BrasilAPI) → patch. */

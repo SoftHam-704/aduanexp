@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '@/shared/lib/api';
-import type { CrudModule, CrudField, CrudOption } from './CrudModule';
+import type { CrudModule, CrudField, CrudOption, CnpjFicha } from './CrudModule';
 import { DataGrid } from '@/shared/components/DataGrid';
 import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
@@ -26,6 +26,7 @@ export function CrudPage({ module }: { module: CrudModule }) {
   const [saving, setSaving] = useState(false);
   const [erro, setErro] = useState('');
   const [lookupField, setLookupField] = useState<string | null>(null);
+  const [ficha, setFicha] = useState<CnpjFicha | null>(null);   // cartão da Receita (só leitura, vem da última consulta)
   const [asyncRows, setAsyncRows] = useState<Record<string, any[]>>({}); // chave = optionsUrl
   const [active, setActive] = useState(0);
   const [toast, setToast] = useState('');
@@ -70,15 +71,20 @@ export function CrudPage({ module }: { module: CrudModule }) {
 
   // Esc fecha pelo atalho geral (`useAtalhos`). Clique fora NÃO fecha (evita perder dados).
 
-  const openForm = (data: Record<string, any>) => { setErro(''); setActive(0); setPwShow({}); setConfirms({}); setForm(data); };
+  const openForm = (data: Record<string, any>) => { setErro(''); setFicha(null); setActive(0); setPwShow({}); setConfirms({}); setForm(data); };
   const set = (name: string, value: any) => setForm((f) => ({ ...(f || {}), [name]: value }));
   const onField = (f: CrudField, raw: string) => set(f.name, f.mask ? module.applyMask(f, raw) : raw);
   const runLookup = async (f: CrudField) => {
     if (!form) return;
     setLookupField(f.name);
     try {
-      const p = f.mask === 'cnpj' ? await module.lookupCnpj(form[f.name] || '') : f.mask === 'cep' ? await module.lookupCep(form[f.name] || '') : null;
-      if (p) setForm((cur) => ({ ...(cur || {}), ...p }));
+      if (f.mask === 'cnpj') {
+        const r = await module.lookupCnpjFicha(form[f.name] || '');
+        if (r) { setForm((cur) => ({ ...(cur || {}), ...r.patch })); setFicha(r.ficha); }
+      } else if (f.mask === 'cep') {
+        const p = await module.lookupCep(form[f.name] || '');
+        if (p) setForm((cur) => ({ ...(cur || {}), ...p }));
+      }
     } finally { setLookupField(null); }
   };
 
@@ -112,6 +118,15 @@ export function CrudPage({ module }: { module: CrudModule }) {
   };
 
   const filled = (fs: CrudField[]) => fs.filter((f) => isFilled(form?.[f.name])).length;
+  // Completude: % dos itens fiscais que o cadastro já tem. É só informação — nunca bloqueia o salvar.
+  const completude = useMemo(() => {
+    const itens = module.completude;
+    if (!itens?.length || !form) return null;
+    const ok = (i: NonNullable<typeof itens>[number]) => (i.ok ? i.ok(form) : isFilled(form[i.campo!]));
+    const falta = itens.filter((i) => !ok(i)).map((i) => i.rotulo);
+    return { pct: Math.round(((itens.length - falta.length) / itens.length) * 100), falta };
+  }, [module, form]);
+  const corCompl = (pct: number) => (pct >= 80 ? C.accent : pct >= 50 ? C.warn : 'var(--id-risco)');
 
   const temSituacao = module.fields.some((f) => f.name === 'ativo');
   const visiveis = useMemo(
@@ -320,6 +335,41 @@ export function CrudPage({ module }: { module: CrudModule }) {
                         </div>
                       );
                     })}
+                    {completude && (
+                      <div style={{ marginTop: 12, paddingTop: 12, borderTop: `1px solid var(--ae-hairline)` }} aria-label="Completude do cadastro">
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 }}>
+                          <span style={{ ...labelCss, marginBottom: 0 }}>Completude</span>
+                          <b style={{ fontFamily: mono, fontSize: 13, color: corCompl(completude.pct) }}>{completude.pct}%</b>
+                        </div>
+                        <div role="progressbar" aria-valuenow={completude.pct} aria-valuemin={0} aria-valuemax={100} style={{ height: 5, borderRadius: 3, background: C.inputBorder, overflow: 'hidden' }}>
+                          <div style={{ width: `${completude.pct}%`, height: '100%', background: corCompl(completude.pct) }} />
+                        </div>
+                        <div style={{ fontSize: 12, color: C.subtle, marginTop: 7, lineHeight: 1.45 }}>
+                          {completude.falta.length === 0 ? 'Nada pendente para emitir.' : <>Falta: {completude.falta.join(', ')}.</>}
+                        </div>
+                      </div>
+                    )}
+                    {ficha && (
+                      <div style={{ marginTop: 12, paddingTop: 12, borderTop: `1px solid var(--ae-hairline)`, fontSize: 12, lineHeight: 1.5 }} aria-label="Cartão da Receita Federal">
+                        <div style={{ ...labelCss, marginBottom: 6 }}>Receita Federal</div>
+                        {ficha.situacao && (
+                          <span style={{ display: 'inline-block', marginBottom: 6, padding: '2px 8px', borderRadius: 6, fontWeight: 700, fontSize: 12, border: '1px solid currentColor',
+                            color: /ativa/i.test(ficha.situacao) ? C.accent : C.warn }}>{ficha.situacao}</span>
+                        )}
+                        {([
+                          ['Porte', ficha.porte],
+                          ['Abertura', ficha.abertura ? ficha.abertura.split('-').reverse().join('/') : ''],
+                          ['Capital', ficha.capital != null ? ficha.capital.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : ''],
+                          ['Natureza', ficha.natureza],
+                          ['CNAE', ficha.cnae],
+                        ] as const).filter(([, v]) => v).map(([k, v]) => (
+                          <div key={k} style={{ display: 'flex', gap: 6, color: C.muted }}>
+                            <span style={{ color: C.subtle, minWidth: 54 }}>{k}</span><span style={{ fontFamily: mono, wordBreak: 'break-word' }}>{v}</span>
+                          </div>
+                        ))}
+                        <div style={{ color: C.subtle, marginTop: 5 }}>Dado público da Receita; confira antes de salvar.</div>
+                      </div>
+                    )}
                     <div style={{ marginTop: 12, paddingTop: 12, borderTop: `1px solid var(--ae-hairline)`, fontSize: 12, color: C.subtle, lineHeight: 1.5 }}>Campos com <span style={{ color: C.warn }}>*</span> são obrigatórios. Em rascunho até Salvar.</div>
                   </div>
                   {/* seção ativa */}

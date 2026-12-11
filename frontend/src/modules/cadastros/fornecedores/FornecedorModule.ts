@@ -1,5 +1,5 @@
 import { CrudModule } from '@/shared/crud/CrudModule';
-import type { CrudField, CrudColumn } from '@/shared/crud/CrudModule';
+import type { CrudField, CrudColumn, CrudCompletude } from '@/shared/crud/CrudModule';
 
 export class FornecedorModule extends CrudModule {
   endpoint = 'cadastros/fornecedores';
@@ -28,6 +28,15 @@ export class FornecedorModule extends CrudModule {
     { name: 'telefone2', label: 'Telefone 2', span: 4, section: 'Contato' },
     { name: 'email', label: 'E-mail', type: 'email', span: 4, section: 'Contato' },
     { name: 'observacoes', label: 'Observações', type: 'textarea', span: 12, section: 'Contato' },
+  ];
+
+  completude: CrudCompletude[] = [
+    { rotulo: 'CNPJ', campo: 'cnpj', ok: (f) => String(f.cnpj || '').replace(/\D/g, '').length >= 11 },
+    { rotulo: 'Razão social', campo: 'nome' },
+    { rotulo: 'Inscrição estadual', campo: 'inscricao_estadual' },
+    { rotulo: 'CEP e endereço', ok: (f) => String(f.cep || '').replace(/\D/g, '').length === 8 && !!f.endereco },
+    { rotulo: 'UF', campo: 'uf' },
+    { rotulo: 'Telefone ou e-mail', ok: (f) => !!(f.telefone || f.email) },
   ];
 
   columns: CrudColumn[] = [
