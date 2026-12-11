@@ -73,9 +73,18 @@ export async function listDue(req: Request, res: Response, next: NextFunction): 
              -- 26/11/2026 (plano DU-E, 3.2): alertas que o Portal manda na consulta e ninguém lia.
              COALESCE((d.json_consulta->>'exigenciaAtiva')::boolean, false) AS alerta_exigencia,
              COALESCE((d.json_consulta->>'bloqueio')::boolean, false) AS alerta_bloqueio,
-             COALESCE((d.json_consulta->>'impedidoDeEmbarque')::boolean, false) AS alerta_impedido
+             COALESCE((d.json_consulta->>'impedidoDeEmbarque')::boolean, false) AS alerta_impedido,
+             -- 11/12/2026 (protótipo): placa do cavalo na lista — dos MIC que levam as NF-e desta DU-E (só leitura).
+             COALESCE(pl.placas, ARRAY[]::text[]) AS placas
       FROM due d
       ${sqlCrtDaDue('d')}
+      LEFT JOIN LATERAL (
+        SELECT array_agg(DISTINCT mv.placa ORDER BY mv.placa) FILTER (WHERE mv.placa IS NOT NULL AND mv.placa <> '') AS placas
+          FROM due_nfes dn
+          JOIN mic_nfes_saida mn ON mn.nfe_saida_id = dn.nfe_saida_id
+          JOIN mic m ON m.id = mn.mic_id AND m.ativo
+          JOIN mic_veiculos mv ON mv.mic_id = m.id AND mv.papel::text = 'cavalo'
+         WHERE dn.due_id = d.id) pl ON true
       LEFT JOIN LATERAL (SELECT count(*)::int AS qtd FROM due_nfes WHERE due_id = d.id) n ON true
       LEFT JOIN LATERAL (SELECT COALESCE(sum(valor_condicao_venda), 0) AS valor FROM due_itens WHERE due_id = d.id) v ON true
       -- 30/11/2026 (conciliação, B-08): DU-E adotada do Portal não tem due_itens — só LEITURA: soma o valor dos itens

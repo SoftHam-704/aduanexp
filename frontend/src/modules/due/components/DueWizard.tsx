@@ -980,7 +980,10 @@ function Acompanhamento({ d, nfes, itens: itensLocais }: any) {
           <div className={`id-cartao id-kpi ${d.ambiente === 'producao' ? 'id-sup-marca' : ''}`}>
             <div className="id-kpi__r">Número da DU-E</div>
             <div className="id-kpi__v" style={{ fontFamily: mono, fontSize: 20, fontWeight: 500 }}>{d.numero || '—'}</div>
-            <div className="id-kpi__a" style={{ fontFamily: mono }} title={d.ruc || ''}>{d.ruc ? `RUC ${d.ruc}` : 'RUC ainda não recebido'}</div>
+            <div className="id-kpi__a" style={{ fontFamily: mono, display: 'flex', alignItems: 'center', gap: 8 }} title={d.ruc || ''}>
+              <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.ruc ? `RUC ${d.ruc}` : 'RUC ainda não recebido'}</span>
+              {d.ruc && <button type="button" className="id-btn id-btn--sec id-btn--compacto" style={{ flex: 'none', height: 24, padding: '0 8px', fontSize: 12 }} title="Copiar o RUC" onClick={() => { navigator.clipboard?.writeText(String(d.ruc)).catch(() => {}); }}>Copiar</button>}
+            </div>
           </div>
           <div className="id-cartao id-kpi">
             <div className="id-kpi__r">Canal</div>

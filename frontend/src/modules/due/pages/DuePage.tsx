@@ -4,6 +4,7 @@ import { DueDetail } from '../components/DueWizard';
 import { SeloSituacao, situacao, Ambiente } from '../components/dueVisual';
 import { FotoHero } from '@/shared/components/FotoHero';
 import { DataGrid } from '@/shared/components/DataGrid';
+import { Placa } from '@/shared/components/Placa';
 import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 // DU-E (Declaração Única de Exportação — Siscomex Portal Único). Lista × detalhe (selectedId null = lista);
@@ -98,6 +99,13 @@ const FILTROS: { k: Filtro; t: string; cor?: string }[] = [
   { k: 'andamento', t: 'Aguardando averbação', cor: 'var(--id-aviso)' },
   { k: 'averbada', t: 'Averbadas', cor: 'var(--id-ok)' },
   { k: 'problema', t: 'Com problema', cor: 'var(--id-risco)' },
+];
+// Faixa de distribuição sob os filtros (ideia do protótipo): quanto da carteira está em cada situação.
+const DISTRIB: { k: Exclude<Filtro, 'todas'>; t: string; cor: string }[] = [
+  { k: 'problema', t: 'Com problema', cor: 'var(--id-risco)' },
+  { k: 'andamento', t: 'Aguardando averbação', cor: 'var(--id-aviso)' },
+  { k: 'averbada', t: 'Averbadas', cor: 'var(--id-ok)' },
+  { k: 'rascunho', t: 'Rascunho', cor: 'var(--id-texto-3)' },
 ];
 const grupoDe = (d: any): Filtro => {
   const g = situacao(d.status).grupo;
@@ -212,6 +220,16 @@ export function DuePage() {
           </div>
           <span style={{ fontSize: 12.5, color: 'var(--id-texto-3)' }}>O Portal é consultado toda manhã às 06:30 · para ver agora, abra a DU-E e use Consultar</span>
         </div>
+        {rows.length > 0 && (
+          <div style={{ marginTop: 12 }}>
+            <div role="img" aria-label={`Distribuição das ${rows.length} DU-E por situação`} style={{ display: 'flex', height: 4, borderRadius: 99, overflow: 'hidden', background: 'rgba(255,255,255,.08)' }}>
+              {DISTRIB.map((g) => contagem[g.k] > 0 && <div key={g.k} title={`${g.t}: ${contagem[g.k]}`} style={{ flex: contagem[g.k], background: g.cor }} />)}
+            </div>
+            <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginTop: 6, fontSize: 12, color: 'var(--id-texto-3)', fontFamily: mono }}>
+              {DISTRIB.map((g) => contagem[g.k] > 0 && <span key={g.k} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><i style={{ width: 7, height: 7, borderRadius: 99, background: g.cor, display: 'inline-block' }} />{g.t} ({contagem[g.k]})</span>)}
+            </div>
+          </div>
+        )}
       </div>
 
       <div style={{ margin: '14px 0 0', padding: '0 32px 20px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -233,6 +251,11 @@ export function DuePage() {
                 return <span title={ps.join(', ')}>{ps[0]}{ps.length > 1 && <span style={{ color: 'var(--id-texto-3)' }}> +{ps.length - 1}</span>}</span>;
               } },
               { key: 'cliente_nome', label: 'Importador', render: (d: any) => <span style={{ color: G.text }}>{d.cliente_nome || '—'}</span> },
+              { key: 'placas', label: 'Veículo', width: 150, sortValue: (d: any) => (d.placas || [])[0] || '', render: (d: any) => {
+                const ps: string[] = d.placas || [];
+                if (!ps.length) return <span style={{ color: 'var(--id-texto-3)' }}>—</span>;
+                return <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} title={ps.join(', ')}><Placa placa={ps[0]} tamanho="p" />{ps.length > 1 && <span style={{ color: 'var(--id-texto-3)', fontFamily: mono, fontSize: 12 }}>+{ps.length - 1}</span>}</span>;
+              } },
               // Alerta do Portal (plano 3.2) DENTRO da coluna Nº DU-E: uma coluna própria estourava a lista na tela de
               // 1203 px (revisão 26/11/2026, achado 11). Sinal + texto curto; o detalhe está na faixa do acompanhamento.
               { key: 'numero', label: 'Nº DU-E', width: 150, mono: true,
