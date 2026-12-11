@@ -97,10 +97,11 @@
   --ae-accent-soft: rgba(46, 212, 190, 0.12);
   --ae-accent-edge: rgba(46, 212, 190, 0.4);
   --ae-grid-tech: var(--id-f-tecnica);
-  --ae-grid-th-font: var(--id-f-texto);
+  /* 11/12/2026: cabeçalho em mono espaçado (como no protótipo): é a fonte que dá o ar técnico e o impacto ao grid. */
+  --ae-grid-th-font: var(--id-f-tecnica);
   --ae-grid-th-size: 12px;
-  --ae-grid-th-weight: 600;
-  --ae-grid-th-ls: 0.06em;
+  --ae-grid-th-weight: 500;
+  --ae-grid-th-ls: 0.1em;
 
   background: var(--id-abismo);
   color: var(--id-texto);
@@ -462,6 +463,50 @@
 .id-raiz .idm-quadro .ae-col-acoes { border-left: 1px solid var(--id-borda); }
 .id-raiz .idm-quadro .ae-acao:hover { background: var(--id-teal-marca) !important; border-color: var(--id-teal-marca) !important; color: #fff !important; }
 .id-raiz .idm-quadro .ae-acao--risco:hover { background: var(--id-risco) !important; border-color: var(--id-risco) !important; }
+/* ───────────── Processos: andamento, situação e prazo (11/12/2026) — modules/processos/andamento.tsx ───────────── */
+.id-raiz .idt-trilha { display: inline-flex; align-items: flex-start; }
+.id-raiz .idt-passo { position: relative; width: 42px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.id-raiz .idt-passo + .idt-passo::before { content: ""; position: absolute; top: 8px; right: calc(50% + 10px); width: calc(100% - 20px); height: 1.5px; background: var(--id-fio); }
+.id-raiz .idt-passo--lig::before { background: var(--id-ok) !important; }
+.id-raiz .idt-passo b { width: 17px; height: 17px; border-radius: 99px; display: grid; place-items: center; border: 1.5px solid var(--id-fio); background: var(--id-cartao); color: var(--id-texto-3); font: 700 12px/1 var(--id-f-texto); }
+.id-raiz .idt-passo > span { font: 600 12px/1 var(--id-f-texto); color: var(--id-texto-3); }
+.id-raiz .idt-passo--ok b { background: var(--id-ok); border-color: var(--id-ok); color: #04201c; }
+.id-raiz .idt-passo--ok > span { color: var(--id-texto-2); }
+.id-raiz .idt-passo--curso b { border-color: var(--id-aviso); }
+.id-raiz .idt-passo--curso b::after { content: ""; width: 7px; height: 7px; border-radius: 99px; background: var(--id-aviso); }
+.id-raiz .idt-passo--curso > span { color: var(--id-aviso); }
+.id-raiz .idt-passo--risco b { background: var(--id-risco); border-color: var(--id-risco); color: #fff; }
+.id-raiz .idt-passo--risco > span { color: var(--id-risco); }
+.id-raiz .idt-passo--prox b { border-color: #fff; box-shadow: 0 0 0 3px rgb(255 255 255 / 0.13); }
+.id-raiz .idt-passo--prox > span { color: #fff; }
+.id-raiz .idt-trilha--g .idt-passo { width: 62px; gap: 6px; }
+.id-raiz .idt-trilha--g .idt-passo b { width: 24px; height: 24px; }
+.id-raiz .idt-trilha--g .idt-passo + .idt-passo::before { top: 11.5px; right: calc(50% + 14px); width: calc(100% - 28px); }
+.id-raiz .idt-trilha--g .idt-passo--curso b::after { width: 9px; height: 9px; }
+.id-raiz table td { font-size: 13px; }
+.id-raiz .idt-c1 { font-size: 13.5px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.id-raiz .idt-c2 { display: block; margin-top: 3px; font-family: var(--id-f-tecnica); font-size: 12px; color: var(--id-texto-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.id-raiz .idt-c2 > svg { vertical-align: -2px; margin-right: 5px; }
+.id-raiz .idt-num { font: 700 13.5px var(--id-f-tecnica); color: var(--id-forte); }
+.id-raiz .idt-prazo-barra { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
+.id-raiz .idt-prazo-barra > i { flex: 1; height: 4px; border-radius: 99px; background: rgb(255 255 255 / 0.09); overflow: hidden; min-width: 34px; }
+.id-raiz .idt-prazo-barra > i > b { display: block; height: 100%; border-radius: 99px; background: currentColor; }
+.id-raiz .idt-prazo-barra > span { font: 500 12px var(--id-f-tecnica); color: var(--id-texto-3); }
+.id-raiz .idt-t-risco { color: var(--id-risco); } .id-raiz .idt-t-aviso { color: var(--id-aviso); } .id-raiz .idt-t-ok { color: var(--id-ok); }
+.id-raiz .idt-segs { display: inline-flex; gap: 2px; flex: none; }
+.id-raiz .idt-segs i { width: 7px; height: 9px; border-radius: 2.5px; border: 1.5px solid var(--id-fio); }
+.id-raiz .idt-segs i.ok { background: var(--id-ok); border-color: var(--id-ok); }
+.id-raiz .idt-segs i.curso { border-color: var(--id-aviso); background: color-mix(in srgb, var(--id-aviso) 35%, transparent); }
+.id-raiz .idt-segs i.risco { background: var(--id-risco); border-color: var(--id-risco); }
+.id-raiz .idt-prox { flex: none; margin: -2px 0 10px; font-size: 13px; line-height: 20px; color: var(--id-texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.id-raiz .idt-prox b { color: #fff; font-weight: 600; }
+.id-raiz .idt-prox > span { margin-right: 10px; }
+.id-raiz .idt-prox svg { vertical-align: -1px; }
+/* Botão de ação padrão em QUALQUER grade dentro de .id-raiz (não só no quadro `idm`): mesma borda, mesmo realce. */
+.id-raiz .ae-acao { border-color: var(--id-borda) !important; background: rgb(255 255 255 / 0.02) !important; transition: background-color 0.2s var(--id-ease), border-color 0.2s var(--id-ease); }
+.id-raiz .ae-acao:hover:not(:disabled) { background: var(--id-teal-marca) !important; border-color: var(--id-teal-marca) !important; color: #fff !important; }
+.id-raiz .ae-acao--risco:hover:not(:disabled) { background: var(--id-risco) !important; border-color: var(--id-risco) !important; }
+.id-raiz td.ae-col-acoes { border-left: 1px solid var(--id-borda); }
 .id-raiz .idm-conj { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .id-raiz .idm-rodape { flex: none; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; padding: 10px 16px; border-top: 1px solid var(--id-borda); background: var(--id-cartao-2); font-size: 12.5px; color: var(--id-texto-3); }
 .id-raiz .idm-rodape b { color: #fff; font-family: var(--id-f-tecnica); }

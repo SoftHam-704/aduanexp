@@ -1,3 +1,4 @@
+import { nomeProprio } from '@/shared/utils/nome';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { SelectBusca } from '@/shared/components/SelectBusca';
 import { api } from '@/shared/lib/api';
@@ -8,6 +9,8 @@ import { Fios } from '@/shared/components/IdentidadeFundo';
 import { FotoHero } from '@/shared/components/FotoHero';
 import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 import { pegarProcessoPedido } from '../processoPedido';
+import { Placa } from '@/shared/components/Placa';
+import { DICA_PRAZO, etapas, etapasDaLinha, exportadoDaLinha, Ic, prazo as calcPrazo, resumoMemorando, situacao, situacaoDaLinha, Trilha } from '../andamento';
 
 // Identidade nova do AduanExp (25/11/2026 — mesma da DU-E): a página é renderizada dentro de `.id-raiz`
 // (shared/styles/identidade.css). Cor é SINAL — teal = ok, âmbar = atenção, vermelho = risco; o mostarda da
@@ -1716,17 +1719,6 @@ const DOC_PARA_QUE: Record<string, string> = {
   CONHEC_AQUAV: 'Conhecimento de Transporte Aquaviário — equivale ao CRT, mas para a hidrovia (corredor fluvial).',
 };
 
-/** Marca de documento na lista: sinal + texto (nunca só cor). ok = pronto · curso = em transmissão · falta = pendente. */
-function MarcaDoc({ sigla, estado, dica }: { sigla: string; estado: 'ok' | 'curso' | 'falta'; dica: string }) {
-  const cor = estado === 'ok' ? 'var(--id-ok)' : estado === 'curso' ? 'var(--id-aviso)' : 'var(--id-texto-3)';
-  return (
-    <span title={dica} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, height: 22, padding: '0 8px', borderRadius: 99, fontSize: 12, fontWeight: 600, color: estado === 'falta' ? 'var(--id-texto-3)' : 'var(--id-forte)', border: `1px solid ${estado === 'falta' ? 'var(--id-contorno)' : `color-mix(in srgb, ${cor} 50%, transparent)`}`, background: estado === 'falta' ? 'transparent' : `color-mix(in srgb, ${cor} 12%, transparent)` }}>
-      <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 99, background: estado === 'falta' ? 'transparent' : cor, border: estado === 'falta' ? `1.5px solid ${cor}` : 'none' }} />{sigla}
-      <span className="sr-only" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{estado === 'ok' ? ' pronto' : estado === 'curso' ? ' em transmissão' : ' pendente'}</span>
-    </span>
-  );
-}
-
 /** Tela inicial (nenhum memorando selecionado): em vez de um cartão vazio, a fila "precisa de você" —
  *  os processos que já têm itens e ainda não têm NF-e de exportação. Clicar abre o processo direto. */
 function InicioProcessos({ memos, onAbrir, onAbrirMemo, onFila }: { memos: any[]; onAbrir: (r: any) => void; onAbrirMemo: (m: any) => void; onFila: () => void }) {
@@ -1769,7 +1761,7 @@ function InicioProcessos({ memos, onAbrir, onAbrirMemo, onFila }: { memos: any[]
           <button key={m.id} type="button" onClick={() => onAbrirMemo(m)} className="id-menu-item" style={{ ...linha, display: 'grid', gridTemplateColumns: '84px 92px minmax(0,1fr) 72px 130px' }}>
             <span style={{ fontFamily: mono, fontWeight: 700 }}>{m.referencia}</span>
             <span style={{ color: G.subtle, fontSize: 12.5 }}>{dBR(m.data)}</span>
-            <span style={{ ...corta, fontWeight: 600 }} title={m.fornecedor_nome}>{m.fornecedor_nome}</span>
+            <span style={{ ...corta, fontWeight: 600 }} title={m.fornecedor_nome}>{nomeProprio(m.fornecedor_nome)}</span>
             <span className="id-situ id-situ--neutra" style={{ height: 22, justifySelf: 'start' }}>{m.processos} proc.</span>
             <span style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{Number(m.valor) > 0 ? fmtBRL(m.valor) : '—'}</span>
           </button>
@@ -1799,7 +1791,8 @@ export function ProcessosHubPage() {
   const [editMemo, setEditMemo] = useState<any>(null);
   const [hoverMemo, setHoverMemo] = useState<string | null>(null);
   const [excluindoMemo, setExcluindoMemo] = useState<any>(null);
-  const [soAndamento, setSoAndamento] = useState(true);
+  const [filtroMemo, setFiltroMemo] = useState<'andamento' | 'atencao' | 'todos'>('andamento');
+  const soAndamento = filtroMemo !== 'todos'; // "Atenção" é um recorte da lista em andamento, feito aqui na tela
   const [proximoNumero, setProximoNumero] = useState(0);
   // Fila de emissão (06/10/2026) — pedido do Amarildo: 14 notas de fornecedores diferentes
   // num dia, sem trocar de memorando a cada uma.
@@ -1817,6 +1810,14 @@ export function ProcessosHubPage() {
     }).catch(() => {});
   }
   useEffect(() => { const t = setTimeout(loadMemos, 200); return () => clearTimeout(t); /* eslint-disable-next-line */ }, [ano, q, soAndamento]);
+  // Contagem de cada aba. Com "Todos" carregado dá para contar as três; nas outras, a lista já vem só em andamento.
+  const emAndamento = (m: any) => (Number(m.processos) || 0) === 0 || (Number(m.exportados) || 0) < (Number(m.processos) || 0);
+  const contaAba = (k: 'andamento' | 'atencao' | 'todos'): number | null => {
+    if (k === 'todos') return filtroMemo === 'todos' ? memos.length : (kpis.memorandos ?? null);
+    const base = filtroMemo === 'todos' ? memos.filter(emAndamento) : memos;
+    return k === 'atencao' ? base.filter((m) => resumoMemorando(m).atencao).length : base.length;
+  };
+  const memosVis = filtroMemo === 'atencao' ? memos.filter((m) => resumoMemorando(m).atencao) : memos;
   function loadRefs() {
     api.get('/cadastros/fornecedores').then((r) => setFornecedores(r.data.data || [])).catch(() => {});
     api.get('/cadastros/clientes').then((r) => setClientes(r.data.data || [])).catch(() => {});
@@ -1918,31 +1919,44 @@ export function ProcessosHubPage() {
 
       {/* Corpo master-detail */}
       <div style={{ flex: 1, minHeight: 0, width: '100%', padding: '18px 28px', boxSizing: 'border-box', display: 'flex', gap: 16, alignItems: 'stretch', overflow: 'hidden' }}>
-        {/* Rail Memorandos */}
-        <div className="id-cartao" style={{ flex: '0 0 300px', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-          <div style={{ padding: '11px 14px', borderBottom: `1px solid ${G.border}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase', color: G.subtle }}>{soAndamento ? 'Em andamento' : 'Todos'} · {memos.length}</span>
-            <button onClick={() => setSoAndamento((v) => !v)} title={soAndamento ? 'Mostrar também os já exportados' : 'Mostrar só os em andamento'} className="id-pil" aria-pressed={!soAndamento} style={{ height: 26, padding: '0 11px', fontSize: 12 }}>
-              {soAndamento ? `ver todos${kpis.memorandos ? ` (${kpis.memorandos})` : ''}` : 'só em andamento'}
-            </button>
+        {/* Rail Memorandos — some com um processo aberto (11/12/2026): ninguém troca de memorando no meio da edição,
+            e a ficha ganha a largura toda. "Fechar" traz o rail de volta. */}
+        <div className="id-cartao" style={{ flex: '0 0 300px', overflow: 'hidden', display: selProc ? 'none' : 'flex', flexDirection: 'column' }}>
+          <div style={{ padding: '11px 10px', borderBottom: `1px solid ${G.border}`, display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'nowrap' }} role="group" aria-label="Filtro de memorandos">
+            {([['andamento', 'Andamento', 'Memorandos com processo ainda sem DU-E'], ['atencao', 'Atenção', 'Com NF-e recusada ou prazo do fim específico curto'], ['todos', 'Todos', 'Inclui os já exportados']] as const).map(([k, rot, dica]) => (
+              <button key={k} type="button" className="id-pil" aria-pressed={filtroMemo === k} title={dica} onClick={() => setFiltroMemo(k)} style={{ height: 26, padding: '0 7px', fontSize: 12, whiteSpace: 'nowrap', flex: 'none' }}>
+                {rot}{contaAba(k) != null && <span style={{ opacity: .7, marginLeft: 4 }}>{contaAba(k)}</span>}
+              </button>
+            ))}
           </div>
           <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-            {memos.length === 0 && <div style={{ padding: 28, textAlign: 'center', color: G.subtle, fontSize: 12.5 }}>{soAndamento ? `Nenhum memorando em andamento em ${ano}.` : `Nenhum memorando em ${ano}.`}</div>}
-            {memos.map((m) => {
+            {memosVis.length === 0 && <div style={{ padding: 28, textAlign: 'center', color: G.subtle, fontSize: 12.5 }}>{filtroMemo === 'atencao' ? `Nenhum memorando pedindo atenção em ${ano}.` : soAndamento ? `Nenhum memorando em andamento em ${ano}.` : `Nenhum memorando em ${ano}.`}</div>}
+            {memosVis.map((m) => {
+              const rs = resumoMemorando(m);
               const on = selMemo?.id === m.id;
               const showAct = hoverMemo === m.id || on;
               const iconBtn: React.CSSProperties = { display: 'grid', placeItems: 'center', width: 28, height: 28, borderRadius: 99, border: `1px solid ${G.border}`, background: 'var(--id-cartao)', cursor: 'pointer' };
               return (
-                <div key={m.id} onClick={() => setSelMemo(m)} onMouseEnter={() => setHoverMemo(m.id)} onMouseLeave={() => setHoverMemo(null)} style={{ position: 'relative', cursor: 'pointer', padding: '11px 14px', borderLeft: `3px solid ${on ? G.accent : 'transparent'}`, borderBottom: `1px solid ${G.hairline}`, background: on ? G.accentSoft : 'transparent' }}>
+                <div key={m.id} onClick={() => setSelMemo(selMemo?.id === m.id ? null : m)} title={selMemo?.id === m.id ? 'Clique de novo para voltar à visão geral' : undefined} onMouseEnter={() => setHoverMemo(m.id)} onMouseLeave={() => setHoverMemo(null)} style={{ position: 'relative', cursor: 'pointer', padding: '11px 14px', borderLeft: `3px solid ${on ? G.accent : 'transparent'}`, borderBottom: `1px solid ${G.hairline}`, background: on ? G.accentSoft : 'transparent' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                     <span style={{ fontFamily: mono, fontWeight: 700, fontSize: 13, color: on ? G.accentBright : G.text }}>{m.referencia}</span>
                     <span style={{ fontSize: 12, color: G.subtle }}>{dBR(m.data)}</span>
                   </div>
-                  <div style={{ fontSize: 12, color: G.muted, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', paddingRight: 4 }}>{m.fornecedor_nome}</div>
-                  <div style={{ display: 'flex', gap: 6, marginTop: 6, alignItems: 'center' }}>
-                    <span className="id-situ id-situ--neutra" style={{ height: 22 }}>{m.processos} proc.</span>
-                    {Number(m.valor) > 0 && <span style={{ fontSize: 12, color: G.subtle, padding: '1px 4px' }}>{fmtBRL(m.valor)}</span>}
+                  <div style={{ fontSize: 12, color: G.muted, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', paddingRight: 4 }}>{nomeProprio(m.fornecedor_nome)}</div>
+                  <div style={{ display: 'flex', gap: 7, marginTop: 7, alignItems: 'center', fontSize: 12, color: G.subtle, whiteSpace: 'nowrap' }}>
+                    {rs.total > 0 ? (<>
+                      <span className="idt-segs" aria-hidden="true" title={`${rs.exportados} exportado(s), ${rs.recusadas} recusado(s), ${rs.transmitindo} transmitindo, de ${rs.total}`}>
+                        {Array.from({ length: Math.min(rs.total, 12) }, (_, i) => <i key={i} className={i < rs.exportados ? 'ok' : i < rs.exportados + rs.recusadas ? 'risco' : i < rs.exportados + rs.recusadas + rs.transmitindo ? 'curso' : ''} />)}
+                      </span>
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{rs.exportados} de {rs.total} exportado{rs.exportados === 1 ? '' : 's'}</span>
+                    </>) : <span>sem processos</span>}
+                    {Number(m.valor) > 0 && <span style={{ marginLeft: 'auto', flex: 'none' }}>{fmtBRL(m.valor)}</span>}
                   </div>
+                  {rs.avisos.length > 0 && (
+                    <div className={rs.avisos.some((x) => x.tom === 'risco') ? 'idt-t-risco' : 'idt-t-aviso'} style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, fontSize: 12, fontWeight: 600 }}>
+                      <Ic nome="alerta" size={13} /><span>{rs.avisos.map((x) => x.texto).join(' · ')}</span>
+                    </div>
+                  )}
                   {/* Ações do memorando — aparecem no hover/seleção, no canto direito */}
                   <div style={{ position: 'absolute', top: 8, right: 10, display: 'flex', gap: 5, opacity: showAct ? 1 : 0, transition: 'opacity .15s', pointerEvents: showAct ? 'auto' : 'none' }}>
                     <button title="Editar memorando" onClick={(e) => { e.stopPropagation(); setEditMemo(m); setModal('memo'); }} style={{ ...iconBtn, color: G.muted }}><Ico d={I.edit} size={13} /></button>
@@ -1980,36 +1994,48 @@ export function ProcessosHubPage() {
                     <div style={{ fontSize: 12, color: G.subtle }}>{selMemo.funcionario_nome ? `Funcionário: ${selMemo.funcionario_nome} · ` : ''}Processos relativos ao memorando</div>
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    {/* Volta para a visão geral (fila "Precisa de você" + todos os memorandos). Clicar de novo no memorando marcado faz o mesmo. */}
+                    <button type="button" onClick={() => { setSelMemo(null); setSelProc(null); setProc(null); }} title="Voltar à visão geral de todos os memorandos" style={{ ...btnSec, padding: '8px 14px' }}><Ico d={I.x} size={14} /> Visão geral</button>
                     <button onClick={() => setMemoDoc(selMemo)} title="Imprimir o Memorando de Exportação (consolida os processos)" style={{ ...btnSec, padding: '8px 14px' }}><Ico d={I.file} size={14} /> Memorando Export.</button>
                     <button onClick={() => setNcmFiltro(selMemo)} title="Relatório de itens por NCM — de uma nota ou do memorando todo" style={{ ...btnSec, padding: '8px 14px' }}><Ico d={I.file} size={14} /> NCM por Nota</button>
                     <button data-atalho="novo" onClick={() => setModal('proc')} style={{ ...btnPri }}><Ico d={I.plus} size={14} /> Novo Processo</button>
                   </div>
                 </div>
                 <DataGrid
-                  rows={procs} loading={loadingP} rowKey={(p: any) => p.id} actionsWidth={56} fill emptyText="Sem processos neste memorando."
+                  rows={procs} loading={loadingP} rowKey={(p: any) => p.id} actionsWidth={64} fill emptyText="Sem processos neste memorando."
                   columns={[
-                    { key: 'numero', label: 'Nº Processo', width: 140, mono: true },
-                    { key: 'cliente_nome', label: 'Cliente (importador)', render: (p: any) => <span style={{ fontWeight: 600, color: G.text }}>{p.cliente_nome || '—'}</span> },
-                    { key: 'numero_nota', label: 'Nº NF-e', width: 100, mono: true, sortValue: (p: any) => p.nfe_numero ?? p.numero_nota, render: (p: any) => {
+                    // 11/12/2026 — linha em duas camadas (amostra aprovada): o principal em cima, o apoio embaixo.
+                    { key: 'numero', label: 'Processo', width: 132, sortValue: (p: any) => Number(p.numero), render: (p: any) => {
                       const n = p.nfe_numero ?? p.numero_nota;
-                      if (!n) return '—';
-                      return <span style={{ color: p.nfe_numero ? G.green : G.muted, fontWeight: p.nfe_numero ? 700 : 400 }}>{n}{p.nfe_numero ? ' ✓' : ''}</span>;
+                      return <><span className="idt-c1 idt-num">{p.numero}</span><span className="idt-c2">{dBR(p.data).slice(0, 5)} · {n ? <span className={p.nfe_numero ? 'idt-t-ok' : undefined}>NF-e {n}{p.nfe_numero ? ' ✓' : ''}</span> : 'sem NF-e'}</span></>;
                     } },
-                    { key: 'marcas', label: 'Documentos', width: 340, sortValue: (p: any) => (p.nfe_status === 'AUTORIZADA' ? 1 : 0) + (p.fatura_marcada ? 1 : 0) + (p.due_ref ? 1 : 0) + (p.mic_numeros ? 1 : 0) + (p.crt_numeros ? 1 : 0), render: (p: any) => (
-                      <span style={{ display: 'inline-flex', gap: 5 }}>
-                        <MarcaDoc sigla="NF-e" estado={p.nfe_status === 'AUTORIZADA' ? 'ok' : p.nfe_status === 'PROCESSANDO' ? 'curso' : 'falta'} dica={p.nfe_status === 'AUTORIZADA' ? 'NF-e de exportação autorizada' : p.nfe_status === 'PROCESSANDO' ? 'NF-e transmitindo à SEFAZ' : 'NF-e de exportação ainda não emitida'} />
-                        <MarcaDoc sigla="Fatura" estado={p.fatura_marcada ? 'ok' : 'falta'} dica={p.fatura_marcada ? 'Fatura comercial marcada como pronta' : 'Fatura comercial ainda não marcada'} />
-                        <MarcaDoc sigla="DU-E" estado={p.due_ref ? 'ok' : 'falta'} dica={p.due_ref ? `DU-E ${p.due_ref}` : 'Sem DU-E registrada'} />
-                        <MarcaDoc sigla="MIC" estado={p.mic_numeros ? 'ok' : 'falta'} dica={p.mic_numeros ? `MIC ${p.mic_numeros}` : 'Sem MIC'} />
-                        <MarcaDoc sigla="CRT" estado={p.crt_numeros ? 'ok' : 'falta'} dica={p.crt_numeros ? `CRT ${p.crt_numeros}` : 'Sem CRT'} />
-                      </span>) },
-                    { key: 'data', label: 'Data', width: 104, render: (p: any) => dBR(p.data) },
-                    { key: 'corredor_codigo', label: 'Corredor', width: 180, render: (p: any) => p.corredor_nome ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Ico d={p.modal_padrao === 'FLUVIAL' ? I.ship : I.route} size={12} color={G.cyan} />{p.corredor_nome}</span> : <span style={{ color: G.subtle }}>—</span> },
-                    { key: 'total_nota', label: 'Valor', width: 132, align: 'right', sortValue: (p: any) => Number(p.total_nota), render: (p: any) => fmtBRL(p.total_nota) },
-                    { key: 'status', label: 'Status', width: 116, render: (p: any) => <span className={`id-situ ${p.status === 'T' ? 'id-situ--ok' : 'id-situ--neutra'}`}>{p.status === 'T' && <span className="id-ponto" />}{p.status === 'T' ? 'Exportado' : p.status === 'A' ? 'Ativo' : p.status}</span> },
+                    { key: 'cliente_nome', label: 'Cliente (importador)', width: 250, render: (p: any) => <><span className="idt-c1" style={{ fontWeight: 600, color: G.text }} title={p.cliente_nome}>{nomeProprio(p.cliente_nome) || '—'}</span><span className="idt-c2" title={p.corredor_nome || ''}>{p.corredor_nome ? <><Ico d={p.modal_padrao === 'FLUVIAL' ? I.ship : I.route} size={12} color={G.cyan} />{p.corredor_nome}</> : '—'}</span></> },
+                    { key: 'placa_cavalo', label: 'Veículo', width: 132, sortValue: (p: any) => p.placa_cavalo || '', render: (p: any) => {
+                      const todas = [p.placa_cavalo, p.placa_reboque, p.placa_semi].filter(Boolean);
+                      return todas.length ? <span title={todas.join(' + ')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Placa placa={todas[0]} tamanho="p" />{todas.length > 1 && <span style={{ fontSize: 12, fontWeight: 600, color: G.muted }}>+{todas.length - 1}</span>}</span> : <span style={{ color: G.subtle }}>—</span>;
+                    } },
+                    { key: 'andamento', label: 'Andamento', width: 268, noTruncate: true, sortValue: (p: any) => etapasDaLinha(p).filter((x) => x === 'ok').length, render: (p: any) => <Trilha est={etapasDaLinha(p)} concluido={exportadoDaLinha(p)} /> },
+                    { key: 'situacao', label: 'Situação', width: 230, sortValue: (p: any) => situacaoDaLinha(p).texto, render: (p: any) => {
+                      const st = situacaoDaLinha(p);
+                      return <><span className={`id-situ id-situ--${st.tom}`}>{st.icone ? <Ic nome={st.icone} size={12} /> : <span className="id-ponto" />}{st.texto}</span><span className="idt-c2" title={st.motivo}>{st.motivo}</span></>;
+                    } },
+                    { key: 'prazo', label: 'Prazo', width: 124, sortValue: (p: any) => calcPrazo(p.dias_nota_antiga, exportadoDaLinha(p))?.ordem ?? 100000, render: (p: any) => {
+                      const pz = calcPrazo(p.dias_nota_antiga, exportadoDaLinha(p));
+                      if (!pz) return <span style={{ color: G.subtle }} title="Sem nota de compra vinculada: não há de onde contar o prazo">—</span>;
+                      return <span title={DICA_PRAZO} className={pz.tom ? `idt-t-${pz.tom}` : undefined}><span className="idt-c1" style={{ fontWeight: 600 }}>{pz.texto}</span>{pz.sub && <span className="idt-prazo-barra"><i><b style={{ width: `${pz.pct}%` }} /></i><span>{pz.sub}</span></span>}</span>;
+                    } },
+                    { key: 'total_nota', label: 'Valor', width: 124, align: 'right', sortValue: (p: any) => Number(p.total_nota), render: (p: any) => {
+                      const kg = Number(p.peso) || 0;
+                      return <><span className="idt-c1" style={{ fontWeight: 600, color: 'var(--id-forte)' }}>{Number(p.total_nota) ? fmtBRL(p.total_nota) : '—'}</span><span className="idt-c2">{kg >= 1000 ? `${(kg / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} t` : kg > 0 ? `${kg.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} kg` : ''}</span></>;
+                    } },
                   ]}
-                  actions={(p: any) => <button onClick={() => setSelProc(p.id)} title="Abrir" style={{ background: selProc === p.id ? G.accentSoft : 'none', border: 'none', cursor: 'pointer', color: selProc === p.id ? G.accentBright : G.muted, padding: 5, borderRadius: 7 }}><Ico d={I.chevR} size={16} /></button>}
+                  acoes={(p: any) => [{ titulo: 'Abrir o processo', icone: <Ico d={I.chevR} size={15} />, onClick: () => setSelProc(p.id) }]}
                 />
+                {/* Rodapé da lista (amostra): totais do memorando e a dica de ordenação. */}
+                <div style={{ flex: 'none', display: 'flex', justifyContent: 'space-between', gap: 12, padding: '9px 16px', borderTop: '1px solid var(--id-fio)', fontSize: 12, color: 'var(--id-texto-3)' }}>
+                  <span><b style={{ color: 'var(--id-forte)' }}>{procs.length} {procs.length === 1 ? 'processo' : 'processos'}</b> · <b style={{ color: 'var(--id-forte)' }}>{fmtBRL(procs.reduce((t: number, p: any) => t + (Number(p.total_nota) || 0), 0))}</b></span>
+                  <span>Clique no título para ordenar · Shift+clique soma outro critério · arraste a borda para ajustar a largura</span>
+                </div>
               </div>
               )}
 
@@ -2152,6 +2178,11 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
   // D-02/A-01 (war-game pré-go-live 2026-07-29): processo com NF-e de exportação autorizada/em
   // processamento não pode ter itens ou consumo alterados (o backend já bloqueia com 409) — aqui
   // só desabilita os controles pra explicar o porquê antes do clique.
+  // Andamento (amostra 11/12/2026): trilha, situação, próximo passo e prazo, calculados com os mesmos dados do checklist.
+  const jaExportado = !!(proc.numero_due || proc.chave_due || docInfo('DUE')?.feito);
+  const estFicha = etapas({ nfe: proc.nfe_ult_status ?? proc.nfe_status, due: jaExportado, mic: !!docInfo('MIC_DTA')?.feito, crt: !!docInfo('CRT')?.feito, fatura: !!docInfo('FATURA_AGREGADA')?.feito, chave: !!proc.chaveado });
+  const sitFicha = situacao({ exportado: jaExportado, itens: Array.isArray(proc.itens) ? proc.itens.length : Number(proc.itens) || 0, nfe: proc.nfe_ult_status ?? proc.nfe_status, motivo: proc.nfe_ult_motivo, est: estFicha });
+  const przFicha = calcPrazo(proc.dias_nota_antiga, jaExportado);
   const bloqueadoFiscal = !!proc.bloqueado_fiscal;
   const tituloBloqueado = 'Processo com NF-e de exportação autorizada não pode ter itens ou consumo alterados. Cancele a NF-e antes.';
   async function excluir() { if (!confirm(`Excluir o processo nº ${proc.numero}?`)) return; try { await api.delete(`/processos/${proc.id}`); onDeleted(); } catch (e: any) { alert(e?.response?.data?.message || 'Erro'); } }
@@ -2195,9 +2226,7 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
             <div style={{ fontSize: 22, fontWeight: 700, color: '#fff', fontFamily: titulo }}>Nº <span style={{ fontFamily: mono, fontWeight: 500 }}>{proc.numero}</span> · {proc.cliente_nome}</div>
           </div>
           <div style={{ display: 'flex', gap: 8, flexShrink: 0, alignItems: 'center' }}>
-            {docInfo('NFE_EXPORT')?.feito
-              ? <span className="id-situ id-situ--ok"><span className="id-ponto" />NF-e emitida</span>
-              : <span className="id-situ id-situ--aviso"><span className="id-ponto" />NF-e pendente</span>}
+            <Trilha est={estFicha} grande concluido={jaExportado} />
             <button onClick={excluir} style={{ ...btnSec, color: G.red, borderColor: 'color-mix(in srgb, var(--id-risco) 50%, transparent)', padding: '6px 12px' }}><Ico d={I.trash} size={14} /> Excluir</button>
             <button data-atalho="fechar" onClick={onClose} title="Fechar detalhe" style={{ ...btnSec, padding: '6px 12px' }}><Ico d={I.x} size={15} /> Fechar</button>
           </div>
@@ -2212,7 +2241,7 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
             {info('Incoterm', proc.incoterm)}
             {info('País destino', proc.pais_destino)}
             {info('Transportadora', proc.transportadora_nome)}
-            {info('Veículo', proc.veiculo_placa ? `${proc.veiculo_placa}${proc.reboque_placa ? ' + ' + proc.reboque_placa : ''}${proc.semi_placa ? ' + ' + proc.semi_placa : ''}` : null)}
+            {info('Veículo', [proc.veiculo_placa, proc.reboque_placa, proc.semi_placa].filter(Boolean).length ? <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>{[proc.veiculo_placa, proc.reboque_placa, proc.semi_placa].filter(Boolean).map((pl: string) => <Placa key={pl} placa={pl} tamanho="p" />)}</span> : null)}
             {info('Aduana saída', proc.aduana_saida || proc.corredor_aduana)}
             {info('MIC / CRT', proc.mic || proc.crt ? `${proc.mic || '—'} / ${proc.crt || '—'}` : null)}
           </div>
@@ -2224,29 +2253,37 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
           </div>
         </div>
 
+        {/* Próximo passo: o que falta e o que travou (motivo da SEFAZ em vermelho) + prazo do fim específico. */}
+        <div className="idt-prox" style={{ flex: 'none', marginBottom: 10 }}>
+          <span>Próximo passo: <b>{sitFicha.proximo || (jaExportado ? 'nada, processo exportado' : 'conferir os documentos')}</b></span>
+          {sitFicha.tom === 'risco' && <span className="idt-t-risco"><Ic nome="x" size={12} /> {sitFicha.motivo}</span>}
+          {przFicha && <span className={przFicha.tom ? `idt-t-${przFicha.tom}` : undefined} title={DICA_PRAZO}>Prazo do fim específico: <b>{przFicha.texto}</b>{przFicha.sub ? ` (${przFicha.sub} d)` : ''}</span>}
+        </div>
+
         {/* Checklist do corredor — documentos que ESTE corredor exige p/ a carga sair do país */}
-        {/* Documentos exigidos: superfície PAPEL (atenção — o que falta para a carga sair do país). */}
-        <div className="id-cartao id-sup-papel" style={{ padding: '9px 14px', marginBottom: 10 }}>
+        {/* Documentos exigidos — quadro escuro (11/12/2026; era a faixa branca "papel", que cansava a vista):
+            caixa marcada = pronto · tracejada = obrigatório pendente · cinza = opcional. */}
+        <div className="id-cartao" style={{ padding: '9px 16px 12px', marginBottom: 10 }}>
         <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, marginBottom: 4 }}>
-          <div title="Círculo cheio = pronto · vazio = pendente · * = obrigatório. Passe o mouse em cada documento para ver o que ele é." style={{ fontSize: 12, fontWeight: 700, color: G.text, textTransform: 'uppercase', letterSpacing: '.06em', marginBottom: 8 }}>Documentos exigidos {proc.corredor_nome ? `· ${proc.corredor_nome}` : ''}</div>
+          <div title="Caixa marcada = pronto · tracejada = obrigatório pendente · cinza = opcional. Passe o mouse em cada documento para ver o que ele é." style={{ fontSize: 12, fontWeight: 700, color: G.subtle, textTransform: 'uppercase', letterSpacing: '.06em', marginBottom: 8 }}>Documentos exigidos {proc.corredor_nome ? `· ${proc.corredor_nome}` : ''}</div>
           {checklist.length > 0 && <div style={{ fontSize: 12, color: G.subtle }}>Obrigatórios prontos: <b style={{ color: feitosObr === totalObr && totalObr > 0 ? G.green : G.mustard }}>{feitosObr}/{totalObr}</b></div>}
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(132px, 1fr))', gap: 6 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(176px, 1fr))', gap: 8 }}>
           {checklist.length === 0 && <div style={{ fontSize: 12, color: G.subtle }}>Defina um corredor no processo para gerar a lista de documentos.</div>}
           {checklist.map((d: any) => {
             const st = docInfo(d.codigo); const feito = !!st?.feito; const auto = !!st?.auto;
             const tip = `${d.nome} — ${DOC_PARA_QUE[d.codigo] || ''}`;
             const iconBtn: React.CSSProperties = { background: 'none', border: 'none', cursor: 'pointer', padding: 2, display: 'grid', placeItems: 'center' };
             return (
-              <div key={d.codigo} title={tip} style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '5px 8px', border: `1px solid ${feito ? 'color-mix(in srgb, var(--id-ok) 45%, transparent)' : G.border}`, borderRadius: 10, background: feito ? 'color-mix(in srgb, var(--id-ok) 10%, transparent)' : '#fff' }}>
-                <span style={{ width: 17, height: 17, borderRadius: 99, flexShrink: 0, display: 'grid', placeItems: 'center', background: feito ? G.green : 'transparent', border: feito ? 'none' : `1.5px solid ${d.obrigatorio ? G.mustard : G.border}`, color: '#fff' }}>{feito ? <Ico d={I.check} size={11} color="#fff" /> : ''}</span>
-                <div style={{ minWidth: 0, flex: 1, lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: G.text }}>{d.sigla}</span>{d.obrigatorio && <span style={{ color: G.mustard, marginLeft: 2 }}>*</span>}
-                  {feito && st.manual && st.info && <span style={{ fontSize: 12, color: G.subtle, marginLeft: 5 }}>{st.info}</span>}
+              <div key={d.codigo} title={tip} style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '6px 10px', border: `1px solid ${feito ? 'color-mix(in srgb, var(--id-ok) 40%, transparent)' : G.border}`, borderRadius: 10, background: feito ? 'color-mix(in srgb, var(--id-ok) 9%, transparent)' : 'transparent' }}>
+                <span style={{ width: 20, height: 20, borderRadius: 6, flexShrink: 0, display: 'grid', placeItems: 'center', background: feito ? G.green : 'transparent', border: feito ? 'none' : `1.5px ${d.obrigatorio ? 'dashed' : 'solid'} ${d.obrigatorio ? G.mustard : 'var(--id-fio)'}`, color: '#04201c' }}>{feito ? <Ico d={I.check} size={13} color="#04201c" /> : ''}</span>
+                <div style={{ minWidth: 0, flex: 1, lineHeight: 1.25, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: d.obrigatorio || feito ? G.text : G.subtle, overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.sigla}</div>
+                  <div style={{ fontSize: 12, color: feito ? G.green : d.obrigatorio ? G.mustard : G.subtle, overflow: 'hidden', textOverflow: 'ellipsis' }}>{feito ? (st.manual && st.info ? st.info : 'pronto') : auto ? 'automático' : d.obrigatorio ? 'pendente' : 'opcional'}</div>
                 </div>
                 {/* Ação compacta à direita */}
                 {auto ? (
-                  <span style={{ fontSize: 12, color: G.subtle, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.04em', flexShrink: 0 }}>{feito ? '' : 'auto'}</span>
+                  <span />
                 ) : feito ? (
                   <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
                     {st.tem_arquivo && <button title="Ver anexo" onClick={() => verAnexo(d.codigo)} style={{ ...iconBtn, color: G.cyan }}><Ico d={I.file} size={14} /></button>}
@@ -2287,7 +2324,7 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
           </div>
         </div>
         <div style={{ border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', marginBottom: 10, flex: 1, minHeight: 120, display: 'flex', flexDirection: 'column' }}>
-          <DataGrid rows={proc.itens || []} rowKey={(i: any) => i.id} actionsWidth={72} fill emptyText="Sem itens ainda — clique em “Vincular do estoque”."
+          <DataGrid rows={proc.itens || []} rowKey={(i: any) => i.id} actionsWidth={96} fill emptyText="Sem itens ainda — clique em “Vincular do estoque”."
             columns={[
               { key: 'codigo_fabrica', label: 'Código', width: 96, mono: true },
               { key: 'descricao', label: 'Produto', width: 240 },
@@ -2310,10 +2347,10 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
               const sQt = rows.reduce((a, r) => a + Number(r.quantidade_trib || 0), 0);
               return { codigo_fabrica: <span style={{ color: G.subtle, fontSize: 12, fontWeight: 600, letterSpacing: '.06em' }}>TOTAIS</span>, quantidade: f4(sQ), valor_total: fmtBRL(sT), quantidade_trib: f4(sQt) };
             }}
-            actions={(i: any) => <div style={{ display: 'flex', gap: 2, justifyContent: 'flex-end' }}>
-              <button title="Detalhes (NF-e de origem)" onClick={() => setDetItem(i)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.cyan, padding: 4 }}><Ico d={I.eye} size={14} /></button>
-              <button title={bloqueadoFiscal ? tituloBloqueado : 'Desvincular (devolve ao estoque)'} disabled={bloqueadoFiscal} onClick={() => desvincularItem(i.id, i.descricao || '')} style={{ background: 'none', border: 'none', cursor: bloqueadoFiscal ? 'not-allowed' : 'pointer', color: G.red, padding: 4, opacity: bloqueadoFiscal ? .4 : 1 }}><Ico d={I.trash} size={14} /></button>
-            </div>} />
+            acoes={(i: any) => [
+              { titulo: 'Detalhes (NF-e de origem)', icone: <Ico d={I.eye} size={15} />, onClick: () => setDetItem(i) },
+              { titulo: bloqueadoFiscal ? tituloBloqueado : 'Desvincular (devolve ao estoque)', tom: 'risco', desabilitada: bloqueadoFiscal, icone: <Ico d={I.trash} size={15} />, onClick: () => desvincularItem(i.id, i.descricao || '') },
+            ]} />
         </div>
 
         {/* Barra de baixo: as impressões viraram um menu (eram 8 botões); a ação principal fica sozinha e à direita. */}

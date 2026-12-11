@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
-import { DataGrid } from '@/shared/components/DataGrid';
+import { DataGrid, AcaoBtn } from '@/shared/components/DataGrid';
 import { RelatorioContasModal } from '../components/RelatorioContasModal';
 import { BaixaLoteModal } from '../components/BaixaLoteModal';
 import { FinHero, FinKpis, ID, tintaDe, pilAcao, pilSec } from '../components/FinVisual';
@@ -443,7 +443,7 @@ export function ContasPagarPage() {
             )}
           </div>
           <DataGrid
-            rows={rows} loading={loading} rowKey={(c: any) => c.id} fill actionsWidth={170} emptyText="Nenhuma conta a pagar."
+            rows={rows} loading={loading} rowKey={(c: any) => c.id} fill actionsWidth={200} emptyText="Nenhuma conta a pagar."
             columns={[
               { key: 'sel', label: '', width: 38, render: (c: any) => (
                 <input type="checkbox" checked={sel.has(c.id)} disabled={!selecionavel(c)}
@@ -483,8 +483,8 @@ export function ContasPagarPage() {
                   <button onClick={() => setVer(c.id)} title="Ver parcelas e extrato de pagamentos"
                     style={{ background: 'none', border: `1px solid ${G.border}`, borderRadius: 999, cursor: 'pointer', color: G.muted, padding: '4px 10px', fontSize: 12 }}>Extrato</button>
                 )}
-                <button onClick={() => abrirEdicao(c.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted, padding: 4 }} title="Editar"><Ico d={I.lapis} size={15} /></button>
-                <button onClick={() => excluir(c.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.red, padding: 4 }} title="Excluir"><Ico d={I.trash} size={14} /></button>
+                <AcaoBtn titulo="Editar" icone={<Ico d={I.lapis} size={15} />} onClick={() => abrirEdicao(c.id)} />
+                <AcaoBtn titulo="Excluir" tom="risco" icone={<Ico d={I.trash} size={15} />} onClick={() => excluir(c.id)} />
               </div>
             )}
           />

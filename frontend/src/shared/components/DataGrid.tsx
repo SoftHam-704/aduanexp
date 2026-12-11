@@ -27,10 +27,19 @@ export interface GridAcao {
   icone: ReactNode;
   onClick: () => void;
   tom?: 'aviso' | 'ok' | 'risco';
+  desabilitada?: boolean;    // botão apagado (o `titulo` deve dizer o motivo)
   confirmar?: string;        // a pergunta, ex.: "Excluir este MIC?"
 }
 const COR_ACAO = { aviso: 'var(--ae-warn, #f59e0a)', ok: 'var(--ae-accent-bright, #3DD797)', risco: 'var(--ae-danger, #f93f4e)' };
 const btAcao: CSSProperties = { width: 32, height: 32, padding: 0, borderRadius: 9, border: '1px solid var(--ae-border)', background: 'var(--ae-surface, transparent)', display: 'inline-grid', placeItems: 'center', cursor: 'pointer', flex: 'none' };
+// Botão quadrado de ação, o mesmo das grades com `acoes`; exportado para quem precisa misturar com um botão escrito.
+export function AcaoBtn({ titulo, icone, tom, desabilitada, onClick }: { titulo: string; icone: ReactNode; tom?: GridAcao['tom']; desabilitada?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className={`ae-acao${tom ? ` ae-acao--${tom}` : ''}`} title={titulo} aria-label={titulo} disabled={desabilitada}
+      onClick={(e) => { e.stopPropagation(); onClick(); }}
+      style={{ ...btAcao, color: tom ? COR_ACAO[tom] : 'var(--ae-text-muted)', opacity: desabilitada ? 0.4 : 1, cursor: desabilitada ? 'not-allowed' : 'pointer' }}>{icone}</button>
+  );
+}
 const btResposta: CSSProperties = { height: 30, padding: '0 12px', borderRadius: 99, border: '1px solid var(--ae-border)', background: 'transparent', color: 'var(--ae-text)', font: 'inherit', fontWeight: 600, cursor: 'pointer' };
 
 // Pontos de troca por variável (25/11/2026 — identidade da DU-E): quem envolve o grid pode trocar a fonte
@@ -53,14 +62,24 @@ export function DataGrid<T = any>({ columns, rows, rowKey, actions, acoes, actio
   onRowClick?: (row: T) => void;          // clique na linha (seleção)
   selectedKey?: string | number | null;   // linha destacada
 }) {
-  const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' } | null>(null);
+  // Ordenação em várias colunas: clique ordena por uma; Shift+clique acrescenta critérios (1, 2, 3…).
+  const [sorts, setSorts] = useState<{ key: string; dir: 'asc' | 'desc' }[]>([]);
   const [widths, setWidths] = useState<Record<string, number>>({});
   const [confirma, setConfirma] = useState<{ linha: string | number; titulo: string } | null>(null);
   const temAcoes = !!(actions || acoes);
   const resizing = useRef<{ key: string; startX: number; startW: number } | null>(null);
 
-  const toggleSort = (key: string) =>
-    setSort((s) => (s?.key === key ? (s.dir === 'asc' ? { key, dir: 'desc' } : null) : { key, dir: 'asc' }));
+  const toggleSort = (key: string, acrescentar = false) =>
+    setSorts((s) => {
+      const i = s.findIndex((x) => x.key === key);
+      const prox = (x: { key: string; dir: 'asc' | 'desc' }) => (x.dir === 'asc' ? { key, dir: 'desc' as const } : null);
+      if (acrescentar) {
+        if (i < 0) return [...s, { key, dir: 'asc' }];
+        const n = prox(s[i]); return n ? s.map((x, j) => (j === i ? n : x)) : s.filter((_, j) => j !== i);
+      }
+      if (i >= 0 && s.length === 1) { const n = prox(s[0]); return n ? [n] : []; }
+      return [{ key, dir: 'asc' }];
+    });
 
   const startResize = (key: string, e: React.MouseEvent) => {
     e.preventDefault(); e.stopPropagation();
@@ -77,17 +96,19 @@ export function DataGrid<T = any>({ columns, rows, rowKey, actions, acoes, actio
 
   const colMap = useMemo(() => Object.fromEntries(columns.map((c) => [c.key, c])), [columns]);
   const sortedRows = useMemo(() => {
-    if (!sort) return rows;
-    const col = colMap[sort.key]; const m = sort.dir === 'asc' ? 1 : -1;
-    const val = (r: T) => (col?.sortValue ? col.sortValue(r) : (r as any)[sort.key]);
-    return [...rows].sort((a, b) => {
+    if (!sorts.length) return rows;
+    const cmp = (a: T, b: T, k: { key: string; dir: 'asc' | 'desc' }) => {
+      const col = colMap[k.key]; const m = k.dir === 'asc' ? 1 : -1;
+      const val = (r: T) => (col?.sortValue ? col.sortValue(r) : (r as any)[k.key]);
       const av = val(a), bv = val(b);
-      if (av == null || av === '') return 1; if (bv == null || bv === '') return -1;
+      const va = av == null || av === '', vb = bv == null || bv === '';
+      if (va && vb) return 0; if (va) return 1; if (vb) return -1;
       const na = Number(av), nb = Number(bv);
       if (!isNaN(na) && !isNaN(nb) && String(av).trim() !== '' && String(bv).trim() !== '') return (na - nb) * m;
       return String(av).localeCompare(String(bv), 'pt-BR', { numeric: true, sensitivity: 'base' }) * m;
-    });
-  }, [rows, sort, colMap]);
+    };
+    return [...rows].sort((a, b) => { for (const k of sorts) { const r = cmp(a, b, k); if (r) return r; } return 0; });
+  }, [rows, sorts, colMap]);
 
   const border = 'var(--ae-border)', subtle = 'var(--ae-text-subtle)', muted = 'var(--ae-text-muted)', accent = 'var(--ae-accent-bright)';
   const colSpan = columns.length + (temAcoes ? 1 : 0);
@@ -138,9 +159,8 @@ export function DataGrid<T = any>({ columns, rows, rowKey, actions, acoes, actio
     return (
       <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
         {lista.map((a) => (
-          <button key={a.titulo} type="button" className={`ae-acao${a.tom ? ` ae-acao--${a.tom}` : ''}`} title={a.titulo} aria-label={a.titulo}
-            onClick={() => (a.confirmar ? setConfirma({ linha, titulo: a.titulo }) : a.onClick())}
-            style={{ ...btAcao, color: a.tom ? COR_ACAO[a.tom] : 'var(--ae-text-muted)' }}>{a.icone}</button>
+          <AcaoBtn key={a.titulo} titulo={a.titulo} icone={a.icone} tom={a.tom} desabilitada={a.desabilitada}
+            onClick={() => (a.confirmar ? setConfirma({ linha, titulo: a.titulo }) : a.onClick())} />
         ))}
       </span>
     );
@@ -155,12 +175,12 @@ export function DataGrid<T = any>({ columns, rows, rowKey, actions, acoes, actio
         <thead>
           <tr>
             {columns.map((col) => {
-              const on = sort?.key === col.key; const sortable = col.sortable !== false;
+              const pos = sorts.findIndex((x) => x.key === col.key); const on = pos >= 0; const sortable = col.sortable !== false;
               return (
                 <th key={col.key} style={{ padding: 0, borderBottom: `1px solid ${border}`, borderRight: `1px solid var(--ae-grid, rgba(174,191,206,.07))`, position: 'relative', width: larguraDe(col), ...thSticky }}>
-                  <div onClick={sortable ? () => toggleSort(col.key) : undefined} title={sortable ? 'Ordenar' : undefined}
+                  <div onClick={sortable ? (e) => toggleSort(col.key, e.shiftKey) : undefined} title={sortable ? 'Ordenar (Shift+clique soma outro critério)' : undefined}
                     style={{ display: 'flex', alignItems: 'center', justifyContent: col.align === 'right' ? 'flex-end' : 'flex-start', gap: 5, padding: '11px 14px', cursor: sortable ? 'pointer' : 'default', userSelect: 'none', fontFamily: thFont, fontSize: 'var(--ae-grid-th-size, 9.5px)', fontWeight: 'var(--ae-grid-th-weight, 400)' as any, textTransform: 'uppercase', letterSpacing: 'var(--ae-grid-th-ls, .08em)', color: on ? 'var(--ae-text)' : subtle }}>
-                    {col.label}{sortable && <span style={{ color: accent, fontSize: 10, width: 8 }}>{on ? (sort!.dir === 'asc' ? '▲' : '▼') : ''}</span>}
+                    {col.label}{sortable && <span style={{ color: accent, fontSize: 10, width: 8 }}>{on ? (sorts[pos].dir === 'asc' ? '▲' : '▼') : ''}</span>}{on && sorts.length > 1 && <span aria-label={`critério ${pos + 1}`} style={{ minWidth: 16, height: 16, borderRadius: 8, background: 'var(--ae-accent-soft, rgba(25,182,130,.14))', border: '1px solid var(--ae-accent-edge, rgba(25,182,130,.32))', color: 'var(--ae-text)', fontSize: 10, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', letterSpacing: 0 }}>{pos + 1}</span>}
                   </div>
                   <span onMouseDown={(e) => startResize(col.key, e)} title="Ajustar largura"
                     style={{ position: 'absolute', right: 0, top: 7, bottom: 7, width: 8, cursor: 'col-resize' }}

@@ -70,10 +70,33 @@ export async function listMemorandos(req: Request, res: Response, next: NextFunc
              m.fornecedor_id, f.nome AS fornecedor_nome,
              m.funcionario_id, (u.nome || ' ' || COALESCE(u.sobrenome,'')) AS funcionario_nome,
              (SELECT count(*) FROM processos p WHERE p.memorando_id = m.id AND p.ativo)::int AS processos,
-             (SELECT COALESCE(SUM(p.total_nota),0) FROM processos p WHERE p.memorando_id = m.id AND p.ativo) AS valor
+             (SELECT COALESCE(SUM(p.total_nota),0) FROM processos p WHERE p.memorando_id = m.id AND p.ativo) AS valor,
+             -- 11/12/2026: resumo para o menu lateral (só leitura). "Exportado" = DU-E registrada/informada (numero_due ou chave_due),
+             -- o mesmo critério do filtro de andamento acima (revisão do dba: um critério só). Recusada/transmitindo olham a NF-e de exportação mais relevante
+             -- do processo (viva primeiro; senão a mais recente). dias_antiga_max = idade da nota de compra mais antiga entre os
+             -- processos ainda não exportados (dela corre o prazo do fim específico).
+             ag.exportados, ag.recusadas, ag.transmitindo, ag.dias_antiga_max
       FROM memorandos m
       JOIN fornecedores f ON f.id = m.fornecedor_id
       LEFT JOIN usuarios u ON u.id = m.funcionario_id
+      LEFT JOIN LATERAL (
+        SELECT count(*) FILTER (WHERE x.exportado)::int AS exportados,
+               count(*) FILTER (WHERE NOT x.exportado AND x.nfe = 'REJEITADA')::int AS recusadas,
+               count(*) FILTER (WHERE NOT x.exportado AND x.nfe = 'PROCESSANDO')::int AS transmitindo,
+               max(x.dias_antiga) FILTER (WHERE NOT x.exportado) AS dias_antiga_max
+          FROM (
+            SELECT (COALESCE(NULLIF(p.numero_due,''), NULLIF(p.chave_due,'')) IS NOT NULL) AS exportado,
+                   (SELECT n.status FROM nfes_saida n WHERE n.processo_id = p.id AND n.tipo = 'EXPORTACAO'
+                     ORDER BY (n.status IN ('AUTORIZADA','PROCESSANDO')) DESC, n.criado_em DESC LIMIT 1) AS nfe,
+                   (SELECT (CURRENT_DATE - MIN(ne.data_emissao)::date)::int
+                      FROM itens_processo ip
+                      JOIN consumo_entrada ce ON ce.item_processo_id = ip.id
+                      JOIN notas_entrada_itens nei ON nei.id = ce.nota_entrada_item_id
+                      JOIN notas_entrada ne ON ne.id = nei.nota_entrada_id
+                     WHERE ip.processo_id = p.id) AS dias_antiga
+              FROM processos p WHERE p.memorando_id = m.id AND p.ativo
+          ) x
+      ) ag ON true
       WHERE m.ativo = true${anoFiltro}${filtro}
       ORDER BY m.numero DESC`, params);
     const k = await db.query(`
@@ -581,10 +604,28 @@ export async function listProcessos(req: Request, res: Response, next: NextFunct
              EXISTS (SELECT 1 FROM processo_documentos pd WHERE pd.processo_id = p.id AND pd.tipo_documento_codigo = 'FATURA_AGREGADA') AS fatura_marcada,
              -- D-02/A-01: mesmo predicado de processoTemNfeAtiva; coberto pelo índice único
              -- parcial idx_nfes_saida_processo_ativo (barato, sem scan).
-             EXISTS (SELECT 1 FROM nfes_saida ns2 WHERE ns2.processo_id = p.id AND ns2.tipo='EXPORTACAO' AND ns2.status IN ('AUTORIZADA','PROCESSANDO')) AS bloqueado_fiscal
+             EXISTS (SELECT 1 FROM nfes_saida ns2 WHERE ns2.processo_id = p.id AND ns2.tipo='EXPORTACAO' AND ns2.status IN ('AUTORIZADA','PROCESSANDO')) AS bloqueado_fiscal,
+             -- 11/12/2026 — lista nova (só leitura): placas do conjunto, última NF-e e motivo, chaveamento e prazo.
+             vt.placa AS placa_cavalo, vr.placa AS placa_reboque, vs.placa AS placa_semi,
+             ult.status AS nfe_ult_status, ult.motivo_rejeicao AS nfe_ult_motivo,
+             EXISTS (SELECT 1 FROM chaveamento_processos cp WHERE cp.processo_id = p.id) AS chaveado,
+             -- idade (dias) da nota de compra mais antiga vinculada: dela corre o prazo do fim específico (mesma conta do Painel)
+             (SELECT (CURRENT_DATE - MIN(ne.data_emissao)::date)::int
+                FROM itens_processo ip
+                JOIN consumo_entrada ce ON ce.item_processo_id = ip.id
+                JOIN notas_entrada_itens nei ON nei.id = ce.nota_entrada_item_id
+                JOIN notas_entrada ne ON ne.id = nei.nota_entrada_id
+               WHERE ip.processo_id = p.id) AS dias_nota_antiga
       FROM processos p
       JOIN clientes c ON c.id = p.cliente_id
       LEFT JOIN public.corredores cor ON cor.codigo = p.corredor_codigo
+      LEFT JOIN veiculos vt ON vt.id = p.veiculo_id
+      LEFT JOIN veiculos vr ON vr.id = vt.reboque_id
+      LEFT JOIN veiculos vs ON vs.id = vt.semi_reboque_id
+      LEFT JOIN LATERAL (
+        SELECT n.status, n.motivo_rejeicao FROM nfes_saida n
+         WHERE n.processo_id = p.id AND n.tipo = 'EXPORTACAO'
+         ORDER BY (n.status IN ('AUTORIZADA','PROCESSANDO')) DESC, n.criado_em DESC LIMIT 1) ult ON true
       WHERE p.memorando_id = $1 AND p.ativo = true
       -- 22/09/2026: pedido do dono — processo mais recente primeiro, não por último.
       ORDER BY p.data DESC, p.numero DESC`, [memorandoId]);
@@ -634,7 +675,19 @@ export async function getProcesso(req: Request, res: Response, next: NextFunctio
              -- fica vazio em muitos processos autorizados (405 na Colorado) — o cartão "Total da nota"
              -- dizia "NF-e ainda não emitida" ao lado do selo "NF-e emitida".
              (SELECT ns.numero FROM nfes_saida ns WHERE ns.processo_id = p.id AND ns.tipo='EXPORTACAO' AND ns.status='AUTORIZADA'
-               ORDER BY ns.criado_em DESC LIMIT 1) AS nfe_numero
+               ORDER BY ns.criado_em DESC LIMIT 1) AS nfe_numero,
+             -- 11/12/2026 — trilha de andamento e "próximo passo" da ficha (só leitura; mesma regra da lista).
+             (SELECT n.status FROM nfes_saida n WHERE n.processo_id = p.id AND n.tipo = 'EXPORTACAO'
+               ORDER BY (n.status IN ('AUTORIZADA','PROCESSANDO')) DESC, n.criado_em DESC LIMIT 1) AS nfe_ult_status,
+             (SELECT n.motivo_rejeicao FROM nfes_saida n WHERE n.processo_id = p.id AND n.tipo = 'EXPORTACAO'
+               ORDER BY (n.status IN ('AUTORIZADA','PROCESSANDO')) DESC, n.criado_em DESC LIMIT 1) AS nfe_ult_motivo,
+             EXISTS (SELECT 1 FROM chaveamento_processos cp WHERE cp.processo_id = p.id) AS chaveado,
+             (SELECT (CURRENT_DATE - MIN(ne.data_emissao)::date)::int
+                FROM itens_processo ip
+                JOIN consumo_entrada ce ON ce.item_processo_id = ip.id
+                JOIN notas_entrada_itens nei ON nei.id = ce.nota_entrada_item_id
+                JOIN notas_entrada ne ON ne.id = nei.nota_entrada_id
+               WHERE ip.processo_id = p.id) AS dias_nota_antiga
       FROM processos p
       JOIN memorandos m ON m.id = p.memorando_id
       JOIN fornecedores f ON f.id = m.fornecedor_id

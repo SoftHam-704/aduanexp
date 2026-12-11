@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>AduanExp · Amostra de Processos</title>
+<style>
+/* Amostra (11/12/2026): a tela de Processos de hoje e a proposta, lado a lado pelo botão do topo.
+   Dados fictícios. Nada aqui é ligado ao sistema. Tokens copiados de frontend/src/shared/styles/identidade.css. */
+@font-face { font-family: "AE Titulo"; font-weight: 300 900; font-display: swap; src: url(../../frontend/public/fonts/satoshi/Satoshi-Variable.woff2) format("woff2"); }
+@font-face { font-family: "Inter Variable"; font-weight: 100 900; font-display: swap; src: url(../../frontend/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2) format("woff2"); }
+@font-face { font-family: "JetBrains Mono Variable"; font-weight: 100 800; font-display: swap; src: url(../../frontend/node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); }
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: #041113; }
+body { display: flex; flex-direction: column; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+.id-raiz {
+  --id-abismo: #041113; --id-cartao: #0c1214; --id-petroleo: #033745; --id-petroleo-2: #194955;
+  --id-teal-marca: #017d97; --id-teal-vivo: #248ca3; --id-borda: #2a3a3c; --id-fio: #485858; --id-contorno: #a9bcbc;
+  --id-texto: #eaf3f3; --id-texto-2: #b4c8c8; --id-texto-3: #8fa9a9; --id-tinta: #07242c; --id-forte: #ffffff;
+  --id-ok: #2ed4be; --id-aviso: #f59e0a; --id-risco: #f93f4e;
+  --id-raio: 14px; --id-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --id-f-titulo: "AE Titulo", "Inter Variable", system-ui, sans-serif;
+  --id-f-texto: "Inter Variable", system-ui, sans-serif;
+  --id-f-tecnica: "JetBrains Mono Variable", ui-monospace, monospace;
+  background: var(--id-abismo); color: var(--id-texto); font: 400 13px var(--id-f-texto);
+  font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; color-scheme: dark;
+}
+
+/* ───── barra da amostra (não faz parte da tela) ───── */
+.barra { flex: none; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 8px 16px; background: #000809; border-bottom: 1px solid #2a3a3c; color: #b4c8c8; font: 500 12.5px "Inter Variable", system-ui, sans-serif; position: relative; z-index: 30; }
+.barra b { color: #fff; font-weight: 600; }
+.seg { display: inline-flex; border: 1px solid #485858; border-radius: 999px; padding: 2px; }
+.seg button { border: 0; background: transparent; height: 26px; padding: 0 13px; border-radius: 999px; cursor: pointer; color: #b4c8c8; font-weight: 600; }
+.seg button[aria-pressed="true"] { background: #fff; color: #07242c; }
+.barra label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.barra .oque { margin-left: auto; height: 30px; padding: 0 14px; border-radius: 999px; border: 1px solid #a9bcbc; background: transparent; cursor: pointer; color: #eaf3f3; font-weight: 600; }
+.mudancas { position: absolute; right: 16px; top: 46px; width: min(520px, calc(100vw - 32px)); background: #0c1214; border: 1px solid #485858; border-radius: 14px; padding: 16px 18px; color: #eaf3f3; box-shadow: 0 18px 50px rgb(0 0 0 / .55); }
+.mudancas[hidden] { display: none; }
+.mudancas h2 { margin: 0 0 10px; font: 700 15px "AE Titulo", system-ui, sans-serif; }
+.mudancas ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 9px; }
+.mudancas li { display: grid; grid-template-columns: 22px 1fr; gap: 9px; line-height: 1.45; color: #b4c8c8; }
+.mudancas li b { color: #fff; }
+.mudancas p { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid #2a3a3c; color: #8fa9a9; line-height: 1.45; }
+.marca { display: none; width: 19px; height: 19px; border-radius: 99px; background: #fff; color: #07242c; font: 700 12px/1 "Inter Variable", system-ui, sans-serif; place-items: center; flex: none; letter-spacing: 0; }
+.mudancas .marca { display: inline-grid; margin-top: 1px; }
+body.marcas .tela[data-modo="proposta"] .marca { display: inline-grid; }
+
+/* ───── tela ───── */
+.tela { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.id-hero { position: relative; flex: none; padding: 16px 28px; border-bottom: 1px solid var(--id-borda);
+  background: radial-gradient(120% 140% at 85% 0%, var(--id-petroleo-2) 0%, var(--id-petroleo) 34%, var(--id-abismo) 78%); }
+.hero-l { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.sobre { font: 600 12px var(--id-f-texto); letter-spacing: .16em; text-transform: uppercase; color: var(--id-texto-3); }
+h1 { margin: 2px 0 0; font: 700 26px var(--id-f-titulo); color: #fff; letter-spacing: -.01em; white-space: nowrap; }
+h1 span { font-weight: 400; font-size: 18px; color: var(--id-texto-2); }
+.ano { display: flex; align-items: center; gap: 2px; border: 1px solid var(--id-contorno); border-radius: 999px; padding: 2px; margin-left: 8px; }
+.ano button { border: 0; background: none; padding: 5px 8px; cursor: pointer; color: var(--id-texto-2); display: grid; }
+.ano span { font: 600 14px var(--id-f-tecnica); color: #fff; min-width: 46px; text-align: center; }
+.busca { position: relative; flex: 1 1 220px; max-width: 320px; }
+.busca svg { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--id-texto-3); }
+.busca input { width: 100%; padding: 9px 14px 9px 36px; border-radius: 999px; border: 1px solid var(--id-contorno); background: rgb(4 17 19 / .55); color: #fff; font: 400 13px var(--id-f-texto); }
+.busca input::placeholder { color: var(--id-texto-3); }
+.kpis { display: flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
+.kpi { display: flex; flex-direction: column; gap: 1px; padding: 6px 14px; border-left: 2px solid var(--c); }
+.kpi b { font: 500 18px var(--id-f-titulo); color: #fff; }
+.kpi span { font: 600 12px var(--id-f-texto); color: var(--id-texto-3); text-transform: uppercase; letter-spacing: .06em; }
+
+.id-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 999px; font: 600 13px var(--id-f-texto); white-space: nowrap; cursor: pointer; border: 1px solid transparent; transition: transform .2s var(--id-ease); }
+.id-btn:hover { transform: translateY(-1px); }
+.id-btn--acao { background: #fff; color: var(--id-tinta); border-color: #fff; }
+.id-btn--sec { background: transparent; color: var(--id-texto); border-color: var(--id-contorno); }
+.id-btn--compacto { height: 30px; padding: 0 12px; font-size: 12.5px; }
+.id-btn--risco { background: transparent; color: var(--id-risco); border-color: color-mix(in srgb, var(--id-risco) 55%, transparent); }
+.id-pil { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--id-contorno); background: transparent; color: var(--id-texto); font: 600 12px var(--id-f-texto); white-space: nowrap; cursor: pointer; }
+.id-pil[aria-pressed="true"] { background: #fff; border-color: #fff; color: var(--id-tinta); }
+.id-pil .n { color: var(--id-texto-3); } .id-pil[aria-pressed="true"] .n { color: #2c4a50; }
+.id-cartao { background: linear-gradient(180deg, color-mix(in srgb, var(--id-teal-vivo) 7%, var(--id-cartao)) 0%, var(--id-cartao) 62%); border: 1px solid var(--id-borda); border-radius: var(--id-raio); }
+.id-situ { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px 0 8px; border-radius: 99px; font: 600 12px var(--id-f-texto); border: 1px solid; white-space: nowrap; }
+.id-situ--ok { color: var(--id-ok); border-color: color-mix(in srgb, var(--id-ok) 40%, transparent); background: color-mix(in srgb, var(--id-ok) 12%, transparent); }
+.id-situ--aviso { color: var(--id-aviso); border-color: color-mix(in srgb, var(--id-aviso) 40%, transparent); background: color-mix(in srgb, var(--id-aviso) 12%, transparent); }
+.id-situ--risco { color: var(--id-risco); border-color: color-mix(in srgb, var(--id-risco) 40%, transparent); background: color-mix(in srgb, var(--id-risco) 12%, transparent); }
+.id-situ--neutra { color: var(--id-texto-2); border-color: var(--id-fio); }
+.ponto { width: 7px; height: 7px; border-radius: 99px; background: currentColor; flex: none; }
+
+.corpo { flex: 1; min-height: 0; padding: 18px 28px; display: flex; gap: 16px; overflow: hidden; }
+
+/* ───── memorandos (trilho da esquerda) ───── */
+.rail { flex: 0 0 300px; overflow: hidden; display: flex; flex-direction: column; }
+.rail__c .id-pil { height: 26px; padding: 0 9px; gap: 5px; }
+.rail__c { padding: 11px 12px; border-bottom: 1px solid var(--id-borda); display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 49px; }
+.rail__t { font: 600 12px var(--id-f-texto); letter-spacing: .06em; text-transform: uppercase; color: var(--id-texto-3); }
+.rail__l { flex: 1; min-height: 0; overflow-y: auto; }
+.rail[hidden] { display: none; }
+.memo { display: block; width: 100%; text-align: left; border: 0; cursor: pointer; padding: 11px 14px; border-left: 3px solid transparent; border-bottom: 1px solid rgb(255 255 255 / .06); background: transparent; }
+.memo:hover { background: rgb(255 255 255 / .03); }
+.memo[aria-current="true"] { border-left-color: var(--id-teal-vivo); background: color-mix(in srgb, var(--id-teal-vivo) 14%, transparent); }
+.memo__1 { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.memo__ref { font: 700 13px var(--id-f-tecnica); color: var(--id-texto); }
+.memo[aria-current="true"] .memo__ref { color: #7fd6e6; }
+.memo__d { font-size: 12px; color: var(--id-texto-3); }
+.memo__f { font-size: 12px; color: var(--id-texto-2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.memo__3 { display: flex; gap: 7px; margin-top: 7px; align-items: center; font-size: 12px; color: var(--id-texto-3); white-space: nowrap; }
+.memo__3 .t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.memo__3 .v { margin-left: auto; flex: none; }
+.segs { display: inline-flex; gap: 2px; flex: none; }
+.segs i { width: 7px; height: 9px; border-radius: 2.5px; border: 1.5px solid var(--id-fio); }
+.segs i.ok { background: var(--id-ok); border-color: var(--id-ok); }
+.segs i.curso { border-color: var(--id-aviso); background: color-mix(in srgb, var(--id-aviso) 35%, transparent); }
+.segs i.risco { background: var(--id-risco); border-color: var(--id-risco); }
+.memo__4 { display: flex; align-items: center; gap: 6px; margin-top: 6px; font: 600 12px var(--id-f-texto); }
+.memo__4 .marca { margin-left: auto; }
+.t-risco { color: var(--id-risco); } .t-aviso { color: var(--id-aviso); } .t-ok { color: var(--id-ok); }
+
+/* ───── principal ───── */
+.principal { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.quadro { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.quadro__c { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--id-borda); }
+.quadro__t { font: 700 18px var(--id-f-titulo); color: var(--id-texto); }
+.quadro__s { font-size: 12px; color: var(--id-texto-3); }
+.acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* grade (na tela real é o DataGrid compartilhado: ordena e ajusta largura) */
+.grade { flex: 1; min-height: 0; overflow: auto; }
+.grade__in { min-width: var(--minw); }
+.lin { display: grid; grid-template-columns: var(--cols); align-items: center; padding: 0 16px; gap: 0 12px; }
+.lin--c { position: sticky; top: 0; z-index: 2; background: #0c1517; border-bottom: 1px solid var(--id-borda); height: 38px; }
+.lin--c button { border: 0; background: none; padding: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font: 600 12px var(--id-f-tecnica); letter-spacing: .06em; text-transform: uppercase; color: var(--id-texto-3); white-space: nowrap; }
+.lin--c button:hover { color: var(--id-texto); }
+.lin--c .d { justify-self: end; }
+.lin--d { border-bottom: 1px solid rgb(255 255 255 / .06); cursor: pointer; min-height: 42px; }
+.lin--d:hover { background: rgb(255 255 255 / .035); }
+.proposta .lin--d { min-height: 60px; padding-top: 8px; padding-bottom: 8px; }
+.cel { min-width: 0; }
+.cel--d { text-align: right; }
+.c1 { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c2 { display: block; margin-top: 3px; font-size: 12.5px; color: var(--id-texto-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c2 > svg, .c1 > svg { vertical-align: -2px; margin-right: 5px; }
+.prazo .c2 { display: flex; align-items: center; gap: 6px; }
+.num { font: 700 13.5px var(--id-f-tecnica); color: var(--id-forte); }
+.forte { font-weight: 600; color: var(--id-texto); }
+.valor { font: 600 13.5px var(--id-f-texto); color: var(--id-forte); }
+.abrir { border: 0; background: none; cursor: pointer; color: var(--id-texto-2); padding: 5px; margin-left: -4px; border-radius: 7px; display: grid; }
+.abrir:hover { background: rgb(255 255 255 / .07); }
+.rodape { flex: none; display: flex; justify-content: space-between; gap: 12px; padding: 10px 18px; border-top: 1px solid var(--id-borda); font-size: 12.5px; color: var(--id-texto-3); }
+.rodape b { color: var(--id-texto); }
+
+/* marcas de documento de hoje */
+.doc { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 99px; font: 600 12px var(--id-f-texto); border: 1px solid var(--id-contorno); color: var(--id-texto-3); }
+.doc i { width: 7px; height: 7px; border-radius: 99px; border: 1.5px solid var(--id-texto-3); }
+.doc.ok { color: #fff; border-color: color-mix(in srgb, var(--id-ok) 50%, transparent); background: color-mix(in srgb, var(--id-ok) 10%, transparent); }
+.doc.ok i { background: var(--id-ok); border: 0; }
+.doc.curso { color: #fff; border-color: color-mix(in srgb, var(--id-aviso) 50%, transparent); } .doc.curso i { background: var(--id-aviso); border: 0; }
+
+/* trilha de andamento (a mesma linguagem do dossiê do Painel) */
+.trilha { display: inline-flex; align-items: flex-start; }
+.passo { position: relative; width: 42px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.passo + .passo::before { content: ""; position: absolute; top: 8px; right: calc(50% + 10px); width: calc(100% - 20px); height: 1.5px; background: var(--id-fio); }
+.passo.lig::before { background: var(--id-ok); }
+.passo b { width: 17px; height: 17px; border-radius: 99px; display: grid; place-items: center; border: 1.5px solid var(--id-fio); background: var(--id-cartao); color: var(--id-texto-3); font: 700 12px/1 var(--id-f-texto); }
+.passo span { font: 600 12px/1 var(--id-f-texto); color: var(--id-texto-3); }
+.passo.ok b { background: var(--id-ok); border-color: var(--id-ok); color: #04201c; }
+.passo.ok span { color: var(--id-texto-2); }
+.passo.curso b { border-color: var(--id-aviso); } .passo.curso b::after { content: ""; width: 7px; height: 7px; border-radius: 99px; background: var(--id-aviso); }
+.passo.curso span { color: var(--id-aviso); }
+.passo.risco b { background: var(--id-risco); border-color: var(--id-risco); color: #fff; }
+.passo.risco span { color: var(--id-risco); }
+.passo.prox b { border-color: #fff; box-shadow: 0 0 0 3px rgb(255 255 255 / .13); }
+.passo.prox span { color: #fff; }
+.trilha--g .passo { width: 62px; gap: 6px; }
+.trilha--g .passo b { width: 24px; height: 24px; }
+.trilha--g .passo + .passo::before { top: 11.5px; right: calc(50% + 14px); width: calc(100% - 28px); }
+.trilha--g .passo.curso b::after { width: 9px; height: 9px; }
+
+/* prazo */
+.prazo__b { flex: 1; height: 4px; border-radius: 99px; background: rgb(255 255 255 / .09); overflow: hidden; min-width: 34px; }
+.prazo__b i { display: block; height: 100%; border-radius: 99px; background: currentColor; }
+.prazo .c1 { font-weight: 600; }
+.prazo .c2 span { font: 500 12px var(--id-f-tecnica); color: var(--id-texto-3); }
+
+/* placa (igual ao componente Placa, tamanho p) */
+.placa { display: inline-flex; flex-direction: column; flex: none; width: 78px; border-radius: 6px; overflow: hidden; background: #fdfeff; color: #0c1114; border: 1.5px solid #0c1114; box-shadow: 0 0 0 1px rgb(255 255 255 / .22); line-height: 1; vertical-align: middle; }
+.placa u { display: block; text-decoration: none; text-align: center; background: #003399; color: #fff; height: 9px; font: 700 6px/9px var(--id-f-texto); letter-spacing: .08em; }
+.placa s { text-decoration: none; font: 700 12px/1 var(--id-f-tecnica); text-align: center; padding: 3px 0 2px; letter-spacing: .02em; }
+.mais { font: 600 12px var(--id-f-texto); color: var(--id-texto-2); margin-left: 6px; }
+.placas { display: inline-flex; align-items: center; gap: 5px; }
+.campo div:has(.placas) { margin-bottom: -7px; }
+
+/* ───── ficha do processo ───── */
+.ficha { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 14px 18px; overflow: hidden; }
+.ficha__c { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin-bottom: 12px; }
+.ficha__t { font: 700 20px var(--id-f-titulo); color: #fff; }
+.ficha__p { flex: none; height: 20px; margin: -6px 0 8px; font-size: 13px; line-height: 20px; color: var(--id-texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ficha__p > * { margin-right: 9px; }
+.ficha__p .marca { vertical-align: top; }
+.ficha__p b { color: #fff; font-weight: 600; }
+.ficha__p svg { vertical-align: -1px; }
+.ficha__e { flex: 1 1 380px; min-width: 0; }
+.ficha__d { margin-left: auto; flex: none; display: flex; align-items: center; gap: 10px; }
+.ficha__d .trilha { margin-right: 8px; }
+.meio { flex: none; display: flex; gap: 14px; margin-bottom: 10px; align-items: stretch; }
+.campos { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.3fr) minmax(0, .7fr) minmax(0, 1fr); gap: 10px 18px; padding: 12px 16px; border: 1px solid var(--id-borda); border-radius: 12px; }
+.campo small { display: block; font: 600 12px var(--id-f-texto); color: var(--id-texto-3); text-transform: uppercase; letter-spacing: .05em; }
+.campo div { margin-top: 3px; font-weight: 600; color: var(--id-texto); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 20px; }
+.total { flex: none; min-width: 210px; padding: 12px 18px; border-radius: 16px; text-align: right; display: flex; flex-direction: column; justify-content: center; color: #eaf3f3;
+  background: linear-gradient(135deg, var(--id-petroleo) 0%, var(--id-teal-marca) 100%); border: 1px solid color-mix(in srgb, var(--id-teal-vivo) 60%, transparent); }
+.total b { font: 700 28px/1.1 var(--id-f-titulo); color: #fff; letter-spacing: -.01em; }
+.total span { font-size: 12.5px; } .total em { font: 600 13px var(--id-f-texto); font-style: normal; }
+.papel { flex: none; background: #fff; color: #07242c; border-radius: 14px; padding: 9px 14px; margin-bottom: 10px; }
+.papel__c { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 8px; font-size: 12px; color: #485858; }
+.papel__c b { font-weight: 700; color: #07242c; text-transform: uppercase; letter-spacing: .06em; }
+.exig { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 6px; }
+.exig div { display: flex; align-items: center; gap: 7px; padding: 5px 8px; border: 1px solid #c9d6d6; border-radius: 10px; font: 700 12px var(--id-f-texto); }
+.exig i { width: 17px; height: 17px; border-radius: 99px; border: 1.5px solid #c98a06; flex: none; display: grid; place-items: center; }
+.exig .op i { border-color: #c9d6d6; }
+.exig .ok { border-color: #7fd3c6; background: #e6f7f4; } .exig .ok i { background: #0f9d8a; border: 0; color: #fff; }
+.exig em { margin-left: auto; font: 500 12px var(--id-f-tecnica); font-style: normal; color: #485858; }
+.exig sup { color: #b97a00; }
+.docs { flex: none; border: 1px solid var(--id-borda); border-radius: 12px; padding: 9px 16px 11px; margin-bottom: 10px; }
+.docs__c { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 9px; font: 600 12px var(--id-f-texto); text-transform: uppercase; letter-spacing: .06em; color: var(--id-texto-3); }
+.docs__c b { color: var(--id-ok); } .docs__c b.falta { color: var(--id-aviso); }
+.docs__l { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.dc { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 0 10px; border-left: 1px solid var(--id-borda); }
+.dc:first-child { border-left: 0; padding-left: 0; }
+.dc i { width: 20px; height: 20px; border-radius: 6px; flex: none; display: grid; place-items: center; border: 1.5px dashed var(--id-aviso); }
+.dc b { display: block; font: 600 13px/1.25 var(--id-f-texto); color: var(--id-texto); white-space: nowrap; }
+.dc small { display: block; font: 500 12px/1.25 var(--id-f-texto); color: var(--id-aviso); white-space: nowrap; }
+.dc.ok i { background: var(--id-ok); border: 0; color: #04201c; } .dc.ok small { color: var(--id-ok); }
+.dc.op i { border: 1.5px solid var(--id-fio); } .dc.op b, .dc.op small { color: var(--id-texto-3); }
+.itens__c { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.itens__c > span { font: 600 12px var(--id-f-texto); color: var(--id-texto-3); text-transform: uppercase; letter-spacing: .06em; }
+.itens { flex: 1; min-height: 92px; border: 1px solid var(--id-borda); border-radius: 12px; overflow: auto; margin-bottom: 10px; }
+.itens .lin { --cols: 96px minmax(240px, 1fr) 100px 96px 120px 74px 100px 100px 56px 96px 96px 96px 96px; padding: 0 0 0 14px; column-gap: 8px; min-width: 1480px; }
+.itens .lin > :last-child { position: sticky; right: 0; align-self: stretch; display: flex; align-items: center; justify-content: center; gap: 6px; background: var(--id-cartao); border-left: 1px solid var(--id-borda); }
+.itens .lin--c > :last-child { background: #0c1517; font: 600 12px var(--id-f-tecnica); letter-spacing: .06em; text-transform: uppercase; color: var(--id-texto-3); }
+.itens .lin--t { position: sticky; bottom: 0; z-index: 2; min-height: 36px; background: #0c1517; border-top: 1px solid var(--id-borda); font: 700 13px var(--id-f-tecnica); }
+.itens .lin--t > :last-child { background: #0c1517; }
+.acao { width: 32px; height: 32px; padding: 0; border: 1px solid var(--id-borda); border-radius: 9px; background: rgb(255 255 255 / .02); cursor: pointer; display: grid; place-items: center; color: var(--id-texto-2); flex: none; transition: background-color .2s var(--id-ease), border-color .2s var(--id-ease); }
+.acao:hover:not(:disabled) { background: rgb(255 255 255 / .08); border-color: var(--id-fio); color: #fff; }
+.acao--r { color: var(--id-risco); } .acao--r:hover:not(:disabled) { border-color: color-mix(in srgb, var(--id-risco) 55%, transparent); color: var(--id-risco); }
+.acao:disabled { opacity: .4; cursor: not-allowed; }
+.itens__f { display: flex; flex-direction: column; min-height: 100%; }
+.itens__f .lin--t { margin-top: auto; }
+.itens .lin--d { cursor: default; min-height: 38px; }
+.vazio { padding: 26px; text-align: center; color: var(--id-texto-3); }
+.pe { display: flex; justify-content: space-between; gap: 10px; flex: none; }
+.mono { font-family: var(--id-f-tecnica); }
+.ativo-hoje { display: none; } .tela[data-modo="hoje"] .ativo-hoje { display: inline-flex; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body class="marcas">
+
+<div class="barra">
+  <span><b>Amostra</b> · Processos de Exportação · dados fictícios</span>
+  <span class="seg" role="group" aria-label="Versão">
+    <button type="button" data-modo="hoje" aria-pressed="false">Hoje</button>
+    <button type="button" data-modo="proposta" aria-pressed="true">Proposta</button>
+  </span>
+  <span class="seg" role="group" aria-label="Estado da tela">
+    <button type="button" data-estado="lista" aria-pressed="true">Lista do memorando</button>
+    <button type="button" data-estado="ficha" aria-pressed="false">Processo aberto</button>
+  </span>
+  <label><input type="checkbox" id="chkMarcas" checked> números das mudanças</label>
+  <button type="button" class="oque" id="btnOque" aria-expanded="false">O que muda (5)</button>
+  <div class="mudancas" id="mudancas" hidden>
+    <h2>Cinco mudanças, a tela continua a mesma</h2>
+    <ol>
+      <li><span class="marca">1</span><span><b>Linha em duas camadas.</b> O principal em cima, o apoio embaixo. Nº da NF-e, data e corredor deixam de ocupar três colunas, e a placa entra.</span></li>
+      <li><span class="marca">2</span><span><b>Andamento.</b> As mesmas marcas de documento, agora na ordem do caminho, iguais às do Painel. O anel branco é o próximo passo.</span></li>
+      <li><span class="marca">3</span><span><b>Situação com motivo e prazo.</b> Em vez de "Ativo", a linha diz o que falta. O prazo do fim específico vira coluna: clicando no título, vem primeiro o que vence antes.</span></li>
+      <li><span class="marca">4</span><span><b>Memorandos que avisam.</b> Um quadradinho por processo mostra quantos já saíram. Recusa ou prazo curto aparece escrito, e o filtro "Atenção" separa esses.</span></li>
+      <li><span class="marca">5</span><span><b>Ficha.</b> A mesma trilha no título e uma linha com o próximo passo. Com o processo aberto, os memorandos somem e a ficha usa a largura toda; “Fechar” traz a lista de volta.</span></li>
+    </ol>
+    <p>Não muda: memorandos à esquerda na lista, botões, itens, atalhos, ordenação e ajuste de largura das colunas.</p>
+  </div>
+</div>
+
+<div class="id-raiz tela" id="tela" data-modo="proposta">
+  <header class="id-hero">
+    <div class="hero-l">
+      <div>
+        <div class="sobre">Memorando → Processo</div>
+        <h1>Processos <span>de Exportação</span></h1>
+      </div>
+      <div class="ano"><button type="button" aria-label="Ano anterior"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg></button><span>2026</span><button type="button" aria-label="Próximo ano"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg></button></div>
+      <div class="busca"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input aria-label="Buscar" placeholder="Fornecedor / referência / Nº processo / Nº NF-e…"></div>
+      <div class="kpis">
+        <div class="kpi" style="--c:var(--id-texto-2)"><b>9</b><span>Memorandos</span></div>
+        <div class="kpi" style="--c:var(--id-ok)"><b>21</b><span>Processos</span></div>
+        <div class="kpi" style="--c:var(--id-teal-vivo)"><b>R$ 2.154.300,00</b><span>Exportado</span></div>
+        <div class="kpi" style="--c:var(--id-fio)"><b>248,6 t</b><span>Peso</span></div>
+      </div>
+      <button type="button" class="id-btn id-btn--sec">Fila de Emissão</button>
+      <button type="button" class="id-btn id-btn--acao">+ Novo Memorando</button>
+    </div>
+  </header>
+  <div class="corpo">
+    <aside class="id-cartao rail" id="rail" aria-label="Memorandos"></aside>
+    <main class="principal" id="principal"></main>
+  </div>
+</div>
+
+<script>
+const ETAPAS = ['NF-e', 'DU-E', 'MIC', 'CRT', 'Fatura', 'Chave'];
+const ETAPA_NOME = { 'NF-e': 'NF-e de exportação', 'DU-E': 'DU-E', MIC: 'MIC', CRT: 'CRT', Fatura: 'Fatura agregada', Chave: 'Chaveamento' };
+const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const n4 = (v) => v.toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+const ico = (d, s = 13) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const I = { ok: '<path d="m5 12 5 5 9-10"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', relogio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', alerta: '<path d="M12 4 2.5 20h19L12 4z"/><path d="M12 10v5M12 17.5v.5"/>', rota: '<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.5"/>', seta: '<path d="m9 18 6-6-6-6"/>', olho: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', lixo: '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/>' };
+
+// e = estado de cada etapa: ok | curso | risco | falta.  prazo: dias decorridos de um total (hipótese de 90 d).
+const P = (o) => o;
+const PROCS_M1 = [
+  P({ n: 2301, cli: 'COMERCIAL GUARANÍ S.A.', rota: 'Ponta Porã → Pedro Juan Caballero', data: '18/11/2026', nfe: 4816, e: ['ok', 'ok', 'ok', 'ok', 'ok', 'ok'], prazo: [34, 90], valor: 184300.5, peso: '22,4 t', placas: ['RJT4E82', 'QXP2H90', 'BRN8J33'], motivo: 'averbada em 26/11' }),
+  P({ n: 2302, cli: 'FERRETERÍA DEL ESTE S.R.L.', rota: 'Foz do Iguaçu → Ciudad del Este', data: '24/11/2026', nfe: 4819, e: ['ok', 'ok', 'ok', 'ok', 'falta', 'falta'], prazo: [39, 90], valor: 96120, peso: '11,8 t', placas: ['KLM5D64', 'GTR7B41'] }),
+  P({ n: 2303, cli: 'DISTRIBUIDORA ÑANDUTÍ S.A.', rota: 'Ponta Porã → Pedro Juan Caballero', data: '28/11/2026', nfe: 4822, e: ['ok', 'falta', 'falta', 'falta', 'falta', 'falta'], prazo: [81, 90], valor: 58940, peso: '7,2 t', placas: ['FQA9C15'] }),
+  P({ n: 2304, cli: 'COMERCIAL GUARANÍ S.A.', rota: 'Ponta Porã → Pedro Juan Caballero', data: '02/12/2026', nfe: 4825, e: ['risco', 'falta', 'falta', 'falta', 'falta', 'falta'], prazo: [102, 90], valor: 73410, peso: '9,6 t', placas: ['HBK3F27', 'MDL6A19'], motivo: 'NCM inexistente no item 3' }),
+  P({ n: 2305, cli: 'IMPORTADORA YGUAZÚ S.A.', rota: 'Foz do Iguaçu → Ciudad del Este', data: '05/12/2026', nfe: 4827, e: ['curso', 'falta', 'falta', 'falta', 'falta', 'falta'], prazo: [46, 90], valor: 121600, peso: '15,1 t', placas: ['PWT2G58'], motivo: 'aguardando a SEFAZ' }),
+  P({ n: 2306, cli: 'FERRETERÍA DEL ESTE S.R.L.', rota: 'Foz do Iguaçu → Ciudad del Este', data: '09/12/2026', nfe: null, e: ['falta', 'falta', 'falta', 'falta', 'falta', 'falta'], prazo: [67, 90], valor: 88450, peso: '10,9 t', placas: ['NVC8E73', 'JSD1H46', 'TQL4B92'] }),
+  P({ n: 2307, cli: 'ALMACÉN TRES FRONTERAS S.A.', rota: 'Ponta Porã → Pedro Juan Caballero', data: '10/12/2026', nfe: null, e: ['falta', 'falta', 'falta', 'falta', 'falta', 'falta'], prazo: null, valor: 0, peso: null, placas: [], semItens: true }),
+];
+const gera = (base, est) => est.map((s, i) => P({
+  n: base + i, cli: ['COMERCIAL GUARANÍ S.A.', 'FERRETERÍA DEL ESTE S.R.L.', 'IMPORTADORA YGUAZÚ S.A.', 'DISTRIBUIDORA ÑANDUTÍ S.A.'][i % 4],
+  rota: i % 2 ? 'Foz do Iguaçu → Ciudad del Este' : 'Ponta Porã → Pedro Juan Caballero', data: `${String(4 + i * 5).padStart(2, '0')}/11/2026`,
+  nfe: s === 'falta' ? null : 4700 + base % 90 + i,
+  e: s === 'ok' ? ['ok', 'ok', 'ok', 'ok', 'ok', 'ok'] : s === 'curso' ? ['curso', 'falta', 'falta', 'falta', 'falta', 'falta'] : s === 'meio' ? ['ok', 'ok', 'falta', 'falta', 'falta', 'falta'] : ['falta', 'falta', 'falta', 'falta', 'falta', 'falta'],
+  prazo: s === 'ok' ? [30 + i * 4, 90] : [40 + i * 22, 90], valor: 61200 + i * 27350, peso: `${(8.4 + i * 3.1).toFixed(1).replace('.', ',')} t`,
+  placas: [['SDF4K21', 'LPR9A03'], ['VBN2C77'], ['ZXC6E15', 'QWE8D40', 'ASD3F62']][i % 3], motivo: s === 'ok' ? 'averbada' : undefined,
+}));
+const MEMOS = [
+  { id: 'm1', ref: '012/2026', data: '03/12/2026', forn: 'CERÂMICA AURORA INDÚSTRIA LTDA', func: 'Operador 1', procs: PROCS_M1, aviso: ['risco', '1 NF-e recusada · 1 prazo vencido'] },
+  { id: 'm2', ref: '011/2026', data: '28/11/2026', forn: 'VIDROS PLANALTO S/A', func: 'Operador 2', procs: gera(2290, ['ok', 'ok', 'falta']), aviso: ['aviso', 'prazo vence em 6 d'] },
+  { id: 'm3', ref: '010/2026', data: '21/11/2026', forn: 'METALÚRGICA SERRA AZUL LTDA', func: 'Operador 1', procs: gera(2280, ['ok', 'meio']) },
+  { id: 'm4', ref: '009/2026', data: '14/11/2026', forn: 'TINTAS HORIZONTE IND. E COM. LTDA', func: 'Operador 2', procs: gera(2270, ['ok', 'ok', 'ok', 'meio']) },
+  { id: 'm5', ref: '008/2026', data: '07/11/2026', forn: 'PISOS BELA VISTA LTDA', func: 'Operador 1', procs: [] },
+  { id: 'm6', ref: '007/2026', data: '30/10/2026', forn: 'ARGAMASSAS PIONEIRA S/A', func: 'Operador 2', procs: gera(2260, ['ok', 'curso']) },
+  { id: 'm7', ref: '006/2026', data: '22/10/2026', forn: 'CERÂMICA AURORA INDÚSTRIA LTDA', func: 'Operador 1', procs: gera(2250, ['ok', 'ok', 'ok']), fim: true },
+  { id: 'm8', ref: '005/2026', data: '15/10/2026', forn: 'VIDROS PLANALTO S/A', func: 'Operador 2', procs: gera(2240, ['ok', 'ok']), fim: true },
+  { id: 'm9', ref: '004/2026', data: '06/10/2026', forn: 'METALÚRGICA SERRA AZUL LTDA', func: 'Operador 1', procs: gera(2230, ['ok']), fim: true },
+];
+
+const S = { modo: 'proposta', estado: 'lista', memo: 'm1', proc: 2306, filtro: 'andamento', ord: { k: 'n', dir: 1 } };
+const $ = (id) => document.getElementById(id);
+
+// ── regras de leitura da linha ──
+const exportado = (p) => p.e.every((x) => x === 'ok');
+const proxima = (p) => p.e.findIndex((x) => x !== 'ok');
+function situacao(p) {
+  if (exportado(p)) return { tom: 'ok', ic: I.ok, t: 'Exportado', m: p.motivo || 'concluído' };
+  if (p.e[0] === 'risco') return { tom: 'risco', ic: I.x, t: 'NF-e recusada', m: p.motivo };
+  if (p.e[0] === 'curso') return { tom: 'aviso', ic: I.relogio, t: 'Transmitindo', m: p.motivo };
+  if (p.semItens) return { tom: 'neutra', ic: null, t: 'Sem itens', m: 'próximo: vincular itens' };
+  if (p.e[0] === 'falta') return { tom: 'aviso', ic: I.alerta, t: 'Falta NF-e', m: 'próximo: emitir a NF-e' };
+  return { tom: 'neutra', ic: null, t: 'Em andamento', m: `próximo: ${ETAPA_NOME[ETAPAS[proxima(p)]]}` };
+}
+function prazo(p) {
+  if (!p.prazo) return null;
+  const [dec, de] = p.prazo; const resta = de - dec;
+  if (exportado(p)) return { tom: 'ok', t: 'cumprido', sub: `em ${dec} d`, pct: Math.min(100, dec / de * 100), ord: 9999 };
+  if (resta < 0) return { tom: 'risco', t: `vencido há ${-resta} d`, sub: `${dec}/${de}`, pct: 100, ord: resta };
+  if (resta <= 15) return { tom: 'aviso', t: `vence em ${resta} d`, sub: `${dec}/${de}`, pct: dec / de * 100, ord: resta };
+  return { tom: '', t: `faltam ${resta} d`, sub: `${dec}/${de}`, pct: dec / de * 100, ord: resta };
+}
+function trilha(p, grande) {
+  const prox = exportado(p) || p.e[0] === 'risco' || p.e[0] === 'curso' ? -1 : proxima(p);
+  const fala = ETAPAS.map((s, i) => `${s} ${{ ok: 'pronto', curso: 'em transmissão', risco: 'recusada', falta: 'pendente' }[p.e[i]]}`).join(', ');
+  return `<span class="trilha${grande ? ' trilha--g' : ''}" role="img" aria-label="Andamento: ${fala}">` + ETAPAS.map((s, i) => {
+    const st = p.e[i]; const lig = i > 0 && p.e[i - 1] === 'ok' && st === 'ok';
+    const dentro = st === 'ok' ? ico(I.ok, grande ? 13 : 10) : st === 'risco' ? ico(I.x, grande ? 12 : 9) : (grande && st === 'falta' ? i + 1 : '');
+    return `<span class="passo ${st}${lig ? ' lig' : ''}${i === prox ? ' prox' : ''}" title="${ETAPA_NOME[s]}: ${{ ok: 'pronto', curso: 'em transmissão', risco: 'recusada', falta: 'pendente' }[st]}${i === prox ? ' (próximo passo)' : ''}"><b>${dentro}</b><span>${s}</span></span>`;
+  }).join('') + '</span>';
+}
+const placa = (c) => `<span class="placa"><u>BRASIL</u><s>${c}</s></span>`;
+const marca = (n) => `<span class="marca" aria-hidden="true">${n}</span>`;
+
+// ── memorandos ──
+function desenhaRail() {
+  const p = S.modo === 'proposta';
+  const andamento = MEMOS.filter((m) => !m.fim); const atencao = MEMOS.filter((m) => m.aviso);
+  const lista = !p ? (S.filtro === 'todos' ? MEMOS : andamento) : S.filtro === 'todos' ? MEMOS : S.filtro === 'atencao' ? atencao : andamento;
+  const cab = p
+    ? `<span style="display:flex;gap:5px;align-items:center">
+        <button class="id-pil" data-f="andamento" aria-pressed="${S.filtro === 'andamento'}">Andamento <span class="n">${andamento.length}</span></button>
+        <button class="id-pil" data-f="atencao" aria-pressed="${S.filtro === 'atencao'}">Atenção <span class="n">${atencao.length}</span></button>
+        <button class="id-pil" data-f="todos" aria-pressed="${S.filtro === 'todos'}">Todos <span class="n">${MEMOS.length}</span></button>
+      </span>`
+    : `<span class="rail__t">${S.filtro === 'todos' ? 'Todos' : 'Em andamento'} · ${lista.length}</span>
+       <button class="id-pil" data-f="${S.filtro === 'todos' ? 'andamento' : 'todos'}">${S.filtro === 'todos' ? 'só em andamento' : `ver todos (${MEMOS.length})`}</button>`;
+  $('rail').innerHTML = `<div class="rail__c">${cab}</div><div class="rail__l">` + lista.map((m, ix) => {
+    const i0 = ix === 0; const tot = m.procs.reduce((a, x) => a + x.valor, 0); const exp = m.procs.filter(exportado).length;
+    const linha3 = p
+      ? (m.procs.length
+        ? `<span class="segs" aria-hidden="true">${m.procs.map((x) => `<i class="${exportado(x) ? 'ok' : x.e[0] === 'risco' ? 'risco' : x.e[0] === 'curso' ? 'curso' : ''}"></i>`).join('')}</span><span class="t">${exp} de ${m.procs.length} exportado${exp === 1 ? '' : 's'}</span>`
+        : '<span>sem processos</span>') + (tot ? `<span class="v">${brl(tot)}</span>` : '')
+      : `<span class="id-situ id-situ--neutra" style="height:22px">${m.procs.length} proc.</span>${tot ? `<span>${brl(tot)}</span>` : ''}`;
+    const linha4 = p && m.aviso ? `<div class="memo__4 t-${m.aviso[0]}">${ico(I.alerta, 13)}<span>${m.aviso[1]}</span>${i0 ? marca(4) : ''}</div>` : '';
+    return `<button type="button" class="memo" data-memo="${m.id}" aria-current="${m.id === S.memo}">
+      <div class="memo__1"><span class="memo__ref">${m.ref}</span><span class="memo__d">${m.data}</span></div>
+      <div class="memo__f">${m.forn}</div><div class="memo__3">${linha3}</div>${linha4}</button>`;
+  }).join('') + '</div>';
+}
+
+// ── lista de processos do memorando ──
+const COLS_HOJE = [
+  { k: 'n', t: 'Nº Processo', w: '128px' }, { k: 'cli', t: 'Cliente (importador)', w: 'minmax(168px,1fr)' }, { k: 'nfe', t: 'Nº NF-e', w: '88px' },
+  { k: 'doc', t: 'Documentos', w: '328px' }, { k: 'data', t: 'Data', w: '92px' }, { k: 'rota', t: 'Corredor', w: '168px' },
+  { k: 'valor', t: 'Valor', w: '120px', d: 1 }, { k: 'st', t: 'Status', w: '104px' }, { k: '', t: '', w: '44px' },
+];
+const COLS_NOVA = [
+  { k: 'n', t: 'Processo', w: '128px', m: 1 }, { k: 'cli', t: 'Cliente (importador)', w: 'minmax(180px,1.6fr)' }, { k: 'placa', t: 'Veículo', w: '104px' },
+  { k: 'doc', t: 'Andamento', w: '252px', m: 2 }, { k: 'st', t: 'Situação', w: 'minmax(164px,1fr)', m: 3 }, { k: 'prazo', t: 'Prazo', w: '118px' },
+  { k: 'valor', t: 'Valor', w: '112px', d: 1 }, { k: '', t: '', w: '28px' },
+];
+const chave = { n: (p) => p.n, cli: (p) => p.cli, nfe: (p) => p.nfe || 0, doc: (p) => p.e.filter((x) => x === 'ok').length, data: (p) => p.data.split('/').reverse().join(''), rota: (p) => p.rota, valor: (p) => p.valor, st: (p) => situacao(p).t, placa: (p) => p.placas[0] || '', prazo: (p) => prazo(p)?.ord ?? 99999 };
+
+function desenhaLista() {
+  const m = MEMOS.find((x) => x.id === S.memo); const nova = S.modo === 'proposta'; const cols = nova ? COLS_NOVA : COLS_HOJE;
+  const procs = [...m.procs].sort((a, b) => { const x = chave[S.ord.k]?.(a), y = chave[S.ord.k]?.(b); return (x > y ? 1 : x < y ? -1 : 0) * S.ord.dir; });
+  const cab = cols.map((c) => `<span class="cel${c.d ? ' d' : ''}" style="${c.d ? 'justify-self:end' : ''}">${c.t ? `<button type="button" data-ord="${c.k}" title="Ordenar por ${c.t}">${c.t}${S.ord.k === c.k ? (S.ord.dir > 0 ? ' ▲' : ' ▼') : ''}${c.m ? marca(c.m) : ''}</button>` : ''}</span>`).join('');
+  const linhas = procs.map((p) => {
+    const s = situacao(p); const pz = prazo(p);
+    if (!nova) {
+      const d = (sig, st) => `<span class="doc ${st === 'ok' ? 'ok' : st === 'curso' ? 'curso' : ''}"><i></i>${sig}</span>`;
+      return `<div class="lin lin--d" data-proc="${p.n}">
+        <span class="cel mono">${p.n}</span><span class="cel forte c1">${p.cli}</span>
+        <span class="cel mono" style="${p.e[0] === 'ok' ? 'color:var(--id-ok);font-weight:700' : 'color:var(--id-texto-2)'}">${p.nfe ? p.nfe + (p.e[0] === 'ok' ? ' ✓' : '') : '—'}</span>
+        <span class="cel" style="display:inline-flex;gap:5px">${d('NF-e', p.e[0])}${d('Fatura', p.e[4])}${d('DU-E', p.e[1])}${d('MIC', p.e[2])}${d('CRT', p.e[3])}</span>
+        <span class="cel">${p.data}</span><span class="cel c1" title="${p.rota}">${ico(I.rota, 12)}${p.rota}</span>
+        <span class="cel cel--d">${brl(p.valor)}</span>
+        <span class="cel"><span class="id-situ ${exportado(p) ? 'id-situ--ok' : 'id-situ--neutra'}">${exportado(p) ? '<span class="ponto"></span>Exportado' : 'Ativo'}</span></span>
+        <span class="cel"><button class="abrir" aria-label="Abrir o processo ${p.n}">${ico(I.seta, 16)}</button></span></div>`;
+    }
+    const nfe = p.nfe ? (p.e[0] === 'ok' ? `<span class="t-ok">NF-e ${p.nfe} ✓</span>` : `NF-e ${p.nfe}`) : 'sem NF-e';
+    return `<div class="lin lin--d" data-proc="${p.n}">
+      <span class="cel"><span class="c1 num">${p.n}</span><span class="c2">${p.data.slice(0, 5)} · ${nfe}</span></span>
+      <span class="cel"><span class="c1 forte" title="${p.cli}">${p.cli}</span><span class="c2" title="${p.rota}">${ico(I.rota, 12)}${p.rota}</span></span>
+      <span class="cel">${p.placas.length ? `<span title="${p.placas.join(' + ')}">${placa(p.placas[0])}${p.placas.length > 1 ? `<span class="mais">+${p.placas.length - 1}</span>` : ''}</span>` : '<span style="color:var(--id-texto-3)">—</span>'}</span>
+      <span class="cel">${trilha(p)}</span>
+      <span class="cel"><span class="id-situ id-situ--${s.tom}">${s.ic ? ico(s.ic, 12) : '<span class="ponto"></span>'}${s.t}</span><span class="c2" title="${s.m || ''}">${s.m || ''}</span></span>
+      <span class="cel prazo ${pz?.tom ? 't-' + pz.tom : ''}" title="Prazo do fim específico na hipótese de 90 dias (produto primário), contado da nota de compra mais antiga. Manufaturado tem 180 dias.">${pz ? `<span class="c1">${pz.t}</span><span class="c2"><span class="prazo__b"><i style="width:${pz.pct}%"></i></span><span>${pz.sub}</span></span>` : '<span style="color:var(--id-texto-3)">—</span>'}</span>
+      <span class="cel cel--d"><span class="c1 valor">${p.valor ? brl(p.valor) : '—'}</span><span class="c2">${p.peso || ''}</span></span>
+      <span class="cel"><button class="abrir" aria-label="Abrir o processo ${p.n}">${ico(I.seta, 16)}</button></span></div>`;
+  }).join('');
+  const tot = m.procs.reduce((a, x) => a + x.valor, 0);
+  $('principal').innerHTML = `<section class="id-cartao quadro${nova ? ' proposta' : ''}">
+    <div class="quadro__c">
+      <div><div class="quadro__t">Memo ${m.ref} · ${m.forn}</div><div class="quadro__s">Funcionário: ${m.func} · Processos relativos ao memorando</div></div>
+      <div class="acoes"><button class="id-btn id-btn--sec">Memorando Export.</button><button class="id-btn id-btn--sec">NCM por Nota</button><button class="id-btn id-btn--acao">+ Novo Processo</button></div>
+    </div>
+    <div class="grade"><div class="grade__in" style="--cols:${cols.map((c) => c.w).join(' ')};--minw:${cols.reduce((a, c) => a + parseInt(c.w.replace('minmax(', ''), 10), 0) + (cols.length - 1) * 12 + 32}px">
+      <div class="lin lin--c">${cab}</div>${linhas || '<div class="vazio">Sem processos neste memorando.</div>'}
+    </div></div>
+    <div class="rodape"><span><b>${m.procs.length}</b> processo${m.procs.length === 1 ? '' : 's'} · <b>${brl(tot)}</b></span><span>Clique no título para ordenar · arraste a borda para ajustar a largura</span></div>
+  </section>`;
+}
+
+// ── ficha do processo ──
+function desenhaFicha() {
+  const m = MEMOS.find((x) => x.id === S.memo); const p = m.procs.find((x) => x.n === S.proc) || m.procs[0]; const nova = S.modo === 'proposta';
+  const s = situacao(p); const pz = prazo(p);
+  const props = [0.33, 0.37, 0.3]; const un = [14.5, 24.3224, 22.518]; let resto = p.valor;
+  const itens = p.valor ? [['PA-4410', 'PISO CERÂMICO 60X60 ACETINADO CINZA'], ['PA-4425', 'PISO CERÂMICO 60X60 POLIDO MARFIM'], ['PA-4490', 'PORCELANATO 80X80 ESMALTADO GRAFITE']].map(([c, d], i) => {
+    const t = i === 2 ? Math.round(resto * 100) / 100 : Math.round(p.valor * props[i] * 100) / 100; resto -= t;
+    return { c, d, q: t / un[i], u: un[i], t, seq: i + 1 };
+  }) : [];
+  const travado = p.e[0] === 'ok' || p.e[0] === 'curso';
+  const soma = (k) => itens.reduce((a, i) => a + i[k], 0);
+  const exig = [['NF-e', p.e[0] === 'ok', 1, p.nfe], ['DU-E', p.e[1] === 'ok', 1], ['Fatura', p.e[4] === 'ok', 1], ['Packing', false, 0], ['Cert. Orig.', false, 0], ['MIC/DTA', p.e[2] === 'ok', 1], ['CRT', p.e[3] === 'ok', 1]];
+  const obr = exig.filter((x) => x[2]); const feitos = obr.filter((x) => x[1]).length;
+  const proximo = exportado(p) ? 'Processo concluído.' : `Próximo passo: <b>${s.tom === 'risco' ? 'corrigir e reenviar a NF-e' : s.tom === 'aviso' && p.e[0] === 'curso' ? 'aguardar a resposta da SEFAZ' : p.semItens ? 'vincular itens do estoque' : p.e[0] === 'falta' ? 'emitir a NF-e de exportação' : ETAPA_NOME[ETAPAS[proxima(p)]]}</b>`;
+  const veic = p.placas.length ? (nova ? `<span class="placas">${p.placas.map(placa).join('')}</span>` : p.placas.join(' + ')) : '—';
+  $('principal').innerHTML = `<section class="id-cartao ficha">
+    <div class="ficha__c">
+      <div class="ficha__e">
+        <div class="sobre" style="letter-spacing:.1em">Processo</div>
+        <div class="ficha__t">Nº ${p.n} · ${p.cli}</div>
+      </div>
+      <div class="ficha__d">
+        ${nova ? trilha(p, true) : `<span class="id-situ id-situ--${exportado(p) ? 'ok' : 'aviso'}"><span class="ponto"></span>${exportado(p) ? 'Exportado' : p.e[0] === 'ok' ? 'NF-e autorizada' : 'NF-e pendente'}</span>`}
+        <button class="id-btn id-btn--risco id-btn--compacto">Excluir</button>
+        <button class="id-btn id-btn--sec id-btn--compacto" data-fechar>Fechar</button>
+      </div>
+    </div>
+    ${nova ? `<div class="ficha__p">${marca(5)}<span>${proximo}</span>${s.m && s.tom === 'risco' ? `<span class="t-risco">${ico(I.x, 12)} ${s.m}</span>` : ''}${pz && !exportado(p) ? `<span class="${pz.tom ? 't-' + pz.tom : ''}">Prazo do fim específico: ${pz.t}</span>` : ''}</div>` : ''}
+    <div class="meio">
+      <div class="campos">
+        <div class="campo"><small>Corredor</small><div title="${p.rota}">${p.rota}</div></div>
+        <div class="campo"><small>Modal</small><div>RODOVIÁRIO</div></div>
+        <div class="campo"><small>Incoterm</small><div>FCA</div></div>
+        <div class="campo"><small>País destino</small><div>Paraguai</div></div>
+        <div class="campo"><small>Transportadora</small><div>${p.placas.length ? 'TRANSPORTES FICTÍCIA LTDA' : '—'}</div></div>
+        <div class="campo"><small>Veículo</small><div>${veic}</div></div>
+        <div class="campo"><small>Aduana saída</small><div>${p.rota.split(' → ')[0]}</div></div>
+        <div class="campo"><small>MIC / CRT</small><div>${p.e[2] === 'ok' ? 'BR630002214 / BR630000871' : '—'}</div></div>
+      </div>
+      <div class="total"><em>Total da nota</em><b>${brl(p.valor)}</b><span>${p.e[0] === 'ok' ? `NF-e nº ${p.nfe}` : 'NF-e ainda não emitida'}</span></div>
+    </div>
+    ${nova ? `<div class="docs">
+      <div class="docs__c"><span>Documentos exigidos · ${p.rota}</span><span>Obrigatórios prontos: <b class="${feitos === obr.length ? '' : 'falta'}">${feitos}/${obr.length}</b></span></div>
+      <div class="docs__l">${exig.map(([sig, ok, ob, num]) => `<div class="dc ${ok ? 'ok' : ob ? '' : 'op'}"><i>${ok ? ico(I.ok, 12) : ''}</i><span><b>${sig}</b><small>${ok ? (num ? `nº ${num}` : 'pronto') : ob ? 'pendente' : 'opcional'}</small></span></div>`).join('')}</div>
+    </div>` : `<div class="papel">
+      <div class="papel__c"><b>Documentos exigidos · ${p.rota}</b><span>Obrigatórios prontos: <b style="color:${feitos === obr.length ? '#0f9d8a' : '#b97a00'}">${feitos}/${obr.length}</b></span></div>
+      <div class="exig">${exig.map(([sig, ok, ob, num]) => `<div class="${ok ? 'ok' : ob ? '' : 'op'}"><i>${ok ? ico(I.ok, 10) : ''}</i>${sig}${ob ? '<sup>*</sup>' : ''}${ok && num ? `<em>${num}</em>` : ''}</div>`).join('')}</div>
+    </div>`}
+    <div class="itens__c"><span>Itens do processo · ${itens.length}</span><div class="acoes"><button class="id-btn id-btn--sec id-btn--compacto">Importar XML</button><button class="id-btn id-btn--sec id-btn--compacto">+ Vincular do estoque</button></div></div>
+    <div class="itens"><div class="itens__f">
+      <div class="lin lin--c">${[['Código'], ['Produto'], ['Quant', 1], ['Unitário', 1], ['Total', 1], ['Un.trib'], ['Qtd.trib', 1], ['Pç.un.trib', 1], ['Seq'], ['Lote'], ['Peso br.', 1], ['Peso lq.', 1]].map(([t, d]) => `<span class="cel" style="${d ? 'justify-self:end' : ''}"><button type="button">${t}</button></span>`).join('')}<span>Ações</span></div>
+      ${itens.map((i) => `<div class="lin lin--d"><span class="cel mono">${i.c}</span><span class="cel c1" title="${i.d}">${i.d}</span><span class="cel cel--d">${n4(i.q)}</span><span class="cel cel--d mono">${n4(i.u)}</span><span class="cel cel--d">${brl(i.t)}</span><span class="cel">M2</span><span class="cel cel--d">${n4(i.q)}</span><span class="cel cel--d mono">${n4(i.u)}</span><span class="cel mono">${i.seq}</span><span class="cel mono">L-${p.n}-${i.seq}</span><span class="cel cel--d mono">${n4(i.q * 21.4)}</span><span class="cel cel--d mono">${n4(i.q * 20.8)}</span>
+        <span><button type="button" class="acao" title="Detalhes (NF-e de origem)" aria-label="Detalhes (NF-e de origem)">${ico(I.olho, 15)}</button><button type="button" class="acao acao--r" ${travado ? 'disabled' : ''} title="${travado ? 'Bloqueado: NF-e já enviada' : 'Desvincular (devolve ao estoque)'}" aria-label="Desvincular">${ico(I.lixo, 15)}</button></span></div>`).join('') || '<div class="vazio">Sem itens ainda: clique em “Vincular do estoque”.</div>'}
+      ${itens.length ? `<div class="lin lin--t"><span style="color:var(--id-texto-3)">TOTAIS</span><span></span><span class="cel cel--d">${n4(soma('q'))}</span><span></span><span class="cel cel--d">${brl(soma('t'))}</span><span></span><span class="cel cel--d">${n4(soma('q'))}</span><span></span><span></span><span></span><span></span><span></span><span></span></div>` : ''}
+    </div></div>
+    <div class="pe"><button class="id-btn id-btn--sec">Imprimir ▾</button><button class="id-btn id-btn--acao">Dados do processo / Emitir NF-e</button></div>
+  </section>`;
+}
+
+function desenha() {
+  $('tela').dataset.modo = S.modo;
+  document.querySelectorAll('[data-modo]').forEach((b) => b.tagName === 'BUTTON' && b.setAttribute('aria-pressed', b.dataset.modo === S.modo));
+  document.querySelectorAll('[data-estado]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.estado === S.estado));
+  if (S.modo === 'hoje' && S.filtro === 'atencao') S.filtro = 'andamento';
+  if (S.modo === 'hoje' && (S.ord.k === 'prazo' || S.ord.k === 'placa')) S.ord = { k: 'n', dir: 1 };
+  desenhaRail();
+  // com um processo aberto, os memorandos saem da tela: ninguém troca de memorando no meio da edição
+  $('rail').hidden = S.modo === 'proposta' && S.estado === 'ficha';
+  S.estado === 'ficha' ? desenhaFicha() : desenhaLista();
+}
+
+document.addEventListener('click', (ev) => {
+  const t = ev.target.closest('button, .lin--d[data-proc]'); if (!t) { if (!ev.target.closest('#mudancas')) $('mudancas').hidden = true; return; }
+  if (t.id === 'btnOque') { const m = $('mudancas'); m.hidden = !m.hidden; t.setAttribute('aria-expanded', String(!m.hidden)); return; }
+  if (t.dataset.modo) S.modo = t.dataset.modo;
+  else if (t.dataset.estado) { S.estado = t.dataset.estado; const m = MEMOS.find((x) => x.id === S.memo); if (S.estado === 'ficha' && !m.procs.length) S.memo = 'm1'; }
+  else if (t.dataset.f) S.filtro = t.dataset.f;
+  else if (t.dataset.memo) { S.memo = t.dataset.memo; S.estado = 'lista'; }
+  else if (t.dataset.ord) S.ord = { k: t.dataset.ord, dir: S.ord.k === t.dataset.ord ? -S.ord.dir : 1 };
+  else if (t.dataset.fechar !== undefined) S.estado = 'lista';
+  else if (t.closest('.lin--d[data-proc]')) { S.proc = Number(t.closest('.lin--d[data-proc]').dataset.proc); S.estado = 'ficha'; }
+  else return;
+  desenha();
+});
+$('chkMarcas').addEventListener('change', (e) => document.body.classList.toggle('marcas', e.target.checked));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('mudancas').hidden = true; });
+desenha();
+</script>
+</body>
+</html>

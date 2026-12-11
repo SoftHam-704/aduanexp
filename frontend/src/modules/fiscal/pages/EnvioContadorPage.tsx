@@ -186,7 +186,6 @@ export function EnvioContadorPage() {
                 ),
               },
             ]}
-            actions={() => null}
           />
           {pendentes.length > 0 && (
             <div className="idm-rodape" style={{ justifyContent: 'flex-start', alignItems: 'center' }}>

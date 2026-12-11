@@ -28,6 +28,7 @@ const base = (): MdfeInput => ({
     valor_carga: 100000, peso_carga: 29920, unidade_peso: 1,
     seguro: { resp: 2, resp_doc: TRANSP_CNPJ, seguradora_nome: 'SEGUROS FICTICIOS S/A', seguradora_cnpj: SEG_CNPJ, apolice: '123456', averbacoes: ['AVB0001'] },
     ciot: { numero: '520.050.255.088/1234', doc: TRANSP_CNPJ },
+    pagamento: { doc: TRANSP_CNPJ, nome: 'TRANSPORTADORA FICTICIA LTDA', valor_frete: 4500, valor_contrato: 4500, ind: 0, banco: '237', agencia: '1234' },
   },
   emitente: { razao_social: 'EXPORTADORA FICTICIA LTDA', cnpj: EMIT_CNPJ, inscricao_estadual: '283586010', endereco: 'RUA A', numero: '751', bairro: 'CENTRO', cidade_nome: 'PONTA PORA', cidade_ibge: '5006606', cep: '79906072', uf: 'MS' },
   veiculo: { placa: 'atx-7758', uf: 'MS', tara_kg: 7900, tipo_rodado: 'CAMINHAO TRATOR', tipo_carroceria: null,
@@ -68,6 +69,16 @@ ok('ETC = tpProp 2 (empresa)', rodo.veicTracao.prop.tpProp === 2);
 { const t = base(); t.cab.unidade_peso = 2; ok('TON converte kg→t (29920 kg = 29.92 t)', (buildMdfePayload(t) as any).infMDFe.tot.qCarga === 29.92); }
 { const t = base(); t.documentos.push({ tipo: 'NFE', chave: chave('3526115532598900010355000003422149154133743'), peso: 100 }); ok('2 documentos: sem infLotacao', !(buildMdfePayload(t) as any).infMDFe.prodPred.infLotacao); }
 
+// infPag / NCM na carga lotação (NT 2025.001, rejeições 301 e 302)
+{ const ip = (rodo.infANTT as any)?.infPag?.[0];
+  ok('lotação: infPag com CNPJ, Comp tpComp 04, vContrato, indPag e infBanc', ip?.CNPJ === TRANSP_CNPJ && ip.Comp?.[0]?.tpComp === '04' && ip.Comp[0].vComp === 4500 && ip.vContrato === 4500 && ip.indPag === 0 && ip.infBanc?.codBanco === '237' && ip.infBanc.codAgencia === '1234'); }
+{ const t = base(); t.documentos.push({ tipo: 'NFE', chave: chave('3526115532598900010355000003422149154133743'), peso: 100 }); t.cab.pagamento = null;
+  ok('2 documentos: infPag não é exigido', !(buildMdfePayload(t) as any).infMDFe.infModal.rodo.infANTT?.infPag); }
+{ const t = base(); t.cab.pagamento!.pix = 'chave@pix.com'; t.cab.pagamento!.banco = ''; t.cab.pagamento!.agencia = '';
+  ok('PIX vai em infBanc/PIX', (buildMdfePayload(t) as any).infMDFe.infModal.rodo.infANTT.infPag[0].infBanc.PIX === 'chave@pix.com'); }
+{ const t = base(); t.cab.pagamento = null; let barrou = false; try { buildMdfePayload(t); } catch (e) { barrou = e instanceof MdfePayloadError; } ok('lotação sem pagamento: payload recusa (302)', barrou); }
+{ const t = base(); t.cab.ncm_predominante = null; let barrou = false; try { buildMdfePayload(t); } catch (e) { barrou = e instanceof MdfePayloadError; } ok('lotação sem NCM: payload recusa (301)', barrou); }
+
 // Sem seguro em carga própria: simplesmente não vai (nada de fallback).
 const semSeg = base(); semSeg.cab.seguro = null;
 ok('carga própria sem seguro: sem grupo seg', !(buildMdfePayload(semSeg) as any).infMDFe.seg);
@@ -78,6 +89,11 @@ const pend = (mut: (x: MdfeInput) => void, re: RegExp, nome: string) => {
   const e = validarMdfe(x).map((m) => m.mensagem).join(' | ');
   ok(nome, re.test(e), e || '(nenhuma pendência)');
 };
+pend((x) => { x.cab.pagamento = null; }, /Pagamento do frete: informe o CPF\/CNPJ/, 'lotação sem pagamento → barra (302)');
+pend((x) => { x.cab.pagamento!.valor_frete = 0; }, /valor do frete/, 'lotação sem valor do frete → barra');
+pend((x) => { x.cab.pagamento!.ind = null; }, /à vista ou a prazo/, 'lotação sem forma de pagamento → barra');
+pend((x) => { x.cab.pagamento!.pix = 'x@y.com'; }, /UMA forma/, 'PIX + banco ao mesmo tempo → barra');
+pend((x) => { x.cab.ncm_predominante = null; }, /NCM do produto predominante \(rejeição 301\)|exige o NCM/, 'lotação sem NCM → barra (301)');
 pend((x) => { x.veiculo.tara_kg = null; }, /TARA em kg/, 'sem tara → barra (antes: 1.000 kg inventados)');
 pend((x) => { x.veiculo.tara_kg = 17; }, /TARA em kg/, 'tara "17" → barra (antes: virava 17.000 kg por palpite)');
 pend((x) => { x.veiculo.tipo_rodado = null; }, /tipo de rodado/, 'sem tipo de rodado → barra (antes: Truck)');

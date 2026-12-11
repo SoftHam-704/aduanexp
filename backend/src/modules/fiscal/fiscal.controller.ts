@@ -21,22 +21,33 @@ export async function listNfes(req: Request, res: Response, next: NextFunction):
     const cond: string[] = [];
     if (operacao === 'EXPORTACAO' || operacao === 'LOCAL') cond.push(`ns.tipo = '${operacao}'`);
     const params: any[] = [];
-    if (status && ['AUTORIZADA', 'REJEITADA', 'PROCESSANDO', 'CANCELADA'].includes(status)) { params.push(status); cond.push(`ns.status = $${params.length}`); }
     if (de) { params.push(de); cond.push(`(ns.criado_em AT TIME ZONE 'America/Sao_Paulo') >= $${params.length}::date`); }
     if (ate) { params.push(ate); cond.push(`(ns.criado_em AT TIME ZONE 'America/Sao_Paulo') < ($${params.length}::date + interval '1 day')`); }
     if (q) { params.push(`%${q}%`); const i = params.length; cond.push(`(p.numero::text ILIKE $${i} OR c.razao_social ILIKE $${i} OR ns.chave_acesso ILIKE $${i} OR ns.numero::text ILIKE $${i})`); }
+    // Resumo do topo (11/12/2026): conta por status no recorte de operação/período/busca, SEM o filtro de status,
+    // para o selo "Rejeitadas" aparecer mesmo com a lista filtrada em Autorizadas. O filtro de status entra por último.
+    const whereBase = cond.length ? `WHERE ${cond.join(' AND ')}` : '';
+    const resumo = (await db.query(`
+      SELECT ns.status, COUNT(*)::int AS n, COALESCE(SUM(p.total_nota), 0) AS valor
+      FROM nfes_saida ns
+      LEFT JOIN processos p ON p.id = ns.processo_id
+      LEFT JOIN clientes c ON c.id = p.cliente_id
+      ${whereBase}
+      GROUP BY ns.status`, params)).rows;
+    if (status && ['AUTORIZADA', 'REJEITADA', 'PROCESSANDO', 'CANCELADA'].includes(status)) { params.push(status); cond.push(`ns.status = $${params.length}`); }
     const where = cond.length ? `WHERE ${cond.join(' AND ')}` : '';
     const rows = (await db.query(`
       SELECT ns.id, ns.numero, ns.tipo, ns.status, ns.acbr_status, ns.acbr_id, ns.acbr_environment, ns.chave_acesso, ns.motivo_rejeicao,
              to_char(ns.criado_em AT TIME ZONE 'America/Sao_Paulo','DD/MM/YYYY HH24:MI') AS emitida_em, ns.criado_em,
              p.id AS processo_id, p.numero AS processo_numero, p.total_nota AS valor,
-             c.razao_social AS dest_nome
+             c.razao_social AS dest_nome, c.cidade AS dest_cidade, pa.nome_pt AS dest_pais
       FROM nfes_saida ns
       LEFT JOIN processos p ON p.id = ns.processo_id
       LEFT JOIN clientes c ON c.id = p.cliente_id
+      LEFT JOIN public.paises pa ON pa.id = c.pais_id
       ${where}
       ORDER BY ns.criado_em DESC`, params)).rows;
-    res.json({ success: true, data: rows });
+    res.json({ success: true, data: rows, resumo });
   } catch (e) { next(e); }
 }
 

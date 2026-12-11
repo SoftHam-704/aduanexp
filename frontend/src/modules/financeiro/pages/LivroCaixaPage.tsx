@@ -195,7 +195,7 @@ export function LivroCaixaPage() {
 
           <div className="id-cartao" style={{ overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
             <DataGrid
-              rows={extrato?.lancamentos || []} rowKey={(l: any) => l.id} fill actionsWidth={56} emptyText="Sem lançamentos no período."
+              rows={extrato?.lancamentos || []} rowKey={(l: any) => l.id} fill actionsWidth={64} emptyText="Sem lançamentos no período."
               columns={[
                 { key: 'data', label: 'Data', render: (l: any) => dBR(l.data) },
                 { key: 'historico', label: 'Histórico', render: (l: any) => <>{l.historico}{l.origem !== 'MA' && <span style={{ fontSize: 12, marginLeft: 6, padding: '1px 5px', borderRadius: 4, background: G.accentSoft, color: G.muted }}>{l.origem}</span>}</> },
@@ -204,7 +204,7 @@ export function LivroCaixaPage() {
                 { key: 'saida', label: 'Saída', align: 'right', sortable: false, render: (l: any) => <span style={{ color: G.red }}>{l.tipo === 'D' ? fmtBRL(l.valor) : ''}</span> },
                 { key: 'saldo', label: 'Saldo', align: 'right', sortable: false, render: (l: any) => <span style={{ color: G.text, fontWeight: 600 }}>{fmtBRL(l.saldo)}</span> },
               ]}
-              actions={(l: any) => <button onClick={() => delLanc(l.id, l.origem)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted, padding: 3 }} title="Excluir"><Ico d={I.trash} size={13} /></button>}
+              acoes={(l: any) => [{ titulo: 'Excluir', tom: 'risco', icone: <Ico d={I.trash} size={15} />, onClick: () => delLanc(l.id, l.origem) }]}
             />
           </div>
         </div>

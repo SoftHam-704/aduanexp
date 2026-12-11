@@ -252,16 +252,12 @@ export function DuePage() {
               { key: 'valor', label: 'Valor', width: 132, mono: true, align: 'right', sortValue: (d: any) => Number(d.valor || 0), render: (d: any) => fmtValor(d.valor, d.moeda || 'BRL') },
               { key: 'data_registro', label: 'Registro', width: 100, mono: true, sortValue: (d: any) => d.data_registro_iso || '', render: (d: any) => d.data_registro_iso ? new Date(d.data_registro_iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '—' },
             ]}
-            actionsWidth={96}
-            actions={(d: any) => (
-              <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
-                {!d.numero && ['RASCUNHO', 'REJEITADA', 'ERRO'].includes(d.status) && (
-                  <button className="id-icone" onClick={(e) => { e.stopPropagation(); setInformando({ id: d.id, processo: d.crt_numero ? `CRT ${d.crt_numero}` : `processo ${d.processo}` }); }} title="Informar DU-E registrada (pelo despachante ou direto no Portal)" style={{ color: G.ok }}><Ico d={I.check} size={15} /></button>
-                )}
-                <button className="id-icone" onClick={(e) => { e.stopPropagation(); baixarPacote(d.id, d.crt_numero ? `CRT_${d.crt_numero}` : `processo_${d.processo}`); }} title="Baixar pacote de dados (planilha para quem registra a DU-E)" style={{ color: G.texto2 }}><Ico d={I.download} size={15} /></button>
-                <button className="id-icone" onClick={(e) => { e.stopPropagation(); excluir(d.id, d.numero, d.crt_numero ? `do CRT ${d.crt_numero}` : `do processo ${d.processo}`); }} title="Excluir" style={{ color: G.risco }}><Ico d={I.trash} size={15} /></button>
-              </div>
-            )}
+            actionsWidth={120}
+            acoes={(d: any) => [
+              ...(!d.numero && ['RASCUNHO', 'REJEITADA', 'ERRO'].includes(d.status) ? [{ titulo: 'Informar DU-E registrada (pelo despachante ou direto no Portal)', tom: 'ok' as const, icone: <Ico d={I.check} size={15} />, onClick: () => setInformando({ id: d.id, processo: d.crt_numero ? `CRT ${d.crt_numero}` : `processo ${d.processo}` }) }] : []),
+              { titulo: 'Baixar pacote de dados (planilha para quem registra a DU-E)', icone: <Ico d={I.download} size={15} />, onClick: () => baixarPacote(d.id, d.crt_numero ? `CRT_${d.crt_numero}` : `processo_${d.processo}`) },
+              { titulo: 'Excluir', tom: 'risco' as const, icone: <Ico d={I.trash} size={15} />, onClick: () => excluir(d.id, d.numero, d.crt_numero ? `do CRT ${d.crt_numero}` : `do processo ${d.processo}`) },
+            ]}
           />
         </div>
       </div>

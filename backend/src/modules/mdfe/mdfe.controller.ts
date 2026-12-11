@@ -32,6 +32,8 @@ const COLS = [
   'municipio_descarga_id', 'seg_resp', 'seg_resp_doc', 'seg_nome', 'seg_cnpj', 'seg_apolice', 'seg_averbacoes',
   'contratante_nome', 'contratante_doc', 'ciot', 'ciot_doc',
   'tipo_carga', 'ncm_predominante', 'cep_carrega', 'cep_descarrega',
+  // 11/12/2026 — infPag (NT 2025.001, rejeição 302): pagamento do frete (db/mdfe_pagamento_2026-12-11.sql).
+  'pag_doc', 'pag_nome', 'pag_valor_contrato', 'pag_valor_frete', 'pag_ind', 'pag_banco', 'pag_agencia', 'pag_cnpj_ipef', 'pag_pix',
 ];
 const norm = (v: any) => (v === '' ? null : v);
 
@@ -41,8 +43,11 @@ const norm = (v: any) => (v === '' ? null : v);
 function sanear(b: Record<string, any>): Record<string, any> {
   const o = { ...b };
   const tem = (k: string) => Object.prototype.hasOwnProperty.call(o, k);
-  for (const k of ['seg_resp_doc', 'seg_cnpj', 'contratante_doc', 'ciot_doc']) if (tem(k)) o[k] = String(o[k] ?? '').replace(/\D/g, '') || null;
+  for (const k of ['seg_resp_doc', 'seg_cnpj', 'contratante_doc', 'ciot_doc', 'pag_doc', 'pag_banco', 'pag_cnpj_ipef']) if (tem(k)) o[k] = String(o[k] ?? '').replace(/\D/g, '') || null;
   if (tem('ciot')) o.ciot = normalizarCiot(o.ciot) || null;
+  if (tem('pag_ind')) o.pag_ind = o.pag_ind === '' || o.pag_ind == null ? null : Number(o.pag_ind) === 1 ? 1 : Number(o.pag_ind) === 0 ? 0 : null;
+  for (const k of ['pag_nome', 'pag_agencia', 'pag_pix']) if (tem(k)) o[k] = String(o[k] ?? '').trim() || null;
+  for (const k of ['pag_valor_contrato', 'pag_valor_frete']) if (tem(k)) o[k] = o[k] === '' || o[k] == null ? null : Number(o[k]);
   if (tem('seg_resp')) o.seg_resp = [1, 2].includes(Number(o.seg_resp)) ? Number(o.seg_resp) : null;
   for (const k of ['seg_nome', 'seg_apolice', 'contratante_nome']) if (tem(k)) o[k] = String(o[k] ?? '').trim() || null;
   if (tem('seg_averbacoes')) {
@@ -540,6 +545,10 @@ async function montarInput(db: any, id: string): Promise<MdfeInput> {
       } : null,
       contratante: m.contratante_doc ? { nome: m.contratante_nome, doc: m.contratante_doc } : null,
       ciot: m.ciot || m.ciot_doc ? { numero: m.ciot, doc: m.ciot_doc } : null,
+      pagamento: m.pag_doc || m.pag_valor_frete || m.pag_valor_contrato || m.pag_pix || m.pag_banco || m.pag_cnpj_ipef ? {
+        doc: m.pag_doc, nome: m.pag_nome, valor_contrato: m.pag_valor_contrato, valor_frete: m.pag_valor_frete,
+        ind: m.pag_ind === 0 || m.pag_ind === 1 ? m.pag_ind : null, banco: m.pag_banco, agencia: m.pag_agencia, cnpj_ipef: m.pag_cnpj_ipef, pix: m.pag_pix,
+      } : null,
     },
     emitente: {
       razao_social: ce.razao_social || '', nome_fantasia: ce.nome_fantasia, cnpj: ce.cnpj || '',

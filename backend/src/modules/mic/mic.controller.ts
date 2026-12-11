@@ -22,8 +22,19 @@ export async function listMic(req: Request, res: Response, next: NextFunction): 
       SELECT m.id, m.numero, to_char(m.data,'DD/MM/YYYY') AS data, m.crt_numero, m.valor, m.peso_bruto, m.data AS data_iso,
              tr.nome AS transportadora_nome, c.razao_social AS cliente_nome,
              (SELECT count(*) FROM mic_nfes_saida mn WHERE mn.mic_id = m.id)::int AS notas,
-             COALESCE(vc.veiculos, '[]'::json) AS veiculos
+             COALESCE(vc.veiculos, '[]'::json) AS veiculos,
+             -- 11/12/2026 — leitura para a lista: motorista titular e a situação da DU-E dos processos das notas do MIC.
+             (SELECT mm.nome FROM mic_motoristas mm WHERE mm.mic_id = m.id ORDER BY (mm.papel::text = 'titular') DESC, mm.id LIMIT 1) AS motorista_nome,
+             du.processos_total, du.processos_com_due
       FROM mic m
+      LEFT JOIN LATERAL (
+        SELECT count(DISTINCT p.id)::int AS processos_total,
+               count(DISTINCT p.id) FILTER (WHERE COALESCE(NULLIF(p.numero_due,''), NULLIF(p.chave_due,'')) IS NOT NULL)::int AS processos_com_due
+          FROM mic_nfes_saida mn
+          JOIN nfes_saida ns ON ns.id = mn.nfe_saida_id
+          JOIN processos p ON p.id = ns.processo_id
+         WHERE mn.mic_id = m.id
+      ) du ON true
       LEFT JOIN transportadoras tr ON tr.id = m.transportadora_id
       LEFT JOIN clientes c ON c.id = m.cliente_id
       -- 11/12/2026: placas da lista = retrato gravado no MIC (mic_veiculos); do cadastro vem só a UF.

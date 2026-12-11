@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
+import { nomeProprio } from '@/shared/utils/nome';
 import { DanfeModal } from '@/modules/processos/components/DanfeModal';
 import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
@@ -225,6 +226,7 @@ function CCeModal({ nfe, onClose, onDone }: { nfe: any; onClose: () => void; onD
 
 export function FiscalNfePage() {
   const [rows, setRows] = useState<any[]>([]);
+  const [resumo, setResumo] = useState<Record<string, { n: number; valor: number }>>({});
   const [loading, setLoading] = useState(true);
   const [operacao, setOperacao] = useState('EXPORTACAO');
   const [status, setStatus] = useState('');
@@ -251,6 +253,7 @@ export function FiscalNfePage() {
     api.get(`/fiscal/nfe?${p.toString()}`).then((r) => {
       const lista = r.data.data || [];
       setRows(lista);
+      setResumo(Object.fromEntries((r.data.resumo || []).map((x: any) => [x.status, { n: Number(x.n) || 0, valor: Number(x.valor) || 0 }])));
       // Atualização silenciosa mantém a nota selecionada (já com a situação nova).
       setSel((s: any) => (quieto && s ? lista.find((n: any) => n.id === s.id) ?? null : null));
     }).catch(() => { if (!quieto) setRows([]); }).finally(() => setLoading(false));
@@ -298,6 +301,23 @@ export function FiscalNfePage() {
           </div>
         </header>
 
+        {/* Resumo (amostra do protótipo, 11/12/2026): quantas notas em cada situação no recorte da tela. Clicar filtra a lista. */}
+        <div className="ide-faixa" style={{ paddingBottom: 0 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 10 }}>
+            {([['AUTORIZADA', 'Autorizadas', 'var(--id-ok)', (v: any) => (v.valor ? fmtBRL(v.valor) : '')], ['REJEITADA', 'Rejeitadas / retransmitir', 'var(--id-risco)', (v: any) => (v.n ? 'Selecione a nota e use Enviar NF-e' : '')], ['PROCESSANDO', 'Em transmissão', 'var(--id-aviso)', (v: any) => (v.n ? 'Aguardando a SEFAZ' : '')], ['CANCELADA', 'Canceladas', 'var(--id-texto-2)', () => '']] as const).map(([k, rot, cor, sub]) => {
+              const v = resumo[k] || { n: 0, valor: 0 };
+              return (
+                <button key={k} type="button" className="id-cartao" aria-pressed={status === k} onClick={() => setStatus(status === k ? '' : k)} title={status === k ? 'Tirar o filtro' : `Filtrar: ${rot}`}
+                  style={{ textAlign: 'left', cursor: 'pointer', padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: 2, border: status === k ? `1px solid ${cor}` : undefined, font: 'inherit', color: 'inherit' }}>
+                  <span style={{ fontSize: 12, color: 'var(--id-texto-3)' }}>{rot}</span>
+                  <span style={{ fontSize: 22, fontWeight: 700, lineHeight: 1.15, color: v.n ? cor : 'var(--id-texto-3)', fontVariantNumeric: 'tabular-nums' }}>{v.n}</span>
+                  <span style={{ fontSize: 12, color: 'var(--id-texto-3)', minHeight: 16 }}>{sub(v)}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* filtros */}
         <div className="ide-faixa">
           <div className="ide-campos">
@@ -340,10 +360,10 @@ export function FiscalNfePage() {
                 { key: 'emitida_em', label: 'Emissão', width: 150, noTruncate: true, sortValue: (n: any) => n.criado_em, render: (n: any) => n.emitida_em },
                 { key: 'numero', label: 'Nº NF-e', width: 110, mono: true, align: 'right', noTruncate: true },
                 { key: 'processo_numero', label: 'Processo', width: 110, mono: true, align: 'right', noTruncate: true, render: (n: any) => n.processo_numero ?? '—' },
-                { key: 'dest_nome', label: 'Destinatário', render: (n: any) => <span style={{ color: G.text }}>{n.dest_nome || '—'}</span> },
+                { key: 'dest_nome', label: 'Destinatário', render: (n: any) => <><span className="idt-c1" style={{ color: G.text, fontWeight: 600 }} title={n.dest_nome}>{nomeProprio(n.dest_nome) || '—'}</span><span className="idt-c2">{[n.dest_pais, n.dest_cidade].filter(Boolean).join(' · ') || (n.tipo === 'LOCAL' ? 'Mercado interno' : '')}</span></> },
                 { key: 'valor', label: 'Valor', width: 160, mono: true, align: 'right', noTruncate: true, sortValue: (n: any) => Number(n.valor), render: (n: any) => fmtBRL(n.valor) },
-                { key: 'status', label: 'Status', width: 140, noTruncate: true, render: (n: any) => <StatusBadge s={n.status} /> },
-                { key: 'chave_acesso', label: 'Chave de acesso', width: 360, mono: true, noTruncate: true, render: (n: any) => n.chave_acesso ? <span title={n.chave_acesso} style={{ fontSize: 12 }}>{n.chave_acesso}</span> : (n.motivo_rejeicao ? <span title={n.motivo_rejeicao} style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', color: G.red, fontSize: 12 }}>{n.motivo_rejeicao}</span> : '—') },
+                { key: 'status', label: 'Status', width: 150, noTruncate: true, render: (n: any) => <StatusBadge s={n.status} /> },
+                { key: 'chave_acesso', label: 'Chave de acesso / retorno SEFAZ', width: 380, mono: true, noTruncate: true, render: (n: any) => n.chave_acesso ? <span title={n.chave_acesso} style={{ fontSize: 12 }}>{n.chave_acesso}</span> : (n.motivo_rejeicao ? <span title={n.motivo_rejeicao} style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', color: G.red, fontSize: 12 }}>{n.motivo_rejeicao}</span> : '—') },
               ]}
             />
           </div>

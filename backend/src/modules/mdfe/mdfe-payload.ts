@@ -149,6 +149,16 @@ export interface MdfeCabecalho {
   seguro?: MdfeSeguro | null;
   contratante?: { nome?: string | null; doc?: string | null } | null;
   ciot?: { numero?: string | null; doc?: string | null } | null;
+  /** infANTT/infPag (NT 2025.001, rej. 302): pagamento do frete; obrigatório na carga lotação (1 documento). */
+  pagamento?: MdfePagamento | null;
+}
+
+/** Pagamento do contrato de transporte. Frete vai como componente tpComp=04. Banco: UM de PIX, CNPJ da IPEF ou banco+agência. */
+export interface MdfePagamento {
+  doc?: string | null; nome?: string | null;
+  valor_contrato?: number | string | null; valor_frete?: number | string | null;
+  ind?: 0 | 1 | null;               // indPag: 0 à vista · 1 a prazo
+  banco?: string | null; agencia?: string | null; cnpj_ipef?: string | null; pix?: string | null;
 }
 
 export interface MdfeInput {
@@ -284,6 +294,26 @@ export function buildMdfePayload(input: MdfeInput): Record<string, unknown> {
   };
   if (cab.tipo_emitente === 1 && !contrDoc) falta('contratante do serviço de transporte (rejeição 578)');
 
+  // ── infPag (NT 2025.001, rejeição 302) e NCM (rejeição 301): obrigatórios na CARGA LOTAÇÃO = rodoviário, 1 só documento
+  //    e emitente prestador (tpEmit 1) ou transportador próprio com tpTransp informado. Fora disso o pagamento é opcional. ──
+  const lotacao = documentos.length === 1 && (cab.tipo_emitente === 1 || ide.tpTransp != null);
+  const pg = cab.pagamento;
+  const pgDoc = dig(pg?.doc);
+  const money = (v: unknown) => Number(Number(v || 0).toFixed(2));
+  if (pgDoc || lotacao) {
+    const frete = money(pg?.valor_frete);
+    const pix = String(pg?.pix || '').trim(); const ipef = dig(pg?.cnpj_ipef); const banco = dig(pg?.banco); const agencia = String(pg?.agencia || '').replace(/[^0-9A-Za-z-]/g, '');
+    const infBanc = pix ? { PIX: pix } : ipef ? { CNPJIPEF: ipef } : (banco && agencia) ? { codBanco: banco, codAgencia: agencia } : undefined;
+    infANTT.infPag = [{
+      ...(pg?.nome ? { xNome: String(pg.nome).trim().slice(0, 60) } : {}),
+      ...docGrupo(pgDoc || falta('CPF/CNPJ de quem paga o frete (infPag, rejeição 302)')),
+      Comp: [{ tpComp: '04', vComp: frete > 0 ? frete : falta('valor do frete (infPag, rejeição 302)') }],
+      vContrato: money(pg?.valor_contrato) > 0 ? money(pg?.valor_contrato) : falta('valor total do contrato (infPag, rejeição 302)'),
+      indPag: pg?.ind === 1 ? 1 : pg?.ind === 0 ? 0 : falta('forma de pagamento: à vista ou a prazo (infPag, rejeição 302)'),
+      ...(infBanc ? { infBanc } : {}),
+    }];
+  }
+
   const rodo: Record<string, unknown> = {
     ...(Object.keys(infANTT).length ? { infANTT } : {}),
     veicTracao,
@@ -341,7 +371,7 @@ export function buildMdfePayload(input: MdfeInput): Record<string, unknown> {
   const prodPred = {
     tpCarga: String(cab.tipo_carga || '').padStart(2, '0').replace(/^00$/, '') || falta('tipo de carga (prodPred)'),
     xProd: String(cab.produto_predominante || '').trim() || falta('produto predominante'),
-    ...(dig(cab.ncm_predominante) ? { NCM: dig(cab.ncm_predominante) } : {}),
+    ...(dig(cab.ncm_predominante) ? { NCM: dig(cab.ncm_predominante) } : lotacao ? falta('NCM do produto predominante (carga lotação, rejeição 301)') as never : {}),
     ...(documentos.length === 1 ? {
       infLotacao: {
         infLocalCarrega: { CEP: cepC || falta('CEP do local de carregamento (MDF-e com 1 documento)') },

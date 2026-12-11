@@ -981,7 +981,7 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
     if (/^(uf_|municipio_)/.test(c)) return 'rota';
     if (/^(veiculo|reboques|condutores)/.test(c)) return 'veiculo';
     if (/^documentos/.test(c)) return 'docs';
-    if (/^(seg_|ciot|contratante)/.test(c)) return 'seguro';
+    if (/^(seg_|ciot|contratante|pag_)/.test(c)) return 'seguro';
     if (/^tipo_emitente/.test(c)) return 'emitente';
     return 'carga';
   }
@@ -1173,6 +1173,25 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
           <div style={{ gridColumn: 'span 3' }}><span style={lbl}>Contratante — CPF/CNPJ</span><input value={f.contratante_doc || ''} onChange={(e) => set('contratante_doc', soDig(e.target.value).slice(0, 14))} style={{ ...inp, fontFamily: mono }} /></div>
         </div>
       </div>
+      <div style={card}>
+        <div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>Pagamento do frete {selecionadas.length === 1 ? '(obrigatório: carga lotação)' : '(opcional)'}</div>
+        <div style={{ fontSize: 12, color: G.subtle, margin: '2px 0 10px' }}>Regra da SEFAZ (NT 2025.001, rejeição 302): MDF-e com 1 só documento, de prestador de serviço ou com veículo de terceiro, informa quem paga, o valor do frete e do contrato e como é pago.</div>
+        <div className="idg-g12" style={{ display: 'grid', gap: 12 }}>
+          <div style={{ gridColumn: 'span 4' }}><span style={lbl}>Quem paga — nome</span><input value={f.pag_nome || ''} maxLength={60} onChange={(e) => set('pag_nome', e.target.value)} style={inp} /></div>
+          <div style={{ gridColumn: 'span 3' }}><span style={lbl}>Quem paga — CPF/CNPJ</span><input value={f.pag_doc || ''} onChange={(e) => set('pag_doc', soDig(e.target.value).slice(0, 14))} style={{ ...inp, fontFamily: mono }} /></div>
+          <div style={{ gridColumn: 'span 2' }}><span style={lbl}>&nbsp;</span><button type="button" className="id-btn id-btn--sec id-btn--compacto" title="Copia o nome e o CPF/CNPJ do contratante" onClick={() => { set('pag_nome', f.contratante_nome || ''); set('pag_doc', f.contratante_doc || ''); }}>Usar o contratante</button></div>
+          <div style={{ gridColumn: 'span 3' }}><span style={lbl}>Forma de pagamento</span>
+            <select value={f.pag_ind ?? ''} onChange={(e) => set('pag_ind', e.target.value === '' ? null : Number(e.target.value))} style={inp}><option value="">— escolha —</option><option value={0}>À vista</option><option value={1}>A prazo</option></select>
+          </div>
+          <div style={{ gridColumn: 'span 3' }}><span style={lbl}>Valor do frete (R$)</span><input type="number" min="0" step="0.01" value={f.pag_valor_frete ?? ''} onChange={(e) => set('pag_valor_frete', e.target.value)} style={{ ...inp, fontFamily: mono }} /></div>
+          <div style={{ gridColumn: 'span 3' }}><span style={lbl}>Valor total do contrato (R$)</span><input type="number" min="0" step="0.01" value={f.pag_valor_contrato ?? ''} onChange={(e) => set('pag_valor_contrato', e.target.value)} style={{ ...inp, fontFamily: mono }} /></div>
+          <div style={{ gridColumn: 'span 12', fontSize: 12, color: G.subtle }}>Dados bancários (opcional; use <b>uma</b> forma): PIX, CNPJ da instituição de pagamento (IPEF) ou banco + agência.</div>
+          <div style={{ gridColumn: 'span 4' }}><span style={lbl}>Chave PIX</span><input value={f.pag_pix || ''} maxLength={60} onChange={(e) => set('pag_pix', e.target.value)} style={{ ...inp, fontFamily: mono }} /></div>
+          <div style={{ gridColumn: 'span 3' }}><span style={lbl}>CNPJ da IPEF</span><input value={f.pag_cnpj_ipef || ''} onChange={(e) => set('pag_cnpj_ipef', soDig(e.target.value).slice(0, 14))} style={{ ...inp, fontFamily: mono }} /></div>
+          <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Banco</span><input value={f.pag_banco || ''} onChange={(e) => set('pag_banco', soDig(e.target.value).slice(0, 3))} placeholder="ex.: 237" style={{ ...inp, fontFamily: mono }} /></div>
+          <div style={{ gridColumn: 'span 3' }}><span style={lbl}>Agência</span><input value={f.pag_agencia || ''} maxLength={10} onChange={(e) => set('pag_agencia', e.target.value)} style={{ ...inp, fontFamily: mono }} /></div>
+        </div>
+      </div>
       {isMaster && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
           <button type="button" onClick={salvarPadrao} className="id-btn id-btn--sec id-btn--compacto">Salvar seguro, descarga e tipo de carga como padrão da empresa</button>
@@ -1185,7 +1204,7 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
   const secCarga = (
     <div className="idg-g12" style={{ display: 'grid', gap: 12 }}>
       <div style={{ gridColumn: 'span 8' }}><span style={lbl}>Produto predominante</span><input value={f.produto_predominante || ''} maxLength={120} onChange={(e) => set('produto_predominante', e.target.value)} placeholder="ex.: REFRIGERANTES" style={inp} /></div>
-      <div style={{ gridColumn: 'span 4' }}><span style={lbl}>NCM predominante (opcional)</span><input value={f.ncm_predominante || ''} onChange={(e) => set('ncm_predominante', soDig(e.target.value).slice(0, 8))} style={{ ...inp, fontFamily: mono }} /></div>
+      <div style={{ gridColumn: 'span 4' }}><span style={lbl}>NCM predominante{selecionadas.length === 1 ? ' (obrigatório na lotação)' : ' (opcional)'}</span><input value={f.ncm_predominante || ''} onChange={(e) => set('ncm_predominante', soDig(e.target.value).slice(0, 8))} style={{ ...inp, fontFamily: mono }} /></div>
       <div style={{ gridColumn: 'span 6' }}><span style={lbl}>Tipo de carga</span>
         <select value={f.tipo_carga || ''} onChange={(e) => set('tipo_carga', e.target.value || null)} style={inp}>
           <option value="">— escolha —</option>{TIPOS_CARGA.map(([c, t]) => <option key={c} value={c}>{c} · {t}</option>)}
@@ -1210,7 +1229,7 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
     { id: 'docs', label: 'Documentos', total: 1, filled: sel.size ? 1 : 0, content: secDocs },
     { id: 'rota', label: 'Rota', total: 4, filled: [f.uf_inicio, f.uf_fim, f.municipio_carga_id, f.municipio_descarga_id].filter(Boolean).length, content: secRota },
     { id: 'veiculo', label: 'Veículo e condutores', total: 2, filled: [f.veiculo_id, cond.length ? 'x' : ''].filter(Boolean).length, content: secVeiculo },
-    { id: 'seguro', label: 'Seguro, CIOT e contratante', total: prestador ? 3 : 0, filled: [f.seg_nome && f.seg_apolice, averbTxt.trim(), f.contratante_doc].filter(Boolean).length, content: secSeguro },
+    { id: 'seguro', label: 'Seguro, CIOT, contratante e pagamento', total: prestador ? 3 : 0, filled: [f.seg_nome && f.seg_apolice, averbTxt.trim(), f.contratante_doc].filter(Boolean).length, content: secSeguro },
     { id: 'carga', label: 'Carga', total: selecionadas.length === 1 ? 4 : 2,
       filled: [f.produto_predominante, f.tipo_carga, ...(selecionadas.length === 1 ? [f.cep_carrega, f.cep_descarrega] : [])].filter(Boolean).length, content: secCarga },
   ];

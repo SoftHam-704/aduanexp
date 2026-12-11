@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
+import { nomeProprio } from '@/shared/utils/nome';
+import { Ic } from '@/modules/processos/andamento';
 import { Placa } from '@/shared/components/Placa';
 import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 import '@/shared/styles/identidade.css';
@@ -306,15 +308,35 @@ export function MicPage() {
                 columns={[
                   // 09/09/2026: número truncava com "..." em MICs de mais dígitos — noTruncate faz a
                   // célula nunca cortar o conteúdo, independente da largura da coluna.
-                  { key: 'numero', label: 'Nº MIC', width: 130, mono: true, noTruncate: true, render: (m: any) => <span style={{ fontWeight: 700, color: 'var(--id-forte)' }}>{m.numero}</span> },
-                  { key: 'data', label: 'Data', width: 112, sortValue: (m: any) => m.data_iso },
-                  { key: 'veiculo', label: 'Veículo', width: 128, sortValue: (m: any) => placasDe(m)[0]?.placa || '',
-                    render: (m: any) => placasDe(m).length ? <div className="idm-conj">{placasDe(m).map((v, i) => <Placa key={i} placa={v.placa} uf={v.uf} tamanho="p" />)}</div> : '—' },
-                  { key: 'cliente_nome', label: 'Cliente (importador)', render: (m: any) => m.cliente_nome || '—' },
-                  { key: 'transportadora_nome', label: 'Transportadora', render: (m: any) => m.transportadora_nome || '—' },
-                  { key: 'notas', label: 'Notas', width: 84, align: 'right', mono: true },
+                  { key: 'numero', label: 'Nº MIC', width: 150, mono: true, noTruncate: true, sortValue: (m: any) => m.numero,
+                    render: (m: any) => <><span className="idt-c1" style={{ fontWeight: 700, color: 'var(--id-ok)' }}>{m.numero}</span><span className="idt-c2">{m.data || '—'}</span></> },
+                  // 11/12/2026 (amostra do protótipo): placa do cavalo + nome do motorista em cima, reboque e semi embaixo.
+                  { key: 'veiculo', label: 'Veículo · motorista', width: 346, sortValue: (m: any) => placasDe(m)[0]?.placa || '',
+                    render: (m: any) => {
+                      const pl = placasDe(m); if (!pl.length) return '—';
+                      const resto = pl.slice(1).map((v: any) => `${v.papel === 'semi' ? 'Semi' : 'Reb.'} ${v.placa}`).join(' · ');
+                      return (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, minWidth: 0, maxWidth: '100%' }}>
+                          <Placa placa={pl[0].placa} uf={pl[0].uf} tamanho="p" />
+                          <span style={{ minWidth: 0 }}>
+                            <span className="idt-c1" style={{ fontWeight: 600, color: 'var(--id-forte)' }} title={m.motorista_nome || ''}>{nomeProprio(m.motorista_nome) || 'sem motorista'}</span>
+                            <span className="idt-c2" title={resto}>{resto || 'sem reboque'}</span>
+                          </span>
+                        </span>
+                      );
+                    } },
+                  { key: 'cliente_nome', label: 'Importador', sortValue: (m: any) => m.cliente_nome || '',
+                    render: (m: any) => <><span className="idt-c1" style={{ fontWeight: 600, color: 'var(--id-forte)' }} title={m.cliente_nome}>{nomeProprio(m.cliente_nome) || '—'}</span><span className="idt-c2">{m.notas} {Number(m.notas) === 1 ? 'NF-e' : 'NF-es'}</span></> },
+                  { key: 'peso_bruto', label: 'Peso bruto', width: 128, align: 'right', mono: true, sortValue: (m: any) => Number(m.peso_bruto) || 0,
+                    render: (m: any) => Number(m.peso_bruto) ? `${Number(m.peso_bruto).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} kg` : '—' },
                   { key: 'valor', label: 'Valor', width: 140, align: 'right', mono: true, sortValue: (m: any) => Number(m.valor), render: (m: any) => fmtBRL(m.valor) },
-                  { key: 'crt_numero', label: 'CRT', width: 118, mono: true, noTruncate: true, render: (m: any) => m.crt_numero || '—' },
+                  // DU-E e CRT (amostra do protótipo, trocando o CCT pela DU-E): só informa, nunca trava.
+                  { key: 'crt_numero', label: 'DU-E · CRT', width: 176, noTruncate: true, sortValue: (m: any) => `${Number(m.processos_com_due) || 0}/${Number(m.processos_total) || 0}`,
+                    render: (m: any) => {
+                      const t = Number(m.processos_total) || 0; const d = Number(m.processos_com_due) || 0;
+                      const [tom, ic, txt] = t === 0 ? ['neutra', null, 'Sem processo'] : d >= t ? ['ok', 'ok', 'DU-E registrada'] : d > 0 ? ['aviso', 'relogio', `DU-E parcial ${d}/${t}`] : ['aviso', 'relogio', 'Pendente DU-E'];
+                      return <><span className={`idt-c1 idt-t-${tom === 'neutra' ? 'x' : tom}`} style={{ fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 5 }}>{ic && <Ic nome={ic as any} size={13} />}{txt}</span><span className="idt-c2"><span title={m.crt_numero || ''}>{m.crt_numero ? 'Vinculado a CRT' : 'Livre para CRT'}</span></span></>;
+                    } },
                 ]}
                 actionsWidth={250}
                 // 09/09/2026: o clique em ação não chega à linha, então cada ação TAMBÉM marca a própria linha

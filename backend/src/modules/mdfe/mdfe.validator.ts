@@ -203,6 +203,26 @@ export function validarMdfe(input: MdfeInput): MdfeErro[] {
   }
   if (cab.contratante?.doc && !docValido(cab.contratante.doc)) e.push({ campo: 'contratante_doc', mensagem: 'Contratante: CPF/CNPJ inválido.' });
 
+  // ── Pagamento do frete (infPag) — NT 2025.001: obrigatório na carga LOTAÇÃO (1 documento) com emitente prestador
+  //    ou transportador próprio com tpTransp (veículo de terceiro). Rejeições 301 (NCM) e 302 (infPag). ──
+  const donoTerceiro = !!so(veiculo?.proprietario_doc) && so(veiculo?.proprietario_doc) !== so(emitente.cnpj);
+  const lotacao = documentos?.length === 1 && (cab.tipo_emitente === 1 || donoTerceiro);
+  const pg = cab.pagamento;
+  const pgTem = !!(pg && (so(pg.doc) || Number(pg.valor_contrato) > 0 || Number(pg.valor_frete) > 0 || pg.banco || pg.agencia || pg.cnpj_ipef || pg.pix));
+  if (lotacao && !so(cab.ncm_predominante)) e.push({ campo: 'ncm_predominante', mensagem: 'Carga lotação (1 documento) exige o NCM do produto predominante (rejeição 301).' });
+  if (lotacao || pgTem) {
+    const motivo = lotacao ? ' (carga lotação, rejeição 302)' : '';
+    if (!docValido(pg?.doc)) e.push({ campo: 'pag_doc', mensagem: `Pagamento do frete: informe o CPF/CNPJ válido de quem paga${motivo}.` });
+    if (!(Number(pg?.valor_frete) > 0)) e.push({ campo: 'pag_valor_frete', mensagem: `Pagamento do frete: informe o valor do frete${motivo}.` });
+    if (!(Number(pg?.valor_contrato) > 0)) e.push({ campo: 'pag_valor_contrato', mensagem: `Pagamento do frete: informe o valor total do contrato${motivo}.` });
+    if (pg?.ind !== 0 && pg?.ind !== 1) e.push({ campo: 'pag_ind', mensagem: `Pagamento do frete: diga se é à vista ou a prazo${motivo}.` });
+    const modos = [!!String(pg?.pix || '').trim(), !!so(pg?.cnpj_ipef), !!(so(pg?.banco) || String(pg?.agencia || '').trim())].filter(Boolean).length;
+    if (modos > 1) e.push({ campo: 'pag_pix', mensagem: 'Dados bancários: use só UMA forma (PIX, CNPJ da instituição de pagamento ou banco + agência).' });
+    if (String(pg?.pix || '').trim() && (String(pg?.pix).trim().length < 2 || String(pg?.pix).trim().length > 60)) e.push({ campo: 'pag_pix', mensagem: 'Chave PIX: de 2 a 60 caracteres.' });
+    if (so(pg?.cnpj_ipef) && so(pg?.cnpj_ipef).length !== 14) e.push({ campo: 'pag_cnpj_ipef', mensagem: 'CNPJ da instituição de pagamento (IPEF) deve ter 14 dígitos.' });
+    if ((so(pg?.banco) && !String(pg?.agencia || '').trim()) || (!so(pg?.banco) && String(pg?.agencia || '').trim())) e.push({ campo: 'pag_banco', mensagem: 'Dados bancários: informe banco E agência.' });
+  }
+
   // ── tpEmit: a natureza da operação ──
   if (cab.tipo_emitente === 1) {
     if (!so(cab.rntrc)) e.push({ campo: 'rntrc', mensagem: 'Emitente "Prestador de serviço de transporte" exige RNTRC (registro ANTT). Se a carga é da própria empresa, use "Carga própria".' });

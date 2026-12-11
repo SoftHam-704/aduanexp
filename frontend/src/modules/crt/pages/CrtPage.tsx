@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
+import { nomeProprio } from '@/shared/utils/nome';
+import { Ic } from '@/modules/processos/andamento';
 import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 const G = {
@@ -179,12 +181,28 @@ export function CrtPage() {
                 columns={[
                   // 09/09/2026: número truncava com "..." em CRTs de mais dígitos — noTruncate faz a
                   // célula nunca cortar o conteúdo, independente da largura da coluna.
-                  { key: 'numero', label: 'Nº CRT', width: 140, mono: true, noTruncate: true, render: (c: any) => <span style={{ fontWeight: 700, color: 'var(--id-forte)' }}>{c.numero}</span> },
-                  { key: 'data', label: 'Data', width: 112, mono: true, noTruncate: true, sortValue: (c: any) => c.data_iso },
-                  { key: 'cliente_nome', label: 'Cliente (importador)', render: (c: any) => c.cliente_nome || '—' },
-                  { key: 'transportadora_nome', label: 'Transportadora', render: (c: any) => c.transportadora_nome || '—' },
-                  { key: 'mics', label: 'MICs', width: 80, align: 'right', mono: true, noTruncate: true },
-                  { key: 'valor', label: 'Valor', width: 160, align: 'right', mono: true, noTruncate: true, sortValue: (c: any) => Number(c.valor), render: (c: any) => fmtBRL(c.valor) },
+                  { key: 'numero', label: 'Nº CRT', width: 150, mono: true, noTruncate: true, sortValue: (c: any) => c.numero,
+                    render: (c: any) => <><span className="idt-c1" style={{ fontWeight: 700, color: 'var(--id-ok)' }}>{c.numero}</span><span className="idt-c2">{c.data || '—'}</span></> },
+                  { key: 'cliente_nome', label: 'Cliente (importador)', sortValue: (c: any) => c.cliente_nome || '',
+                    render: (c: any) => <><span className="idt-c1" style={{ fontWeight: 600, color: 'var(--id-forte)' }} title={c.cliente_nome}>{nomeProprio(c.cliente_nome) || '—'}</span><span className="idt-c2">{c.mics} {Number(c.mics) === 1 ? 'MIC vinculado' : 'MICs vinculados'}</span></> },
+                  { key: 'transportadora_nome', label: 'Transportadora', render: (c: any) => nomeProprio(c.transportadora_nome) || '—' },
+                  { key: 'local_entrega', label: 'Local de entrega', sortValue: (c: any) => c.local_entrega || '', render: (c: any) => nomeProprio(c.local_entrega) || '—' },
+                  { key: 'peso_bruto', label: 'Peso bruto', width: 128, align: 'right', mono: true, sortValue: (c: any) => Number(c.peso_bruto) || 0,
+                    render: (c: any) => Number(c.peso_bruto) ? `${Number(c.peso_bruto).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} kg` : '—' },
+                  // Vínculo com a DU-E (como na lista de MIC): só informa, nunca trava.
+                  { key: 'due', label: 'DU-E', width: 190, noTruncate: true, sortValue: (c: any) => `${Number(c.processos_com_due) || 0}/${Number(c.processos_total) || 0}`,
+                    render: (c: any) => {
+                      const t = Number(c.processos_total) || 0; const d = Number(c.processos_com_due) || 0; const n = Number(c.dues) || 0;
+                      const [tom, ic, txt] = t === 0 ? ['x', null, 'Sem processo'] : d >= t ? ['ok', 'ok', 'DU-E vinculada'] : d > 0 ? ['aviso', 'relogio', `DU-E parcial ${d}/${t}`] : ['aviso', 'relogio', 'Pendente DU-E'];
+                      return <><span className={`idt-c1 idt-t-${tom}`} style={{ fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 5 }}>{ic && <Ic nome={ic as any} size={13} />}{txt}</span><span className="idt-c2">{n > 0 ? `${n} ${n === 1 ? 'DU-E' : 'DU-Es'} nos processos` : t > 0 ? 'aguardando registro' : '—'}</span></>;
+                    } },
+                  // Valor da mercadoria e, embaixo, o frete, na moeda do CRT (US$ ou R$).
+                  { key: 'valor', label: 'Valor · frete', width: 168, align: 'right', mono: true, noTruncate: true, sortValue: (c: any) => Number(c.valor),
+                    render: (c: any) => {
+                      const sim = c.moeda === 'USD' ? 'US$' : c.moeda === 'BRL' || !c.moeda ? 'R$' : c.moeda;
+                      const f = (v: any) => `${sim} ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                      return <><span className="idt-c1" style={{ fontWeight: 700, color: 'var(--id-forte)' }}>{Number(c.valor) ? f(c.valor) : '—'}</span><span className="idt-c2">{Number(c.valor_frete) ? `Frete ${f(c.valor_frete)}` : 'sem frete'}</span></>;
+                    } },
                 ]}
                 // 09/09/2026: cada ação também marca a própria linha como selecionada — ver
                 // comentário equivalente em MicPage.tsx (imprimir/editar sem clicar na linha antes

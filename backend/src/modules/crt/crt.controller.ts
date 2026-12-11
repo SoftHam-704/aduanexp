@@ -23,10 +23,25 @@ export async function listCrt(req: Request, res: Response, next: NextFunction): 
     const rows = (await req.db!.query(`
       SELECT c.id, c.numero, to_char(c.data,'DD/MM/YYYY') AS data, c.data AS data_iso, c.valor, c.peso_bruto,
              tr.nome AS transportadora_nome, cl.razao_social AS cliente_nome,
-             (SELECT count(*) FROM mic m WHERE m.crt_id = c.id)::int AS mics
+             (SELECT count(*) FROM mic m WHERE m.crt_id = c.id)::int AS mics,
+             -- 11/12/2026 — leitura para a lista: local de entrega, frete e a moeda do CRT.
+             c.local_entrega, c.valor_frete, mo.codigo AS moeda,
+             du.processos_total, du.processos_com_due, du.dues
       FROM crt c
+      -- Vínculo com a DU-E: processos das notas dos MICs deste CRT (mesmo critério da lista de MIC).
+      LEFT JOIN LATERAL (
+        SELECT count(DISTINCT p.id)::int AS processos_total,
+               count(DISTINCT p.id) FILTER (WHERE COALESCE(NULLIF(p.numero_due,''), NULLIF(p.chave_due,'')) IS NOT NULL)::int AS processos_com_due,
+               count(DISTINCT COALESCE(NULLIF(p.numero_due,''), NULLIF(p.chave_due,'')))::int AS dues
+          FROM mic m
+          JOIN mic_nfes_saida mn ON mn.mic_id = m.id
+          JOIN nfes_saida ns ON ns.id = mn.nfe_saida_id
+          JOIN processos p ON p.id = ns.processo_id
+         WHERE m.crt_id = c.id AND m.ativo = true
+      ) du ON true
       LEFT JOIN transportadoras tr ON tr.id = c.transportadora_id
       LEFT JOIN clientes cl ON cl.id = c.cliente_id
+      LEFT JOIN public.moedas mo ON mo.id = c.moeda_id
       WHERE c.ativo = true ORDER BY c.data DESC NULLS LAST, c.numero DESC`)).rows;
     res.json({ success: true, data: rows });
   } catch (e) { next(e); }
