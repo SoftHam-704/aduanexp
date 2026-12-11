@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
-import { FotoHero } from '@/shared/components/FotoHero';
+import { Placa } from '@/shared/components/Placa';
 import { useAuthStore } from '@/shared/stores/useAuthStore';
 import { FichaShell } from '@/shared/components/FichaShell';
 import type { FichaSection } from '@/shared/components/FichaShell';
@@ -10,15 +10,15 @@ import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarr
 // MDF-e (modelo 58) — módulo DFe. Cobre o trecho BRASILEIRO do transporte; MIC e CRT cobrem o
 // internacional. Padrões visuais copiados do CRT/MIC para a tela não parecer de outro sistema.
 
+// 11/12/2026 — identidade nova (`.id-raiz`). O DAMDFE é PDF do servidor: nada da folha passa por esta tela.
 const G = {
-  hero: '#06243C', card: 'var(--ae-panel)', border: 'var(--ae-border)',
-  text: 'var(--ae-text)', muted: 'var(--ae-text-subtle)',
-  input: 'var(--ae-input-bg, rgba(2,15,28,.5))', mustard: '#FFD200', green: '#3DD797', red: '#F2606B',
-  accent: 'var(--ae-accent-bright)', accentSoft: 'var(--ae-accent-soft, rgba(25,182,130,.14))',
-  accentEdge: 'var(--ae-accent-edge, rgba(25,182,130,.32))', subtle: 'var(--ae-text-subtle)',
+  card: 'var(--id-cartao)', border: 'var(--id-borda)',
+  text: 'var(--id-texto)', muted: 'var(--id-texto-3)',
+  warn: 'var(--id-aviso)', green: 'var(--id-ok)', red: 'var(--id-risco)',
+  accent: 'var(--id-ok)', accentSoft: 'var(--ae-accent-soft)',
+  accentEdge: 'var(--ae-accent-edge)', subtle: 'var(--id-texto-3)',
 };
-const mono = "'IBM Plex Mono',monospace";
-const GRID_BG = `url("data:image/svg+xml,%3Csvg width='40' height='40' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0v40M40 0v40M0 0h40M0 40h40' stroke='%23ffffff' stroke-width='0.4' stroke-opacity='0.06'/%3E%3C/svg%3E")`;
+const mono = 'var(--id-f-tecnica)';
 const Ico = ({ d, size = 16, color = 'currentColor' }: { d: string; size?: number; color?: string }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: d }} />
 );
@@ -40,10 +40,9 @@ const I = {
   flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
 };
-const lbl: React.CSSProperties = { fontSize: 10, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.06em', color: G.muted, display: 'block', marginBottom: 4 };
-const inp: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '8px 10px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 12.5, background: G.input, color: G.text, outline: 'none' };
-const btnPri: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, padding: '9px 16px', border: 'none', borderRadius: 8, fontSize: 13, fontWeight: 700, color: '#04231b', background: G.green, cursor: 'pointer' };
-const btnSec: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, padding: '9px 14px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 12.5, color: G.text, cursor: 'pointer', background: 'transparent' };
+const lbl: React.CSSProperties = { fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.04em', color: G.muted, display: 'block', marginBottom: 4 };
+const inp: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '8px 10px', border: '1px solid var(--idc-campo-borda)', borderRadius: 10, fontSize: 13, fontFamily: 'inherit', background: 'var(--id-campo)', color: G.text, outline: 'none' };
+const janela: React.CSSProperties = { maxWidth: '100%', padding: 18, boxShadow: '0 24px 60px rgba(0,0,0,.5)' };
 const fmtBRL = (v: any) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
 const q4 = (v: any) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
 
@@ -51,11 +50,11 @@ const q4 = (v: any) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionD
 // manifesto autorizado e não encerrado fica pendente na SEFAZ e bloqueia o próximo.
 const ST: Record<string, { c: string; t: string }> = {
   RASCUNHO:    { c: G.muted,   t: 'Rascunho' },
-  PROCESSANDO: { c: G.mustard, t: 'Processando' },
+  PROCESSANDO: { c: G.warn, t: 'Processando' },
   AUTORIZADO:  { c: G.green,   t: 'Autorizado' },
   REJEITADO:   { c: G.red,     t: 'Rejeitado' },
   CANCELADO:   { c: G.red,     t: 'Cancelado' },
-  ENCERRADO:   { c: '#5FD0E8', t: 'Encerrado' },
+  ENCERRADO:   { c: '#68ACBF', t: 'Encerrado' },
 };
 
 // tpCarga oficial (Res. ANTT 5.849/2019, swagger ACBr) — escolha do operador, nada fixo.
@@ -156,8 +155,7 @@ export function MdfePage() {
     for (const m of lista) { await baixar(m, 'xml'); await new Promise((ok) => setTimeout(ok, 350)); }
   }
 
-  async function excluir(m: any) {
-    if (!confirm(`Excluir o rascunho ${m.serie}/${m.numero}?`)) return;
+  async function excluir(m: any) {   // a confirmação é feita na própria linha do grid
     try { await api.delete(`/mdfe/${m.id}`); load(); }
     catch (e: any) { setMsg({ tipo: 'erro', texto: e?.response?.data?.message || 'Erro' }); }
   }
@@ -165,126 +163,114 @@ export function MdfePage() {
   if (editing) return <MdfeForm editing={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />;
 
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      {/* 26/11/2026 — cabeçalho no padrão RepOne v2 (foto da rotina + degradê), fixo no topo; só o grid rola. */}
-      <div style={{ background: G.hero, position: 'relative', overflow: 'hidden', flex: 'none', borderBottom: '1px solid rgba(255,255,255,.1)' }}>
-        <FotoHero img="mdfe.webp" />
-        <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 14, padding: '22px 28px 16px' }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontFamily: mono, fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.16em', color: 'rgba(255,255,255,.65)' }}>
-              <span aria-hidden style={{ width: 4, height: 4, borderRadius: 2, background: G.mustard }} />Fiscal · Transporte
+    <div className="id-raiz idc-raiz ide-raiz" style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <div className="idm-pg ide-rolavel">
+        <header className="idm-hero">
+          <img src="/cadastros-hero/mdfe.webp" alt="" aria-hidden />
+          <div className="idm-veu" aria-hidden />
+          <div className="idm-hero__lin">
+            <div style={{ minWidth: 0 }}>
+              <div className="id-sobretitulo">Fiscal · Transporte</div>
+              <h1>MDF-e · Manifesto Eletrônico de Documentos Fiscais</h1>
+              <p>Modelo 58 · trecho brasileiro do transporte · manifesta as NF-es de exportação autorizadas</p>
             </div>
-            <h1 style={{ margin: '2px 0 0', fontSize: 32, fontWeight: 600, lineHeight: 1.05, letterSpacing: '-.02em', color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>MDF-e · Manifesto Eletrônico de Documentos Fiscais</h1>
-            <p style={{ margin: '5px 0 0', fontSize: 13, color: 'rgba(255,255,255,.75)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Modelo 58 · trecho brasileiro do transporte · manifesta as NF-es de exportação autorizadas</p>
+            <div className="idm-hero__botoes">
+              <button onClick={() => setImportar(true)} title="Aprende a frota (veículos, reboques, proprietários, motoristas) com os XMLs de MDF-e já autorizados em outro sistema"
+                className="id-btn id-btn--sec"><Ico d={I.filePlus} size={15} /> Importar XMLs</button>
+              <button data-atalho="novo" onClick={novo} className="id-btn id-btn--acao"><Ico d={I.plus} size={15} /> Novo MDF-e</button>
+            </div>
           </div>
-          <div style={{ display: 'flex', gap: 10, flex: 'none' }}>
-            <button onClick={() => setImportar(true)} title="Aprende a frota (veículos, reboques, proprietários, motoristas) com os XMLs de MDF-e já autorizados em outro sistema"
-              style={{ ...btnSec, height: 40, color: '#fff', borderColor: 'rgba(255,255,255,.3)' }}><Ico d={I.filePlus} size={15} color="#fff" /> Importar XMLs</button>
-            <button data-atalho="novo" onClick={novo} style={{ ...btnPri, flex: 'none', height: 40, background: G.mustard, color: '#1E2D3D', boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Novo MDF-e</button>
-          </div>
-        </div>
-      </div>
+        </header>
 
-      <div style={{ margin: '16px 0 0', padding: '0 28px 24px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {msg && (
-          <div style={{ padding: '10px 14px', borderRadius: 8, fontSize: 12.5, lineHeight: 1.5, background: msg.tipo === 'ok' ? 'rgba(61,215,151,.12)' : 'rgba(242,96,107,.12)', color: msg.tipo === 'ok' ? G.green : G.red, border: `1px solid ${msg.tipo === 'ok' ? 'rgba(61,215,151,.3)' : 'rgba(242,96,107,.3)'}` }}>
-            {msg.texto}
-          </div>
-        )}
-        {/* Aviso de pendência de encerramento: é o tropeço clássico do modelo 58. */}
-        {abertos.length > 0 && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', borderRadius: 8, fontSize: 12.5, background: 'rgba(255,210,0,.12)', color: G.mustard, border: '1px solid rgba(255,210,0,.28)' }}>
-            <span style={{ flex: 1 }}>
-              ⚠️ {abertos.length} manifesto(s) autorizado(s) e <b>viagem não concluída</b>{maisAntigoAberto > 0 && <> — o mais antigo foi emitido há <b>{maisAntigoAberto} dia(s)</b></>}. MDF-e sem encerramento fica pendente na SEFAZ e pode impedir o próximo.
-            </span>
-            <button onClick={() => { setSel(new Set(abertos.map((r) => r.id))); setLoteEncerrar(abertos); }}
-              style={{ ...btnSec, flex: 'none', padding: '6px 12px', borderColor: 'rgba(255,210,0,.4)', color: G.mustard }}>
-              <Ico d={I.flag} size={13} /> Concluir viagens…
-            </button>
-          </div>
-        )}
-        {/* Barra de lote — aparece com 1+ selecionado; só ações válidas para TODOS. */}
-        {sel.size > 0 && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '8px 12px', borderRadius: 10, background: G.accentSoft, border: `1px solid ${G.accentEdge}` }}>
-            <span style={{ fontSize: 12.5, color: G.text, marginRight: 6 }}><b>{sel.size}</b> selecionado(s)</span>
-            {podeConcluir && (
-              <button onClick={() => setLoteEncerrar(selecionados)} style={{ ...btnSec, padding: '6px 12px', borderColor: 'rgba(95,208,232,.4)', color: '#5FD0E8' }}>
-                <Ico d={I.flag} size={13} /> Concluir viagem (encerrar MDF-e)
+        <div className="idm-corpo ide-corpo" style={{ flexDirection: 'column', gap: 12 }}>
+          {msg && (
+            <div role="alert" style={{ flex: 'none', padding: '10px 14px', borderRadius: 10, fontSize: 13, lineHeight: 1.5, background: msg.tipo === 'ok' ? 'color-mix(in srgb, var(--id-ok) 12%, transparent)' : 'color-mix(in srgb, var(--id-risco) 12%, transparent)', color: msg.tipo === 'ok' ? G.green : G.red, border: `1px solid ${msg.tipo === 'ok' ? 'color-mix(in srgb, var(--id-ok) 30%, transparent)' : 'color-mix(in srgb, var(--id-risco) 30%, transparent)'}` }}>
+              {msg.texto}
+            </div>
+          )}
+          {/* Aviso de pendência de encerramento: é o tropeço clássico do modelo 58. */}
+          {abertos.length > 0 && (
+            <div style={{ flex: 'none', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, padding: '10px 14px', borderRadius: 10, fontSize: 13, background: 'color-mix(in srgb, var(--id-aviso) 12%, transparent)', color: G.warn, border: '1px solid color-mix(in srgb, var(--id-aviso) 28%, transparent)' }}>
+              <span style={{ flex: 1, minWidth: 240 }}>
+                ⚠️ {abertos.length} manifesto(s) autorizado(s) e <b>viagem não concluída</b>{maisAntigoAberto > 0 && <> — o mais antigo foi emitido há <b>{maisAntigoAberto} dia(s)</b></>}. MDF-e sem encerramento fica pendente na SEFAZ e pode impedir o próximo.
+              </span>
+              <button onClick={() => { setSel(new Set(abertos.map((r) => r.id))); setLoteEncerrar(abertos); }}
+                className="id-btn id-btn--aviso id-btn--compacto">
+                <Ico d={I.flag} size={13} /> Concluir viagens…
               </button>
-            )}
-            {temDocumento && <button onClick={() => baixarXmls(selecionados)} style={{ ...btnSec, padding: '6px 12px' }}><Ico d={I.code} size={13} /> Baixar XMLs</button>}
-            {temDocumento && selecionados.every((r) => r.status !== 'CANCELADO') && (
-              <button onClick={() => setLoteEmail(selecionados)} style={{ ...btnSec, padding: '6px 12px' }}><Ico d={I.mail} size={13} /> Enviar por e-mail</button>
-            )}
-            {!podeConcluir && !temDocumento && <span style={{ fontSize: 11.5, color: G.muted }}>Nenhuma ação vale para todos os selecionados (há rascunho/rejeitado no meio).</span>}
-            <span style={{ flex: 1 }} />
-            <button onClick={() => setSel(new Set())} style={{ ...btnSec, padding: '6px 12px' }}>Limpar seleção</button>
+            </div>
+          )}
+          {/* Barra de lote — aparece com 1+ selecionado; só ações válidas para TODOS. */}
+          {sel.size > 0 && (
+            <div style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '8px 12px', borderRadius: 10, background: G.accentSoft, border: `1px solid ${G.accentEdge}` }}>
+              <span style={{ fontSize: 13, color: G.text, marginRight: 6 }}><b>{sel.size}</b> selecionado(s)</span>
+              {podeConcluir && (
+                <button onClick={() => setLoteEncerrar(selecionados)} className="id-btn id-btn--sec id-btn--compacto" style={{ borderColor: 'color-mix(in srgb, #68ACBF 40%, transparent)', color: '#68ACBF' }}>
+                  <Ico d={I.flag} size={13} /> Concluir viagem (encerrar MDF-e)
+                </button>
+              )}
+              {temDocumento && <button onClick={() => baixarXmls(selecionados)} className="id-btn id-btn--sec id-btn--compacto"><Ico d={I.code} size={13} /> Baixar XMLs</button>}
+              {temDocumento && selecionados.every((r) => r.status !== 'CANCELADO') && (
+                <button onClick={() => setLoteEmail(selecionados)} className="id-btn id-btn--sec id-btn--compacto"><Ico d={I.mail} size={13} /> Enviar por e-mail</button>
+              )}
+              {!podeConcluir && !temDocumento && <span style={{ fontSize: 12, color: G.muted }}>Nenhuma ação vale para todos os selecionados (há rascunho/rejeitado no meio).</span>}
+              <span style={{ flex: 1 }} />
+              <button onClick={() => setSel(new Set())} className="id-btn id-btn--sec id-btn--compacto">Limpar seleção</button>
+            </div>
+          )}
+          <div className="id-cartao idm-quadro idc-quadro idf-pergunta" style={{ minHeight: 260 }}>
+            <DataGrid
+              rows={rows} loading={loading} rowKey={(m: any) => m.id} fill actionsWidth={400}
+              emptyText="Nenhum MDF-e. Clique em “Novo MDF-e” para manifestar uma viagem."
+              columns={[
+                { key: '_sel', label: '✓', width: 46, sortable: false, noTruncate: true, render: (m: any) => (
+                  <input type="checkbox" checked={sel.has(m.id)} onChange={() => alternar(m.id)} aria-label={`Selecionar MDF-e ${m.serie}/${m.numero}`} style={{ cursor: 'pointer' }} />
+                ) },
+                { key: 'numero', label: 'Série/Nº', width: 120, mono: true, noTruncate: true, sortValue: (m: any) => Number(m.numero), render: (m: any) => <span style={{ fontWeight: 700, color: G.text }}>{m.serie}/{m.numero}</span> },
+                { key: 'data_fmt', label: 'Emissão', width: 118, mono: true, noTruncate: true, sortValue: (m: any) => m.data_iso || '' },
+                { key: 'status', label: 'Situação', width: 150, noTruncate: true, render: (m: any) => { const s = ST[m.status] || { c: G.muted, t: m.status }; return <span className="id-situ" style={{ color: s.c, borderColor: `color-mix(in srgb, ${s.c} 40%, transparent)`, background: `color-mix(in srgb, ${s.c} 12%, transparent)` }}><span className="id-ponto" />{s.t}</span>; } },
+                { key: 'tipo_emitente', label: 'Operação', width: 170, render: (m: any) => (Number(m.tipo_emitente) === 1 ? 'Frete p/ terceiros' : 'Mercadoria própria') },
+                { key: 'placa', label: 'Placa', width: 130, noTruncate: true, render: (m: any) => (m.placa ? <Placa placa={m.placa} /> : '—') },
+                { key: 'percurso', label: 'Percurso', width: 110, noTruncate: true, render: (m: any) => `${m.uf_inicio} → ${m.uf_fim}` },
+                { key: 'documentos', label: 'Documentos', width: 130, noTruncate: true, sortValue: (m: any) => Number(m.documentos), render: (m: any) => {
+                  const n = Number(m.documentos) || 0; const t = Number(m.tipo_emitente) === 1 ? 'CT-e' : (n === 1 ? 'NF-e' : 'NF-es');
+                  return n ? `${n} ${t}` : '—';
+                } },
+                // Seguro: carga própria com NF-e (tpEmit 2) não exige — dizer isso evita o operador "inventar" apólice.
+                { key: 'tem_seguro', label: 'Seguro', width: 110, sortable: false, render: (m: any) => (
+                  m.tem_seguro
+                    ? <span title="Seguro da carga informado" style={{ color: G.green }}>🛡 sim</span>
+                    : Number(m.tipo_emitente) === 1
+                      ? <span title="Prestador de serviço (CT-e): a SEFAZ exige o seguro da carga" style={{ color: G.red }}>falta</span>
+                      : <span title="Carga própria com NF-e: a SEFAZ não exige informar seguro" style={{ color: G.muted }}>não exige</span>
+                ) },
+                { key: 'peso_carga', label: 'Peso (kg)', width: 150, align: 'right', mono: true, noTruncate: true, sortValue: (m: any) => Number(m.peso_carga), render: (m: any) => q4(m.peso_carga) },
+                { key: 'valor_carga', label: 'Valor', width: 160, align: 'right', mono: true, noTruncate: true, sortValue: (m: any) => Number(m.valor_carga), render: (m: any) => fmtBRL(m.valor_carga) },
+              ]}
+              acoes={(m: any) => [
+                ...(['RASCUNHO', 'REJEITADO'].includes(m.status) ? [
+                  { titulo: 'Editar', icone: <Ico d={I.edit} size={15} />, onClick: () => editar(m.id) },
+                  // 27/11: a lista NÃO transmite — abre a Conferência, que só mostra "Transmitir" sem pendências (peso, tara…).
+                  { titulo: 'Conferir e transmitir (abre a Conferência — só transmite sem pendências)', tom: 'ok' as const, icone: <Ico d={I.send} size={15} />, onClick: () => conferirDaLista(m.id) },
+                ] : []),
+                ...(m.status === 'RASCUNHO' ? [{ titulo: 'Excluir', tom: 'risco' as const, icone: <Ico d={I.trash} size={15} />, confirmar: `Excluir o rascunho ${m.serie}/${m.numero}?`, onClick: () => excluir(m) }] : []),
+                ...(['PROCESSANDO', 'AUTORIZADO'].includes(m.status) ? [{ titulo: 'Consultar situação na SEFAZ', icone: <Ico d={I.refresh} size={15} />, onClick: () => acao(m.id, 'consultar') }] : []),
+                ...(m.status === 'AUTORIZADO' ? [
+                  { titulo: 'Incluir condutor (motorista trocou na viagem)', icone: <Ico d={I.user} size={15} />, onClick: () => setEventoDe({ tipo: 'condutor', mdfe: m }) },
+                  { titulo: 'Incluir documento (NF-e a mais na carga)', icone: <Ico d={I.filePlus} size={15} />, onClick: () => setEventoDe({ tipo: 'documento', mdfe: m }) },
+                  { titulo: 'Trocar veículo (encerra este e abre rascunho novo)', icone: <Ico d={I.swap} size={15} />, onClick: () => setEventoDe({ tipo: 'veiculo', mdfe: m }) },
+                  { titulo: 'Concluir viagem (encerrar MDF-e)', tom: 'ok' as const, icone: <Ico d={I.flag} size={15} />, onClick: () => setEncerrarDe(m) },
+                  { titulo: 'Cancelar o manifesto', tom: 'risco' as const, icone: <Ico d={I.x} size={15} />, onClick: () => cancelar(m) },
+                ] : []),
+                ...(['AUTORIZADO', 'ENCERRADO', 'CANCELADO', 'REJEITADO', 'PROCESSANDO'].includes(m.status) ? [{ titulo: 'Histórico de eventos (quem fez o quê e quando)', icone: <Ico d={I.clock} size={15} />, onClick: () => setHistoricoDe(m) }] : []),
+                ...(['AUTORIZADO', 'ENCERRADO', 'CANCELADO'].includes(m.status) ? [
+                  { titulo: 'DAMDFE (PDF)', icone: <Ico d={I.printer} size={15} />, onClick: () => baixar(m, 'pdf') },
+                  { titulo: 'Baixar o XML', icone: <Ico d={I.code} size={15} />, onClick: () => baixar(m, 'xml') },
+                  ...(m.status !== 'CANCELADO' ? [{ titulo: 'Enviar por e-mail (PDF + XML)', icone: <Ico d={I.mail} size={15} />, onClick: () => setEmailDe(m) }] : []),
+                ] : []),
+              ]}
+            />
           </div>
-        )}
-        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-          <DataGrid
-            rows={rows} loading={loading} rowKey={(m: any) => m.id} fill actionsWidth={370}
-            emptyText="Nenhum MDF-e. Clique em “Novo MDF-e” para manifestar uma viagem."
-            columns={[
-              { key: '_sel', label: '✓', width: 40, sortable: false, render: (m: any) => (
-                <input type="checkbox" checked={sel.has(m.id)} onChange={() => alternar(m.id)} aria-label={`Selecionar MDF-e ${m.serie}/${m.numero}`} style={{ cursor: 'pointer' }} />
-              ) },
-              { key: 'numero', label: 'Série/Nº', width: 110, mono: true, sortValue: (m: any) => Number(m.numero), render: (m: any) => <span style={{ fontWeight: 700, color: G.text }}>{m.serie}/{m.numero}</span> },
-              { key: 'data_fmt', label: 'Emissão', width: 100, mono: true, sortValue: (m: any) => m.data_iso || '' },
-              { key: 'status', label: 'Situação', width: 120, render: (m: any) => { const s = ST[m.status] || { c: G.muted, t: m.status }; return <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontFamily: mono, fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: s.c }}><span style={{ width: 6, height: 6, borderRadius: '50%', background: s.c }} />{s.t}</span>; } },
-              { key: 'tipo_emitente', label: 'Operação', width: 140, render: (m: any) => (Number(m.tipo_emitente) === 1 ? 'Frete p/ terceiros' : 'Mercadoria própria') },
-              { key: 'placa', label: 'Placa', width: 100, mono: true, render: (m: any) => m.placa || '—' },
-              { key: 'percurso', label: 'Percurso', width: 100, render: (m: any) => `${m.uf_inicio} → ${m.uf_fim}` },
-              { key: 'documentos', label: 'Documentos', width: 100, sortValue: (m: any) => Number(m.documentos), render: (m: any) => {
-                const n = Number(m.documentos) || 0; const t = Number(m.tipo_emitente) === 1 ? 'CT-e' : (n === 1 ? 'NF-e' : 'NF-es');
-                return n ? `${n} ${t}` : '—';
-              } },
-              // Seguro: carga própria com NF-e (tpEmit 2) não exige — dizer isso evita o operador "inventar" apólice.
-              { key: 'tem_seguro', label: 'Seguro', width: 80, sortable: false, render: (m: any) => (
-                m.tem_seguro
-                  ? <span title="Seguro da carga informado" style={{ color: G.green }}>🛡 sim</span>
-                  : Number(m.tipo_emitente) === 1
-                    ? <span title="Prestador de serviço (CT-e): a SEFAZ exige o seguro da carga" style={{ color: G.red }}>falta</span>
-                    : <span title="Carga própria com NF-e: a SEFAZ não exige informar seguro" style={{ color: G.muted }}>não exige</span>
-              ) },
-              { key: 'peso_carga', label: 'Peso (kg)', width: 120, align: 'right', mono: true, sortValue: (m: any) => Number(m.peso_carga), render: (m: any) => q4(m.peso_carga) },
-              { key: 'valor_carga', label: 'Valor', width: 130, align: 'right', mono: true, sortValue: (m: any) => Number(m.valor_carga), render: (m: any) => fmtBRL(m.valor_carga) },
-            ]}
-            actions={(m: any) => (
-              <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
-                {['RASCUNHO', 'REJEITADO'].includes(m.status) && (
-                  <>
-                    <button title="Editar" onClick={() => editar(m.id)} style={{ ...btnSec, padding: 6 }}><Ico d={I.edit} size={14} /></button>
-                    {/* 27/11: a lista NÃO transmite — abre a Conferência, que só mostra "Transmitir" sem pendências (peso, tara…). */}
-                    <button title="Conferir e transmitir (abre a Conferência — só transmite sem pendências)" onClick={() => conferirDaLista(m.id)} style={{ ...btnSec, padding: '6px 10px', borderColor: G.accentEdge, color: G.accent }}><Ico d={I.send} size={14} /> Conferir</button>
-                  </>
-                )}
-                {m.status === 'RASCUNHO' && <button title="Excluir" onClick={() => excluir(m)} style={{ ...btnSec, padding: 6, color: G.red }}><Ico d={I.trash} size={14} /></button>}
-                {['PROCESSANDO', 'AUTORIZADO'].includes(m.status) && (
-                  <button title="Consultar situação na SEFAZ" onClick={() => acao(m.id, 'consultar')} style={{ ...btnSec, padding: 6 }}><Ico d={I.refresh} size={14} /></button>
-                )}
-                {m.status === 'AUTORIZADO' && (
-                  <>
-                    <button title="Incluir condutor (motorista trocou na viagem)" onClick={() => setEventoDe({ tipo: 'condutor', mdfe: m })} style={{ ...btnSec, padding: 6 }}><Ico d={I.user} size={14} /></button>
-                    <button title="Incluir documento (NF-e a mais na carga)" onClick={() => setEventoDe({ tipo: 'documento', mdfe: m })} style={{ ...btnSec, padding: 6 }}><Ico d={I.filePlus} size={14} /></button>
-                    <button title="Trocar veículo (encerra este e abre rascunho novo)" onClick={() => setEventoDe({ tipo: 'veiculo', mdfe: m })} style={{ ...btnSec, padding: 6 }}><Ico d={I.swap} size={14} /></button>
-                    <button title="Concluir viagem (encerrar MDF-e)" onClick={() => setEncerrarDe(m)} style={{ ...btnSec, padding: 6, borderColor: 'rgba(95,208,232,.4)', color: '#5FD0E8' }}><Ico d={I.flag} size={14} /></button>
-                    <button title="Cancelar o manifesto" onClick={() => cancelar(m)} style={{ ...btnSec, padding: 6, color: G.red }}><Ico d={I.x} size={14} /></button>
-                  </>
-                )}
-                {['AUTORIZADO', 'ENCERRADO', 'CANCELADO', 'REJEITADO', 'PROCESSANDO'].includes(m.status) && (
-                  <button title="Histórico de eventos (quem fez o quê e quando)" onClick={() => setHistoricoDe(m)} style={{ ...btnSec, padding: 6 }}><Ico d={I.clock} size={14} /></button>
-                )}
-                {['AUTORIZADO', 'ENCERRADO', 'CANCELADO'].includes(m.status) && (
-                  <>
-                    <button title="DAMDFE (PDF)" onClick={() => baixar(m, 'pdf')} style={{ ...btnSec, padding: 6 }}><Ico d={I.printer} size={14} /></button>
-                    <button title="Baixar o XML" onClick={() => baixar(m, 'xml')} style={{ ...btnSec, padding: 6 }}><Ico d={I.code} size={14} /></button>
-                    {m.status !== 'CANCELADO' && <button title="Enviar por e-mail (PDF + XML)" onClick={() => setEmailDe(m)} style={{ ...btnSec, padding: 6 }}><Ico d={I.mail} size={14} /></button>}
-                  </>
-                )}
-              </div>
-            )}
-          />
         </div>
       </div>
 
@@ -325,7 +311,7 @@ export function MdfePage() {
 // ── Histórico de eventos (27/11, benchmark SimplesCTe): timeline com QUEM fez ──────────────────────────
 const EVENTO_ROTULO: Record<string, { t: string; c: string }> = {
   AUTORIZACAO: { t: 'Autorizado', c: G.green }, REJEICAO: { t: 'Rejeitado', c: G.red },
-  ENCERRAMENTO: { t: 'Viagem concluída (encerrado)', c: '#5FD0E8' }, CANCELAMENTO: { t: 'Cancelado', c: G.red },
+  ENCERRAMENTO: { t: 'Viagem concluída (encerrado)', c: '#68ACBF' }, CANCELAMENTO: { t: 'Cancelado', c: G.red },
   INCLUSAO_CONDUTOR: { t: 'Condutor incluído', c: G.accent }, INCLUSAO_DFE: { t: 'Documento incluído', c: G.accent },
 };
 function HistoricoModal({ mdfe, onClose }: { mdfe: any; onClose: () => void }) {
@@ -334,7 +320,7 @@ function HistoricoModal({ mdfe, onClose }: { mdfe: any; onClose: () => void }) {
   const rot = (e: string) => EVENTO_ROTULO[e] || (e.startsWith('CONSULTA_') ? { t: `Situação sincronizada: ${ST[e.slice(9)]?.t || e.slice(9)}`, c: G.muted } : { t: e, c: G.muted });
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 20 }}>
-      <div style={{ width: 520, maxWidth: '100%', maxHeight: '80vh', display: 'flex', flexDirection: 'column', background: 'var(--ae-panel-solid, #06243c)', border: `1px solid ${G.border}`, borderRadius: 12, padding: 18 }}>
+      <div className="id-cartao" style={{ ...janela, width: 520, maxHeight: '80vh', display: 'flex', flexDirection: 'column' }}>
         <div style={{ fontSize: 14, fontWeight: 700, color: G.text }}>Histórico · MDF-e {mdfe.serie}/{mdfe.numero}</div>
         <div style={{ marginTop: 14, overflowY: 'auto' }}>
           {ev == null && <div style={{ fontSize: 12, color: G.muted }}>Carregando…</div>}
@@ -347,18 +333,18 @@ function HistoricoModal({ mdfe, onClose }: { mdfe: any; onClose: () => void }) {
                 <span style={{ width: 10, height: 10, borderRadius: '50%', background: r.c, marginTop: 4 }} />
                 <div>
                   <div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>{r.t}{e.sequencia > 1 ? ` (${e.sequencia}º)` : ''}</div>
-                  <div style={{ fontSize: 11.5, color: G.muted }}>
+                  <div style={{ fontSize: 12, color: G.muted }}>
                     {d ? `${d.toLocaleDateString('pt-BR')} às ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : '—'}
                     {' · '}{e.usuario_nome ? <>por <b style={{ color: G.text }}>{e.usuario_nome}</b></> : <i>autor não registrado</i>}
                     {e.protocolo ? <> · protocolo <span style={{ fontFamily: mono }}>{e.protocolo}</span></> : null}
                   </div>
-                  {e.justificativa && <div style={{ fontSize: 11.5, color: G.subtle, marginTop: 2 }}>{e.justificativa}</div>}
+                  {e.justificativa && <div style={{ fontSize: 12, color: G.subtle, marginTop: 2 }}>{e.justificativa}</div>}
                 </div>
               </div>
             );
           })}
         </div>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}><button data-atalho="fechar" onClick={onClose} style={btnSec}>Fechar</button></div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}><button data-atalho="fechar" onClick={onClose} className="id-btn id-btn--sec">Fechar</button></div>
       </div>
     </div>
   );
@@ -420,9 +406,9 @@ function ImportarXmlModal({ onClose }: { onClose: () => void }) {
   const temOQueGravar = nCriar + nCompletar + nMot > 0;
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 20 }}>
-      <div style={{ width: 860, maxWidth: '100%', maxHeight: '88vh', display: 'flex', flexDirection: 'column', background: 'var(--ae-panel-solid, #06243c)', border: `1px solid ${G.border}`, borderRadius: 12, padding: 18 }}>
+      <div className="id-cartao" style={{ ...janela, width: 860, maxHeight: '88vh', display: 'flex', flexDirection: 'column' }}>
         <div style={{ fontSize: 14, fontWeight: 700, color: G.text }}>Importar XMLs de MDF-e para os cadastros</div>
-        <div style={{ fontSize: 11.5, color: G.subtle, marginTop: 4, lineHeight: 1.5 }}>
+        <div style={{ fontSize: 12, color: G.subtle, marginTop: 4, lineHeight: 1.5 }}>
           Use os XMLs de MDF-e <b>autorizados</b> da sua empresa (por exemplo, exportados do sistema anterior). O AduanExp aprende veículos, reboques, proprietários (RNTRC, tipo) e motoristas exatamente como foram à SEFAZ.
           Primeiro mostra a <b>prévia</b>; nada é gravado antes de você confirmar. Campo já preenchido <b>nunca</b> é trocado — diferença aparece como divergência.
         </div>
@@ -430,17 +416,17 @@ function ImportarXmlModal({ onClose }: { onClose: () => void }) {
           <input type="file" accept=".xml,text/xml" multiple onChange={(e) => escolher(e.target.files)} aria-label="Escolher XMLs de MDF-e" style={{ fontSize: 12, color: G.muted }} />
           <span style={{ fontSize: 12, color: G.muted }}>{arquivos.length ? `${arquivos.length} arquivo(s)` : ''}</span>
           <span style={{ flex: 1 }} />
-          <button onClick={() => chamar(false)} disabled={!arquivos.length || !!busy} style={{ ...btnSec, opacity: !arquivos.length || busy ? .5 : 1 }}>{busy === 'lendo' ? 'Lendo…' : 'Ver prévia'}</button>
+          <button onClick={() => chamar(false)} disabled={!arquivos.length || !!busy} className="id-btn id-btn--sec">{busy === 'lendo' ? 'Lendo…' : 'Ver prévia'}</button>
         </div>
-        {err && <div style={{ marginTop: 10, padding: '8px 10px', borderRadius: 8, fontSize: 12, background: 'rgba(242,96,107,.12)', color: G.red }}>{err}</div>}
+        {err && <div style={{ marginTop: 10, padding: '8px 10px', borderRadius: 8, fontSize: 12, background: 'color-mix(in srgb, var(--id-risco) 12%, transparent)', color: G.red }}>{err}</div>}
         {feito && <div style={{ marginTop: 10, padding: '8px 10px', borderRadius: 8, fontSize: 12, background: G.accentSoft, color: G.green }}>✓ {feito}</div>}
         {plano && (
           <div style={{ marginTop: 12, overflowY: 'auto', display: 'grid', gap: 10 }}>
             <div style={{ fontSize: 12.5, color: G.text }}>
-              <b>{plano.lidos}</b> MDF-e lido(s) · <b>{nCriar}</b> veículo(s) novo(s) · <b>{nCompletar}</b> a completar · <b>{nMot}</b> motorista(s) novo(s) · <span style={{ color: nDiv ? G.mustard : G.muted }}><b>{nDiv}</b> divergência(s)</span> · {plano.ignorados.length} ignorado(s)
+              <b>{plano.lidos}</b> MDF-e lido(s) · <b>{nCriar}</b> veículo(s) novo(s) · <b>{nCompletar}</b> a completar · <b>{nMot}</b> motorista(s) novo(s) · <span style={{ color: nDiv ? G.warn : G.muted }}><b>{nDiv}</b> divergência(s)</span> · {plano.ignorados.length} ignorado(s)
             </div>
             {plano.ignorados.length > 0 && (
-              <div style={{ fontSize: 11.5, color: G.muted }}>
+              <div style={{ fontSize: 12, color: G.muted }}>
                 {plano.ignorados.map((x: any, i: number) => <div key={i}>✕ {x.nome}: {x.motivo}</div>)}
               </div>
             )}
@@ -448,39 +434,39 @@ function ImportarXmlModal({ onClose }: { onClose: () => void }) {
               <div key={v.placa} style={{ padding: 10, borderRadius: 8, border: `1px solid ${G.border}` }}>
                 <div style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}>
                   <span style={{ fontFamily: mono, fontWeight: 700, color: G.text }}>{v.placa}</span>
-                  <span style={{ fontFamily: mono, fontSize: 10, fontWeight: 700, color: v.acao === 'criar' ? G.green : v.acao === 'completar' ? G.accent : G.muted }}>{v.acao === 'criar' ? 'NOVO' : v.acao === 'completar' ? 'COMPLETAR' : 'SEM MUDANÇA'}</span>
-                  <span style={{ fontSize: 11, color: G.muted }}>visto em {v.mdfes} MDF-e · mais recente {v.ultimo}</span>
+                  <span style={{ fontFamily: mono, fontSize: 12, fontWeight: 700, color: v.acao === 'criar' ? G.green : v.acao === 'completar' ? G.accent : G.muted }}>{v.acao === 'criar' ? 'NOVO' : v.acao === 'completar' ? 'COMPLETAR' : 'SEM MUDANÇA'}</span>
+                  <span style={{ fontSize: 12, color: G.muted }}>visto em {v.mdfes} MDF-e · mais recente {v.ultimo}</span>
                 </div>
                 {Object.keys(v.campos || {}).length > 0 && (
-                  <div style={{ fontSize: 11.5, color: G.muted, marginTop: 4 }}>
+                  <div style={{ fontSize: 12, color: G.muted, marginTop: 4 }}>
                     {Object.entries(v.campos).map(([k, val]) => <span key={k} style={{ marginRight: 12 }}>{ROTULO_CAMPO[k] || k}: <b style={{ color: G.text }}>{String(val)}</b></span>)}
                   </div>
                 )}
                 {v.divergencias?.map((d: any, i: number) => (
-                  <div key={i} style={{ fontSize: 11.5, color: G.mustard, marginTop: 3 }}>≠ {ROTULO_CAMPO[d.campo] || d.campo}: cadastro <b>{String(d.cadastro)}</b> · XML <b>{String(d.xml)}</b> — não alterado</div>
+                  <div key={i} style={{ fontSize: 12, color: G.warn, marginTop: 3 }}>≠ {ROTULO_CAMPO[d.campo] || d.campo}: cadastro <b>{String(d.cadastro)}</b> · XML <b>{String(d.xml)}</b> — não alterado</div>
                 ))}
                 {/* Revisão 27/11 (M1): o que acontece com o PROPRIETÁRIO e os avisos (ex.: RNTRC fora de 8 dígitos) aparecem. */}
                 {v.dono && v.dono.acao !== 'nada' && (
-                  <div style={{ fontSize: 11.5, color: G.accent, marginTop: 3 }}>
+                  <div style={{ fontSize: 12, color: G.accent, marginTop: 3 }}>
                     Proprietário {v.dono.doc}: {v.dono.acao === 'criar' ? 'será cadastrado em Cadastros → Proprietários' : 'terá campos vazios completados'}
                   </div>
                 )}
                 {v.avisos?.map((a: string, i: number) => (
-                  <div key={`av${i}`} style={{ fontSize: 11.5, color: G.red, marginTop: 3 }}>⚠ {a}</div>
+                  <div key={`av${i}`} style={{ fontSize: 12, color: G.red, marginTop: 3 }}>⚠ {a}</div>
                 ))}
               </div>
             ))}
             {plano.motoristas.filter((m: any) => m.acao === 'criar').length > 0 && (
-              <div style={{ fontSize: 11.5, color: G.muted }}>
+              <div style={{ fontSize: 12, color: G.muted }}>
                 Motoristas novos: {plano.motoristas.filter((m: any) => m.acao === 'criar').map((m: any) => m.nome).join(', ')}
               </div>
             )}
           </div>
         )}
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 16 }}>
-          <button data-atalho="fechar" onClick={onClose} disabled={busy === 'gravando'} style={btnSec}>{feito ? 'Fechar' : 'Cancelar'}</button>
+          <button data-atalho="fechar" onClick={onClose} disabled={busy === 'gravando'} className="id-btn id-btn--sec">{feito ? 'Fechar' : 'Cancelar'}</button>
           {plano && !feito && temOQueGravar && (
-            <button onClick={() => chamar(true)} disabled={!!busy} style={{ ...btnPri, opacity: busy ? .6 : 1 }}>
+            <button onClick={() => chamar(true)} disabled={!!busy} className="id-btn id-btn--acao">
               {busy === 'gravando' ? 'Gravando…' : `Confirmar e gravar (${nCriar + nCompletar} veículo(s), ${nMot} motorista(s))`}
             </button>
           )}
@@ -543,9 +529,9 @@ function EncerrarLoteModal({ mdfes, onClose }: { mdfes: any[]; onClose: (houveEn
   }
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 20 }}>
-      <div style={{ width: 760, maxWidth: '100%', maxHeight: '86vh', display: 'flex', flexDirection: 'column', background: 'var(--ae-panel-solid, #06243c)', border: `1px solid ${G.border}`, borderRadius: 12, padding: 18 }}>
+      <div className="id-cartao" style={{ ...janela, width: 760, maxHeight: '86vh', display: 'flex', flexDirection: 'column' }}>
         <div style={{ fontSize: 14, fontWeight: 700, color: G.text }}>Concluir viagem — encerrar {mdfes.length} MDF-e</div>
-        <div style={{ fontSize: 11.5, color: G.subtle, marginTop: 4, lineHeight: 1.5 }}>
+        <div style={{ fontSize: 12, color: G.subtle, marginTop: 4, lineHeight: 1.5 }}>
           O local de encerramento já vem com o <b>município de descarga</b> de cada manifesto — confira e ajuste se a viagem terminou em outro lugar. Cada um vai à SEFAZ separadamente.
         </div>
         <div style={{ marginTop: 14, overflowY: 'auto', display: 'grid', gap: 8 }}>
@@ -556,22 +542,22 @@ function EncerrarLoteModal({ mdfes, onClose }: { mdfes: any[]; onClose: (houveEn
               <div key={m.id} style={{ display: 'grid', gridTemplateColumns: '150px 1fr', gap: 10, alignItems: 'center', padding: 10, borderRadius: 8, border: `1px solid ${G.border}` }}>
                 <div>
                   <div style={{ fontFamily: mono, fontWeight: 700, color: G.text }}>{m.serie}/{m.numero}</div>
-                  <div style={{ fontSize: 11, color: G.muted }}>{m.placa || '—'} · {m.uf_inicio} → {m.uf_fim}</div>
+                  <div style={{ fontSize: 12, color: G.muted }}>{m.placa || '—'} · {m.uf_inicio} → {m.uf_fim}</div>
                 </div>
                 <div>
                   <LocalEncerramento mdfe={m} valor={locais[m.id]} disabled={rodando || !!feito} onChange={(v) => setLocais((l) => ({ ...l, [m.id]: v }))} />
-                  {r === 'enviando' && <div style={{ fontSize: 11.5, color: G.mustard, marginTop: 5 }}>Enviando à SEFAZ…</div>}
-                  {r && r !== 'enviando' && <div style={{ fontSize: 11.5, color: r.ok ? G.green : G.red, marginTop: 5 }}>{r.ok ? '✓ ' : '✕ '}{r.texto}</div>}
+                  {r === 'enviando' && <div style={{ fontSize: 12, color: G.warn, marginTop: 5 }}>Enviando à SEFAZ…</div>}
+                  {r && r !== 'enviando' && <div style={{ fontSize: 12, color: r.ok ? G.green : G.red, marginTop: 5 }}>{r.ok ? '✓ ' : '✕ '}{r.texto}</div>}
                 </div>
               </div>
             );
           })}
         </div>
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 16 }}>
-          <button data-atalho="fechar" onClick={() => onClose(enviou)} disabled={rodando} style={btnSec}>{enviou ? 'Fechar' : 'Cancelar'}</button>
+          <button data-atalho="fechar" onClick={() => onClose(enviou)} disabled={rodando} className="id-btn id-btn--sec">{enviou ? 'Fechar' : 'Cancelar'}</button>
           {pendentes.length > 0 && (
-            <button onClick={concluir} disabled={rodando || !prontos} style={{ ...btnPri, opacity: rodando || !prontos ? .5 : 1 }}>
-              <Ico d={I.flag} size={14} color="#04231b" /> {rodando ? 'Encerrando…' : `Concluir ${pendentes.length} viagem(ns)`}
+            <button onClick={concluir} disabled={rodando || !prontos} className="id-btn id-btn--acao">
+              <Ico d={I.flag} size={14} /> {rodando ? 'Encerrando…' : `Concluir ${pendentes.length} viagem(ns)`}
             </button>
           )}
         </div>
@@ -589,9 +575,9 @@ function EncerrarModal({ mdfe, onClose, onConfirm }: { mdfe: any; onClose: () =>
   const id = local.id;
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 20 }}>
-      <div style={{ width: 460, background: 'var(--ae-panel-solid, #06243c)', border: `1px solid ${G.border}`, borderRadius: 12, padding: 18 }}>
+      <div className="id-cartao" style={{ ...janela, width: 460 }}>
         <div style={{ fontSize: 14, fontWeight: 700, color: G.text }}>Concluir viagem — encerrar MDF-e {mdfe.serie}/{mdfe.numero}</div>
-        <div style={{ fontSize: 11.5, color: G.subtle, marginTop: 4, lineHeight: 1.5 }}>
+        <div style={{ fontSize: 12, color: G.subtle, marginTop: 4, lineHeight: 1.5 }}>
           Onde a viagem terminou? {mdfe.municipio_descarga_id ? <>Já preenchido com o <b>município de descarga</b> — ajuste se foi outro. </> : null}<b>O encerramento é obrigatório</b>: manifesto autorizado e não encerrado fica pendente na SEFAZ e pode impedir o próximo.
         </div>
         <div style={{ marginTop: 14 }}>
@@ -599,9 +585,9 @@ function EncerrarModal({ mdfe, onClose, onConfirm }: { mdfe: any; onClose: () =>
           <LocalEncerramento mdfe={mdfe} valor={local} onChange={setLocal} />
         </div>
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 18 }}>
-          <button data-atalho="fechar" onClick={onClose} style={btnSec}>Cancelar</button>
-          <button onClick={() => id && onConfirm(Number(id))} disabled={!id} style={{ ...btnPri, opacity: id ? 1 : .5 }}>
-            <Ico d={I.flag} size={14} color="#04231b" /> Concluir viagem
+          <button data-atalho="fechar" onClick={onClose} className="id-btn id-btn--sec">Cancelar</button>
+          <button onClick={() => id && onConfirm(Number(id))} disabled={!id} className="id-btn id-btn--acao">
+            <Ico d={I.flag} size={14} /> Concluir viagem
           </button>
         </div>
       </div>
@@ -631,18 +617,18 @@ function EmailMdfeModal({ mdfe, mdfes, onClose }: { mdfe?: any; mdfes?: any[]; o
   const titulo = lista.length === 1 ? `MDF-e ${lista[0].serie}/${lista[0].numero}` : `${lista.length} MDF-e`;
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 20 }}>
-      <div style={{ width: 480, background: 'var(--ae-panel-solid, #06243c)', border: `1px solid ${G.border}`, borderRadius: 12, padding: 18 }}>
+      <div className="id-cartao" style={{ ...janela, width: 480, maxHeight: '90vh', overflowY: 'auto' }}>
         <div style={{ fontSize: 14, fontWeight: 700, color: G.text }}>Enviar {titulo} por e-mail</div>
-        <div style={{ fontSize: 11.5, color: G.subtle, marginTop: 4, lineHeight: 1.5 }}>Anexa o <b>DAMDFE (PDF)</b> e o <b>XML</b>{lista.length > 1 ? ' — um e-mail por manifesto' : ''}. Usa o SMTP de Configurações → E-mail.</div>
-        {err && <div style={{ marginTop: 12, padding: '8px 10px', borderRadius: 8, fontSize: 12, background: 'rgba(242,96,107,.12)', color: G.red, border: '1px solid rgba(242,96,107,.3)' }}>{err}</div>}
+        <div style={{ fontSize: 12, color: G.subtle, marginTop: 4, lineHeight: 1.5 }}>Anexa o <b>DAMDFE (PDF)</b> e o <b>XML</b>{lista.length > 1 ? ' — um e-mail por manifesto' : ''}. Usa o SMTP de Configurações → E-mail.</div>
+        {err && <div style={{ marginTop: 12, padding: '8px 10px', borderRadius: 8, fontSize: 12, background: 'color-mix(in srgb, var(--id-risco) 12%, transparent)', color: G.red, border: '1px solid color-mix(in srgb, var(--id-risco) 30%, transparent)' }}>{err}</div>}
         {ok && <div style={{ marginTop: 12, padding: '8px 10px', borderRadius: 8, fontSize: 12, background: G.accentSoft, color: G.green }}>✓ {ok}</div>}
         <div style={{ marginTop: 14, display: 'grid', gap: 10 }}>
           <div><span style={lbl}>Destinatário</span><input value={to} onChange={(e) => setTo(e.target.value)} placeholder="motorista@empresa.com" style={inp} /></div>
           <div><span style={lbl}>Mensagem (opcional)</span><textarea value={msg} onChange={(e) => setMsg(e.target.value)} rows={3} placeholder="Segue em anexo o MDF-e…" style={{ ...inp, resize: 'vertical' }} /></div>
         </div>
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 18 }}>
-          <button data-atalho="fechar" onClick={onClose} style={btnSec}>Cancelar</button>
-          <button onClick={enviar} disabled={busy} style={{ ...btnPri, opacity: busy ? .6 : 1 }}>{busy ? 'Enviando…' : 'Enviar e-mail'}</button>
+          <button data-atalho="fechar" onClick={onClose} className="id-btn id-btn--sec">Cancelar</button>
+          <button onClick={enviar} disabled={busy} className="id-btn id-btn--acao">{busy ? 'Enviando…' : 'Enviar e-mail'}</button>
         </div>
       </div>
     </div>
@@ -698,9 +684,9 @@ function EventoModal({ tipo, mdfe, onClose, onFeito }: {
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 20 }}>
-      <div style={{ width: 480, background: 'var(--ae-panel-solid, #06243c)', border: `1px solid ${G.border}`, borderRadius: 12, padding: 18 }}>
+      <div className="id-cartao" style={{ ...janela, width: 480, maxHeight: '90vh', overflowY: 'auto' }}>
         <div style={{ fontSize: 14, fontWeight: 700, color: G.text }}>{titulo} · MDF-e {mdfe.serie}/{mdfe.numero}</div>
-        <div style={{ fontSize: 11.5, color: G.subtle, marginTop: 4, lineHeight: 1.5 }}>
+        <div style={{ fontSize: 12, color: G.subtle, marginTop: 4, lineHeight: 1.5 }}>
           {tipo === 'condutor' && 'O motorista trocou no meio da viagem. O evento vai à SEFAZ e o condutor passa a constar no manifesto, sem emitir outro.'}
           {tipo === 'documento' && 'O caminhão pegou mais carga. Cole a chave de acesso (44 dígitos) de cada NF-e — uma por linha. Elas entram no manifesto já autorizado.'}
           {tipo === 'veiculo' && <>A SEFAZ <b>não tem evento de troca de veículo</b>. O caminho correto é encerrar este manifesto (onde o caminhão parou) e emitir outro com a mesma carga no veículo novo. Eu encerro e deixo o <b>rascunho</b> pronto para você conferir e transmitir.</>}
@@ -718,7 +704,7 @@ function EventoModal({ tipo, mdfe, onClose, onFeito }: {
           {tipo === 'documento' && (
             <div><span style={lbl}>Chaves de acesso</span>
               <textarea value={chaves} onChange={(e) => setChaves(e.target.value)} rows={4} placeholder="Uma chave por linha" style={{ ...inp, fontFamily: mono, resize: 'vertical' }} />
-              <div style={{ fontSize: 11, color: G.subtle, marginTop: 4 }}>{lista.length} chave(s) lida(s)</div>
+              <div style={{ fontSize: 12, color: G.subtle, marginTop: 4 }}>{lista.length} chave(s) lida(s)</div>
             </div>
           )}
           {tipo === 'veiculo' && (
@@ -742,10 +728,10 @@ function EventoModal({ tipo, mdfe, onClose, onFeito }: {
           )}
         </div>
 
-        {erro && <div style={{ marginTop: 12, padding: '8px 10px', borderRadius: 8, fontSize: 12, background: 'rgba(242,96,107,.12)', color: G.red, border: '1px solid rgba(242,96,107,.3)' }}>{erro}</div>}
+        {erro && <div style={{ marginTop: 12, padding: '8px 10px', borderRadius: 8, fontSize: 12, background: 'color-mix(in srgb, var(--id-risco) 12%, transparent)', color: G.red, border: '1px solid color-mix(in srgb, var(--id-risco) 30%, transparent)' }}>{erro}</div>}
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 18 }}>
-          <button data-atalho="fechar" onClick={onClose} disabled={busy} style={btnSec}>Cancelar</button>
-          <button onClick={confirmar} disabled={!pronto || busy} style={{ ...btnPri, opacity: pronto && !busy ? 1 : .5 }}>
+          <button data-atalho="fechar" onClick={onClose} disabled={busy} className="id-btn id-btn--sec">Cancelar</button>
+          <button onClick={confirmar} disabled={!pronto || busy} className="id-btn id-btn--acao">
             {busy ? 'Enviando…' : tipo === 'veiculo' ? 'Encerrar e abrir rascunho' : 'Enviar à SEFAZ'}
           </button>
         </div>
@@ -1006,16 +992,16 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
   // ── Seções ──
   const secEmitente = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 12 }}>
         <button type="button" onClick={() => set('tipo_emitente', 2)} style={escolha(Number(f.tipo_emitente ?? 2) === 2)}>
           <div style={{ fontSize: 14, fontWeight: 700 }}>Transportando mercadoria própria</div>
-          <div style={{ fontFamily: mono, fontSize: 10, color: G.subtle, marginTop: 2 }}>carga própria · NF-e</div>
-          <div style={{ fontSize: 11.5, color: G.subtle, marginTop: 4, lineHeight: 1.5 }}>A empresa é dona da mercadoria — mesmo com caminhão de terceiro (autônomo ou transportadora, inclusive a do grupo). Manifesta <b>NF-es</b> (exportação ou compra).</div>
+          <div style={{ fontFamily: mono, fontSize: 12, color: G.subtle, marginTop: 2 }}>carga própria · NF-e</div>
+          <div style={{ fontSize: 12, color: G.subtle, marginTop: 4, lineHeight: 1.5 }}>A empresa é dona da mercadoria — mesmo com caminhão de terceiro (autônomo ou transportadora, inclusive a do grupo). Manifesta <b>NF-es</b> (exportação ou compra).</div>
         </button>
         <button type="button" onClick={() => set('tipo_emitente', 1)} style={escolha(Number(f.tipo_emitente) === 1)}>
           <div style={{ fontSize: 14, fontWeight: 700 }}>Fazendo frete para terceiros</div>
-          <div style={{ fontFamily: mono, fontSize: 10, color: G.subtle, marginTop: 2 }}>prestador de serviço de transporte · CT-e</div>
-          <div style={{ fontSize: 11.5, color: G.subtle, marginTop: 4, lineHeight: 1.5 }}>A empresa é a transportadora e a carga é de outro. Só aceita <b>CT-e</b>, exige RNTRC, contratante e seguro.</div>
+          <div style={{ fontFamily: mono, fontSize: 12, color: G.subtle, marginTop: 2 }}>prestador de serviço de transporte · CT-e</div>
+          <div style={{ fontSize: 12, color: G.subtle, marginTop: 4, lineHeight: 1.5 }}>A empresa é a transportadora e a carga é de outro. Só aceita <b>CT-e</b>, exige RNTRC, contratante e seguro.</div>
         </button>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '120px 160px', gap: 12 }}>
@@ -1028,32 +1014,32 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
   const secDocs = (
     <div style={card}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
-        <div style={{ fontSize: 11.5, color: G.subtle, lineHeight: 1.5 }}>
+        <div style={{ fontSize: 12, color: G.subtle, lineHeight: 1.5 }}>
           <b>Exportação</b> (autorizadas) e <b>compra</b> (notas de entrada dos últimos 90 dias com frete por conta da empresa — o trecho fornecedor → empresa). Valor e peso vêm daqui — não se digita.
         </div>
         <button type="button" onClick={preencherDasNfes} disabled={!sel.size}
           title="Traz veículo, transportadora, produto predominante e condutor do processo das notas de exportação selecionadas"
-          style={{ ...btnSec, padding: '6px 12px', flex: 'none', borderColor: G.accentEdge, color: G.accent, opacity: sel.size ? 1 : .5 }}>
+          className="id-btn id-btn--sec id-btn--compacto" style={{ flex: 'none', borderColor: G.accentEdge, color: G.accent }}>
           <Ico d={I.refresh} size={13} /> Preencher das NF-es
         </button>
       </div>
       <details style={{ marginBottom: 12, padding: '8px 10px', borderRadius: 8, border: `1px dashed ${G.border}` }} open={chavesRes.length > 0 || undefined}>
         <summary style={{ cursor: 'pointer', fontSize: 12, color: G.text, fontWeight: 600 }}>Tem a nota na mão? Digite ou bipe a chave de acesso</summary>
-        <div style={{ fontSize: 11, color: G.subtle, margin: '6px 0 8px', lineHeight: 1.5 }}>
+        <div style={{ fontSize: 12, color: G.subtle, margin: '6px 0 8px', lineHeight: 1.5 }}>
           Uma chave por linha — o leitor de código de barras do DANFE preenche sozinho. A nota precisa já estar no AduanExp (exportação autorizada ou compra importada).
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
           <textarea value={chavesTxt} onChange={(e) => setChavesTxt(e.target.value)} rows={3} aria-label="Chaves de acesso, uma por linha"
             placeholder="44 dígitos por linha (ex.: lidos do código de barras do DANFE)" style={{ ...inp, fontFamily: mono, resize: 'vertical', flex: 1 }} />
           <button type="button" onClick={localizarChaves} disabled={buscandoChaves || !chavesTxt.trim()}
-            style={{ ...btnSec, flex: 'none', borderColor: G.accentEdge, color: G.accent, opacity: buscandoChaves || !chavesTxt.trim() ? .5 : 1 }}>
+            className="id-btn id-btn--sec" style={{ flex: 'none', borderColor: G.accentEdge, color: G.accent }}>
             {buscandoChaves ? 'Localizando…' : 'Adicionar'}
           </button>
         </div>
         {chavesRes.length > 0 && (
           <div style={{ display: 'grid', gap: 4, marginTop: 8 }}>
             {chavesRes.map((x, i) => (
-              <div key={x.chave + i} style={{ display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 11.5, color: x.situacao === 'disponivel' ? G.green : x.situacao === 'nao_importada' ? G.mustard : G.red }}>
+              <div key={x.chave + i} style={{ display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 12, color: x.situacao === 'disponivel' ? G.green : x.situacao === 'nao_importada' ? G.warn : G.red }}>
                 <span style={{ fontFamily: mono, flex: 'none' }}>{x.chave ? `…${x.chave.slice(-10)}` : ''}</span>
                 <span style={{ flex: 1 }}>{x.situacao === 'disponivel' ? `✓ ${x.doc.origem === 'ENTRADA' ? 'Compra' : 'Exportação'} nº ${x.doc.numero} adicionada e marcada.` : x.motivo}</span>
                 {x.situacao === 'nao_importada' && (
@@ -1065,19 +1051,19 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
         )}
       </details>
       {nfes.length === 0 && <div style={{ fontSize: 12, color: G.subtle }}>Nenhuma NF-e disponível.</div>}
-      <div style={{ display: 'grid', gap: 6 }}>
+      <div style={{ display: 'grid', gap: 6, overflowX: 'auto' }}>
         {nfes.map((n) => (
-          <label key={n.chave_acesso} style={{ display: 'grid', gridTemplateColumns: '24px 70px 90px 1fr 130px 120px', gap: 10, alignItems: 'center', padding: '8px 10px', borderRadius: 8, cursor: 'pointer', border: `1px solid ${sel.has(n.chave_acesso) ? G.accentEdge : G.border}`, background: sel.has(n.chave_acesso) ? G.accentSoft : 'transparent' }}>
+          <label key={n.chave_acesso} style={{ display: 'grid', gridTemplateColumns: '24px 76px 100px minmax(120px,1fr) 150px 140px', minWidth: 660, gap: 10, alignItems: 'center', padding: '8px 10px', borderRadius: 8, cursor: 'pointer', border: `1px solid ${sel.has(n.chave_acesso) ? G.accentEdge : G.border}`, background: sel.has(n.chave_acesso) ? G.accentSoft : 'transparent' }}>
             <input type="checkbox" checked={sel.has(n.chave_acesso)} onChange={() => toggleNfe(n.chave_acesso)} />
-            <span style={{ fontFamily: mono, fontSize: 10, fontWeight: 700, color: n.origem === 'ENTRADA' ? G.mustard : G.accent }}>{n.origem === 'ENTRADA' ? 'COMPRA' : 'EXPORT.'}</span>
+            <span style={{ fontFamily: mono, fontSize: 12, fontWeight: 700, color: n.origem === 'ENTRADA' ? G.warn : G.accent }}>{n.origem === 'ENTRADA' ? 'COMPRA' : 'EXPORT.'}</span>
             <span style={{ fontFamily: mono, fontSize: 12.5, fontWeight: 700, color: G.text }}>{n.numero}</span>
             <span style={{ fontSize: 12, color: G.muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{n.cliente || '—'}</span>
-            <span style={{ fontFamily: mono, fontSize: 11.5, textAlign: 'right', color: Number(n.peso) > 0 ? G.muted : G.red }}>{Number(n.peso) > 0 ? `${q4(n.peso)} kg` : 'SEM PESO'}</span>
-            <span style={{ fontFamily: mono, fontSize: 11.5, textAlign: 'right', color: G.text }}>{fmtBRL(n.valor)}</span>
+            <span style={{ fontFamily: mono, fontSize: 12, textAlign: 'right', color: Number(n.peso) > 0 ? G.muted : G.red }}>{Number(n.peso) > 0 ? `${q4(n.peso)} kg` : 'SEM PESO'}</span>
+            <span style={{ fontFamily: mono, fontSize: 12, textAlign: 'right', color: G.text }}>{fmtBRL(n.valor)}</span>
           </label>
         ))}
       </div>
-      <div style={{ display: 'flex', gap: 24, justifyContent: 'flex-end', marginTop: 12, paddingTop: 12, borderTop: `1px solid ${G.border}` }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 24, justifyContent: 'flex-end', marginTop: 12, paddingTop: 12, borderTop: `1px solid ${G.border}` }}>
         <div style={{ marginRight: 'auto', width: 230 }}>
           <span style={lbl}>Peso real da carga (kg), se diferente</span>
           <input inputMode="numeric" value={f.peso_informado ? Math.round(Number(f.peso_informado)) : ''} placeholder="vazio = soma das notas"
@@ -1090,7 +1076,7 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
   );
 
   const secRota = (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12,1fr)', gap: 12 }}>
+    <div className="idg-g12" style={{ display: 'grid', gap: 12 }}>
       <div style={{ gridColumn: 'span 3' }}><span style={lbl}>UF de início</span><select value={f.uf_inicio || 'MS'} onChange={(e) => { set('uf_inicio', e.target.value); set('municipio_carga_id', null); }} style={inp}>{UFS.map((u) => <option key={u} value={u}>{u}</option>)}</select></div>
       <div style={{ gridColumn: 'span 9' }}><span style={lbl}>Município de CARREGAMENTO ({f.uf_inicio || 'MS'}) — onde o caminhão carrega</span>
         <select value={f.municipio_carga_id || ''} onChange={(e) => set('municipio_carga_id', e.target.value ? Number(e.target.value) : null)} style={inp}>
@@ -1124,7 +1110,7 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
       </div>
       <div>
         <span style={lbl}>Reboques / semirreboques (até 3 — tara, capacidade e carroceria vêm do cadastro)</span>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 10 }}>
           {[0, 1, 2].map((i) => (
             <select key={i} value={reb[i] || ''} onChange={(e) => setReb((arr) => { const n = [...arr]; n[i] = e.target.value; return n.filter((x, j) => x || j < i); })} style={inp}>
               <option value="">— {i === 0 ? 'sem reboque' : 'nenhum'} —</option>
@@ -1137,13 +1123,13 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
           <div>
             <div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>Condutores</div>
-            <div style={{ fontSize: 11, color: G.subtle, marginTop: 2 }}>O MDF-e exige <b>CPF válido</b> — motorista estrangeiro sem CPF não pode conduzir o trecho brasileiro manifestado.</div>
+            <div style={{ fontSize: 12, color: G.subtle, marginTop: 2 }}>O MDF-e exige <b>CPF válido</b> — motorista estrangeiro sem CPF não pode conduzir o trecho brasileiro manifestado.</div>
           </div>
-          <button onClick={addCondutor} style={{ ...btnSec, padding: '6px 12px' }}><Ico d={I.plus} size={13} /> Adicionar</button>
+          <button onClick={addCondutor} className="id-btn id-btn--sec id-btn--compacto"><Ico d={I.plus} size={13} /> Adicionar</button>
         </div>
         {cond.length === 0 && <div style={{ fontSize: 12, color: G.subtle }}>Nenhum condutor. Adicione ao menos um.</div>}
         {cond.map((c, i) => (
-          <div key={i} style={{ display: 'grid', gridTemplateColumns: '1.4fr 1.2fr .8fr auto', gap: 10, marginBottom: 8, alignItems: 'end' }}>
+          <div key={i} className="idg-condutor">
             <div><span style={lbl}>Do cadastro</span>
               <select value={c.motorista_id || ''} onChange={(e) => setCondutor(i, 'motorista_id', e.target.value)} style={inp}>
                 <option value="">— digitar manualmente —</option>
@@ -1152,7 +1138,7 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
             </div>
             <div><span style={lbl}>Nome</span><input value={c.nome || ''} onChange={(e) => setCondutor(i, 'nome', e.target.value)} style={inp} /></div>
             <div><span style={lbl}>CPF</span><input value={c.cpf || ''} onChange={(e) => setCondutor(i, 'cpf', e.target.value)} style={{ ...inp, fontFamily: mono }} /></div>
-            <button onClick={() => setCond((arr) => arr.filter((_, idx) => idx !== i))} style={{ ...btnSec, padding: 8, color: G.red }}><Ico d={I.trash} size={14} /></button>
+            <button onClick={() => setCond((arr) => arr.filter((_, idx) => idx !== i))} className="id-btn id-btn--sec" aria-label="Remover condutor" style={{ color: G.red, padding: '0 11px' }}><Ico d={I.trash} size={14} /></button>
           </div>
         ))}
       </div>
@@ -1163,8 +1149,8 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={card}>
         <div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>Seguro da carga</div>
-        <div style={{ fontSize: 11, color: G.subtle, margin: '2px 0 10px' }}>Obrigatório para prestador de serviço; em carga própria, informe se a viagem tem seguro. Vai para o MDF-e exatamente como digitado — sem apólice fictícia.</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12,1fr)', gap: 12 }}>
+        <div style={{ fontSize: 12, color: G.subtle, margin: '2px 0 10px' }}>Obrigatório para prestador de serviço; em carga própria, informe se a viagem tem seguro. Vai para o MDF-e exatamente como digitado — sem apólice fictícia.</div>
+        <div className="idg-g12" style={{ display: 'grid', gap: 12 }}>
           <div style={{ gridColumn: 'span 4' }}><span style={lbl}>Responsável pelo seguro</span>
             <select value={f.seg_resp ?? ''} onChange={(e) => set('seg_resp', e.target.value ? Number(e.target.value) : null)} style={inp}>
               <option value="">— sem seguro —</option><option value={1}>Emitente do MDF-e</option><option value={2}>Contratante do serviço</option>
@@ -1179,8 +1165,8 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
       </div>
       <div style={card}>
         <div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>CIOT e contratante</div>
-        <div style={{ fontSize: 11, color: G.subtle, margin: '2px 0 10px' }}>CIOT: frete contratado de transportador autônomo/TAC ou equiparado (ETC com até 3 veículos). Contratante: obrigatório quando o emitente é prestador.</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12,1fr)', gap: 12 }}>
+        <div style={{ fontSize: 12, color: G.subtle, margin: '2px 0 10px' }}>CIOT: frete contratado de transportador autônomo/TAC ou equiparado (ETC com até 3 veículos). Contratante: obrigatório quando o emitente é prestador.</div>
+        <div className="idg-g12" style={{ display: 'grid', gap: 12 }}>
           <div style={{ gridColumn: 'span 3' }}><span style={lbl}>CIOT (12 dígitos)</span><input value={f.ciot || ''} onChange={(e) => set('ciot', ciotLimpo(e.target.value))} placeholder="ex.: 520.050.255.088" style={{ ...inp, fontFamily: mono }} /></div>
           <div style={{ gridColumn: 'span 3' }}><span style={lbl}>CPF/CNPJ de quem gerou o CIOT</span><input value={f.ciot_doc || ''} onChange={(e) => set('ciot_doc', soDig(e.target.value).slice(0, 14))} style={{ ...inp, fontFamily: mono }} /></div>
           <div style={{ gridColumn: 'span 3' }}><span style={lbl}>Contratante — nome</span><input value={f.contratante_nome || ''} maxLength={60} onChange={(e) => set('contratante_nome', e.target.value)} style={inp} /></div>
@@ -1188,16 +1174,16 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
         </div>
       </div>
       {isMaster && (
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-          <button type="button" onClick={salvarPadrao} style={{ ...btnSec, padding: '6px 12px' }}>Salvar seguro, descarga e tipo de carga como padrão da empresa</button>
-          {msgPadrao && <span style={{ fontSize: 11.5, color: msgPadrao.startsWith('✓') ? G.green : G.red }}>{msgPadrao}</span>}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+          <button type="button" onClick={salvarPadrao} className="id-btn id-btn--sec id-btn--compacto">Salvar seguro, descarga e tipo de carga como padrão da empresa</button>
+          {msgPadrao && <span style={{ fontSize: 12, color: msgPadrao.startsWith('✓') ? G.green : G.red }}>{msgPadrao}</span>}
         </div>
       )}
     </div>
   );
 
   const secCarga = (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12,1fr)', gap: 12 }}>
+    <div className="idg-g12" style={{ display: 'grid', gap: 12 }}>
       <div style={{ gridColumn: 'span 8' }}><span style={lbl}>Produto predominante</span><input value={f.produto_predominante || ''} maxLength={120} onChange={(e) => set('produto_predominante', e.target.value)} placeholder="ex.: REFRIGERANTES" style={inp} /></div>
       <div style={{ gridColumn: 'span 4' }}><span style={lbl}>NCM predominante (opcional)</span><input value={f.ncm_predominante || ''} onChange={(e) => set('ncm_predominante', soDig(e.target.value).slice(0, 8))} style={{ ...inp, fontFamily: mono }} /></div>
       <div style={{ gridColumn: 'span 6' }}><span style={lbl}>Tipo de carga</span>
@@ -1210,7 +1196,7 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
       </div>
       <div style={{ gridColumn: 'span 3' }}><span style={lbl}>RNTRC do emitente (se tiver)</span><input value={f.rntrc || ''} onChange={(e) => set('rntrc', soDig(e.target.value).slice(0, 8))} style={{ ...inp, fontFamily: mono }} /></div>
       {selecionadas.length === 1 && <>
-        <div style={{ gridColumn: 'span 12', fontSize: 11.5, color: G.subtle }}>Com <b>1 documento</b> o MDF-e é carga lotação — a SEFAZ exige os CEPs. Na nota de compra eles vêm do próprio XML; confira.</div>
+        <div style={{ gridColumn: 'span 12', fontSize: 12, color: G.subtle }}>Com <b>1 documento</b> o MDF-e é carga lotação — a SEFAZ exige os CEPs. Na nota de compra eles vêm do próprio XML; confira.</div>
         <div style={{ gridColumn: 'span 4' }}><span style={lbl}>CEP de carregamento</span><input value={f.cep_carrega || ''} onChange={(e) => set('cep_carrega', soDig(e.target.value).slice(0, 8))} style={{ ...inp, fontFamily: mono }} /></div>
         <div style={{ gridColumn: 'span 4' }}><span style={lbl}>CEP de descarregamento</span><input value={f.cep_descarrega || ''} onChange={(e) => set('cep_descarrega', soDig(e.target.value).slice(0, 8))} style={{ ...inp, fontFamily: mono }} /></div>
       </>}
@@ -1231,21 +1217,22 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
   const ambienteConf = conf?.payload?.ambiente === 'producao' ? 'PRODUÇÃO' : 'HOMOLOGAÇÃO';
 
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '16px 28px', flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Ico d={I.truck} size={20} color={G.mustard} />
-          <div>
-            <div style={{ fontFamily: mono, fontSize: 10.5, letterSpacing: '.12em', textTransform: 'uppercase', color: 'rgba(255,255,255,.6)' }}>MDF-e · Manifesto {mdfeId ? '· rascunho salvo' : ''}</div>
-            <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#fff' }}>
+    <div className="id-raiz idc-raiz ide-raiz" style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+     <div className="idm-pg idg-ficha">
+      <div className="id-hero" style={{ padding: '16px 28px', flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+          <Ico d={I.truck} size={20} color={G.accent} />
+          <div style={{ minWidth: 0 }}>
+            <div className="id-sobretitulo" style={{ letterSpacing: '.16em' }}>MDF-e · Manifesto {mdfeId ? '· rascunho salvo' : ''}</div>
+            <h1 style={{ margin: '2px 0 0', font: '700 22px var(--id-f-titulo)', color: '#fff' }}>
               {stage === 'conferencia' ? `Conferência · MDF-e ${f.serie}/${f.numero}` : mdfeId ? `MDF-e ${f.serie}/${f.numero}` : `Novo MDF-e ${f.serie}/${f.numero}`}
             </h1>
           </div>
         </div>
-        <button data-atalho="fechar" onClick={fechar} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.25)' }}>Fechar</button>
+        <button data-atalho="fechar" onClick={fechar} className="id-btn id-btn--sec">Fechar</button>
       </div>
 
-      {err && stage === 'edit' && <div style={{ flex: 'none', margin: '12px 28px 0', background: 'rgba(242,96,107,.14)', color: G.red, padding: '9px 13px', borderRadius: 8, fontSize: 12.5 }}>{err}</div>}
+      {err && stage === 'edit' && <div style={{ flex: 'none', margin: '12px 28px 0', background: 'color-mix(in srgb, var(--id-risco) 14%, transparent)', color: G.red, padding: '9px 13px', borderRadius: 8, fontSize: 12.5 }}>{err}</div>}
 
       {stage === 'edit' ? (
         <FichaShell sections={secoes} active={secao} onActive={setSecao} onCancel={fechar} onSave={rascunho} saving={!!busy} saveLabel="Salvar rascunho"
@@ -1256,7 +1243,7 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
             </span>
           }
           footerActions={
-            <button onClick={conferir} disabled={!!busy} style={{ ...btnPri, opacity: busy ? .6 : 1 }}>
+            <button onClick={conferir} disabled={!!busy} className="id-btn id-btn--acao">
               {busy === 'conferindo' ? 'Conferindo…' : 'Conferir'}
             </button>
           } />
@@ -1268,12 +1255,12 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
               <div style={{ fontSize: 13, color: G.muted, maxWidth: 560 }}>{resultado.texto}</div>
               {resultado.pend?.length ? <ul style={{ textAlign: 'left', fontSize: 12.5, color: G.text }}>{resultado.pend.map((p: any, i: number) => <li key={i}>{p.mensagem}</li>)}</ul> : null}
               <div style={{ display: 'flex', gap: 10, marginTop: 6 }}>
-                {!resultado.ok && <button onClick={() => { setStage('edit'); setResultado(null); }} style={btnSec}>Voltar e corrigir</button>}
-                <button onClick={onSaved} style={btnPri}>Ir para a lista</button>
+                {!resultado.ok && <button onClick={() => { setStage('edit'); setResultado(null); }} className="id-btn id-btn--sec">Voltar e corrigir</button>}
+                <button onClick={onSaved} className="id-btn id-btn--acao">Ir para a lista</button>
               </div>
             </div>
           ) : conf?.pendencias?.length ? (
-            <div style={{ ...card, borderColor: 'rgba(242,96,107,.4)' }}>
+            <div style={{ ...card, borderColor: 'color-mix(in srgb, var(--id-risco) 40%, transparent)' }}>
               <div style={{ fontSize: 14, fontWeight: 700, color: G.red, marginBottom: 8 }}>Falta resolver antes de transmitir ({conf.pendencias.length})</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {conf.pendencias.map((p: any, i: number) => {
@@ -1281,37 +1268,39 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
                   return (
                     <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12.5, color: G.text }}>
                       <span style={{ flex: 1 }}>• {p.mensagem}</span>
-                      {s && <button onClick={() => { setSecao(s); setStage('edit'); }} style={{ ...btnSec, padding: '4px 10px', fontSize: 11.5 }}>Ir para a seção</button>}
+                      {s && <button onClick={() => { setSecao(s); setStage('edit'); }} className="id-btn id-btn--sec id-btn--compacto">Ir para a seção</button>}
                     </div>
                   );
                 })}
               </div>
-              <div style={{ marginTop: 14 }}><button onClick={() => setStage('edit')} style={btnSec}>‹ Voltar e editar</button></div>
+              <div style={{ marginTop: 14 }}><button onClick={() => setStage('edit')} className="id-btn id-btn--sec">‹ Voltar e editar</button></div>
             </div>
           ) : (
             <>
-              <div style={{ padding: '11px 14px', borderRadius: 10, background: 'rgba(61,215,151,.12)', border: '1px solid rgba(61,215,151,.4)', color: G.green, fontSize: 13, fontWeight: 600 }}>
+              <div role="status" style={ambienteConf === 'PRODUÇÃO'
+                ? { padding: '12px 14px', borderRadius: 10, background: 'color-mix(in srgb, var(--id-aviso) 18%, transparent)', border: '2px solid var(--id-aviso)', color: G.warn, fontSize: 14, fontWeight: 800 }
+                : { padding: '11px 14px', borderRadius: 10, background: 'color-mix(in srgb, var(--id-ok) 12%, transparent)', border: '1px solid color-mix(in srgb, var(--id-ok) 40%, transparent)', color: G.green, fontSize: 13, fontWeight: 600 }}>
                 Sem pendências — pronto para transmitir em {ambienteConf}{ambienteConf === 'PRODUÇÃO' ? ' (valor fiscal real)' : ' (sem valor fiscal)'}
               </div>
               {Number(f.peso_informado) > 0 && Number(f.peso_informado) !== totalPeso && (
-                <div style={{ padding: '10px 14px', borderRadius: 10, border: `1px solid ${G.mustard}`, color: G.text, fontSize: 12.5 }}>
+                <div style={{ padding: '10px 14px', borderRadius: 10, border: `1px solid ${G.warn}`, color: G.text, fontSize: 12.5 }}>
                   Atenção: peso informado <b>{q4(pesoEfetivo)} kg</b>; a soma das notas é <b>{q4(totalPeso)} kg</b>. Vai para a SEFAZ o peso informado.
                 </div>
               )}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
-                <div style={card}><span style={lbl}>Rota</span><div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>{f.uf_inicio} → {f.uf_fim}</div><div style={{ fontSize: 11.5, color: G.subtle }}>{cidCarga.find((c) => c.id === f.municipio_carga_id)?.nome || '—'} → {cidDesc.find((c) => c.id === f.municipio_descarga_id)?.nome || '—'}</div></div>
-                <div style={card}><span style={lbl}>Veículo</span><div style={{ fontFamily: mono, fontSize: 13, fontWeight: 700, color: G.text }}>{[refs.veiculos.find((v) => v.id === f.veiculo_id)?.placa, ...reb.map((id) => refs.veiculos.find((v) => v.id === id)?.placa)].filter(Boolean).join(' / ') || '—'}</div><div style={{ fontSize: 11.5, color: G.subtle }}>{cond.map((c) => c.nome).join(', ') || '—'}</div></div>
-                <div style={card}><span style={lbl}>Carga</span><div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>{f.produto_predominante || '—'}</div><div style={{ fontFamily: mono, fontSize: 11.5, color: G.subtle }}>{q4(pesoEfetivo)} kg · {fmtBRL(totalValor)}</div></div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 10 }}>
+                <div style={card}><span style={lbl}>Rota</span><div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>{f.uf_inicio} → {f.uf_fim}</div><div style={{ fontSize: 12, color: G.subtle }}>{cidCarga.find((c) => c.id === f.municipio_carga_id)?.nome || '—'} → {cidDesc.find((c) => c.id === f.municipio_descarga_id)?.nome || '—'}</div></div>
+                <div style={card}><span style={lbl}>Veículo</span><div style={{ fontFamily: mono, fontSize: 13, fontWeight: 700, color: G.text }}>{[refs.veiculos.find((v) => v.id === f.veiculo_id)?.placa, ...reb.map((id) => refs.veiculos.find((v) => v.id === id)?.placa)].filter(Boolean).join(' / ') || '—'}</div><div style={{ fontSize: 12, color: G.subtle }}>{cond.map((c) => c.nome).join(', ') || '—'}</div></div>
+                <div style={card}><span style={lbl}>Carga</span><div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>{f.produto_predominante || '—'}</div><div style={{ fontFamily: mono, fontSize: 12, color: G.subtle }}>{q4(pesoEfetivo)} kg · {fmtBRL(totalValor)}</div></div>
               </div>
               <div style={card}>
                 <span style={lbl}>Documentos ({selecionadas.length})</span>
-                {selecionadas.map((n) => <div key={n.chave_acesso} style={{ fontFamily: mono, fontSize: 11.5, color: G.text, padding: '3px 0' }}>{n.origem === 'ENTRADA' ? 'COMPRA' : 'EXPORT.'} · {n.numero} · {n.chave_acesso} · {fmtBRL(n.valor)}</div>)}
+                {selecionadas.map((n) => <div key={n.chave_acesso} style={{ fontFamily: mono, fontSize: 12, color: G.text, padding: '3px 0' }}>{n.origem === 'ENTRADA' ? 'COMPRA' : 'EXPORT.'} · {n.numero} · {n.chave_acesso} · {fmtBRL(n.valor)}</div>)}
               </div>
               <div style={{ display: 'flex', gap: 10 }}>
-                <button onClick={() => setStage('edit')} disabled={!!busy} style={btnSec}>‹ Voltar e editar</button>
+                <button onClick={() => setStage('edit')} disabled={!!busy} className="id-btn id-btn--sec">‹ Voltar e editar</button>
                 {/* Trava (27/11, pedido do dono): só transmite com a Conferência LIMPA e o payload montado — o servidor
                     ainda revalida tudo (peso relido das notas) e recusa com as pendências se algo mudou no meio. */}
-                <button onClick={transmitir} disabled={!!busy || !conf?.payload || !!conf?.pendencias?.length} style={{ ...btnPri, flex: 1, justifyContent: 'center', opacity: (!conf?.payload || conf?.pendencias?.length) ? .45 : 1, background: ambienteConf === 'PRODUÇÃO' ? G.mustard : btnPri.background, color: ambienteConf === 'PRODUÇÃO' ? '#1E2D3D' : btnPri.color }}>
+                <button onClick={transmitir} disabled={!!busy || !conf?.payload || !!conf?.pendencias?.length} className="id-btn id-btn--marca" style={{ flex: 1, justifyContent: 'center', ...(ambienteConf === 'PRODUÇÃO' ? { background: 'var(--id-aviso)', borderColor: 'var(--id-aviso)', color: '#1a1000', fontWeight: 800 } : {}) }}>
                   {busy === 'transmitindo' ? 'Transmitindo…' : `Transmitir à SEFAZ (${ambienteConf})`}
                 </button>
               </div>
@@ -1319,6 +1308,7 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
           )}
         </div>
       )}
+     </div>
     </div>
   );
 }

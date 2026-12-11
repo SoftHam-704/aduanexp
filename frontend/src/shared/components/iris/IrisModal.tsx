@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import '@/shared/styles/identidade.css';
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
 // IRIS — a superfície visual, trazida para dentro do AduanExp.
@@ -24,23 +25,22 @@ import { useEffect, useRef } from 'react';
 // piora a decepção em vez de reduzi-la. Enquanto não responde, ela avisa que não responde.
 // ════════════════════════════════════════════════════════════════════════════════════════════
 
-/** Paleta da IRIS — vinda do SDK, onde a identidade foi desenhada. Vive aqui como constante
- *  para o modal não depender do tema do hospedeiro: ela é a MESMA em toda a frota. */
+/** Paleta da IRIS. 11/12/2026: fundos, vidro, textos e letra passaram para a identidade do AduanExp (os tokens
+ *  `--id-*` chegam pela classe `id-raiz` no painel); o verde-água dela e o âmbar de "desconectada" ficam. */
 const IRIS = {
-  abyss: '#050a12',
-  deep: '#081120',
+  abyss: 'var(--id-abismo)',
+  deep: 'var(--id-cartao)',
   lumina: '#7fd4c1',          // verde-água — a cor viva dela
   aureole: '#8fb8e8',         // azul do halo
-  ember: '#e0b184',
+  ember: 'var(--id-aviso)',
   inkHi: '#ffffff',
-  inkLo: '#d7e1ec',
-  inkGhost: '#aebfd1',
-  glass: 'rgba(148, 190, 233, 0.07)',
-  glassStrong: 'rgba(148, 190, 233, 0.11)',
-  glassEdge: 'rgba(168, 208, 246, 0.13)',
-  glassEdgeLit: 'rgba(190, 224, 255, 0.26)',
-  display: "'Sora', 'Syne', system-ui, sans-serif",
-  body: "'Inter', system-ui, sans-serif",
+  inkLo: 'var(--id-texto)',
+  inkGhost: 'var(--id-texto-2)',
+  glass: 'rgba(91, 150, 156, 0.1)',
+  glassStrong: 'rgba(91, 150, 156, 0.18)',
+  glassEdge: 'var(--id-borda)',
+  display: 'var(--id-f-titulo)',
+  body: 'var(--id-f-texto)',
 };
 
 export function IrisModal({ aberto, aoFechar }: { aberto: boolean; aoFechar: () => void }) {
@@ -82,7 +82,7 @@ export function IrisModal({ aberto, aoFechar }: { aberto: boolean; aoFechar: () 
       >
         <div
           ref={painel}
-          className="iris-painel"
+          className="id-raiz iris-painel"
           role="dialog"
           aria-modal="true"
           aria-label="IRIS"
@@ -137,21 +137,21 @@ const CSS_IRIS = `
   padding: clamp(12px, 3vh, 48px);
   /* O escurecimento é o que dá autoridade: o sistema continua visível atrás, e desfocado —
      presente, porém em segundo plano. */
-  background: rgba(3, 7, 14, 0.72);
+  background: rgba(1, 8, 9, 0.72);
   backdrop-filter: blur(10px) saturate(0.9);
   -webkit-backdrop-filter: blur(10px) saturate(0.9);
   animation: iris-entra 180ms ease-out;
 }
 @keyframes iris-entra { from { opacity: 0 } to { opacity: 1 } }
 
-.iris-painel {
+.id-raiz.iris-painel {
   position: relative;
   width: min(560px, 100%); max-height: min(760px, 100%);
   overflow: auto;
   border: 1px solid ${IRIS.glassEdge};
   border-radius: 28px;
   background:
-    radial-gradient(120% 80% at 50% -10%, rgba(143,184,232,.16), transparent 60%),
+    radial-gradient(120% 80% at 50% -10%, rgba(1,125,151,.24), transparent 60%),
     linear-gradient(180deg, ${IRIS.deep}, ${IRIS.abyss});
   box-shadow: 0 0 0 1px rgba(0,0,0,.5), 0 40px 120px -30px rgba(0,0,0,.9);
   color: ${IRIS.inkLo};
@@ -200,7 +200,7 @@ const CSS_IRIS = `
   background: linear-gradient(180deg, #fff, ${IRIS.aureole});
   -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
 }
-.iris-sub { margin: 0 0 22px; font-size: 11.5px; letter-spacing: .04em; color: ${IRIS.inkGhost}; opacity: .85 }
+.iris-sub { margin: 0 0 22px; font-size: 12px; letter-spacing: .04em; color: ${IRIS.inkGhost}; opacity: .85 }
 
 .iris-campo {
   width: 100%; display: flex; align-items: center; gap: 8px;
@@ -220,23 +220,23 @@ const CSS_IRIS = `
 
 .iris-aviso {
   margin-top: 16px; padding: 12px 16px; border-radius: 14px;
-  border: 1px solid rgba(224,177,132,.28); background: rgba(224,177,132,.08);
+  border: 1px solid color-mix(in srgb, var(--id-aviso) 30%, transparent); background: color-mix(in srgb, var(--id-aviso) 8%, transparent);
   color: ${IRIS.inkLo}; font-size: 12.5px; line-height: 1.6; text-align: left;
 }
 .iris-aviso strong { color: ${IRIS.ember} }
 
 .iris-rodape {
   margin-top: 20px; display: flex; align-items: center; gap: 8px;
-  font-size: 11px; color: ${IRIS.inkGhost}; opacity: .7;
+  font-size: 12px; color: ${IRIS.inkGhost}; opacity: .7;
 }
 .iris-tecla { display: inline-flex; gap: 4px; align-items: center }
 .iris-rodape kbd {
-  font-family: ${IRIS.body}; font-size: 10px; padding: 2px 6px; border-radius: 6px;
+  font-family: ${IRIS.body}; font-size: 12px; padding: 2px 6px; border-radius: 6px;
   border: 1px solid ${IRIS.glassEdge}; background: ${IRIS.glass}; color: ${IRIS.inkLo};
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .iris-veu, .iris-painel { animation: none }
+  .iris-veu, .id-raiz.iris-painel { animation: none }
   .iris-halo { animation: none }
 }
 `;

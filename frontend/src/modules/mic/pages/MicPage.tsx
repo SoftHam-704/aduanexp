@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
-import { FotoHero } from '@/shared/components/FotoHero';
+import { Placa } from '@/shared/components/Placa';
 import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
+import '@/shared/styles/identidade.css';
 
 const G = {
-  hero: '#06243C', card: 'var(--ae-panel)', border: 'var(--ae-border)',
+  card: 'var(--ae-panel)', border: 'var(--ae-border)',
   text: 'var(--ae-text)', muted: 'var(--ae-text-subtle)', panelSolid: 'var(--ae-panel-solid, #06243c)',
   input: 'var(--ae-input-bg, rgba(2,15,28,.5))', mustard: '#FFD200', green: '#3DD797', red: '#F2606B',
   accent: 'var(--ae-accent-bright)', accentSoft: 'var(--ae-accent-soft, rgba(25,182,130,.14))', accentEdge: 'var(--ae-accent-edge, rgba(25,182,130,.32))',
@@ -208,6 +209,7 @@ export function MicPage() {
   // marcação precisa SOBREVIVER ao clique em Imprimir/Editar (senão ele perde a posição ao
   // voltar do modal). Guardado fora do DataGrid, só troca quando outra linha é clicada.
   const [selId, setSelId] = useState<string | null>(null);
+  const [placaQ, setPlacaQ] = useState(''); // consulta de MIC por placa (pedido do Amarildo, 11/12/2026)
   const [sug, setSug] = useState<any[]>([]); const [sugCarregando, setSugCarregando] = useState(true); const [sugAberto, setSugAberto] = useState(false);
   const [refs, setRefs] = useState<{ transportadoras: any[]; clientes: any[]; veiculos: any[]; motoristas: any[]; moedas: any[] }>({ transportadoras: [], clientes: [], veiculos: [], motoristas: [], moedas: [] });
 
@@ -248,8 +250,7 @@ export function MicPage() {
     const mmap: any = {}; (m.motoristas || []).forEach((mo: any) => { mmap[mo.papel] = mo; });
     setEditing({ ...m, data: m.data ? String(m.data).slice(0, 10) : '', data_retorno: m.data_retorno ? String(m.data_retorno).slice(0, 10) : '', _nfe_ids: (m.nfes || []).map((n: any) => n.nfe_saida_id), _veiculos: vmap, _motoristas: mmap });
   }
-  async function excluir(id: string, numero: string) {
-    if (!confirm(`Excluir o MIC ${numero}?`)) return;
+  async function excluir(id: string) {   // a confirmação é feita na própria linha do grid
     try { await api.delete(`/mic/${id}`); load(); } catch (e: any) { alert(e?.response?.data?.message || 'Erro'); }
   }
 
@@ -257,62 +258,82 @@ export function MicPage() {
     onClose={() => { const v = editing._voltar; setEditing(null); if (v) setSugAberto(true); }}
     onSaved={() => { const v = editing._voltar; setEditing(null); load(); if (v) setSugAberto(true); }} />;
 
+  // Placa ou campo 12 (marca e número = chassi, senão renavam) de qualquer veículo do MIC.
+  // Compara sem hífen, espaço ou caixa: "bwd-0574" acha BWD0574.
+  const soPlaca = (t: unknown) => String(t ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const alvo = soPlaca(placaQ);
+  const visiveis = alvo ? rows.filter((m) => (m.veiculos || []).some((v: any) =>
+    [v.placa, `${v.marca || ''} ${v.chassi || v.renavam || ''}`, v.chassi, v.renavam].some((t) => soPlaca(t).includes(alvo)))) : rows;
+  const totNotas = visiveis.reduce((t, m) => t + (Number(m.notas) || 0), 0);
+  const totValor = visiveis.reduce((t, m) => t + (Number(m.valor) || 0), 0);
+  const placasDe = (m: any): any[] => (m.veiculos || []).filter((v: any) => v.papel !== 'substituto');
+
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      {/* 26/11/2026 — cabeçalho no padrão RepOne v2 (foto da rotina + degradê), fixo no topo; só o grid rola. */}
-      <div style={{ background: G.hero, position: 'relative', overflow: 'hidden', flex: 'none', borderBottom: '1px solid rgba(255,255,255,.1)' }}>
-        <FotoHero img="mic.webp" />
-        <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 14, padding: '22px 28px 16px' }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontFamily: mono, fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.16em', color: 'rgba(255,255,255,.65)' }}>
-              <span aria-hidden style={{ width: 4, height: 4, borderRadius: 2, background: G.mustard }} />Exportação · Transporte
-            </div>
-            <h1 style={{ margin: '2px 0 0', fontSize: 32, fontWeight: 600, lineHeight: 1.05, letterSpacing: '-.02em', color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Manifesto Internacional de Cargas (MIC)</h1>
-            <p style={{ margin: '5px 0 0', fontSize: 13, color: 'rgba(255,255,255,.75)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Cada MIC = um caminhão · agrupa NF-es de exportação autorizadas</p>
-          </div>
-          <div style={{ display: 'flex', gap: 10, flex: 'none' }}>
-            <button onClick={() => setSugAberto(true)} title="NF-es autorizadas ainda sem MIC, já agrupadas por caminhão" style={{ ...btnPri, flex: 'none', height: 40, background: 'rgba(255,255,255,.1)', color: '#fff', border: '1px solid rgba(255,255,255,.28)' }}>
-              MICs sugeridos{sug.length ? ` (${sug.length})` : ''}
-            </button>
-            <button data-atalho="novo" onClick={novo} style={{ ...btnPri, flex: 'none', height: 40, background: G.mustard, color: '#1E2D3D', boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Novo MIC</button>
-          </div>
-        </div>
-      </div>
-      {/* 26/11/2026: largura inteira (sem teto de 1480 px), como a tela de Processos — o grid usa a área toda. */}
-      <div style={{ margin: '16px 0 0', padding: '0 28px 24px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex' }}>
-        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-          <DataGrid
-            rows={rows} loading={loading} rowKey={(m: any) => m.id} fill
-            onRowClick={(m: any) => setSelId(m.id)} selectedKey={selId}
-            emptyText="Nenhum MIC. Clique em “Novo MIC” para montar o caminhão."
-            columns={[
-              // 09/09/2026: número truncava com "..." em MICs de mais dígitos — noTruncate faz a
-              // célula nunca cortar o conteúdo, independente da largura da coluna.
-              { key: 'numero', label: 'Nº MIC', width: 140, mono: true, noTruncate: true, render: (m: any) => <span style={{ fontWeight: 700, color: G.text }}>{m.numero}</span> },
-              { key: 'data', label: 'Data', width: 110, sortValue: (m: any) => m.data_iso },
-              { key: 'cliente_nome', label: 'Cliente (importador)', render: (m: any) => m.cliente_nome || '—' },
-              { key: 'transportadora_nome', label: 'Transportadora', render: (m: any) => m.transportadora_nome || '—' },
-              { key: 'notas', label: 'Notas', width: 70, align: 'right' },
-              { key: 'valor', label: 'Valor', width: 120, align: 'right', sortValue: (m: any) => Number(m.valor), render: (m: any) => fmtBRL(m.valor) },
-              { key: 'crt_numero', label: 'CRT', width: 130, mono: true, noTruncate: true, render: (m: any) => m.crt_numero || '—' },
-            ]}
-            actionsWidth={215}
-            // 09/09/2026: clicar direto num botão de ação (sem antes clicar na linha) NÃO
-            // disparava onRowClick — stopPropagation impedia — então imprimir/editar sem marcar
-            // a linha antes deixava a lista sem nenhuma seleção visível. Cada ação agora TAMBÉM
-            // marca a própria linha como selecionada (setSelId(m.id)), então o operador sempre
-            // volta vendo destacado onde estava, tenha ele clicado na linha ou direto no ícone.
-            actions={(m: any) => (
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }} onClick={(e) => e.stopPropagation()}>
-                <button onClick={() => { setSelId(m.id); setPrintDoc({ id: m.id }); }} title="Imprimir MIC/DTA" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.accent, padding: 4 }}><Ico d={I.printer} size={15} /></button>
-                <button onClick={() => { setSelId(m.id); setPrintDoc({ id: m.id, modo: 'enlastre' }); }} title="Imprimir Enlastre — cópia da ida para a aduana paraguaia (nº PY)" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.mustard, padding: 4 }}><Ico d={I.enlastre} size={15} /></button>
-                <button onClick={() => { setSelId(m.id); setPrintDoc({ id: m.id, modo: 'enlastre-branco' }); }} title="Enlastre em branco — retorno do veículo vazio (sem nº)" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted, padding: 4 }}><Ico d={I.doc} size={15} /></button>
-                <button onClick={() => { setSelId(m.id); setNoPortal({ id: m.id, numero: m.numero }); }} title="Situação no Portal Único (consulta o CCT da Receita)" aria-label="Situação no Portal Único" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.green, padding: 4 }}><Ico d={I.portal} size={15} /></button>
-                <button onClick={() => { setSelId(m.id); editar(m.id); }} title="Editar" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted, padding: 4 }}><Ico d={I.edit} size={15} /></button>
-                <button onClick={() => excluir(m.id, m.numero)} title="Excluir" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.red, padding: 4 }}><Ico d={I.trash} size={14} /></button>
+      {/* 11/12/2026 — lista na identidade nova (amostra aprovada docs/amostras/mic-amostra.html). As janelas ficam
+          FORA do `.id-raiz`: a pré-visualização e a folha impressa não herdam nada daqui. */}
+      <div className="id-raiz idc-raiz" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        <div className="idm-pg">
+          <header className="idm-hero">
+            <img src="/cadastros-hero/mic.webp" alt="" aria-hidden />
+            <div className="idm-veu" aria-hidden />
+            <div className="idm-hero__lin">
+              <div style={{ minWidth: 0 }}>
+                <div className="id-sobretitulo">Exportação · Transporte</div>
+                <h1>Manifesto Internacional de Cargas (MIC)</h1>
+                <p>Cada MIC = um caminhão · agrupa NF-es de exportação autorizadas</p>
               </div>
-            )}
-          />
+              <div className="idm-hero__botoes">
+                <button className="id-btn id-btn--sec" onClick={() => setSugAberto(true)} title="NF-es autorizadas ainda sem MIC, já agrupadas por caminhão">
+                  MICs sugeridos{sug.length ? ` (${sug.length})` : ''}
+                </button>
+                <button className="id-btn id-btn--acao" data-atalho="novo" onClick={novo}><Ico d={I.plus} size={15} /> Novo MIC</button>
+              </div>
+            </div>
+          </header>
+          <div className="idc-barra">
+            <input className="idl-campo" data-atalho="busca" value={placaQ} onChange={(e) => setPlacaQ(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Escape' && placaQ) { e.stopPropagation(); setPlacaQ(''); } }}
+              placeholder="Placa, marca ou nº do chassi…" aria-label="Buscar MIC por placa, marca ou chassi" style={{ width: 320, maxWidth: '100%' }} />
+            {alvo && <button type="button" className="id-btn id-btn--sec id-btn--compacto" onClick={() => setPlacaQ('')}>Limpar</button>}
+          </div>
+          <div className="idm-corpo">
+            <div className="id-cartao idm-quadro">
+              <DataGrid
+                rows={visiveis} loading={loading} rowKey={(m: any) => m.id} fill
+                onRowClick={(m: any) => setSelId(m.id)} selectedKey={selId}
+                emptyText={alvo ? `Nenhum MIC com “${placaQ.trim()}” na placa, marca ou chassi.` : 'Nenhum MIC. Clique em “Novo MIC” para montar o caminhão.'}
+                columns={[
+                  // 09/09/2026: número truncava com "..." em MICs de mais dígitos — noTruncate faz a
+                  // célula nunca cortar o conteúdo, independente da largura da coluna.
+                  { key: 'numero', label: 'Nº MIC', width: 130, mono: true, noTruncate: true, render: (m: any) => <span style={{ fontWeight: 700, color: 'var(--id-forte)' }}>{m.numero}</span> },
+                  { key: 'data', label: 'Data', width: 112, sortValue: (m: any) => m.data_iso },
+                  { key: 'veiculo', label: 'Veículo', width: 128, sortValue: (m: any) => placasDe(m)[0]?.placa || '',
+                    render: (m: any) => placasDe(m).length ? <div className="idm-conj">{placasDe(m).map((v, i) => <Placa key={i} placa={v.placa} uf={v.uf} tamanho="p" />)}</div> : '—' },
+                  { key: 'cliente_nome', label: 'Cliente (importador)', render: (m: any) => m.cliente_nome || '—' },
+                  { key: 'transportadora_nome', label: 'Transportadora', render: (m: any) => m.transportadora_nome || '—' },
+                  { key: 'notas', label: 'Notas', width: 84, align: 'right', mono: true },
+                  { key: 'valor', label: 'Valor', width: 140, align: 'right', mono: true, sortValue: (m: any) => Number(m.valor), render: (m: any) => fmtBRL(m.valor) },
+                  { key: 'crt_numero', label: 'CRT', width: 118, mono: true, noTruncate: true, render: (m: any) => m.crt_numero || '—' },
+                ]}
+                actionsWidth={250}
+                // 09/09/2026: o clique em ação não chega à linha, então cada ação TAMBÉM marca a própria linha
+                // (setSelId) e o operador volta vendo destacado onde estava.
+                acoes={(m: any) => [
+                  { titulo: 'Imprimir MIC/DTA', icone: <Ico d={I.printer} size={15} />, onClick: () => { setSelId(m.id); setPrintDoc({ id: m.id }); } },
+                  { titulo: 'Imprimir Enlastre — cópia da ida para a aduana paraguaia (nº PY)', tom: 'aviso', icone: <Ico d={I.enlastre} size={15} />, onClick: () => { setSelId(m.id); setPrintDoc({ id: m.id, modo: 'enlastre' }); } },
+                  { titulo: 'Enlastre em branco — retorno do veículo vazio (sem nº)', icone: <Ico d={I.doc} size={15} />, onClick: () => { setSelId(m.id); setPrintDoc({ id: m.id, modo: 'enlastre-branco' }); } },
+                  { titulo: 'Situação no Portal Único (consulta o CCT da Receita)', tom: 'ok', icone: <Ico d={I.portal} size={15} />, onClick: () => { setSelId(m.id); setNoPortal({ id: m.id, numero: m.numero }); } },
+                  { titulo: 'Editar', icone: <Ico d={I.edit} size={15} />, onClick: () => { setSelId(m.id); editar(m.id); } },
+                  { titulo: 'Excluir', tom: 'risco', icone: <Ico d={I.trash} size={15} />, confirmar: 'Excluir este MIC?', onClick: () => excluir(m.id) },
+                ]}
+              />
+              <div className="idm-rodape">
+                <span><b>{visiveis.length}</b>{alvo ? ` de ${rows.length}` : ''} {visiveis.length === 1 ? 'MIC' : 'MICs'} · <b>{totNotas}</b> {totNotas === 1 ? 'nota' : 'notas'} · <b>{fmtBRL(totValor)}</b></span>
+                <span>Clique no título para ordenar · arraste a borda para ajustar a largura</span>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
       {printDoc && <MicPrintModal doc={printDoc} onClose={() => setPrintDoc(null)} />}

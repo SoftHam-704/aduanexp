@@ -124,7 +124,7 @@ function Numeros({ rows, crtsSemDue }: { rows: any[]; crtsSemDue: number | null 
     { r: 'CRTs sem DU-E', sup: '', v: crtsSemDue == null ? '—' : String(crtsSemDue), a: 'com NF-e dos últimos 30 dias' },
   ];
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 10, flex: 'none' }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10, flex: 'none' }}>
       {kpis.map((k, i) => (
         <div key={k.r} className={`id-cartao id-kpi id-sobe ${k.sup}`} style={{ animationDelay: `${i * 40}ms` }}>
           <div className="id-kpi__r">{k.cor && <span className="id-ponto" style={{ color: k.cor, width: 8, height: 8 }} />}{k.r}</div>
@@ -192,9 +192,9 @@ export function DuePage() {
 
   return (
     <div className="id-raiz" style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      <div className="id-hero" style={{ padding: '22px 32px 16px' }}>
+      <div className="id-hero idh-topo" style={{ padding: '22px 32px 16px' }}>
         <FotoHero img="due.webp" tom="abismo" />
-        <div style={{ margin: '0 0', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 20 }}>
+        <div className="idh-linha" style={{ margin: '0 0', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 20 }}>
           <div style={{ minWidth: 0 }}>
             <div className="id-sobretitulo">Exportação · Portal Único Siscomex</div>
             <h1 className="id-titulo-hero">DU-E <span>Declaração Única de Exportação</span></h1>

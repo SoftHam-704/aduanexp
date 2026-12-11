@@ -66,7 +66,7 @@ function Donut({ name, value, pct, color }: { name: string; value: number; pct: 
         </svg>
         <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
           <span className="id-titulo" style={{ fontSize: 20, fontWeight: 700, color: G.text, lineHeight: 1 }}>{Math.round(frac * 100)}%</span>
-          <span style={{ fontSize: 9.5, color: G.muted, textTransform: 'uppercase', letterSpacing: '.06em', marginTop: 3 }}>do período</span>
+          <span style={{ fontSize: 12, color: G.muted, textTransform: 'uppercase', marginTop: 3 }}>do período</span>
         </div>
       </div>
       <div style={{ textAlign: 'center', maxWidth: 158 }}>
@@ -119,9 +119,9 @@ export function FinanceiroHubPage() {
 
   return (
     <div className="id-raiz" style={{ minHeight: '100%' }}>
-      <div className="id-hero" style={{ padding: '22px 32px 16px' }}>
+      <div className="id-hero idh-topo" style={{ padding: '22px 32px 16px' }}>
         <FotoHero img="financeiro.webp" tom="abismo" />
-        <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 20 }}>
+        <div className="idh-linha" style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 20 }}>
           <div style={{ minWidth: 0 }}>
             <div className="id-sobretitulo">Financeiro · Painel</div>
             <h1 className="id-titulo-hero">Financeiro <span>Central do módulo</span></h1>
@@ -151,7 +151,7 @@ export function FinanceiroHubPage() {
             "A Receber" e "Inadimplência" saíram do painel (fluxo ainda não existe, eram
             zero estrutural) e "Saldo Previsto" saiu por ser a dívida com sinal trocado.
             O eixo aqui é: DEVO às indústrias × está PARADO × já SAIU. */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 10 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
           <KpiCard ordem={0} sup="id-sup-papel" label="Vencido a pagar" value={fmtBRL(vencido)}
             sub={vencido > 0 ? 'Precisa de providência hoje' : 'Nada vencido'}
             cor={vencido > 0 ? 'var(--id-risco)' : 'var(--id-ok)'} to="/financeiro/contas-pagar" />

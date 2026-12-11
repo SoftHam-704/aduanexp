@@ -75,7 +75,7 @@ function CentroModal({ initial, onClose, onSaved }: { initial: Partial<Centro> |
         <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
           {error && <div style={{ background: tintaDe(G.red, 14), color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13 }}>{error}</div>}
           <label style={lbl}>Código
-            <input value={form.codigo} onChange={(e) => set('codigo', e.target.value)} style={{ ...inputStyle, fontFamily: "'IBM Plex Mono',monospace", textTransform: 'uppercase' }} placeholder="ex.: OPERA" maxLength={20} />
+            <input value={form.codigo} onChange={(e) => set('codigo', e.target.value)} style={{ ...inputStyle, fontFamily: 'var(--id-f-tecnica)', textTransform: 'uppercase' }} placeholder="ex.: OPERA" maxLength={20} />
           </label>
           <label style={lbl}>Descrição *
             <input value={form.descricao} onChange={(e) => set('descricao', e.target.value)} style={inputStyle} placeholder="ex.: ÓPERA" maxLength={100} required />
@@ -112,11 +112,11 @@ export function CentroCustoPage() {
   useEffect(() => { load(); }, []);
   useRecarregarAoVoltar(() => load(true));
 
+  // A pergunta aparece na própria linha do grid; com o centro em uso, o aviso inteiro vai junto.
+  const avisoInativar = (c: Centro) => c.em_uso > 0
+    ? `"${c.descricao}" está em ${c.em_uso} conta(s) a pagar. Inativar não apaga esses lançamentos — o centro só deixa de aparecer para novos. Continuar?`
+    : `Inativar "${c.descricao}"?`;
   async function inativar(c: Centro) {
-    const aviso = c.em_uso > 0
-      ? `"${c.descricao}" está em ${c.em_uso} conta(s) a pagar. Inativar não apaga esses lançamentos — o centro só deixa de aparecer para novos. Continuar?`
-      : `Inativar "${c.descricao}"?`;
-    if (!confirm(aviso)) return;
     try { await api.delete(`/financeiro/centro-custo/${c.id}`); load(); }
     catch (e: any) { alert(e?.response?.data?.message || 'Erro ao inativar.'); }
   }
@@ -153,9 +153,9 @@ export function CentroCustoPage() {
             style={{ ...inputStyle, marginTop: 0 }} />
         </div>
 
-        <div className="id-cartao" style={{ overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        <div className="id-cartao idf-pergunta" style={{ overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <DataGrid
-            rows={filtrados} loading={loading} rowKey={(c: any) => c.id} fill actionsWidth={96}
+            rows={filtrados} loading={loading} rowKey={(c: any) => c.id} fill actionsWidth={220}
             emptyText="Nenhum centro de custo. Clique em “Novo Centro” para começar."
             columns={[
               { key: 'codigo', label: 'Código', width: 140, mono: true, render: (c: any) => c.codigo || '—' },
@@ -163,14 +163,12 @@ export function CentroCustoPage() {
               { key: 'em_uso', label: 'Contas', width: 100, align: 'right', sortValue: (c: any) => c.em_uso, render: (c: any) => c.em_uso > 0 ? <span style={{ color: G.text }}>{c.em_uso}</span> : <span style={{ color: G.muted }}>—</span> },
               { key: 'ativo', label: 'Status', width: 110, sortValue: (c: any) => (c.ativo ? 1 : 0), render: (c: any) => <span className={`id-situ ${c.ativo ? 'id-situ--ok' : 'id-situ--neutra'}`}>{c.ativo ? 'Ativo' : 'Inativo'}</span> },
             ]}
-            actions={(c: any) => (
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                <button onClick={() => setModal({ open: true, item: c })} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted, padding: 4 }} title="Editar"><Ico d={I.pencil} size={14} /></button>
-                {c.ativo
-                  ? <button onClick={() => inativar(c)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.red, padding: 4 }} title="Inativar"><Ico d={I.trash} size={14} /></button>
-                  : <button onClick={() => reativar(c)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.green, padding: 4 }} title="Reativar"><Ico d={I.volta} size={14} /></button>}
-              </div>
-            )}
+            acoes={(c: any) => [
+              { titulo: 'Editar', icone: <Ico d={I.pencil} size={15} />, onClick: () => setModal({ open: true, item: c }) },
+              c.ativo
+                ? { titulo: 'Inativar', tom: 'risco' as const, icone: <Ico d={I.trash} size={15} />, confirmar: avisoInativar(c), onClick: () => inativar(c) }
+                : { titulo: 'Reativar', tom: 'ok' as const, icone: <Ico d={I.volta} size={15} />, onClick: () => reativar(c) },
+            ]}
           />
         </div>
       </div>
@@ -183,7 +181,7 @@ export function CentroCustoPage() {
             <div style={{ padding: '18px 22px', borderBottom: `1px solid ${G.border}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <span style={{ width: 38, height: 38, borderRadius: 11, background: G.navy, display: 'grid', placeItems: 'center' }}><Ico d={I.help} size={19} color="#fff" /></span>
-                <div><h2 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: G.text }}>Centro de Custo × Plano de Contas</h2><p style={{ margin: 0, fontSize: 11, color: G.muted }}>Guia rápido</p></div>
+                <div><h2 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: G.text }}>Centro de Custo × Plano de Contas</h2><p style={{ margin: 0, fontSize: 12, color: G.muted }}>Guia rápido</p></div>
               </div>
               <button data-atalho="fechar" onClick={() => setAjuda(false)} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: G.muted, padding: 4 }}><Ico d={I.x} size={18} /></button>
             </div>

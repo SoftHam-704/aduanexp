@@ -65,9 +65,11 @@ function ModulePlaceholder() {
   const { group, item } = useParams();
   const titulo = [group, item].filter(Boolean).map(cap).join(' · ');
   return (
-    <section style={{ maxWidth: 1480, margin: '0 auto', padding: '24px 22px', color: 'var(--ae-text-muted)' }}>
-      <div style={{ fontSize: 18, fontWeight: 600, color: 'var(--ae-text)' }}>{titulo}</div>
-      <div style={{ marginTop: 6 }}>Módulo em construção.</div>
+    <section className="id-raiz" style={{ height: '100%', overflow: 'auto', padding: '24px 22px' }}>
+      <div className="id-cartao" style={{ maxWidth: 1480, margin: '0 auto', padding: '20px 22px' }}>
+        <div className="id-titulo" style={{ fontSize: 22, fontWeight: 700, color: '#fff' }}>{titulo}</div>
+        <div style={{ marginTop: 6, color: 'var(--id-texto-2)' }}>Módulo em construção.</div>
+      </div>
     </section>
   );
 }

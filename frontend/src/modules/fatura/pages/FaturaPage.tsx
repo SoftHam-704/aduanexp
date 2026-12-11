@@ -1,12 +1,11 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
-import { FotoHero } from '@/shared/components/FotoHero';
 import { exportarPdf } from '@/shared/lib/dom-pdf';
 import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 const G = {
-  hero: '#06243C', card: 'var(--ae-panel)', border: 'var(--ae-border)',
+  card: 'var(--ae-panel)', border: 'var(--ae-border)',
   text: 'var(--ae-text)', muted: 'var(--ae-text-subtle)', panelSolid: 'var(--ae-panel-solid, #06243c)',
   input: 'var(--ae-input-bg, rgba(2,15,28,.5))', mustard: '#FFD200', green: '#3DD797', red: '#F2606B',
   accent: 'var(--ae-accent-bright)', accentSoft: 'var(--ae-accent-soft, rgba(25,182,130,.14))', accentEdge: 'var(--ae-accent-edge, rgba(25,182,130,.32))',
@@ -36,11 +35,11 @@ const I = {
   globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
 };
 const fmtBRL = (v: any) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
-const lbl: React.CSSProperties = { fontSize: 10, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.06em', color: G.muted, display: 'block', marginBottom: 4 };
-const inp: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '8px 10px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 12.5, background: G.input, color: G.text, outline: 'none' };
+const lbl: React.CSSProperties = { fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.04em', color: 'var(--id-texto-3)', display: 'block', marginBottom: 5 };
 const btnPri: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, padding: '9px 16px', border: 'none', borderRadius: 8, fontSize: 13, fontWeight: 700, color: '#04231b', background: G.green, cursor: 'pointer' };
 const btnSec: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, padding: '9px 14px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 12.5, color: G.text, cursor: 'pointer', background: 'transparent' };
-const Sec = ({ t }: { t: string }) => <div style={{ gridColumn: '1/-1', fontSize: 10.5, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.08em', color: G.accent, borderBottom: `1px solid ${G.border}`, paddingBottom: 5, marginTop: 6 }}>{t}</div>;
+const tec = 'var(--id-f-tecnica)';   // letra técnica da TELA; `mono` continua só na folha impressa
+const Sec = ({ t }: { t: string }) => <div style={{ gridColumn: '1/-1', fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.08em', color: 'var(--id-texto-2)', borderBottom: '1px solid var(--id-borda)', paddingBottom: 5, marginTop: 6 }}>{t}</div>;
 // Nome do arquivo que chega ao despachante e à aduana paraguaia. O número da fatura é "NN/AAAA"
 // e a barra não pode ir para nome de arquivo — vira hífen. Sem espaço nem acento: o arquivo vai
 // por e-mail e às vezes é copiado em pen drive para o guichê.
@@ -49,7 +48,7 @@ const nomePdf = (prefixo: string, numero: any) =>
 
 function NumMask({ value, onChange, dec = 2 }: { value: any; onChange: (n: number | '') => void; dec?: number }) {
   const fmt = (n: any) => (n == null || n === '' ? '' : Number(n).toLocaleString('pt-BR', { minimumFractionDigits: dec, maximumFractionDigits: dec }));
-  return <input value={fmt(value)} inputMode="numeric" onChange={(e) => { const dg = e.target.value.replace(/\D/g, ''); onChange(dg === '' ? '' : Number(dg) / Math.pow(10, dec)); }} style={{ ...inp, fontFamily: mono, textAlign: 'right' }} />;
+  return <input value={fmt(value)} inputMode="numeric" onChange={(e) => { const dg = e.target.value.replace(/\D/g, ''); onChange(dg === '' ? '' : Number(dg) / Math.pow(10, dec)); }} className="idl-campo" style={{ fontFamily: tec, textAlign: 'right' }} />;
 }
 
 export function FaturaPage() {
@@ -74,8 +73,7 @@ export function FaturaPage() {
     if (!fa) return;
     setEditing({ ...fa, data: fa.data ? String(fa.data).slice(0, 10) : '', _proc_ids: (fa.processos || []).map((p: any) => p.id) });
   }
-  async function excluir(id: string, numero: string) {
-    if (!confirm(`Excluir a fatura ${numero}? Os processos serão liberados.`)) return;
+  async function excluir(id: string) {   // a confirmação é feita na própria linha do grid
     try { await api.delete(`/faturas/${id}`); load(); } catch (e: any) { alert(e?.response?.data?.message || 'Erro'); }
   }
 
@@ -83,44 +81,47 @@ export function FaturaPage() {
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      {/* 26/11/2026 — cabeçalho no padrão RepOne v2 (foto da rotina + degradê), fixo no topo; só o grid rola. */}
-      <div style={{ background: G.hero, position: 'relative', overflow: 'hidden', flex: 'none', borderBottom: '1px solid rgba(255,255,255,.1)' }}>
-        <FotoHero img="fatura.webp" />
-        <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 14, padding: '22px 28px 16px' }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontFamily: mono, fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.16em', color: 'rgba(255,255,255,.65)' }}>
-              <span aria-hidden style={{ width: 4, height: 4, borderRadius: 2, background: G.mustard }} />Exportação · Comercial
-            </div>
-            <h1 style={{ margin: '2px 0 0', fontSize: 32, fontWeight: 600, lineHeight: 1.05, letterSpacing: '-.02em', color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Faturas Agregadas</h1>
-            <p style={{ margin: '5px 0 0', fontSize: 13, color: 'rgba(255,255,255,.75)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Fatura comercial consolidando vários processos</p>
-          </div>
-          <button data-atalho="novo" onClick={novo} style={{ ...btnPri, flex: 'none', height: 40, background: G.mustard, color: '#1E2D3D', boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Nova Fatura</button>
-        </div>
-      </div>
-      <div style={{ margin: '16px 0 0', padding: '0 28px 24px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex' }}>
-        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-          <DataGrid
-            rows={rows} loading={loading} rowKey={(f: any) => f.id} fill
-            emptyText="Nenhuma fatura. Clique em “Nova Fatura” para agregar processos."
-            columns={[
-              { key: 'numero', label: 'Fatura', width: 110, mono: true, render: (f: any) => <span style={{ fontWeight: 700, color: G.text }}>{f.numero}</span> },
-              { key: 'data', label: 'Data', width: 110, sortValue: (f: any) => f.data_iso },
-              { key: 'destinatario_nome', label: 'Destinatário', render: (f: any) => f.destinatario_nome || '—' },
-              { key: 'processos', label: 'Proc.', width: 70, align: 'right' },
-              { key: 'peso_bruto', label: 'Peso bruto', width: 130, align: 'right', sortValue: (f: any) => Number(f.peso_bruto), render: (f: any) => Number(f.peso_bruto || 0).toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 }) },
-              { key: 'valor_total', label: 'Valor', width: 130, align: 'right', sortValue: (f: any) => Number(f.valor_total), render: (f: any) => fmtBRL(f.valor_total) },
-            ]}
-            actionsWidth={185}
-            actions={(f: any) => (
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                <button onClick={() => setPrintId(f.id)} title="Imprimir Fatura Comercial" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.accent, padding: 4 }}><Ico d={I.printer} size={15} /></button>
-                <button onClick={() => setPackList({ id: f.id, idioma: 'pt' })} title="Imprimir Pack List" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.green, padding: 4 }}><Ico d={I.list} size={15} /></button>
-                <button onClick={() => setPackList({ id: f.id, idioma: 'en' })} title="Imprimir Remision (remito PY)" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.mustard, padding: 4 }}><Ico d={I.globe} size={15} /></button>
-                <button onClick={() => editar(f.id)} title="Editar" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted, padding: 4 }}><Ico d={I.edit} size={15} /></button>
-                <button onClick={() => excluir(f.id, f.numero)} title="Excluir" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.red, padding: 4 }}><Ico d={I.trash} size={14} /></button>
+      {/* 11/12/2026 — tela na identidade. As janelas de impressão ficam FORA do `.id-raiz`: as folhas não herdam nada daqui. */}
+      <div className="id-raiz idc-raiz ide-raiz" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        <div className="idm-pg">
+          <header className="idm-hero">
+            <img src="/cadastros-hero/fatura.webp" alt="" aria-hidden />
+            <div className="idm-veu" aria-hidden />
+            <div className="idm-hero__lin">
+              <div style={{ minWidth: 0 }}>
+                <div className="id-sobretitulo">Exportação · Comercial</div>
+                <h1>Faturas Agregadas</h1>
+                <p>Fatura comercial consolidando vários processos</p>
               </div>
-            )}
-          />
+              <div className="idm-hero__botoes">
+                <button className="id-btn id-btn--acao" data-atalho="novo" onClick={novo}><Ico d={I.plus} size={15} /> Nova Fatura</button>
+              </div>
+            </div>
+          </header>
+          <div className="idm-corpo">
+            <div className="id-cartao idm-quadro idf-pergunta">
+              <DataGrid
+                rows={rows} loading={loading} rowKey={(f: any) => f.id} fill
+                emptyText="Nenhuma fatura. Clique em “Nova Fatura” para agregar processos."
+                columns={[
+                  { key: 'numero', label: 'Fatura', width: 120, mono: true, noTruncate: true, render: (f: any) => <span style={{ fontWeight: 700, color: 'var(--id-forte)' }}>{f.numero}</span> },
+                  { key: 'data', label: 'Data', width: 112, mono: true, noTruncate: true, sortValue: (f: any) => f.data_iso },
+                  { key: 'destinatario_nome', label: 'Destinatário', render: (f: any) => f.destinatario_nome || '—' },
+                  { key: 'processos', label: 'Proc.', width: 80, align: 'right', mono: true, noTruncate: true },
+                  { key: 'peso_bruto', label: 'Peso bruto', width: 160, align: 'right', mono: true, noTruncate: true, sortValue: (f: any) => Number(f.peso_bruto), render: (f: any) => Number(f.peso_bruto || 0).toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 }) },
+                  { key: 'valor_total', label: 'Valor', width: 160, align: 'right', mono: true, noTruncate: true, sortValue: (f: any) => Number(f.valor_total), render: (f: any) => fmtBRL(f.valor_total) },
+                ]}
+                actionsWidth={230}
+                acoes={(f: any) => [
+                  { titulo: 'Imprimir Fatura Comercial', icone: <Ico d={I.printer} size={15} />, onClick: () => setPrintId(f.id) },
+                  { titulo: 'Imprimir Pack List', tom: 'ok', icone: <Ico d={I.list} size={15} />, onClick: () => setPackList({ id: f.id, idioma: 'pt' }) },
+                  { titulo: 'Imprimir Remision (remito PY)', tom: 'aviso', icone: <Ico d={I.globe} size={15} />, onClick: () => setPackList({ id: f.id, idioma: 'en' }) },
+                  { titulo: 'Editar', icone: <Ico d={I.edit} size={15} />, onClick: () => editar(f.id) },
+                  { titulo: 'Excluir', tom: 'risco', icone: <Ico d={I.trash} size={15} />, confirmar: 'Excluir? Os processos serão liberados.', onClick: () => excluir(f.id) },
+                ]}
+              />
+            </div>
+          </div>
         </div>
       </div>
       {printId && <FaturaPrintModal id={printId} onClose={() => setPrintId(null)} />}
@@ -397,54 +398,57 @@ function FaturaForm({ editing, clientes, onClose, onSaved }: { editing: any; cli
   }
 
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      <div style={{ background: G.hero, padding: '18px 32px', flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Ico d={I.doc} size={20} color={G.mustard} />
-          <h1 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: '#fff' }}>{isNew ? 'Nova Fatura' : `Fatura ${f.numero}`} <span style={{ fontSize: 12, color: 'rgba(255,255,255,.5)', fontWeight: 400 }}>· {sel.size} processo(s) · {fmtBRL(totalSel)}</span></h1>
+    <div className="id-raiz idc-raiz ide-raiz" style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+     <div className="idm-pg ide-rolavel">
+      <div className="id-hero" style={{ padding: '16px 28px', flex: 'none', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 14 }}>
+        <div style={{ minWidth: 0 }}>
+          <div className="id-sobretitulo" style={{ letterSpacing: '.16em' }}>Fatura Agregada</div>
+          <h1 style={{ margin: '2px 0 0', font: '700 24px var(--id-f-titulo)', color: '#fff', letterSpacing: '-.01em' }}>{isNew ? 'Nova Fatura' : `Fatura ${f.numero}`}</h1>
         </div>
-        <div style={{ display: 'flex', gap: 10 }}>
-          <button data-atalho="fechar" onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.25)' }}>Cancelar</button>
-          <button data-atalho="salvar" onClick={salvar} disabled={saving} style={{ ...btnPri, background: G.mustard, color: '#1E2D3D', opacity: saving ? .6 : 1 }}>{saving ? 'Salvando…' : 'Salvar Fatura'}</button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          <span className="id-situ id-situ--neutra">{sel.size} processo(s)</span>
+          <span className="id-situ id-situ--neutra" style={{ fontFamily: tec }}>{fmtBRL(totalSel)}</span>
+          <button data-atalho="fechar" onClick={onClose} className="id-btn id-btn--sec">Cancelar</button>
+          <button data-atalho="salvar" onClick={salvar} disabled={saving} className="id-btn id-btn--acao">{saving ? 'Salvando…' : 'Salvar Fatura'}</button>
         </div>
       </div>
-      {err && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '8px 32px', fontSize: 13, flex: 'none' }}>⚠ {err}</div>}
+      {err && <div role="alert" style={{ background: 'color-mix(in srgb, var(--id-risco) 14%, transparent)', color: 'var(--id-risco)', padding: '9px 28px', fontSize: 13.5, flex: 'none' }}>⚠ {err}</div>}
 
-      <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
-        <div style={{ flex: 1, minWidth: 0, overflowY: 'auto', padding: '18px 24px' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, maxWidth: 860 }}>
+      <div className="ide-lado">
+        <div className="ide-principal" style={{ overflowY: 'auto', padding: '18px 24px' }}>
+          <div className="idf-g4" style={{ display: 'grid', gap: 12, maxWidth: 860 }}>
             <Sec t="Identificação" />
-            <div><span style={lbl}>Número</span><input value={f.numero ?? ''} onChange={(e) => set('numero', e.target.value)} style={{ ...inp, fontFamily: mono }} placeholder="NN/AAAA" /></div>
-            <div><span style={lbl}>Data</span><input type="date" value={f.data ?? ''} onChange={(e) => set('data', e.target.value)} style={inp} /></div>
-            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Destinatário (importador)</span><select value={f.destinatario_id ?? ''} onChange={(e) => set('destinatario_id', e.target.value || null)} style={inp}><option value="">—</option>{clientes.map((c: any) => <option key={c.id} value={c.id}>{c.razao_social || c.nome}</option>)}</select></div>
+            <div><span style={lbl}>Número</span><input value={f.numero ?? ''} onChange={(e) => set('numero', e.target.value)} className="idl-campo" style={{ fontFamily: tec }} placeholder="NN/AAAA" /></div>
+            <div><span style={lbl}>Data</span><input type="date" value={f.data ?? ''} onChange={(e) => set('data', e.target.value)} className="idl-campo" /></div>
+            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Destinatário (importador)</span><select value={f.destinatario_id ?? ''} onChange={(e) => set('destinatario_id', e.target.value || null)} className="idl-campo"><option value="">—</option>{clientes.map((c: any) => <option key={c.id} value={c.id}>{c.razao_social || c.nome}</option>)}</select></div>
 
             <Sec t="Consolidação (Processar)" />
-            <div><span style={lbl}>Volumes total</span><input type="number" value={f.volumes_total ?? ''} onChange={(e) => set('volumes_total', e.target.value)} style={{ ...inp, fontFamily: mono }} /></div>
+            <div><span style={lbl}>Volumes total</span><input type="number" value={f.volumes_total ?? ''} onChange={(e) => set('volumes_total', e.target.value)} className="idl-campo" style={{ fontFamily: tec }} /></div>
             <div><span style={lbl}>Quantidade total</span><NumMask value={f.quantidade_total} dec={3} onChange={(v) => set('quantidade_total', v)} /></div>
             <div><span style={lbl}>Peso bruto (Kg)</span><NumMask value={f.peso_bruto} dec={4} onChange={(v) => set('peso_bruto', v)} /></div>
             <div><span style={lbl}>Peso líquido (Kg)</span><NumMask value={f.peso_liquido} dec={4} onChange={(v) => set('peso_liquido', v)} /></div>
             <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Valor total</span><NumMask value={f.valor_total} dec={2} onChange={(v) => set('valor_total', v)} /></div>
-            <div style={{ gridColumn: '1/-1' }}><span style={lbl}>Marcas</span><input value={f.marcas ?? ''} onChange={(e) => set('marcas', e.target.value)} style={inp} /></div>
-            <div style={{ gridColumn: '1/-1' }}><span style={lbl}>Espécies</span><input value={f.especies ?? ''} onChange={(e) => set('especies', e.target.value)} style={inp} /></div>
+            <div style={{ gridColumn: '1/-1' }}><span style={lbl}>Marcas</span><input value={f.marcas ?? ''} onChange={(e) => set('marcas', e.target.value)} className="idl-campo" /></div>
+            <div style={{ gridColumn: '1/-1' }}><span style={lbl}>Espécies</span><input value={f.especies ?? ''} onChange={(e) => set('especies', e.target.value)} className="idl-campo" /></div>
             <div style={{ gridColumn: '1/-1' }}><span style={lbl}>Prazo de pagamento (sai no fim da fatura)</span>
-              <input list="cond-pgto" value={f.condicao_pagamento ?? ''} onChange={(e) => set('condicao_pagamento', e.target.value)} maxLength={60} placeholder="AL CONTADO  ou  30 DÍAS  ou  30/60/90 DÍAS" style={inp} />
+              <input list="cond-pgto" value={f.condicao_pagamento ?? ''} onChange={(e) => set('condicao_pagamento', e.target.value)} maxLength={60} placeholder="AL CONTADO  ou  30 DÍAS  ou  30/60/90 DÍAS" className="idl-campo" />
               <datalist id="cond-pgto"><option value="AL CONTADO" /><option value="30 DÍAS" /><option value="60 DÍAS" /><option value="90 DÍAS" /></datalist></div>
-            <div style={{ gridColumn: '1/-1' }}><span style={lbl}>Observações</span><textarea value={f.observacoes ?? ''} onChange={(e) => set('observacoes', e.target.value)} rows={2} style={{ ...inp, resize: 'vertical' }} /></div>
+            <div style={{ gridColumn: '1/-1' }}><span style={lbl}>Observações</span><textarea value={f.observacoes ?? ''} onChange={(e) => set('observacoes', e.target.value)} rows={2} className="idl-campo" style={{ resize: 'vertical' }} /></div>
           </div>
         </div>
 
         {/* Relação de notas (processos sem fatura) */}
-        <div style={{ width: 440, flex: 'none', borderLeft: `1px solid ${G.border}`, display: 'flex', flexDirection: 'column', minHeight: 0, background: 'rgba(0,0,0,.12)' }}>
-          <div style={{ padding: '12px 16px', borderBottom: `1px solid ${G.border}` }}>
-            <div style={{ fontSize: 12.5, fontWeight: 700, color: G.text }}>Relação de notas · selecione os processos</div>
-            <div style={{ fontSize: 11, color: G.muted }}>Processos ainda sem fatura gerada. Quem já tem nº anotado aparece marcado.</div>
+        <div className="ide-lateral">
+          <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--id-borda)' }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>Relação de notas · selecione os processos</div>
+            <div style={{ fontSize: 12, color: 'var(--id-texto-3)' }}>Processos ainda sem fatura gerada. Quem já tem nº anotado aparece marcado.</div>
           </div>
           <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-            {procs.length === 0 && <div style={{ padding: 24, textAlign: 'center', color: G.muted, fontSize: 12.5 }}>Nenhum processo disponível.</div>}
+            {procs.length === 0 && <div style={{ padding: 24, textAlign: 'center', color: 'var(--id-texto-3)', fontSize: 13 }}>Nenhum processo disponível.</div>}
             {procs.map((p) => {
               const ok = podeSel(p); const checked = sel.has(p.id);
               return (
-                <label key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 16px', borderBottom: `1px solid var(--ae-hairline, rgba(174,191,206,.08))`, cursor: ok ? 'pointer' : 'not-allowed', opacity: ok ? 1 : .45, background: checked ? G.accentSoft : 'transparent' }}>
+                <label key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 16px', borderBottom: '1px solid var(--id-borda)', cursor: ok ? 'pointer' : 'not-allowed', opacity: ok ? 1 : .45, background: checked ? 'color-mix(in srgb, var(--id-teal-vivo) 12%, transparent)' : 'transparent' }}>
                   <input type="checkbox" disabled={!ok} checked={checked} onChange={() => toggle(p.id)} />
                   <div style={{ flex: 1, minWidth: 0, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                     <div style={{ minWidth: 0 }}>
@@ -452,39 +456,40 @@ function FaturaForm({ editing, clientes, onClose, onSaved }: { editing: any; cli
                           da reemissão os dois divergem e o operador não achava a NF-e autorizada
                           na lista. Quando divergem, o nº do processo aparece ao lado, discreto —
                           esconder um dos dois é o que gerou a confusão da primeira vez. */}
-                      <div style={{ fontSize: 12, fontWeight: 600, color: G.text, fontFamily: mono }}>
+                      <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--id-forte)', fontFamily: tec }}>
                         {p.nfe_numero || p.numero}
                         {p.nfe_numero && Number(p.nfe_numero) !== Number(p.numero) && (
-                          <span style={{ color: G.muted, fontWeight: 400, fontSize: 10.5 }}> (proc. {p.numero})</span>
+                          <span style={{ color: 'var(--id-texto-3)', fontWeight: 400, fontSize: 12 }}> (proc. {p.numero})</span>
                         )}
-                        <span style={{ color: G.muted, fontWeight: 400 }}> · {p.data}</span>
+                        <span style={{ color: 'var(--id-texto-3)', fontWeight: 400 }}> · {p.data}</span>
                       </div>
-                      <div style={{ fontSize: 10.5, color: G.muted, fontFamily: mono }}>
+                      <div style={{ fontSize: 12, color: 'var(--id-texto-3)', fontFamily: tec }}>
                         CRT {p.crt || '—'}
                         {/* Nº de fatura anotado à mão no processo (aba DUE/CRT) NÃO esconde mais
                             o processo daqui — ele só avisa. Esconder foi o que deixou a lista
                             vazia com 9 notas esperando fatura (06/08/2026). */}
                         {p.numero_fatura && (
-                          <span style={{ marginLeft: 6, padding: '1px 6px', borderRadius: 99, background: 'rgba(255,210,0,.16)', color: G.mustard, fontSize: 9.5, fontWeight: 700 }}>
+                          <span style={{ marginLeft: 6, padding: '1px 6px', borderRadius: 99, background: 'color-mix(in srgb, var(--id-aviso) 16%, transparent)', color: 'var(--id-aviso)', fontSize: 12, fontWeight: 700 }}>
                             nº anotado: {p.numero_fatura}
                           </span>
                         )}
                       </div>
                     </div>
-                    <div style={{ fontSize: 11.5, color: G.text, whiteSpace: 'nowrap' }}>{fmtBRL(p.total_nota)}</div>
+                    <div style={{ fontSize: 12.5, color: 'var(--id-texto)', fontFamily: tec, whiteSpace: 'nowrap' }}>{fmtBRL(p.total_nota)}</div>
                   </div>
                 </label>
               );
             })}
           </div>
-          <div style={{ padding: '10px 16px', borderTop: `1px solid ${G.border}`, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <button onClick={processar} disabled={sel.size === 0} style={{ ...btnSec, justifyContent: 'center', borderColor: G.accentEdge, color: G.accent, opacity: sel.size === 0 ? .5 : 1 }}><Ico d={I.sum} size={14} /> Processar (somatória)</button>
-            <div style={{ fontSize: 12.5, color: G.text, display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: G.muted }}>{sel.size} selecionado(s)</span><b style={{ color: G.accent }}>{fmtBRL(totalSel)}</b>
+          <div style={{ padding: '10px 16px', borderTop: '1px solid var(--id-borda)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <button onClick={processar} disabled={sel.size === 0} className="id-btn id-btn--sec" style={{ justifyContent: 'center' }}><Ico d={I.sum} size={14} /> Processar (somatória)</button>
+            <div style={{ fontSize: 13, color: 'var(--id-texto)', display: 'flex', justifyContent: 'space-between' }}>
+              <span style={{ color: 'var(--id-texto-3)' }}>{sel.size} selecionado(s)</span><b style={{ color: 'var(--id-forte)', fontFamily: tec }}>{fmtBRL(totalSel)}</b>
             </div>
           </div>
         </div>
       </div>
+     </div>
     </div>
   );
 }

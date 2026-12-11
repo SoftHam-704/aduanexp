@@ -20,16 +20,30 @@ export interface GridCol<T = any> {
   noTruncate?: boolean;
 }
 
+// 11/12/2026 — ação padronizada (opcional, prop `acoes`): botão quadrado de 32 px. Com `confirmar`, o clique não
+// executa: a própria linha pergunta ("Excluir este X? Sim / Não") e só o "Sim" chama o `onClick`.
+export interface GridAcao {
+  titulo: string;            // dica e nome acessível do botão
+  icone: ReactNode;
+  onClick: () => void;
+  tom?: 'aviso' | 'ok' | 'risco';
+  confirmar?: string;        // a pergunta, ex.: "Excluir este MIC?"
+}
+const COR_ACAO = { aviso: 'var(--ae-warn, #f59e0a)', ok: 'var(--ae-accent-bright, #3DD797)', risco: 'var(--ae-danger, #f93f4e)' };
+const btAcao: CSSProperties = { width: 32, height: 32, padding: 0, borderRadius: 9, border: '1px solid var(--ae-border)', background: 'var(--ae-surface, transparent)', display: 'inline-grid', placeItems: 'center', cursor: 'pointer', flex: 'none' };
+const btResposta: CSSProperties = { height: 30, padding: '0 12px', borderRadius: 99, border: '1px solid var(--ae-border)', background: 'transparent', color: 'var(--ae-text)', font: 'inherit', fontWeight: 600, cursor: 'pointer' };
+
 // Pontos de troca por variável (25/11/2026 — identidade da DU-E): quem envolve o grid pode trocar a fonte
 // técnica e o rótulo do cabeçalho. Sem a variável, fica exatamente como sempre foi.
 const mono = "var(--ae-grid-tech, 'IBM Plex Mono', monospace)";
 const thFont = "var(--ae-grid-th-font, 'IBM Plex Mono', monospace)";
 
-export function DataGrid<T = any>({ columns, rows, rowKey, actions, actionsWidth = 110, loading, emptyText = 'Nenhum registro.', maxHeight, fill, footer, onRowClick, selectedKey }: {
+export function DataGrid<T = any>({ columns, rows, rowKey, actions, acoes, actionsWidth = 110, loading, emptyText = 'Nenhum registro.', maxHeight, fill, footer, onRowClick, selectedKey }: {
   columns: GridCol<T>[];
   rows: T[];
   rowKey: (row: T) => string | number;
   actions?: (row: T) => ReactNode;
+  acoes?: (row: T) => GridAcao[];         // ações padronizadas + confirmação na linha (no lugar de `actions`)
   actionsWidth?: number;
   loading?: boolean;
   emptyText?: string;
@@ -41,6 +55,8 @@ export function DataGrid<T = any>({ columns, rows, rowKey, actions, actionsWidth
 }) {
   const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' } | null>(null);
   const [widths, setWidths] = useState<Record<string, number>>({});
+  const [confirma, setConfirma] = useState<{ linha: string | number; titulo: string } | null>(null);
+  const temAcoes = !!(actions || acoes);
   const resizing = useRef<{ key: string; startX: number; startW: number } | null>(null);
 
   const toggleSort = (key: string) =>
@@ -74,7 +90,7 @@ export function DataGrid<T = any>({ columns, rows, rowKey, actions, actionsWidth
   }, [rows, sort, colMap]);
 
   const border = 'var(--ae-border)', subtle = 'var(--ae-text-subtle)', muted = 'var(--ae-text-muted)', accent = 'var(--ae-accent-bright)';
-  const colSpan = columns.length + (actions ? 1 : 0);
+  const colSpan = columns.length + (temAcoes ? 1 : 0);
   const sticky = maxHeight != null || fill;
   const thSticky = sticky ? { position: 'sticky' as const, top: 0, zIndex: 1, background: 'var(--ae-head-solid, #062238)' } : {};
   const footerMap = footer ? footer(rows) : null;
@@ -107,7 +123,28 @@ export function DataGrid<T = any>({ columns, rows, rowKey, actions, actionsWidth
   }, [columns, rows]);
   const curta = (c: GridCol<T>) => !c.width && (estimada[c.key] ?? 999) <= 170;
   const larguraDe = (c: GridCol<T>): number | undefined => widths[c.key] ?? c.width ?? (curta(c) ? estimada[c.key] : undefined);
-  const larguraMinima = columns.reduce((t, c) => t + (larguraDe(c) ?? Math.max(MIN_FLEX, Math.min(estimada[c.key] ?? MIN_FLEX, 260))), 0) + (actions ? actionsWidth : 0);
+  const larguraMinima = columns.reduce((t, c) => t + (larguraDe(c) ?? Math.max(MIN_FLEX, Math.min(estimada[c.key] ?? MIN_FLEX, 260))), 0) + (temAcoes ? actionsWidth : 0);
+  const celulaAcoes = (row: T) => {
+    const lista = acoes!(row);
+    const linha = rowKey(row);
+    const pend = confirma?.linha === linha ? lista.find((a) => a.titulo === confirma.titulo) : undefined;
+    if (pend) return (
+      <span role="group" aria-label={pend.confirmar} style={{ display: 'inline-flex', gap: 8, alignItems: 'center', fontWeight: 600, color: 'var(--ae-text)' }}>
+        {pend.confirmar}
+        <button type="button" onClick={() => { setConfirma(null); pend.onClick(); }} style={{ ...btResposta, background: COR_ACAO.risco, borderColor: COR_ACAO.risco, color: '#fff' }}>Sim</button>
+        <button type="button" autoFocus onClick={() => setConfirma(null)} style={btResposta}>Não</button>
+      </span>
+    );
+    return (
+      <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+        {lista.map((a) => (
+          <button key={a.titulo} type="button" className={`ae-acao${a.tom ? ` ae-acao--${a.tom}` : ''}`} title={a.titulo} aria-label={a.titulo}
+            onClick={() => (a.confirmar ? setConfirma({ linha, titulo: a.titulo }) : a.onClick())}
+            style={{ ...btAcao, color: a.tom ? COR_ACAO[a.tom] : 'var(--ae-text-muted)' }}>{a.icone}</button>
+        ))}
+      </span>
+    );
+  };
   const wrapStyle: CSSProperties = fill
     ? { overflowX: 'auto', overflowY: 'auto', flex: 1, minHeight: 0 }
     : { overflowX: 'auto', overflowY: sticky ? 'auto' : undefined, maxHeight };
@@ -136,7 +173,7 @@ export function DataGrid<T = any>({ columns, rows, rowKey, actions, actionsWidth
                 acrescentar colunas (Peso br./Peso lq.), o grid passou a rolar na horizontal e o
                 botão de excluir saiu do campo visível — o dono ficou preso achando que ele não
                 existia. Ação nunca pode depender de rolagem. */}
-            {actions && <th style={{ borderBottom: `1px solid ${border}`, width: actionsWidth, ...thSticky, position: 'sticky', right: 0, zIndex: 2, background: 'var(--ae-head-solid, #062238)' }} />}
+            {temAcoes && <th className={acoes ? 'ae-col-acoes' : undefined} style={{ borderBottom: `1px solid ${border}`, width: actionsWidth, ...thSticky, position: 'sticky', right: 0, zIndex: 2, background: 'var(--ae-head-solid, #062238)', ...(acoes ? { padding: '11px 8px', textAlign: 'center' as const, fontFamily: thFont, fontSize: 'var(--ae-grid-th-size, 9.5px)', fontWeight: 'var(--ae-grid-th-weight, 400)' as any, textTransform: 'uppercase' as const, letterSpacing: 'var(--ae-grid-th-ls, .08em)', color: subtle } : {}) }}>{acoes ? 'Ações' : null}</th>}
           </tr>
         </thead>
         <tbody>
@@ -145,7 +182,7 @@ export function DataGrid<T = any>({ columns, rows, rowKey, actions, actionsWidth
           {!loading && sortedRows.map((row) => {
             const sel = selectedKey != null && rowKey(row) === selectedKey;
             return (
-            <tr key={rowKey(row)} onClick={onRowClick ? () => onRowClick(row) : undefined}
+            <tr key={rowKey(row)} aria-selected={acoes && sel ? true : undefined} onClick={onRowClick ? () => onRowClick(row) : undefined}
               style={{ borderTop: '1px solid var(--ae-hairline, rgba(174,191,206,.08))', cursor: onRowClick ? 'pointer' : undefined, background: sel ? 'var(--ae-accent-soft, rgba(25,182,130,.14))' : undefined, boxShadow: sel ? 'inset 3px 0 0 var(--ae-accent, #19B682)' : undefined }}>
               {columns.map((col) => {
                 // Texto longo que não coube: o valor inteiro aparece ao passar o mouse (26/11/2026).
@@ -157,7 +194,9 @@ export function DataGrid<T = any>({ columns, rows, rowKey, actions, actionsWidth
                 </td>
                 );
               })}
-              {actions && <td style={{ padding: '8px 14px', textAlign: 'right', whiteSpace: 'nowrap', position: 'sticky', right: 0, zIndex: 1, background: 'var(--ae-head-solid, #062238)' }}>{actions(row)}</td>}
+              {/* `acoes`: o clique nesta célula nunca chega à linha (não seleciona nem dispara `onRowClick`). */}
+              {acoes && <td className="ae-col-acoes" onClick={(e) => e.stopPropagation()} style={{ padding: '8px', textAlign: 'center', whiteSpace: 'nowrap', position: 'sticky', right: 0, zIndex: 1, background: 'var(--ae-head-solid, #062238)' }}>{celulaAcoes(row)}</td>}
+              {!acoes && actions && <td style={{ padding: '8px 14px', textAlign: 'right', whiteSpace: 'nowrap', position: 'sticky', right: 0, zIndex: 1, background: 'var(--ae-head-solid, #062238)' }}>{actions(row)}</td>}
             </tr>
             );
           })}
@@ -168,7 +207,7 @@ export function DataGrid<T = any>({ columns, rows, rowKey, actions, actionsWidth
               {columns.map((col) => (
                 <td key={col.key} style={{ ...tdFoot, textAlign: col.align || 'left', color: footerMap[col.key] != null ? accent : 'var(--ae-text)' }}>{footerMap[col.key] ?? ''}</td>
               ))}
-              {actions && <td style={{ ...tdFoot, right: 0, zIndex: 2 }} />}
+              {temAcoes && <td style={{ ...tdFoot, right: 0, zIndex: 2 }} />}
             </tr>
           </tfoot>
         )}

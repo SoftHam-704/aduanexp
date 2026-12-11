@@ -1,0 +1,13 @@
+/* Placa de veículo (Placa.tsx). Medidas da amostra aprovada docs/amostras/mic-amostra.html. */
+.ae-placa { display: inline-flex; flex-direction: column; flex: none; width: 94px; border-radius: 6px; overflow: hidden; background: #fdfeff; color: #0c1114; border: 1.5px solid #0c1114; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22); line-height: 1; vertical-align: middle; }
+.ae-placa__faixa { display: flex; align-items: center; justify-content: center; background: #003399; color: #fff; height: 11px; font: 700 7px var(--id-f-texto, system-ui, sans-serif); letter-spacing: 0.08em; }
+.ae-placa__cod { font: 700 14px/1 var(--id-f-tecnica, ui-monospace, monospace); text-align: center; padding: 4px 0 3px; letter-spacing: 0.04em; white-space: nowrap; }
+.ae-placa--antiga { background: #c9cdd1; border-color: #55595e; }
+.ae-placa--antiga .ae-placa__faixa { background: #c9cdd1; color: #25282b; border-bottom: 1px solid #8b9096; }
+.ae-placa--neutra { background: transparent; color: inherit; border: 1.5px solid currentColor; box-shadow: none; }
+.ae-placa--p { width: 78px; }
+.ae-placa--p .ae-placa__cod { font-size: 12px; padding: 3px 0 2px; letter-spacing: 0.02em; }
+.ae-placa--p .ae-placa__faixa { height: 9px; font-size: 6px; }
+.ae-placa--g { width: 150px; border-radius: 9px; }
+.ae-placa--g .ae-placa__faixa { height: 17px; font-size: 10px; }
+.ae-placa--g .ae-placa__cod { font-size: 23px; padding: 7px 0 6px; }

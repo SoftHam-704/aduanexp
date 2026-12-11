@@ -2,19 +2,21 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { useAuthStore } from '@/shared/stores/useAuthStore';
 import { CCLASSTRIB_410, IBSCBS_EXPORTACAO } from '../utils/cclasstrib';
+import { FundoHero } from '@/shared/components/IdentidadeFundo';
 
-const mono = "'IBM Plex Mono',monospace";
+const mono = 'var(--id-f-tecnica)';
 const fmtNcm = (n: unknown) => String(n ?? '').replace(/^(\d{4})(\d{2})(\d{2})$/, '$1.$2.$3');
 // Códigos do módulo DFe (07/08/2026). Vivem juntos na tela porque cobrem o mesmo trecho — o
 // brasileiro — e são contratados em conjunto. Se um dia entrar um terceiro documento de
 // transporte nacional, é aqui que ele se junta ao grupo.
 const DFE = ['CTE', 'MDFE'];
+// 11/12/2026 — identidade nova (`.id-raiz`). Só a pele: campos, valores e o que é enviado não mudam.
 const C = {
-  panel: 'var(--ae-panel-solid, #06243c)', border: 'var(--ae-border)', text: 'var(--ae-text)',
-  muted: 'var(--ae-text-muted)', subtle: 'var(--ae-text-subtle)',
-  accent: 'var(--ae-accent)', accentBright: 'var(--ae-accent-bright)',
-  accentSoft: 'var(--ae-accent-soft, rgba(25,182,130,.14))', accentEdge: 'var(--ae-accent-edge, rgba(25,182,130,.32))',
-  input: 'var(--ae-input-bg, rgba(2,15,28,.5))', warn: 'var(--ae-warning)', info: 'var(--ae-info)',
+  border: 'var(--id-borda)', text: 'var(--id-texto)',
+  muted: 'var(--id-texto-2)', subtle: 'var(--id-texto-3)',
+  accent: 'var(--id-ok)', accentBright: 'var(--id-ok)',
+  accentSoft: 'var(--ae-accent-soft)', accentEdge: 'var(--ae-accent-edge)',
+  input: 'var(--id-campo)', warn: 'var(--id-aviso)', info: '#68ACBF',
 };
 
 type Doc = { tipo_documento_codigo: string; habilitado: boolean; sigla: string; nome: string; modelo: string | null };
@@ -29,12 +31,11 @@ const fmtData = (s?: string | null) => (s ? new Date(s).toLocaleString('pt-BR') 
 
 // Estilos e o componente Field em ESCOPO DE MÓDULO (identidade estável) — definir
 // dentro do componente recria o tipo a cada render e o input PERDE O FOCO ao digitar.
-const labelCss: React.CSSProperties = { fontFamily: mono, fontSize: 10, textTransform: 'uppercase', letterSpacing: '.07em', color: C.subtle, display: 'block', marginBottom: 6 };
-const inputCss: React.CSSProperties = { width: '100%', boxSizing: 'border-box', background: C.input, border: `1px solid ${C.border}`, borderRadius: 9, color: C.text, fontSize: 12.5, padding: '9px 11px', outline: 'none' };
-const btnGhost: React.CSSProperties = { background: 'transparent', border: `1px solid ${C.border}`, color: C.muted, borderRadius: 9, padding: '9px 16px', fontSize: 12.5, cursor: 'pointer' };
-const btnPrimary: React.CSSProperties = { border: 'none', borderRadius: 9, padding: '9px 18px', cursor: 'pointer', color: '#fff', fontWeight: 600, fontSize: 12.5, background: 'linear-gradient(135deg,#19B682,#107DC2)' };
-const card: React.CSSProperties = { background: 'var(--ae-panel)', border: `1px solid ${C.border}`, borderRadius: 14, padding: 20 };
-const grid: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(12,1fr)', gap: 13 };
+const labelCss: React.CSSProperties = { fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em', color: C.subtle, display: 'block', marginBottom: 6 };
+const inputCss: React.CSSProperties = { width: '100%', boxSizing: 'border-box', background: C.input, border: '1px solid var(--idc-campo-borda)', borderRadius: 10, color: C.text, fontSize: 13, fontFamily: 'inherit', padding: '9px 11px', outline: 'none' };
+const card: React.CSSProperties = { padding: 20 };
+const grid: React.CSSProperties = { display: 'grid', gap: 13 };
+const olho: React.CSSProperties = { flex: 'none', width: 42, border: '1px solid var(--idc-campo-borda)', background: 'transparent', color: C.muted, borderRadius: 10, cursor: 'pointer' };
 /**
  * Campo do formulário. O `help` vira HINT (tooltip), não legenda fixa.
  *
@@ -316,32 +317,34 @@ export function ConfiguracoesPage() {
     <input value={due[k] ?? ''} maxLength={o.maxLength} placeholder={o.ph} disabled={!isMaster} onChange={(e) => setDu(k, e.target.value)} style={{ ...inputCss, fontFamily: o.mono ? mono : undefined, opacity: isMaster ? 1 : 0.65, cursor: isMaster ? 'text' : 'not-allowed' }} />
   );
 
-  if (loading) return <div style={{ maxWidth: 980, margin: '0 auto', padding: 22, color: C.subtle }}>Carregando…</div>;
+  if (loading) return <div className="id-raiz" style={{ height: '100%', padding: 22, color: C.subtle }}>Carregando…</div>;
 
   return (
-    <div key="editor" data-form-aba style={{ maxWidth: 980, margin: '0 auto', padding: 22, color: C.text }}>
-      <div style={{ marginBottom: 16 }}>
-        <div style={{ fontSize: 18, fontWeight: 600 }}>Configuração do Emitente</div>
-        <div style={{ fontSize: 11, color: C.subtle, marginTop: 2 }}>Dados fiscais, documentos, certificado digital e padrões da NF-e de exportação.</div>
-      </div>
+    <div key="editor" data-form-aba className="id-raiz idc-raiz ide-raiz" style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+     <div className="idm-pg">
+      <header className="id-hero" style={{ padding: '16px 28px' }}>
+        <FundoHero />
+        <div className="id-sobretitulo">Utilitários</div>
+        <h1 style={{ margin: '4px 0 0', font: '700 26px/1.15 var(--id-f-titulo)', color: '#fff' }}>Configuração do Emitente</h1>
+        <div style={{ fontSize: 13, color: 'var(--id-texto-2)', marginTop: 4 }}>Dados fiscais, documentos, certificado digital e padrões da NF-e de exportação.</div>
+      </header>
 
-      <div style={{ display: 'flex', gap: 4, borderBottom: `1px solid ${C.border}`, marginBottom: 18, flexWrap: 'wrap' }}>
+      <div className="idc-barra" style={{ gap: 6 }}>
         {TABS.map((t) => (
-          <button key={t.id} onClick={() => setTab(t.id)} style={{
-            padding: '9px 14px', border: 'none', background: 'none', cursor: 'pointer', fontSize: 12.5,
-            fontWeight: active === t.id ? 700 : 500, color: active === t.id ? C.accentBright : C.muted,
-            borderBottom: active === t.id ? `2px solid ${C.accent}` : '2px solid transparent', marginBottom: -1,
-          }}>{t.label}</button>
+          <button key={t.id} type="button" className="id-pil" aria-pressed={active === t.id} onClick={() => setTab(t.id)}>{t.label}</button>
         ))}
       </div>
 
+      <div className="idg-rolo">
+      <div style={{ maxWidth: 980, margin: '0 auto' }}>
+
       {/* Dados gerais */}
       {active === 'dados' && (
-        <div style={card}><div style={grid}>
+        <div className="id-cartao" style={card}><div className="idg-g12" style={grid}>
           <Field label="CNPJ" span={4}>
             <div style={{ display: 'flex', gap: 6 }}>
               <input value={emp.cnpj ?? ''} placeholder="00.000.000/0000-00" onChange={(e) => setE('cnpj', maskCnpj(e.target.value))} style={{ ...inputCss, fontFamily: mono }} />
-              <button type="button" onClick={buscarCnpj} disabled={busca} title="Buscar dados" style={{ flex: 'none', width: 42, border: `1px solid ${C.border}`, background: 'rgba(16,125,194,.14)', color: C.info, borderRadius: 9, cursor: 'pointer', display: 'grid', placeItems: 'center' }}>
+              <button type="button" onClick={buscarCnpj} disabled={busca} title="Buscar dados" aria-label="Buscar dados" style={{ ...olho, color: C.info, display: 'grid', placeItems: 'center' }}>
                 {busca ? '…' : <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></svg>}
               </button>
             </div>
@@ -391,7 +394,7 @@ export function ConfiguracoesPage() {
 
       {/* Perfil fiscal */}
       {active === 'perfil' && (
-        <div style={card}>
+        <div className="id-cartao" style={card}>
           {/* Módulo DFe (07/08/2026): CT-e e MDF-e ganharam bloco PRÓPRIO, separado dos documentos
               de exportação. Não é enfeite — são de natureza diferente: cobrem o trecho BRASILEIRO
               do transporte (indústria → fronteira), enquanto MIC/CRT cobrem o internacional. E são
@@ -403,7 +406,7 @@ export function ConfiguracoesPage() {
                 <input type="checkbox" checked={d.habilitado} onChange={() => toggleDoc(d.tipo_documento_codigo)} />
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontWeight: 700, fontSize: 12.5 }}>{d.sigla}{d.modelo ? <span style={{ color: C.subtle, fontWeight: 400 }}> · mod. {d.modelo}</span> : ''}</div>
-                  <div style={{ fontSize: 10.5, color: C.subtle, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.nome}</div>
+                  <div style={{ fontSize: 12, color: C.subtle, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.nome}</div>
                 </div>
               </label>
             ))}
@@ -413,7 +416,7 @@ export function ConfiguracoesPage() {
             <>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginTop: 22 }}>
                 <label style={{ ...labelCss, margin: 0 }}>Módulo DFe · transporte brasileiro</label>
-                <span style={{ fontSize: 10, fontFamily: mono, color: C.accent, border: `1px solid ${C.accentEdge}`, background: C.accentSoft, borderRadius: 999, padding: '2px 8px' }}>contratados juntos</span>
+                <span style={{ fontSize: 12, fontFamily: mono, color: C.accent, border: `1px solid ${C.accentEdge}`, background: C.accentSoft, borderRadius: 999, padding: '2px 8px' }}>contratados juntos</span>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(180px,1fr))', gap: 10, marginTop: 6 }}>
                 {docs.filter((d) => DFE.includes(d.tipo_documento_codigo)).map((d) => (
@@ -421,24 +424,24 @@ export function ConfiguracoesPage() {
                     <input type="checkbox" checked={d.habilitado} onChange={() => toggleDoc(d.tipo_documento_codigo)} />
                     <div style={{ minWidth: 0 }}>
                       <div style={{ fontWeight: 700, fontSize: 12.5 }}>{d.sigla}{d.modelo ? <span style={{ color: C.subtle, fontWeight: 400 }}> · mod. {d.modelo}</span> : ''}</div>
-                      <div style={{ fontSize: 10.5, color: C.subtle, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.nome}</div>
+                      <div style={{ fontSize: 12, color: C.subtle, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.nome}</div>
                     </div>
                   </label>
                 ))}
               </div>
-              <div style={{ fontSize: 10.5, color: C.subtle, marginTop: 8, lineHeight: 1.5 }}>
+              <div style={{ fontSize: 12, color: C.subtle, marginTop: 8, lineHeight: 1.5 }}>
                 MIC e CRT cobrem o trecho <b style={{ color: C.text }}>internacional</b>; CT-e e MDF-e cobrem o percurso <b style={{ color: C.text }}>dentro do Brasil</b>, da indústria até a fronteira. No rodoviário o MDF-e manifesta a viagem e referencia os CT-es (ou as NF-es) que estão no veículo — por isso os dois andam sempre juntos.
               </div>
             </>
           )}
 
-          <div style={{ fontSize: 10.5, color: C.subtle, marginTop: 18, lineHeight: 1.5, borderTop: `1px solid ${C.border}`, paddingTop: 12 }}>As rotinas marcadas liberam suas abas. NFCom, NFS-e e NFC-e não se aplicam à exportação.</div>
+          <div style={{ fontSize: 12, color: C.subtle, marginTop: 18, lineHeight: 1.5, borderTop: `1px solid ${C.border}`, paddingTop: 12 }}>As rotinas marcadas liberam suas abas. NFCom, NFS-e e NFC-e não se aplicam à exportação.</div>
         </div>
       )}
 
       {/* NF-e (modelo 55) */}
       {active === 'nfe' && (
-        <div style={card}><div style={grid}>
+        <div className="id-cartao" style={card}><div className="idg-g12" style={grid}>
           <Field label="Série" span={3}>
             <input type="number" value={nfeNum?.serie ?? 1} onChange={(e) => setNumVal('NFE_EXPORT', 'serie', e.target.value)} style={inputCss} />
           </Field>
@@ -483,8 +486,8 @@ export function ConfiguracoesPage() {
           <Field label="Informações complementares (texto fixo da nota)" span={12}>
             <textarea value={nfe.informacoes_complementares ?? ''} onChange={(e) => setNf('informacoes_complementares', e.target.value)} rows={3} style={{ ...inputCss, resize: 'vertical' }} />
           </Field>
-          <div style={{ gridColumn: 'span 12', fontSize: 10.5, color: C.subtle, lineHeight: 1.5 }}>Exportação é imune — os códigos carregam a desoneração. Estes são padrões de preenchimento; cada item pode sobrescrever. Ambiente e série/numeração valem para a emissão na SEFAZ.</div>
-          <div style={{ gridColumn: 'span 12', fontSize: 10.5, color: C.warn, lineHeight: 1.5 }}>
+          <div style={{ gridColumn: 'span 12', fontSize: 12, color: C.subtle, lineHeight: 1.5 }}>Exportação é imune — os códigos carregam a desoneração. Estes são padrões de preenchimento; cada item pode sobrescrever. Ambiente e série/numeração valem para a emissão na SEFAZ.</div>
+          <div style={{ gridColumn: 'span 12', fontSize: 12, color: C.warn, lineHeight: 1.5 }}>
             ⚠️ O par correto da exportação é <b style={{ fontFamily: mono }}>410 / 410004</b> (“Exportações de bens e serviços”).
             A lista existe porque a SEFAZ altera a tabela dela sem aviso — não para escolher um código que “passa”.
             Autorizar com classificação errada (ex.: <span style={{ fontFamily: mono }}>410001</span> = bonificação) produz nota válida e falsa.
@@ -495,41 +498,41 @@ export function ConfiguracoesPage() {
       {/* Certificado & Logo (ACBr) */}
       {active === 'cert' && (
         <div style={{ display: 'grid', gap: 16 }}>
-          <div style={card}>
+          <div className="id-cartao" style={card}>
             <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>Certificado digital A1</div>
-            <div style={{ fontSize: 11.5, color: C.subtle, marginBottom: 16, lineHeight: 1.5 }}>Envie o certificado <b style={{ color: C.muted }}>A1 (.pfx)</b> para habilitar a emissão. Salve o emitente antes (CNPJ e Razão Social). O arquivo é enviado <b style={{ color: C.muted }}>direto à ACBr</b> e não fica armazenado aqui. {emp.certificado_enviado_em && <span style={{ color: C.accentBright }}>· Último envio: {fmtData(emp.certificado_enviado_em)}</span>}</div>
-            <div style={grid}>
+            <div style={{ fontSize: 12, color: C.subtle, marginBottom: 16, lineHeight: 1.5 }}>Envie o certificado <b style={{ color: C.muted }}>A1 (.pfx)</b> para habilitar a emissão. Salve o emitente antes (CNPJ e Razão Social). O arquivo é enviado <b style={{ color: C.muted }}>direto à ACBr</b> e não fica armazenado aqui. {emp.certificado_enviado_em && <span style={{ color: C.accentBright }}>· Último envio: {fmtData(emp.certificado_enviado_em)}</span>}</div>
+            <div className="idg-g12" style={grid}>
               <Field label="Arquivo do certificado (.pfx)" span={6}>
                 <input ref={pfxRef} type="file" accept=".pfx,application/x-pkcs12" style={{ display: 'none' }} onChange={(e) => selecPfx(e.target.files?.[0])} />
-                <button onClick={() => pfxRef.current?.click()} style={{ ...btnGhost, width: '100%', textAlign: 'left', color: pfxName ? C.text : C.subtle }}>{pfxName || 'Selecionar arquivo .pfx'}</button>
+                <button onClick={() => pfxRef.current?.click()} className="id-btn id-btn--sec" style={{ width: '100%', color: pfxName ? C.text : C.subtle, overflow: 'hidden' }}>{pfxName || 'Selecionar arquivo .pfx'}</button>
               </Field>
               <Field label="Senha do certificado" span={4}>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <input type={showSenha ? 'text' : 'password'} value={senha} onChange={(e) => setSenha(e.target.value)} autoComplete="off" style={{ ...inputCss, fontFamily: mono }} />
-                  <button type="button" onClick={() => setShowSenha((v) => !v)} style={{ flex: 'none', width: 42, border: `1px solid ${C.border}`, background: 'transparent', color: C.muted, borderRadius: 9, cursor: 'pointer' }}>{showSenha ? '🙈' : '👁'}</button>
+                  <button type="button" onClick={() => setShowSenha((v) => !v)} style={olho}>{showSenha ? '🙈' : '👁'}</button>
                 </div>
               </Field>
               <div style={{ gridColumn: 'span 2', display: 'flex', alignItems: 'flex-end' }}>
-                <button onClick={enviarCert} disabled={envCert} style={{ ...btnPrimary, width: '100%', opacity: envCert ? 0.6 : 1 }}>{envCert ? 'Enviando…' : 'Enviar'}</button>
+                <button onClick={enviarCert} disabled={envCert} className="id-btn id-btn--acao" style={{ width: '100%', justifyContent: 'center' }}>{envCert ? 'Enviando…' : 'Enviar'}</button>
               </div>
             </div>
             <div style={{ marginTop: 14 }}>
-              <button onClick={diagnosticar} disabled={diagLoad} style={btnGhost}>{diagLoad ? 'Consultando…' : '🛡 Diagnosticar ACBr — o que está cadastrado lá?'}</button>
-              <div style={{ fontSize: 10.5, color: C.subtle, marginTop: 6 }}>Pergunta direto à ACBr (no ambiente do emitente) se o CNPJ está cadastrado e se o certificado chegou. Use se a emissão acusar "certificado não encontrado".</div>
-              {diag && <pre style={{ marginTop: 10, padding: 12, background: C.input, border: `1px solid ${C.border}`, borderRadius: 10, fontSize: 11, color: C.muted, fontFamily: mono, whiteSpace: 'pre-wrap', maxHeight: 240, overflow: 'auto' }}>{diag}</pre>}
+              <button onClick={diagnosticar} disabled={diagLoad} className="id-btn id-btn--sec">{diagLoad ? 'Consultando…' : '🛡 Diagnosticar ACBr — o que está cadastrado lá?'}</button>
+              <div style={{ fontSize: 12, color: C.subtle, marginTop: 6 }}>Pergunta direto à ACBr (no ambiente do emitente) se o CNPJ está cadastrado e se o certificado chegou. Use se a emissão acusar "certificado não encontrado".</div>
+              {diag && <pre style={{ marginTop: 10, padding: 12, background: C.input, border: `1px solid ${C.border}`, borderRadius: 10, fontSize: 12, color: C.muted, fontFamily: mono, whiteSpace: 'pre-wrap', maxHeight: 240, overflow: 'auto' }}>{diag}</pre>}
             </div>
           </div>
 
-          <div style={card}>
+          <div className="id-cartao" style={card}>
             <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>Logotipo da empresa</div>
-            <div style={{ fontSize: 11.5, color: C.subtle, marginBottom: 16, lineHeight: 1.5 }}>Aparece no DANFE das notas impressas. Enviado direto à ACBr. Salve o CNPJ antes. {emp.logotipo_enviado_em && <span style={{ color: C.accentBright }}>· Último envio: {fmtData(emp.logotipo_enviado_em)}</span>}</div>
-            <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
+            <div style={{ fontSize: 12, color: C.subtle, marginBottom: 16, lineHeight: 1.5 }}>Aparece no DANFE das notas impressas. Enviado direto à ACBr. Salve o CNPJ antes. {emp.logotipo_enviado_em && <span style={{ color: C.accentBright }}>· Último envio: {fmtData(emp.logotipo_enviado_em)}</span>}</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center' }}>
               <div style={{ width: 120, height: 64, border: `1px dashed ${C.border}`, borderRadius: 10, display: 'grid', placeItems: 'center', background: C.input, overflow: 'hidden' }}>
-                {logoUrl ? <img src={logoUrl} alt="logo" style={{ maxWidth: '100%', maxHeight: '100%' }} /> : <span style={{ fontSize: 10, color: C.subtle }}>sem prévia</span>}
+                {logoUrl ? <img src={logoUrl} alt="logo" style={{ maxWidth: '100%', maxHeight: '100%' }} /> : <span style={{ fontSize: 12, color: C.subtle }}>sem prévia</span>}
               </div>
               <input ref={logoRef} type="file" accept="image/png,image/jpeg" style={{ display: 'none' }} onChange={(e) => selecLogo(e.target.files?.[0])} />
-              <button onClick={() => logoRef.current?.click()} style={btnGhost}>Selecionar imagem</button>
-              <button onClick={enviarLogo} disabled={envLogo || !logoUrl} style={{ ...btnPrimary, opacity: (envLogo || !logoUrl) ? 0.6 : 1 }}>{envLogo ? 'Enviando…' : 'Enviar logo'}</button>
+              <button onClick={() => logoRef.current?.click()} className="id-btn id-btn--sec">Selecionar imagem</button>
+              <button onClick={enviarLogo} disabled={envLogo || !logoUrl} className="id-btn id-btn--acao">{envLogo ? 'Enviando…' : 'Enviar logo'}</button>
             </div>
           </div>
         </div>
@@ -537,7 +540,7 @@ export function ConfiguracoesPage() {
 
       {/* Transporte */}
       {active === 'transp' && (
-        <div style={card}><div style={grid}>
+        <div className="id-cartao" style={card}><div className="idg-g12" style={grid}>
           <Field label="RNTRC (registro ANTT)" span={6}>{inpE('rntrc', { mono: true, maxLength: 10 })}</Field>
           {/* UAT 2026-08-01 — ofício do dono: a SEFAZ pesa a carga antes de embarcar e o limite
               é sobre o peso LÍQUIDO; configurável porque outra aduana pode ter outro limite.
@@ -556,23 +559,23 @@ export function ConfiguracoesPage() {
           <Field label="Próximo nº do CRT" span={6} help={crtNum ? `Cód. AANT + sequência. Ex.: ${exemploNumeracao(crtNum)}` : 'Linha ainda não existe em numeracao_fiscal (rode db/numeracao_mic_crt_2026-08-01.sql).'}>
             <input type="number" disabled={!crtNum} value={crtNum?.proximo_numero ?? ''} onChange={(e) => setNumVal('CRT', 'proximo_numero', e.target.value)} style={{ ...inputCss, fontFamily: mono, opacity: crtNum ? 1 : 0.55, cursor: crtNum ? 'text' : 'not-allowed' }} />
           </Field>
-          <div style={{ gridColumn: 'span 12', fontSize: 10.5, color: C.subtle, lineHeight: 1.5 }}>🚚 Os caminhões e carretas ficam em <b style={{ color: C.muted }}>Cadastros › Veículos</b>. O RNTRC é usado nos documentos de transporte (MIC/CRT).</div>
+          <div style={{ gridColumn: 'span 12', fontSize: 12, color: C.subtle, lineHeight: 1.5 }}>🚚 Os caminhões e carretas ficam em <b style={{ color: C.muted }}>Cadastros › Veículos</b>. O RNTRC é usado nos documentos de transporte (MIC/CRT).</div>
         </div></div>
       )}
 
       {/* E-mail (SMTP / IMAP) */}
       {active === 'email' && (
         <div style={{ display: 'grid', gap: 16 }}>
-          <div style={card}>
+          <div className="id-cartao" style={card}>
             <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>Envio de e-mail (SMTP)</div>
-            <div style={{ fontSize: 11.5, color: C.subtle, marginBottom: 16, lineHeight: 1.5 }}>Servidor próprio para enviar DANFE/XML e mensagens. Para Gmail/Office365 use uma <b style={{ color: C.muted }}>senha de app</b>. Porta 587 = TLS · 465 = SSL.</div>
-            <div style={grid}>
+            <div style={{ fontSize: 12, color: C.subtle, marginBottom: 16, lineHeight: 1.5 }}>Servidor próprio para enviar DANFE/XML e mensagens. Para Gmail/Office365 use uma <b style={{ color: C.muted }}>senha de app</b>. Porta 587 = TLS · 465 = SSL.</div>
+            <div className="idg-g12" style={grid}>
               <Field label="Servidor SMTP" span={6}><input value={mail.smtp_host ?? ''} placeholder="smtp.office365.com" onChange={(e) => setMl('smtp_host', e.target.value)} style={inputCss} /></Field>
               <Field label="Porta" span={2}><input type="number" value={mail.smtp_porta ?? 587} onChange={(e) => setMl('smtp_porta', Number(e.target.value) || 587)} style={{ ...inputCss, fontFamily: mono }} /></Field>
               <Field label="Segurança" span={4}>
                 <div style={{ display: 'flex', gap: 8 }}>
                   {([['smtp_tls', 'TLS'], ['smtp_ssl', 'SSL']] as const).map(([f, l]) => (
-                    <button key={f} type="button" onClick={() => setMl(f, !mail[f])} style={{ flex: 1, padding: '9px 0', borderRadius: 9, cursor: 'pointer', fontSize: 12, fontWeight: 700, border: `1px solid ${mail[f] ? C.accentEdge : C.border}`, background: mail[f] ? C.accentSoft : 'transparent', color: mail[f] ? C.accentBright : C.muted }}>{l}</button>
+                    <button key={f} type="button" className="id-pil" aria-pressed={!!mail[f]} onClick={() => setMl(f, !mail[f])} style={{ flex: 1, justifyContent: 'center', height: 36 }}>{l}</button>
                   ))}
                 </div>
               </Field>
@@ -582,33 +585,33 @@ export function ConfiguracoesPage() {
               <Field label="Senha / senha de app" span={6}>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <input type={showSmtp ? 'text' : 'password'} value={mail.smtp_senha ?? ''} autoComplete="off" onChange={(e) => setMl('smtp_senha', e.target.value)} style={{ ...inputCss, fontFamily: mono }} />
-                  <button type="button" onClick={() => setShowSmtp((v) => !v)} style={{ flex: 'none', width: 42, border: `1px solid ${C.border}`, background: 'transparent', color: C.muted, borderRadius: 9, cursor: 'pointer' }}>{showSmtp ? '🙈' : '👁'}</button>
+                  <button type="button" onClick={() => setShowSmtp((v) => !v)} style={olho}>{showSmtp ? '🙈' : '👁'}</button>
                 </div>
               </Field>
               <Field label="E-mail em cópia (CC) — opcional" span={6}><input type="email" value={mail.email_copia ?? ''} placeholder="copia@empresa.com" onChange={(e) => setMl('email_copia', e.target.value)} style={inputCss} /></Field>
             </div>
-            <div style={{ marginTop: 16, display: 'flex', alignItems: 'center', gap: 14 }}>
-              <button type="button" onClick={testarEmail} disabled={testando || !mail.smtp_host} style={{ ...btnPrimary, opacity: (testando || !mail.smtp_host) ? 0.6 : 1 }}>{testando ? 'Testando…' : '📡 Testar conexão'}</button>
+            <div style={{ marginTop: 16, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 14 }}>
+              <button type="button" onClick={testarEmail} disabled={testando || !mail.smtp_host} className="id-btn id-btn--marca">{testando ? 'Testando…' : '📡 Testar conexão'}</button>
               {testMsg && <span style={{ fontSize: 12.5, fontWeight: 600, color: testMsg.ok ? C.accentBright : C.warn }}>{testMsg.ok ? '✓ ' : '⚠ '}{testMsg.text}</span>}
-              <span style={{ fontSize: 10.5, color: C.subtle, marginLeft: 'auto' }}>O teste usa os dados acima (salve depois para persistir).</span>
+              <span style={{ fontSize: 12, color: C.subtle, marginLeft: 'auto' }}>O teste usa os dados acima (salve depois para persistir).</span>
             </div>
           </div>
 
-          <div style={{ ...card, opacity: 0.92 }}>
+          <div className="id-cartao" style={card}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
               <div style={{ fontSize: 14, fontWeight: 700 }}>Central de E-mails — IMAP</div>
-              <button type="button" onClick={() => setMl('central_ativo', !mail.central_ativo)} style={{ padding: '6px 16px', borderRadius: 20, border: `1px solid ${mail.central_ativo ? C.accentEdge : C.border}`, background: mail.central_ativo ? C.accentSoft : 'transparent', color: mail.central_ativo ? C.accentBright : C.muted, fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}>{mail.central_ativo ? 'Central ativa' : 'Central inativa'}</button>
+              <button type="button" className="id-pil" aria-pressed={!!mail.central_ativo} onClick={() => setMl('central_ativo', !mail.central_ativo)}>{mail.central_ativo ? 'Central ativa' : 'Central inativa'}</button>
             </div>
-            <div style={{ fontSize: 11.5, color: C.subtle, marginBottom: 16, lineHeight: 1.5 }}>Recebimento de e-mails (caixa de entrada e histórico de saída) dentro do sistema. Configure o IMAP aqui e acompanhe em Utilitários › E-mails (abas Entrada e Saída).</div>
-            <div style={grid}>
+            <div style={{ fontSize: 12, color: C.subtle, marginBottom: 16, lineHeight: 1.5 }}>Recebimento de e-mails (caixa de entrada e histórico de saída) dentro do sistema. Configure o IMAP aqui e acompanhe em Utilitários › E-mails (abas Entrada e Saída).</div>
+            <div className="idg-g12" style={grid}>
               <Field label="Servidor IMAP" span={6}><input value={mail.imap_host ?? ''} placeholder="imap.empresa.com (vazio = igual ao SMTP)" onChange={(e) => setMl('imap_host', e.target.value)} style={inputCss} /></Field>
               <Field label="Porta IMAP" span={3}><input type="number" value={mail.imap_porta ?? 993} onChange={(e) => setMl('imap_porta', Number(e.target.value) || 993)} style={{ ...inputCss, fontFamily: mono }} /></Field>
               <Field label="SSL" span={3}>
-                <button type="button" onClick={() => setMl('imap_ssl', mail.imap_ssl === false ? true : !mail.imap_ssl)} style={{ width: '100%', padding: '9px 0', borderRadius: 9, cursor: 'pointer', fontSize: 12, fontWeight: 700, border: `1px solid ${mail.imap_ssl !== false ? C.accentEdge : C.border}`, background: mail.imap_ssl !== false ? C.accentSoft : 'transparent', color: mail.imap_ssl !== false ? C.accentBright : C.muted }}>{mail.imap_ssl !== false ? 'SSL ativo' : 'SSL inativo'}</button>
+                <button type="button" className="id-pil" aria-pressed={mail.imap_ssl !== false} onClick={() => setMl('imap_ssl', mail.imap_ssl === false ? true : !mail.imap_ssl)} style={{ width: '100%', justifyContent: 'center', height: 36 }}>{mail.imap_ssl !== false ? 'SSL ativo' : 'SSL inativo'}</button>
               </Field>
             </div>
             <div style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 14 }}>
-              <button type="button" onClick={testarImap} disabled={testandoImap || (!mail.imap_host && !mail.smtp_host)} style={{ ...btnGhost, opacity: (testandoImap || (!mail.imap_host && !mail.smtp_host)) ? 0.6 : 1 }}>{testandoImap ? 'Testando…' : '📥 Testar IMAP'}</button>
+              <button type="button" onClick={testarImap} disabled={testandoImap || (!mail.imap_host && !mail.smtp_host)} className="id-btn id-btn--sec">{testandoImap ? 'Testando…' : '📥 Testar IMAP'}</button>
               {testMsgImap && <span style={{ fontSize: 12.5, fontWeight: 600, color: testMsgImap.ok ? C.accentBright : C.warn }}>{testMsgImap.ok ? '✓ ' : '⚠ '}{testMsgImap.text}</span>}
             </div>
           </div>
@@ -618,12 +621,12 @@ export function ConfiguracoesPage() {
       {/* DU-E (Siscomex Portal Único) */}
       {active === 'due' && (
         <div style={{ display: 'grid', gap: 16 }}>
-          <div style={card}>
+          <div className="id-cartao" style={card}>
             <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>Parâmetros da DU-E</div>
-            <div style={{ fontSize: 11.5, color: C.subtle, marginBottom: 16, lineHeight: 1.5 }}>
+            <div style={{ fontSize: 12, color: C.subtle, marginBottom: 16, lineHeight: 1.5 }}>
               Códigos do Portal Único (URF/recinto/formas) usados ao montar o XML da DU-E. {!isMaster && <span style={{ color: C.warn }}>Somente administrador (master) pode editar esta aba.</span>}
             </div>
-            <div style={grid}>
+            <div className="idg-g12" style={grid}>
               <Field label="Ambiente" span={4}>
                 <select value={due.ambiente ?? 'validacao'} disabled={!isMaster} onChange={(e) => setDu('ambiente', e.target.value)} style={{ ...inputCss, opacity: isMaster ? 1 : 0.65, cursor: isMaster ? 'pointer' : 'not-allowed' }}>
                   <option value="validacao">Validação (homologação)</option>
@@ -643,9 +646,9 @@ export function ConfiguracoesPage() {
           </div>
 
           {/* Atributos ATT_* por NCM — padrão da empresa (24/11/2026: o Portal recusou por ATT_1090 na 7308.30.00) */}
-          <div style={card}>
+          <div className="id-cartao" style={card}>
             <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>Atributos da DU-E por NCM</div>
-            <div style={{ fontSize: 11.5, color: C.subtle, marginBottom: 14, lineHeight: 1.55 }}>
+            <div style={{ fontSize: 12, color: C.subtle, marginBottom: 14, lineHeight: 1.55 }}>
               Algumas NCMs exigem atributos no Portal Único (ex.: <code style={{ fontFamily: mono }}>ATT_1090</code> "Destaque" na 7308.30.00).
               A lista abaixo vem do <b style={{ color: C.muted }}>catálogo oficial do Siscomex</b> (atualizado todo dia) cruzado com o que a empresa exporta: escolha a opção uma vez por NCM
               e ela é preenchida <b style={{ color: C.muted }}>sozinha</b> nos itens ao criar a DU-E. A opção depende do produto — na dúvida, confira numa DU-E anterior do despachante.
@@ -664,7 +667,7 @@ export function ConfiguracoesPage() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, fontSize: 12.5 }}>
                         <b>NCMs que a empresa exporta e exigem atributo</b>
                         <span style={{ color: C.subtle }}>{new Set(exig.map((r) => r.ncm)).size} NCMs</span>
-                        <span style={{ marginLeft: 'auto', fontFamily: mono, fontSize: 11, padding: '2px 8px', borderRadius: 999, color: faltando ? C.warn : C.accentBright, border: `1px solid ${faltando ? C.border : C.accentEdge}`, background: faltando ? undefined : C.accentSoft }}>
+                        <span style={{ marginLeft: 'auto', fontFamily: mono, fontSize: 12, padding: '2px 8px', borderRadius: 999, color: faltando ? C.warn : C.accentBright, border: `1px solid ${faltando ? C.border : C.accentEdge}`, background: faltando ? undefined : C.accentSoft }}>
                           {faltando ? `${faltando} faltando definir` : 'todas definidas'}
                         </span>
                       </div>
@@ -675,14 +678,14 @@ export function ConfiguracoesPage() {
                           const dom: any[] = r.dominio || [];
                           const descDe = (v: string) => dom.find((d) => d.codigo === v)?.descricao;
                           return (
-                            <div key={chave} style={{ display: 'grid', gridTemplateColumns: '1fr 1.3fr 150px', gap: 12, padding: '10px 12px', borderBottom: `1px solid ${C.border}`, alignItems: 'center', fontSize: 12.5 }}>
+                            <div key={chave} className="idg-atr" style={{ display: 'grid', gap: 12, padding: '10px 12px', borderBottom: `1px solid ${C.border}`, alignItems: 'center', fontSize: 12.5 }}>
                               <div style={{ minWidth: 0 }}>
-                                <div style={{ fontFamily: mono, fontWeight: 700 }}>{fmtNcm(r.ncm)} <span style={{ fontWeight: 400, color: C.subtle, fontSize: 11 }}>· {r.itens} {r.itens === 1 ? 'item' : 'itens'}</span></div>
-                                <div title={r.ncm_descricao || ''} style={{ color: C.muted, fontSize: 11.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.ncm_descricao || '—'}</div>
+                                <div style={{ fontFamily: mono, fontWeight: 700 }}>{fmtNcm(r.ncm)} <span style={{ fontWeight: 400, color: C.subtle, fontSize: 12 }}>· {r.itens} {r.itens === 1 ? 'item' : 'itens'}</span></div>
+                                <div title={r.ncm_descricao || ''} style={{ color: C.muted, fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.ncm_descricao || '—'}</div>
                               </div>
                               <div style={{ minWidth: 0 }}>
                                 <div title={r.orientacao_preenchimento || r.informacao_adicional || ''}>
-                                  <span style={{ fontFamily: mono, fontSize: 11, color: C.subtle }}>{r.codigo}</span> {r.nome_apresentacao || r.nome}{r.obrigatorio ? '' : <span style={{ color: C.subtle }}> (opcional)</span>}
+                                  <span style={{ fontFamily: mono, fontSize: 12, color: C.subtle }}>{r.codigo}</span> {r.nome_apresentacao || r.nome}{r.obrigatorio ? '' : <span style={{ color: C.subtle }}> (opcional)</span>}
                                 </div>
                                 {definidos.length > 0 ? (
                                   <div style={{ color: C.accentBright, fontSize: 12 }}>{definidos.map((v) => `${v}${descDe(v) ? ' — ' + descDe(v) : ''}`).join(' · ')}</div>
@@ -692,14 +695,14 @@ export function ConfiguracoesPage() {
                                     {dom.map((d) => <option key={d.codigo} value={d.codigo}>{d.codigo} — {d.descricao}</option>)}
                                   </select>
                                 ) : (
-                                  <div style={{ color: C.subtle, fontSize: 11.5 }}>{dom.length ? 'Ainda não definido.' : 'Campo livre — use o cadastro manual abaixo.'}</div>
+                                  <div style={{ color: C.subtle, fontSize: 12 }}>{dom.length ? 'Ainda não definido.' : 'Campo livre — use o cadastro manual abaixo.'}</div>
                                 )}
                               </div>
                               <div style={{ textAlign: 'right' }}>
                                 {definidos.length > 0 ? (
                                   <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', color: C.accentBright, fontSize: 12 }}><IconCheck /> definido</span>
                                 ) : isMaster && dom.length > 0 ? (
-                                  <button type="button" onClick={() => definirExigido(r)} disabled={!escolhaAtr[chave] || salvandoAtr === chave} style={{ ...btnPrimary, padding: '6px 12px', fontSize: 12, opacity: (!escolhaAtr[chave] || salvandoAtr === chave) ? 0.6 : 1 }}>{salvandoAtr === chave ? 'Gravando…' : 'Definir'}</button>
+                                  <button type="button" onClick={() => definirExigido(r)} disabled={!escolhaAtr[chave] || salvandoAtr === chave} className="id-btn id-btn--marca id-btn--compacto">{salvandoAtr === chave ? 'Gravando…' : 'Definir'}</button>
                                 ) : (
                                   <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', color: C.warn, fontSize: 12 }}><IconWarn /> falta</span>
                                 )}
@@ -712,13 +715,13 @@ export function ConfiguracoesPage() {
                   );
                 })()}
                 <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 8 }}>Definidos pela empresa</div>
-                <div style={{ border: `1px solid ${C.border}`, borderRadius: 10, overflow: 'hidden', marginBottom: 12 }}>
-                  <div style={{ display: 'grid', gridTemplateColumns: '120px 120px 100px 1fr 60px', gap: 8, padding: '8px 12px', fontFamily: mono, fontSize: 10, textTransform: 'uppercase', letterSpacing: '.06em', color: C.subtle, borderBottom: `1px solid ${C.border}` }}>
+                <div style={{ border: `1px solid ${C.border}`, borderRadius: 10, overflowX: 'auto', marginBottom: 12 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '120px 120px 100px minmax(0,1fr) 60px', minWidth: 540, gap: 8, padding: '8px 12px', fontFamily: mono, fontSize: 12, textTransform: 'uppercase', letterSpacing: '.06em', color: C.subtle, borderBottom: `1px solid ${C.border}` }}>
                     <span>NCM</span><span>Atributo</span><span>Valor</span><span>Descrição</span><span />
                   </div>
                   {atrs.length === 0 && <div style={{ padding: 12, fontSize: 12.5, color: C.subtle }}>Nenhum atributo cadastrado.</div>}
                   {atrs.map((a: any) => (
-                    <div key={a.id} style={{ display: 'grid', gridTemplateColumns: '120px 120px 100px 1fr 60px', gap: 8, padding: '8px 12px', fontSize: 12.5, borderBottom: `1px solid ${C.border}`, alignItems: 'center' }}>
+                    <div key={a.id} style={{ display: 'grid', gridTemplateColumns: '120px 120px 100px minmax(0,1fr) 60px', minWidth: 540, gap: 8, padding: '8px 12px', fontSize: 12.5, borderBottom: `1px solid ${C.border}`, alignItems: 'center' }}>
                       <span style={{ fontFamily: mono }}>{fmtNcm(a.ncm)}</span>
                       <span style={{ fontFamily: mono }}>{a.codigo}</span>
                       <span style={{ fontFamily: mono, fontWeight: 700 }}>{a.valor}</span>
@@ -728,7 +731,7 @@ export function ConfiguracoesPage() {
                   ))}
                 </div>
                 {isMaster && (
-                  <div style={grid}>
+                  <div className="idg-g12" style={grid}>
                     <Field label="NCM" span={3}><input value={novoAtr.ncm} maxLength={10} placeholder="7308.30.00" onChange={(e) => setNovoAtr((o) => ({ ...o, ncm: e.target.value }))} style={{ ...inputCss, fontFamily: mono }} /></Field>
                     <Field label="Atributo" span={3}><input value={novoAtr.codigo} maxLength={20} placeholder="ATT_1090" onChange={(e) => setNovoAtr((o) => ({ ...o, codigo: e.target.value.toUpperCase() }))} style={{ ...inputCss, fontFamily: mono }} /></Field>
                     <Field label="Valor" span={2}><input value={novoAtr.valor} maxLength={100} placeholder="99" onChange={(e) => setNovoAtr((o) => ({ ...o, valor: e.target.value }))} style={{ ...inputCss, fontFamily: mono }} /></Field>
@@ -738,7 +741,7 @@ export function ConfiguracoesPage() {
                 {msgAtr && <div style={{ marginTop: 12, padding: 10, fontSize: 12.5, borderRadius: 10, display: 'flex', gap: 8, alignItems: 'center', color: msgAtr.ok ? C.accentBright : C.warn, border: `1px solid ${msgAtr.ok ? C.accentEdge : C.border}`, background: msgAtr.ok ? C.accentSoft : undefined }}>{msgAtr.ok ? <IconCheck /> : <IconWarn />} {msgAtr.text}</div>}
                 {isMaster && (
                   <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
-                    <button type="button" onClick={incluirAtr} disabled={!novoAtr.ncm || !novoAtr.codigo || !novoAtr.valor} style={{ ...btnPrimary, opacity: (!novoAtr.ncm || !novoAtr.codigo || !novoAtr.valor) ? 0.6 : 1 }}>Adicionar atributo</button>
+                    <button type="button" onClick={incluirAtr} disabled={!novoAtr.ncm || !novoAtr.codigo || !novoAtr.valor} className="id-btn id-btn--marca">Adicionar atributo</button>
                   </div>
                 )}
               </>
@@ -756,9 +759,9 @@ export function ConfiguracoesPage() {
             const dis = !isMaster || savingChv;
             const inpCss = { ...inputCss, opacity: isMaster ? 1 : 0.65, cursor: isMaster ? 'text' : 'not-allowed' } as React.CSSProperties;
             return (
-              <div style={{ ...card, borderColor: st.configurada ? (vencendo ? C.warn : C.accentEdge) : C.border }}>
+              <div className="id-cartao" style={{ ...card, borderColor: st.configurada ? (vencendo ? C.warn : C.accentEdge) : C.border }}>
                 <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>Credencial do Portal Único (chave de acesso)</div>
-                <div style={{ fontSize: 11.5, color: C.subtle, marginBottom: 14, lineHeight: 1.55 }}>
+                <div style={{ fontSize: 12, color: C.subtle, marginBottom: 14, lineHeight: 1.55 }}>
                   O AduanExp registra a DU-E <b style={{ color: C.muted }}>em nome do responsável legal</b>, usando a chave de acesso que ele gera no Portal Único
                   (ícone do usuário → <i>Perfil do Usuário</i> → <i>Chaves de acesso</i>, tipo Pessoa Física, perfil IMPEXP).
                   O segredo é gravado <b style={{ color: C.muted }}>criptografado</b> e nunca é mostrado de novo.
@@ -769,9 +772,8 @@ export function ConfiguracoesPage() {
                     const sx = todas[a] || {};
                     const sel = chvAmb === a;
                     return (
-                      <button key={a} type="button" onClick={() => { setChvAmb(a); setMsgChv(null); setChv({ client_id: '', client_secret: '', cpf_titular: '', expira_em: '' }); }}
-                        style={{ ...btnPrimary, background: sel ? C.accentSoft : 'transparent', color: sel ? C.accentBright : C.muted, border: `1px solid ${sel ? C.accentEdge : C.border}`, display: 'flex', alignItems: 'center', gap: 6 }}>
-                        {nomeAmb(a)} · <span style={{ color: sx.configurada ? C.accentBright : C.subtle }}>{sx.migracao_pendente ? 'pendente' : (sx.configurada ? 'configurada' : 'sem chave')}</span>
+                      <button key={a} type="button" className="id-pil" aria-pressed={sel} onClick={() => { setChvAmb(a); setMsgChv(null); setChv({ client_id: '', client_secret: '', cpf_titular: '', expira_em: '' }); }}>
+                        {nomeAmb(a)} · <span style={{ color: sel ? 'inherit' : (sx.configurada ? C.accentBright : C.subtle) }}>{sx.migracao_pendente ? 'pendente' : (sx.configurada ? 'configurada' : 'sem chave')}</span>
                       </button>
                     );
                   })}
@@ -788,7 +790,7 @@ export function ConfiguracoesPage() {
                       {st.expira_em && <span>Validade: <b style={{ color: vencendo ? C.warn : undefined }}>{dataBR(st.expira_em)}</b>{st.dias_para_expirar != null && ` (${st.dias_para_expirar < 0 ? 'VENCIDA' : `${st.dias_para_expirar} dias`})`}</span>}
                     </div>
 
-                    <div style={grid}>
+                    <div className="idg-g12" style={grid}>
                       <Field label={st.configurada ? 'Nova chave (Client-Id)' : 'Chave (Client-Id)'} span={6}>
                         <input value={chv.client_id} disabled={dis} autoComplete="off" spellCheck={false} maxLength={200} onChange={(e) => setCh('client_id', e.target.value.trim())} style={{ ...inpCss, fontFamily: mono }} />
                       </Field>
@@ -806,9 +808,9 @@ export function ConfiguracoesPage() {
                     {msgChv && <div style={{ marginTop: 12, padding: 10, fontSize: 12.5, borderRadius: 10, display: 'flex', gap: 8, alignItems: 'center', color: msgChv.ok ? C.accentBright : C.warn, border: `1px solid ${msgChv.ok ? C.accentEdge : C.border}`, background: msgChv.ok ? C.accentSoft : undefined }}>{msgChv.ok ? <IconCheck /> : <IconWarn />} {msgChv.text}</div>}
 
                     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14, justifyContent: 'flex-end' }}>
-                      {st.configurada && <button type="button" onClick={apagarChaveDue} disabled={dis} style={{ ...btnPrimary, background: 'transparent', color: C.warn, border: `1px solid ${C.border}`, opacity: dis ? 0.6 : 1 }}>Apagar chave</button>}
-                      {st.configurada && <button type="button" onClick={testarChaveDue} disabled={dis || testandoChv} title="Só autentica — não lê nem grava DU-E. O Portal exige 60 s entre tentativas." style={{ ...btnPrimary, background: 'transparent', color: C.accentBright, border: `1px solid ${C.accentEdge}`, opacity: (dis || testandoChv) ? 0.6 : 1 }}>{testandoChv ? 'Testando…' : `Testar (${chvAmb === 'producao' ? 'produção' : 'validação'})`}</button>}
-                      <button type="button" onClick={salvarChaveDue} disabled={dis || !chv.client_id || !chv.client_secret || !chv.cpf_titular || !chv.expira_em} style={{ ...btnPrimary, opacity: (dis || !chv.client_id || !chv.client_secret || !chv.cpf_titular || !chv.expira_em) ? 0.6 : 1 }}>{savingChv ? 'Salvando…' : (st.configurada ? 'Substituir chave' : 'Salvar chave')}</button>
+                      {st.configurada && <button type="button" onClick={apagarChaveDue} disabled={dis} className="id-btn id-btn--aviso">Apagar chave</button>}
+                      {st.configurada && <button type="button" onClick={testarChaveDue} disabled={dis || testandoChv} title="Só autentica — não lê nem grava DU-E. O Portal exige 60 s entre tentativas." className="id-btn id-btn--sec">{testandoChv ? 'Testando…' : `Testar (${chvAmb === 'producao' ? 'produção' : 'validação'})`}</button>}
+                      <button type="button" onClick={salvarChaveDue} disabled={dis || !chv.client_id || !chv.client_secret || !chv.cpf_titular || !chv.expira_em} className="id-btn id-btn--acao">{savingChv ? 'Salvando…' : (st.configurada ? 'Substituir chave' : 'Salvar chave')}</button>
                     </div>
                   </>
                 )}
@@ -816,18 +818,18 @@ export function ConfiguracoesPage() {
             );
           })()}
 
-          <div style={{ ...card, borderColor: due.registro_habilitado ? C.warn : C.border }}>
+          <div className="id-cartao" style={{ ...card, borderColor: due.registro_habilitado ? C.warn : C.border }}>
             <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4, display: 'flex', alignItems: 'center', gap: 8 }}>
               <IconLock /> Trava de registro no Siscomex
             </div>
-            <div style={{ fontSize: 11.5, color: C.warn, marginBottom: 14, lineHeight: 1.5, display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+            <div style={{ fontSize: 12, color: C.warn, marginBottom: 14, lineHeight: 1.5, display: 'flex', gap: 8, alignItems: 'flex-start' }}>
               <span style={{ flex: 'none', marginTop: 1 }}><IconWarn /></span>
               <span>Destrava a transmissão REAL ao Siscomex — a DU-E exige NF-e de <b>PRODUÇÃO</b>. O AduanExp já emite NF-e em produção desde 08/2026; no ambiente de validação a DU-E também usa NF-e de produção (sem efeito jurídico).</span>
             </div>
             <label style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 12.5, color: isMaster ? C.text : C.subtle, cursor: isMaster ? 'pointer' : 'not-allowed', marginBottom: 12 }}>
               <input type="checkbox" checked={!!due.registro_habilitado} disabled={!isMaster} onChange={(e) => setDu('registro_habilitado', e.target.checked)} />
               registro_habilitado (chave do tenant) — {due.registro_habilitado ? 'LIGADA' : 'desligada'}
-              {!isMaster && <span style={{ fontSize: 10.5, color: C.subtle }}>· só administrador</span>}
+              {!isMaster && <span style={{ fontSize: 12, color: C.subtle }}>· só administrador</span>}
             </label>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, padding: '9px 12px', border: `1px solid ${C.border}`, borderRadius: 9, background: C.input, color: C.muted }}>
               {due.registro_habilitado_env ? <span style={{ color: C.accentBright, display: 'flex' }}><IconCheck /></span> : <span style={{ color: C.subtle, display: 'flex' }}><IconWarn /></span>}
@@ -843,7 +845,7 @@ export function ConfiguracoesPage() {
           {okDue && <div style={{ padding: 11, color: C.accentBright, fontSize: 12.5, border: `1px solid ${C.accentEdge}`, borderRadius: 10, background: C.accentSoft, display: 'flex', gap: 8, alignItems: 'center' }}><IconCheck /> {okDue}</div>}
 
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <button data-atalho="salvar" type="button" onClick={salvarDue} disabled={savingDue || !isMaster} title={!isMaster ? 'Somente administrador (master) pode salvar' : undefined} style={{ ...btnPrimary, opacity: (savingDue || !isMaster) ? 0.6 : 1, cursor: (savingDue || !isMaster) ? 'not-allowed' : 'pointer' }}>{savingDue ? 'Salvando…' : 'Salvar'}</button>
+            <button data-atalho="salvar" type="button" onClick={salvarDue} disabled={savingDue || !isMaster} title={!isMaster ? 'Somente administrador (master) pode salvar' : undefined} className="id-btn id-btn--acao">{savingDue ? 'Salvando…' : 'Salvar'}</button>
           </div>
         </div>
       )}
@@ -852,9 +854,12 @@ export function ConfiguracoesPage() {
       {ok && <div style={{ marginTop: 16, padding: 11, color: C.accentBright, fontSize: 12.5, border: `1px solid ${C.accentEdge}`, borderRadius: 10, background: C.accentSoft }}>✓ {ok}</div>}
 
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 18 }}>
-        <button style={btnGhost} onClick={() => window.history.back()}>Fechar</button>
-        <button data-atalho="salvar" style={{ ...btnPrimary, opacity: saving ? 0.6 : 1 }} onClick={salvar} disabled={saving}>{saving ? 'Salvando…' : 'Salvar configuração'}</button>
+        <button className="id-btn id-btn--sec" onClick={() => window.history.back()}>Fechar</button>
+        <button data-atalho="salvar" className="id-btn id-btn--acao" onClick={salvar} disabled={saving}>{saving ? 'Salvando…' : 'Salvar configuração'}</button>
       </div>
+      </div>
+      </div>
+     </div>
     </div>
   );
 }

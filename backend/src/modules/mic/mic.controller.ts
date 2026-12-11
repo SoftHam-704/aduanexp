@@ -21,10 +21,27 @@ export async function listMic(req: Request, res: Response, next: NextFunction): 
     const rows = (await req.db!.query(`
       SELECT m.id, m.numero, to_char(m.data,'DD/MM/YYYY') AS data, m.crt_numero, m.valor, m.peso_bruto, m.data AS data_iso,
              tr.nome AS transportadora_nome, c.razao_social AS cliente_nome,
-             (SELECT count(*) FROM mic_nfes_saida mn WHERE mn.mic_id = m.id)::int AS notas
+             (SELECT count(*) FROM mic_nfes_saida mn WHERE mn.mic_id = m.id)::int AS notas,
+             COALESCE(vc.veiculos, '[]'::json) AS veiculos
       FROM mic m
       LEFT JOIN transportadoras tr ON tr.id = m.transportadora_id
       LEFT JOIN clientes c ON c.id = m.cliente_id
+      -- 11/12/2026: placas da lista = retrato gravado no MIC (mic_veiculos); do cadastro vem só a UF.
+      -- Uma agregação para a lista inteira (nada de consulta por MIC).
+      LEFT JOIN (
+        -- marca/chassi/renavam = o que sai no campo 12 do MIC (a busca da lista acha por eles).
+        -- to_jsonb: nem todo schema tem a cópia congelada em mic_veiculos; sem ela vale o cadastro.
+        SELECT mv.mic_id, json_agg(json_build_object('papel', mv.papel, 'placa', mv.placa, 'uf', v.uf,
+                 'marca', mv.marca,
+                 'chassi', COALESCE(to_jsonb(mv)->>'chassi', to_jsonb(v)->>'chassi'),
+                 'renavam', COALESCE(to_jsonb(mv)->>'renavam', to_jsonb(v)->>'renavam'))
+                 ORDER BY array_position(ARRAY['cavalo','reboque','semi']::text[], mv.papel::text), mv.placa) AS veiculos
+          FROM mic_veiculos mv
+          JOIN mic ma ON ma.id = mv.mic_id AND ma.ativo = true
+          LEFT JOIN veiculos v ON v.id = mv.veiculo_id
+         WHERE mv.placa <> ''   -- inclui o caminhão substituto: a busca por placa tem de achá-lo
+         GROUP BY mv.mic_id
+      ) vc ON vc.mic_id = m.id
       WHERE m.ativo = true ORDER BY m.data DESC NULLS LAST, m.numero DESC`)).rows;
     res.json({ success: true, data: rows });
   } catch (e) { next(e); }

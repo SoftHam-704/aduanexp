@@ -198,7 +198,7 @@ export function LivroCaixaPage() {
               rows={extrato?.lancamentos || []} rowKey={(l: any) => l.id} fill actionsWidth={56} emptyText="Sem lançamentos no período."
               columns={[
                 { key: 'data', label: 'Data', render: (l: any) => dBR(l.data) },
-                { key: 'historico', label: 'Histórico', render: (l: any) => <>{l.historico}{l.origem !== 'MA' && <span style={{ fontSize: 9.5, marginLeft: 6, padding: '1px 5px', borderRadius: 4, background: G.accentSoft, color: G.muted }}>{l.origem}</span>}</> },
+                { key: 'historico', label: 'Histórico', render: (l: any) => <>{l.historico}{l.origem !== 'MA' && <span style={{ fontSize: 12, marginLeft: 6, padding: '1px 5px', borderRadius: 4, background: G.accentSoft, color: G.muted }}>{l.origem}</span>}</> },
                 { key: 'documento', label: 'Doc', mono: true, render: (l: any) => l.documento || '—' },
                 { key: 'entrada', label: 'Entrada', align: 'right', sortable: false, render: (l: any) => <span style={{ color: G.green }}>{l.tipo === 'C' ? fmtBRL(l.valor) : ''}</span> },
                 { key: 'saida', label: 'Saída', align: 'right', sortable: false, render: (l: any) => <span style={{ color: G.red }}>{l.tipo === 'D' ? fmtBRL(l.valor) : ''}</span> },

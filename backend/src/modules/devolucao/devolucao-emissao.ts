@@ -72,7 +72,7 @@ export async function remover(req: Request, res: Response, next: NextFunction): 
 type Montagem =
   | { erro: string; http: number }
   | { faltando: string[]; amb: Ambiente }
-  | { payload: any; numero: number; amb: Ambiente };
+  | { payload: any; numero: number; amb: Ambiente; versao: string | null };
 
 /**
  * Monta o payload da devolução. Usado pela PRÉVIA e pela EMISSÃO — um lugar só.
@@ -81,7 +81,7 @@ type Montagem =
  */
 async function montarDevolucao(db: any, id: string, consumirNumero: boolean): Promise<Montagem> {
   const v = (await db.query(
-    `SELECT id, chave_referenciada, xml_origem, observacoes,
+    `SELECT id, chave_referenciada, xml_origem, observacoes, atualizado_em::text AS versao,
             modalidade_frete, qtd_volumes, especie_volumes, marca_volumes, peso_bruto, peso_liquido,
             transportadora_nome, transportadora_documento, transportadora_ie,
             transportadora_endereco, transportadora_municipio, transportadora_uf,
@@ -154,7 +154,7 @@ async function montarDevolucao(db: any, id: string, consumirNumero: boolean): Pr
     },
     observacoes: v.observacoes || '',
   });
-  return { payload, numero, amb };
+  return { payload, numero, amb, versao: v.versao };
 }
 
 const SQL_PROX = `
@@ -182,6 +182,17 @@ async function proximoNumero(db: any): Promise<number> {
         WHERE tipo_documento_codigo='NFE_SAIDA_LOCAL' AND proximo_numero <= $2`, [n + 1, n]);
     return n;
   });
+}
+
+/** DEVOLVE O NÚMERO À SÉRIE (31/08) — só quando NADA chegou à SEFAZ (ex.: a ACBr recusou o JSON
+ *  antes de assinar). Sem isto, cada recusa queima um número e abre buraco na numeração.
+ *  A condição `proximo_numero = numero + 1` é a trava: se outra emissão passou no meio-tempo,
+ *  o contador dela é que vale e este UPDATE não faz nada. */
+async function devolverNumero(db: any, numero: number): Promise<void> {
+  await db.query(
+    `UPDATE numeracao_fiscal SET proximo_numero=$1, atualizado_em=now()
+      WHERE tipo_documento_codigo='NFE_SAIDA_LOCAL' AND proximo_numero = $2`,
+    [numero, numero + 1]);
 }
 
 /** GET /api/devolucao/:id/danfe — DANFE para CONFERÊNCIA, antes de transmitir.
@@ -261,13 +272,28 @@ export async function emitir(req: Request, res: Response, next: NextFunction): P
       const m = await montarDevolucao(db, id, true) as any;
       if (m.erro) { res.status(m.http).json({ success: false, message: m.erro }); return; }
       if (m.faltando) { res.json({ success: true, data: { pronto: false, faltando: m.faltando, ambiente: m.amb } }); return; }
-      const { payload, numero, amb } = m;
+      const { payload, numero, amb, versao } = m;
 
       // Reserva ANTES de transmitir (padrão F1/F2: anti dupla-emissão e anti-órfã).
-      const reserva = (await db.query(
-        `INSERT INTO nfes_saida (venda_local_id, tipo, status, acbr_environment, numero, payload)
-         VALUES ($1,'LOCAL','PROCESSANDO',$2,$3,$4) RETURNING id`,
-        [id, amb, numero, JSON.stringify(payload)])).rows[0].id;
+      // Sob a mesma trava do PUT: o rascunho não pode ter mudado desde que o payload foi montado,
+      // senão iria para a SEFAZ um conteúdo diferente do que está gravado. Fecha também o duplo clique.
+      const reserva: string | null = await db.transaction(async (c: any) => {
+        const v = (await c.query(
+          `SELECT atualizado_em::text AS versao FROM vendas_locais WHERE id=$1 FOR UPDATE`, [id])).rows[0];
+        if (!v || v.versao !== versao) return null;
+        const viva = (await c.query(
+          `SELECT 1 FROM nfes_saida WHERE venda_local_id=$1 AND status IN ('AUTORIZADA','PROCESSANDO') LIMIT 1`, [id])).rows;
+        if (viva.length) return null;
+        return (await c.query(
+          `INSERT INTO nfes_saida (venda_local_id, tipo, status, acbr_environment, numero, payload)
+           VALUES ($1,'LOCAL','PROCESSANDO',$2,$3,$4) RETURNING id`,
+          [id, amb, numero, JSON.stringify(payload)])).rows[0].id;
+      });
+      if (!reserva) {
+        await devolverNumero(db, numero);
+        res.status(409).json({ success: false, error: 'RASCUNHO_MUDOU', message: 'O rascunho mudou ou já há uma emissão em andamento. Nada foi transmitido: reabra a devolução e confira antes de emitir.' });
+        return;
+      }
 
       let acbrId = ''; let codigo = 0; let motivo = ''; let chave = '';
       try {
@@ -289,16 +315,7 @@ export async function emitir(req: Request, res: Response, next: NextFunction): P
 
       if (!codigo && !acbrId) {
         await db.query(`DELETE FROM nfes_saida WHERE id=$1`, [reserva]);
-        // ── DEVOLVE O NÚMERO À SÉRIE (31/08) ──────────────────────────────────────────────
-        // Este ramo é o "nada chegou à SEFAZ": a ACBr recusou o JSON antes de assinar e
-        // transmitir. Nenhum documento existe com este número — então ele volta para a série.
-        // Sem isto, cada 400 de contrato queima um número e abre buraco na numeração.
-        // A condição `proximo_numero = numero + 1` é a trava: se outra emissão passou por aqui
-        // no meio-tempo, o contador dela é que vale e este UPDATE não faz nada.
-        await db.query(
-          `UPDATE numeracao_fiscal SET proximo_numero=$1, atualizado_em=now()
-            WHERE tipo_documento_codigo='NFE_SAIDA_LOCAL' AND proximo_numero = $2`,
-          [numero, numero + 1]);
+        await devolverNumero(db, numero);   // nada chegou à SEFAZ: o número volta para a série
         res.status(502).json({ success: false, error: 'FALHA_TRANSMISSAO', message: motivo || 'Falha ao transmitir — nada chegou à SEFAZ.' });
         return;
       }

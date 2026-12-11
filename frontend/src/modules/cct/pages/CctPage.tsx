@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
-import { FotoHero } from '@/shared/components/FotoHero';
+import { Placa } from '@/shared/components/Placa';
 import { useAuthStore } from '@/shared/stores/useAuthStore';
 import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
@@ -10,18 +10,16 @@ import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarr
 // Regras: o segredo da chave entra uma vez e nunca volta; produção só com a trava do master ligada;
 // manifestar SEMPRE passa pela conferência (pendências em português antes de transmitir).
 
+// 11/12/2026 — identidade (.id-raiz): cores só por tokens; campos `idl-campo`, botões `id-btn`.
 const G = {
-  hero: '#06243C', card: 'var(--ae-panel)', border: 'var(--ae-border)', text: 'var(--ae-text)', muted: 'var(--ae-text-subtle)',
-  panelSolid: 'var(--ae-panel-solid, #06243c)', input: 'var(--ae-input-bg, rgba(2,15,28,.5))',
-  mustard: '#FFD200', green: '#3DD797', red: '#F2606B', amber: '#F5B841',
+  border: 'var(--id-borda)', text: 'var(--id-texto)', muted: 'var(--id-texto-3)',
+  green: 'var(--id-ok)', red: 'var(--id-risco)', amber: 'var(--id-aviso)',
 };
-const mono = "'IBM Plex Mono',monospace";
-const inp: React.CSSProperties = { width: '100%', boxSizing: 'border-box', height: 36, padding: '0 10px', borderRadius: 8, border: `1px solid ${G.border}`, background: G.input, color: G.text, fontSize: 13 };
+const mono = 'var(--id-f-tecnica)';
 const lbl: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, color: G.muted, fontWeight: 600 };
-const btn: React.CSSProperties = { height: 34, padding: '0 14px', borderRadius: 8, border: `1px solid ${G.border}`, background: 'transparent', color: G.text, fontSize: 13, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 };
-const btnPri: React.CSSProperties = { ...btn, background: G.mustard, color: '#1E2D3D', border: 'none' };
-const scrim: React.CSSProperties = { position: 'fixed', inset: 0, background: 'rgba(0,8,16,.62)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 };
-const janela: React.CSSProperties = { background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 14, maxHeight: '100%', overflowY: 'auto', padding: 22, display: 'flex', flexDirection: 'column', gap: 14, color: G.text };
+const tom = (cor: string, p: number) => `color-mix(in srgb, ${cor} ${p}%, transparent)`;
+const scrim: React.CSSProperties = { position: 'fixed', inset: 0, background: 'rgb(0 8 9 / .62)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 };
+const janela: React.CSSProperties = { background: 'var(--id-cartao)', border: `1px solid ${G.border}`, borderRadius: 14, maxHeight: '100%', overflowY: 'auto', padding: 22, display: 'flex', flexDirection: 'column', gap: 14, color: G.text };
 const fmtNum = (v: any, c = 2) => (v == null || v === '' ? '—' : Number(v).toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c }));
 const dBR = (iso?: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '—');
 const dhBR = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—');
@@ -29,17 +27,16 @@ const ambRot = (a?: string) => (a === 'producao' ? 'PRODUÇÃO' : 'VALIDAÇÃO (
 const erroMsg = (e: any, pad: string) => e?.response?.data?.message || pad;
 
 const SITUACAO: Record<string, { t: string; c: string }> = {
-  MANIFESTADA: { t: 'Manifestado', c: G.green }, ENVIANDO: { t: 'Enviando…', c: G.amber }, EM_DUVIDA: { t: 'Em dúvida — consultar', c: G.amber },
-  REJEITADA: { t: 'Rejeitado', c: G.red }, ERRO: { t: 'Erro', c: G.red },
+  MANIFESTADA: { t: 'Manifestado', c: 'ok' }, ENVIANDO: { t: 'Enviando…', c: 'aviso' }, EM_DUVIDA: { t: 'Em dúvida — consultar', c: 'aviso' },
+  REJEITADA: { t: 'Rejeitado', c: 'risco' }, ERRO: { t: 'Erro', c: 'risco' },
 };
 
 function Selo({ status, situacao }: { status?: string | null; situacao?: string | null }) {
   const s = status ? SITUACAO[status] : null;
-  const cor = s?.c || G.muted;
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: cor }}>
-      <span aria-hidden style={{ width: 7, height: 7, borderRadius: 4, background: cor }} />
-      {s ? s.t : 'A manifestar'}{situacao ? <span style={{ color: G.muted, fontWeight: 500 }}> · {situacao}</span> : null}
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+      <span className={`id-situ id-situ--${s?.c || 'neutra'}`}><span className="id-ponto" aria-hidden />{s ? s.t : 'A manifestar'}</span>
+      {situacao ? <span style={{ color: G.muted }}>· {situacao}</span> : null}
     </span>
   );
 }
@@ -81,24 +78,24 @@ function ConferenciaModal({ mic, tipos, ambiente, onClose, onEnviado }: { mic: a
       <div style={{ ...janela, width: 720, maxWidth: '100%' }}>
         <div>
           <div style={{ fontSize: 18, fontWeight: 700 }}>Conferência — MIC {mic.numero}</div>
-          <div style={{ fontSize: 12.5, color: G.muted, marginTop: 4 }}>Ambiente: <b style={{ color: ambiente === 'producao' ? G.mustard : G.text }}>{ambRot(ambiente)}</b> · {mic.transportadora || 'sem transportadora'}</div>
+          <div style={{ fontSize: 12.5, color: G.muted, marginTop: 4 }}>Ambiente: <b style={{ color: ambiente === 'producao' ? G.amber : G.text }}>{ambRot(ambiente)}</b> · {mic.transportadora || 'sem transportadora'}</div>
         </div>
         {err && <div style={{ color: G.red, fontSize: 13 }}>⚠ {err}</div>}
         {!p && !err && <div style={{ color: G.muted }}>Conferindo…</div>}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 10, alignItems: 'end' }}>
-          <label style={lbl}>Frete em dólar (USD) — o CCT só aceita dólar
-            <input value={frete} onChange={(e) => setFrete(e.target.value)} placeholder="Ex.: 167,00" style={{ ...inp, fontFamily: mono }} />
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }}>
+          <label style={{ ...lbl, flex: '1 1 220px' }}>Frete em dólar (USD) — o CCT só aceita dólar
+            <input value={frete} onChange={(e) => setFrete(e.target.value)} placeholder="Ex.: 167,00" className="idl-campo" style={{ fontFamily: mono }} />
           </label>
-          <label style={lbl}>Tipo de volume
-            <select value={tipo} onChange={(e) => setTipo(e.target.value)} style={inp}>
+          <label style={{ ...lbl, flex: '1 1 220px' }}>Tipo de volume
+            <select value={tipo} onChange={(e) => setTipo(e.target.value)} className="idl-campo">
               <option value="">(padrão da configuração)</option>
               {tipos.map((t) => <option key={t.codigo} value={t.codigo}>{t.codigo} — {t.descricao}</option>)}
             </select>
           </label>
-          <button data-atalho="salvar" onClick={salvarDados} disabled={sv} style={btn}>Salvar no MIC</button>
+          <button data-atalho="salvar" onClick={salvarDados} disabled={sv} className="id-btn id-btn--sec">Salvar no MIC</button>
         </div>
         {p?.pendencias?.length > 0 && (
-          <div style={{ border: `1px solid ${G.red}55`, borderRadius: 10, padding: '10px 14px', background: `${G.red}12` }}>
+          <div style={{ border: `1px solid ${tom(G.red, 33)}`, borderRadius: 10, padding: '10px 14px', background: tom(G.red, 7) }}>
             <div style={{ fontWeight: 700, color: G.red, marginBottom: 6 }}>Falta resolver antes de manifestar ({p.pendencias.length})</div>
             <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 }}>
               {p.pendencias.map((x: string, i: number) => <li key={i}>{x}</li>)}
@@ -106,7 +103,7 @@ function ConferenciaModal({ mic, tipos, ambiente, onClose, onEnviado }: { mic: a
           </div>
         )}
         {ok && p.resumo && (
-          <div style={{ border: `1px solid ${G.green}55`, borderRadius: 10, padding: '10px 14px', background: `${G.green}10`, display: 'grid', gridTemplateColumns: '160px 1fr', gap: '4px 12px', fontSize: 13 }}>
+          <div style={{ border: `1px solid ${tom(G.green, 33)}`, borderRadius: 10, padding: '10px 14px', background: tom(G.green, 6), display: 'grid', gridTemplateColumns: '160px 1fr', gap: '4px 12px', fontSize: 13 }}>
             <span style={{ color: G.muted }}>Veículo</span><span style={{ fontFamily: mono }}>{p.resumo.veiculo}</span>
             <span style={{ color: G.muted }}>Condutor</span><span>{p.resumo.condutor}</span>
             <span style={{ color: G.muted }}>CRT</span><span style={{ fontFamily: mono }}>{p.resumo.crt || '— (transporte próprio)'}</span>
@@ -118,22 +115,22 @@ function ConferenciaModal({ mic, tipos, ambiente, onClose, onEnviado }: { mic: a
         )}
         {ok && (
           <div>
-            <button onClick={() => setVerXml(!verXml)} style={{ ...btn, height: 28, fontSize: 12 }}>{verXml ? 'Esconder' : 'Ver'} o XML que será enviado</button>
-            {verXml && <pre style={{ marginTop: 8, maxHeight: 260, overflow: 'auto', background: 'rgba(0,0,0,.35)', borderRadius: 8, padding: 10, fontSize: 11, fontFamily: mono }}>{p.xml}</pre>}
+            <button onClick={() => setVerXml(!verXml)} className="id-btn id-btn--sec id-btn--compacto">{verXml ? 'Esconder' : 'Ver'} o XML que será enviado</button>
+            {verXml && <pre style={{ marginTop: 8, maxHeight: 260, overflow: 'auto', background: 'rgba(0,0,0,.35)', borderRadius: 8, padding: 10, fontSize: 12, fontFamily: mono }}>{p.xml}</pre>}
           </div>
         )}
         {confirmar && ok && (
-          <div style={{ border: `1px solid ${G.mustard}66`, borderRadius: 10, padding: '10px 14px', background: `${G.mustard}12`, fontSize: 13, lineHeight: 1.5 }}>
+          <div style={{ border: `1px solid ${tom(G.amber, 55)}`, borderRadius: 10, padding: '10px 14px', background: tom(G.amber, 8), fontSize: 13, lineHeight: 1.5 }}>
             Vai transmitir a manifestação do MIC <b>{mic.numero}</b> ao Portal Único em <b>{ambRot(ambiente)}</b>, em nome da transportadora
             (chave de acesso dela).{ambiente === 'producao' ? ' Em produção isto vale perante a Receita e o MIC fica travado para edição.' : ''} Confirma?
           </div>
         )}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: 10 }}>
           {pendenteSalvar && p && !p.pendencias?.length && <span style={{ fontSize: 12.5, color: G.amber, marginRight: 'auto' }}>Você alterou frete/tipo de volume — clique em “Salvar no MIC” antes de manifestar.</span>}
-          <button data-atalho="fechar" onClick={onClose} disabled={sv} style={btn}>Fechar</button>
+          <button data-atalho="fechar" onClick={onClose} disabled={sv} className="id-btn id-btn--sec">Fechar</button>
           {!confirmar
-            ? <button onClick={() => setConfirmar(true)} disabled={!ok || sv} style={{ ...btnPri, opacity: ok ? 1 : 0.45, cursor: ok ? 'pointer' : 'not-allowed' }}>Manifestar no CCT</button>
-            : <button onClick={enviar} disabled={sv} style={btnPri}>{sv ? 'Transmitindo…' : 'Sim, transmitir'}</button>}
+            ? <button onClick={() => setConfirmar(true)} disabled={!ok || sv} className="id-btn id-btn--acao">Manifestar no CCT</button>
+            : <button onClick={enviar} disabled={sv} className="id-btn id-btn--acao">{sv ? 'Transmitindo…' : 'Sim, transmitir'}</button>}
         </div>
       </div>
     </div>
@@ -159,7 +156,7 @@ function ResultadosModal({ resultados, onClose }: { resultados: any[]; onClose: 
             {r.status === 'EM_DUVIDA' && <div style={{ color: G.amber, marginTop: 4 }}>A conexão caiu depois do envio. Use “Consultar” na linha do MIC — o sistema confere no Portal se entrou. Não reenvie antes disso.</div>}
           </div>
         ))}
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}><button data-atalho="fechar" onClick={onClose} style={btnPri}>OK</button></div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}><button data-atalho="fechar" onClick={onClose} className="id-btn id-btn--acao">OK</button></div>
       </div>
     </div>
   );
@@ -188,11 +185,11 @@ function ResolverModal({ mic, onClose, onSaved }: { mic: any; onClose: () => voi
         <label style={{ display: 'flex', gap: 8, fontSize: 13 }}><input type="radio" checked={desfecho === 'manifestada'} onChange={() => setDesfecho('manifestada')} /> Aparece no Portal — entrou</label>
         <label style={{ display: 'flex', gap: 8, fontSize: 13 }}><input type="radio" checked={desfecho === 'nao_entrou'} onChange={() => setDesfecho('nao_entrou')} /> Não aparece no Portal — não entrou (libera enviar de novo)</label>
         <label style={lbl}>Como você conferiu (fica registrado)
-          <input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: consultei pela DU-E no Portal às 15h, não há manifestação" style={inp} />
+          <input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: consultei pela DU-E no Portal às 15h, não há manifestação" className="idl-campo" />
         </label>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-          <button data-atalho="fechar" onClick={onClose} style={btn}>Cancelar</button>
-          <button onClick={salvar} disabled={sv || !desfecho || motivo.trim().length < 10} style={btnPri}>{sv ? 'Salvando…' : 'Registrar'}</button>
+          <button data-atalho="fechar" onClick={onClose} className="id-btn id-btn--sec">Cancelar</button>
+          <button onClick={salvar} disabled={sv || !desfecho || motivo.trim().length < 10} className="id-btn id-btn--acao">{sv ? 'Salvando…' : 'Registrar'}</button>
         </div>
       </div>
     </div>
@@ -221,15 +218,15 @@ function ChaveForm({ alvo, onClose, onSaved }: { alvo: { transportadora_id: stri
           </div>
         </div>
         {err && <div style={{ color: G.red, fontSize: 13 }}>⚠ {err}</div>}
-        <label style={lbl}>Client-Id<input value={f.client_id} onChange={(e) => set('client_id', e.target.value)} autoComplete="off" style={{ ...inp, fontFamily: mono }} /></label>
-        <label style={lbl}>Client-Secret (senha)<input type="password" value={f.client_secret} onChange={(e) => set('client_secret', e.target.value)} autoComplete="new-password" style={{ ...inp, fontFamily: mono }} /></label>
+        <label style={lbl}>Client-Id<input value={f.client_id} onChange={(e) => set('client_id', e.target.value)} autoComplete="off" className="idl-campo" style={{ fontFamily: mono }} /></label>
+        <label style={lbl}>Client-Secret (senha)<input type="password" value={f.client_secret} onChange={(e) => set('client_secret', e.target.value)} autoComplete="new-password" className="idl-campo" style={{ fontFamily: mono }} /></label>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-          <label style={lbl}>CPF do titular da chave<input value={f.cpf_titular} onChange={(e) => set('cpf_titular', e.target.value)} placeholder="000.000.000-00" style={{ ...inp, fontFamily: mono }} /></label>
-          <label style={lbl}>Validade (a que o Portal mostrou)<input type="date" value={f.expira_em} onChange={(e) => set('expira_em', e.target.value)} style={inp} /></label>
+          <label style={lbl}>CPF do titular da chave<input value={f.cpf_titular} onChange={(e) => set('cpf_titular', e.target.value)} placeholder="000.000.000-00" className="idl-campo" style={{ fontFamily: mono }} /></label>
+          <label style={lbl}>Validade (a que o Portal mostrou)<input type="date" value={f.expira_em} onChange={(e) => set('expira_em', e.target.value)} className="idl-campo" /></label>
         </div>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-          <button data-atalho="fechar" onClick={onClose} style={btn}>Cancelar</button>
-          <button data-atalho="salvar" onClick={salvar} disabled={sv || !f.client_id || !f.client_secret} style={btnPri}>{sv ? 'Salvando…' : 'Salvar chave'}</button>
+          <button data-atalho="fechar" onClick={onClose} className="id-btn id-btn--sec">Cancelar</button>
+          <button data-atalho="salvar" onClick={salvar} disabled={sv || !f.client_id || !f.client_secret} className="id-btn id-btn--acao">{sv ? 'Salvando…' : 'Salvar chave'}</button>
         </div>
       </div>
     </div>
@@ -249,14 +246,13 @@ function StatusChave({ k }: { k: any }) {
   );
 }
 
-function AbaChaves({ isMaster }: { isMaster: boolean }) {
+function AbaChaves({ isMaster, recarga, onCadastrar }: { isMaster: boolean; recarga: number; onCadastrar: (a: { transportadora_id: string; nome: string; ambiente: string }) => void }) {
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [alvo, setAlvo] = useState<any>(null);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const load = useCallback((silencioso?: unknown) => { if (silencioso !== true) setLoading(true); api.get('/cct/chaves').then((r) => setRows(r.data.data)).finally(() => setLoading(false)); }, []);
   useRecarregarAoVoltar(() => load(true));
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); }, [load, recarga]);
   async function testar(tid: string, ambiente: string) {
     setMsg(null);
     try { const r = await api.post('/cct/chaves/testar', { transportadora_id: tid, ambiente }); setMsg({ ok: true, t: r.data.data.mensagem }); }
@@ -271,9 +267,9 @@ function AbaChaves({ isMaster }: { isMaster: boolean }) {
       <StatusChave k={r[amb]} />
       {isMaster && (
         <span style={{ display: 'flex', gap: 6, flex: 'none' }}>
-          <button onClick={() => setAlvo({ transportadora_id: r.transportadora_id, nome: r.nome, ambiente: amb })} style={{ ...btn, height: 28, fontSize: 12 }}>{r[amb]?.configurada ? 'Trocar' : 'Cadastrar'}</button>
-          {r[amb]?.configurada && <button onClick={() => testar(r.transportadora_id, amb)} style={{ ...btn, height: 28, fontSize: 12 }}>Testar</button>}
-          {r[amb]?.configurada && <button onClick={() => apagar(r.transportadora_id, amb)} style={{ ...btn, height: 28, fontSize: 12, color: G.red }}>Apagar</button>}
+          <button onClick={() => onCadastrar({ transportadora_id: r.transportadora_id, nome: r.nome, ambiente: amb })} className="id-btn id-btn--sec id-btn--compacto">{r[amb]?.configurada ? 'Trocar' : 'Cadastrar'}</button>
+          {r[amb]?.configurada && <button onClick={() => testar(r.transportadora_id, amb)} className="id-btn id-btn--sec id-btn--compacto">Testar</button>}
+          {r[amb]?.configurada && <button onClick={() => apagar(r.transportadora_id, amb)} className="id-btn id-btn--sec id-btn--compacto" style={{ color: G.red }}>Apagar</button>}
         </span>
       )}
     </div>
@@ -285,7 +281,7 @@ function AbaChaves({ isMaster }: { isMaster: boolean }) {
         {!isMaster && <span style={{ color: G.amber }}> Somente o administrador (master) cadastra chaves.</span>}
       </div>
       {msg && <div style={{ fontSize: 13, color: msg.ok ? G.green : G.red }}>{msg.ok ? '✓' : '⚠'} {msg.t}</div>}
-      <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+      <div className="id-cartao idm-quadro">
         <DataGrid rows={rows} loading={loading} rowKey={(r: any) => r.transportadora_id} fill emptyText="Nenhuma transportadora ativa."
           columns={[
             { key: 'nome', label: 'Transportadora', render: (r: any) => <span style={{ fontWeight: 600 }}>{r.nome}</span> },
@@ -294,7 +290,6 @@ function AbaChaves({ isMaster }: { isMaster: boolean }) {
             { key: 'validacao', label: 'Validação (teste)', width: 380, sortable: false, render: (r: any) => cel(r, 'validacao') },
           ]} />
       </div>
-      {alvo && <ChaveForm alvo={alvo} onClose={() => setAlvo(null)} onSaved={() => { setAlvo(null); load(); }} />}
     </div>
   );
 }
@@ -319,12 +314,12 @@ function AbaConfig({ cfg, isMaster, onSaved }: { cfg: any; isMaster: boolean; on
   }
   const dis = !isMaster;
   return (
-    <div style={{ maxWidth: 760, display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <div style={{ maxWidth: 760, flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
       {!isMaster && <div style={{ color: G.amber, fontSize: 13 }}>Somente o administrador (master) altera a configuração do CCT.</div>}
       {err && <div style={{ color: G.red, fontSize: 13 }}>⚠ {err}</div>}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+      <div className="ide-duas">
         <label style={lbl}>Ambiente do Portal
-          <select disabled={dis} value={f.ambiente || 'validacao'} onChange={(e) => set('ambiente', e.target.value)} style={inp}>
+          <select disabled={dis} value={f.ambiente || 'validacao'} onChange={(e) => set('ambiente', e.target.value)} className="idl-campo">
             <option value="validacao">Validação (teste — não vale perante a Receita)</option>
             <option value="producao">Produção</option>
           </select>
@@ -336,18 +331,18 @@ function AbaConfig({ cfg, isMaster, onSaved }: { cfg: any; isMaster: boolean; on
           </span>
         </label>
         <label style={lbl}>Tipo de volume padrão
-          <select disabled={dis} value={f.tipo_volume_padrao || ''} onChange={(e) => set('tipo_volume_padrao', e.target.value)} style={inp}>
+          <select disabled={dis} value={f.tipo_volume_padrao || ''} onChange={(e) => set('tipo_volume_padrao', e.target.value)} className="idl-campo">
             <option value="">(nenhum)</option>
             {(cfg.tipos_embalagem || []).map((t: any) => <option key={t.codigo} value={t.codigo}>{t.codigo} — {t.descricao}</option>)}
           </select>
         </label>
         <label style={lbl}>Forma de pagamento do frete (padrão)
-          <select disabled={dis} value={f.frete_forma_pagamento_padrao || ''} onChange={(e) => set('frete_forma_pagamento_padrao', e.target.value)} style={inp}>
+          <select disabled={dis} value={f.frete_forma_pagamento_padrao || ''} onChange={(e) => set('frete_forma_pagamento_padrao', e.target.value)} className="idl-campo">
             <option value="">(nenhuma)</option><option value="COLLECT">Collect (a pagar no destino)</option><option value="PREPAID">Prepaid (pago na origem)</option>
           </select>
         </label>
         <label style={lbl}>Carga consignada à ordem? (padrão)
-          <select disabled={dis} value={f.consignado_a_ordem_padrao == null ? '' : String(f.consignado_a_ordem_padrao)} onChange={(e) => set('consignado_a_ordem_padrao', e.target.value === '' ? '' : e.target.value === 'true')} style={inp}>
+          <select disabled={dis} value={f.consignado_a_ordem_padrao == null ? '' : String(f.consignado_a_ordem_padrao)} onChange={(e) => set('consignado_a_ordem_padrao', e.target.value === '' ? '' : e.target.value === 'true')} className="idl-campo">
             <option value="">(não definido)</option><option value="true">Sim</option><option value="false">Não</option>
           </select>
         </label>
@@ -362,7 +357,7 @@ function AbaConfig({ cfg, isMaster, onSaved }: { cfg: any; isMaster: boolean; on
       </div>
       {isMaster && (
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-          <button data-atalho="salvar" onClick={salvar} disabled={sv} style={btnPri}>{sv ? 'Salvando…' : 'Salvar configuração'}</button>
+          <button data-atalho="salvar" onClick={salvar} disabled={sv} className="id-btn id-btn--acao">{sv ? 'Salvando…' : 'Salvar configuração'}</button>
           {ok && <span style={{ color: G.green, fontSize: 13 }}>✓ Salvo</span>}
         </div>
       )}
@@ -417,74 +412,78 @@ export function CctPage() {
     return c;
   }, [dados]);
 
+  const [chaveAlvo, setChaveAlvo] = useState<{ transportadora_id: string; nome: string; ambiente: string } | null>(null);
+  const [recargaChaves, setRecargaChaves] = useState(0);
+
   const abaBtn = (k: Aba, t: string) => (
-    <button key={k} onClick={() => setAba(k)} style={{ height: 34, padding: '0 14px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 700,
-      background: aba === k ? 'rgba(255,255,255,.16)' : 'transparent', color: aba === k ? '#fff' : 'rgba(255,255,255,.7)' }}>{t}</button>
+    <button key={k} type="button" className="id-pil" aria-pressed={aba === k} onClick={() => setAba(k)}>{t}</button>
   );
 
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      <div style={{ background: G.hero, position: 'relative', overflow: 'hidden', flex: 'none', borderBottom: '1px solid rgba(255,255,255,.1)' }}>
-        <FotoHero img="cct.webp" />
-        <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 14, padding: '22px 28px 12px' }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontFamily: mono, fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.16em', color: 'rgba(255,255,255,.65)' }}>
-              <span aria-hidden style={{ width: 4, height: 4, borderRadius: 2, background: G.mustard }} />Exportação · Carga e Trânsito
+    <div className="id-raiz idc-raiz ide-raiz" style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <div className="idm-pg ide-rolavel">
+        <header className="idm-hero">
+          <img src="/cadastros-hero/cct.webp" alt="" aria-hidden />
+          <div className="idm-veu" aria-hidden />
+          <div className="idm-hero__lin">
+            <div style={{ minWidth: 0 }}>
+              <div className="id-sobretitulo">Exportação · Carga e Trânsito</div>
+              <h1>CCT — Manifestação de Carga</h1>
+              <p>
+                Manifesta o MIC no Portal Único em nome da transportadora · {contagem.a} a manifestar · {contagem.ok} manifestados{contagem.prob ? ` · ${contagem.prob} com pendência` : ''}
+              </p>
             </div>
-            <h1 style={{ margin: '2px 0 0', fontSize: 32, fontWeight: 600, lineHeight: 1.05, letterSpacing: '-.02em', color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>CCT — Manifestação de Carga</h1>
-            <p style={{ margin: '5px 0 0', fontSize: 13, color: 'rgba(255,255,255,.75)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              Manifesta o MIC no Portal Único em nome da transportadora · {contagem.a} a manifestar · {contagem.ok} manifestados{contagem.prob ? ` · ${contagem.prob} com pendência` : ''}
-            </p>
+            <span className={`id-chip ${ambiente === 'producao' ? '' : 'id-chip--escuro'}`} style={ambiente === 'producao' ? { background: 'var(--id-aviso)', color: 'var(--id-tinta)' } : undefined}>
+              {ambRot(ambiente)}{ambiente === 'producao' && !cfg?.manifestacao_habilitada ? ' · TRAVADA' : ''}
+            </span>
           </div>
-          <span style={{ flex: 'none', fontFamily: mono, fontSize: 12, fontWeight: 700, padding: '6px 10px', borderRadius: 8,
-            background: ambiente === 'producao' ? G.mustard : 'rgba(255,255,255,.14)', color: ambiente === 'producao' ? '#1E2D3D' : '#fff' }}>
-            {ambRot(ambiente)}{ambiente === 'producao' && !cfg?.manifestacao_habilitada ? ' · TRAVADA' : ''}
-          </span>
-        </div>
-        <div style={{ position: 'relative', display: 'flex', gap: 4, padding: '0 22px 10px' }}>
+        </header>
+        <div className="idc-barra">
           {abaBtn('manifestacoes', 'Manifestações')}{abaBtn('chaves', 'Chaves de acesso')}{abaBtn('config', 'Configuração')}
         </div>
+
+        <div className="idm-corpo ide-corpo" style={{ flexDirection: 'column', gap: 10 }}>
+          {erro && <div role="alert" style={{ color: G.red, fontSize: 13, flex: 'none' }}>⚠ {erro}</div>}
+          {aviso && !erro && <div style={{ color: G.amber, fontSize: 13, flex: 'none' }}>{aviso}</div>}
+          {aba === 'manifestacoes' && (
+            <>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', flex: 'none' }}>
+                <input data-atalho="busca" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar MIC, placa, transportadora, cliente, CRT…" aria-label="Buscar MIC" className="idl-campo" style={{ width: 420, maxWidth: '100%' }} />
+                <span style={{ fontSize: 12.5, color: G.muted }}>{rows.length} MIC{rows.length === 1 ? '' : 's'} dos últimos 60 dias</span>
+                <button onClick={load} className="id-btn id-btn--sec id-btn--compacto" style={{ marginLeft: 'auto' }}>Atualizar</button>
+              </div>
+              <div className="id-cartao idm-quadro">
+                <DataGrid rows={rows} loading={loading} rowKey={(m: any) => m.id} fill emptyText="Nenhum MIC nos últimos 60 dias."
+                  columns={[
+                    { key: 'numero', label: 'Nº MIC', width: 140, mono: true, noTruncate: true, render: (m: any) => <span style={{ fontWeight: 700, color: 'var(--id-forte)' }}>{m.numero}</span> },
+                    { key: 'data', label: 'Data', width: 112, mono: true, noTruncate: true, render: (m: any) => dBR(m.data) },
+                    { key: 'placas', label: 'Placas', width: 128, render: (m: any) => m.placas ? <div className="idm-conj">{String(m.placas).split(' / ').map((p, i) => <Placa key={i} placa={p} tamanho="p" />)}</div> : '—' },
+                    { key: 'transportadora', label: 'Transportadora', render: (m: any) => m.transportadora || '—' },
+                    { key: 'crt_numero', label: 'CRT', width: 150, mono: true, noTruncate: true, render: (m: any) => m.crt_numero || '—' },
+                    { key: 'qtd_nfes', label: 'NF-es', width: 96, align: 'right', mono: true, noTruncate: true },
+                    { key: 'status', label: 'Situação no CCT', width: 300, sortValue: (m: any) => m.status || '', render: (m: any) => <Selo status={m.status} situacao={m.situacao_portal} /> },
+                    { key: 'enviado_em', label: 'Enviado', width: 156, mono: true, noTruncate: true, render: (m: any) => dhBR(m.enviado_em) },
+                  ]}
+                  actionsWidth={260}
+                  actions={(m: any) => (
+                    <span style={{ display: 'flex', gap: 6 }}>
+                      {m.status !== 'MANIFESTADA' && m.status !== 'ENVIANDO' && m.status !== 'EM_DUVIDA' &&
+                        <button onClick={(e) => { e.stopPropagation(); setConferir(m); }} className="id-btn id-btn--acao id-btn--compacto">Conferir</button>}
+                      {m.manif_id && <button onClick={(e) => { e.stopPropagation(); consultar(m); }} disabled={consultando === m.manif_id} className="id-btn id-btn--sec id-btn--compacto">{consultando === m.manif_id ? 'Consultando…' : 'Consultar'}</button>}
+                      {isMaster && (m.status === 'EM_DUVIDA' || m.status === 'ENVIANDO') &&
+                        <button onClick={(e) => { e.stopPropagation(); setResolvendo(m); }} className="id-btn id-btn--aviso id-btn--compacto">Resolver</button>}
+                    </span>
+                  )} />
+              </div>
+            </>
+          )}
+          {aba === 'chaves' && <AbaChaves isMaster={isMaster} recarga={recargaChaves} onCadastrar={setChaveAlvo} />}
+          {aba === 'config' && cfg && <AbaConfig cfg={cfg} isMaster={isMaster} onSaved={() => { loadCfg(); load(); }} />}
+        </div>
       </div>
 
-      <div style={{ padding: '16px 28px 24px', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {erro && <div style={{ color: G.red, fontSize: 13, flex: 'none' }}>⚠ {erro}</div>}
-        {aviso && !erro && <div style={{ color: G.amber, fontSize: 13, flex: 'none' }}>{aviso}</div>}
-        {aba === 'manifestacoes' && (
-          <>
-            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flex: 'none' }}>
-              <input data-atalho="busca" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar MIC, placa, transportadora, cliente, CRT…" style={{ ...inp, maxWidth: 420 }} />
-              <span style={{ fontSize: 12.5, color: G.muted }}>{rows.length} MIC{rows.length === 1 ? '' : 's'} dos últimos 60 dias</span>
-              <button onClick={load} style={{ ...btn, marginLeft: 'auto' }}>Atualizar</button>
-            </div>
-            <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-              <DataGrid rows={rows} loading={loading} rowKey={(m: any) => m.id} fill emptyText="Nenhum MIC nos últimos 60 dias."
-                columns={[
-                  { key: 'numero', label: 'Nº MIC', width: 140, mono: true, noTruncate: true, render: (m: any) => <span style={{ fontWeight: 700 }}>{m.numero}</span> },
-                  { key: 'data', label: 'Data', width: 100, render: (m: any) => dBR(m.data) },
-                  { key: 'placas', label: 'Placas', width: 170, mono: true },
-                  { key: 'transportadora', label: 'Transportadora', render: (m: any) => m.transportadora || '—' },
-                  { key: 'crt_numero', label: 'CRT', width: 130, mono: true, render: (m: any) => m.crt_numero || '—' },
-                  { key: 'qtd_nfes', label: 'NF-e', width: 60, align: 'right' },
-                  { key: 'status', label: 'Situação no CCT', width: 300, sortValue: (m: any) => m.status || '', render: (m: any) => <Selo status={m.status} situacao={m.situacao_portal} /> },
-                  { key: 'enviado_em', label: 'Enviado', width: 140, render: (m: any) => dhBR(m.enviado_em) },
-                ]}
-                actionsWidth={260}
-                actions={(m: any) => (
-                  <span style={{ display: 'flex', gap: 6 }}>
-                    {m.status !== 'MANIFESTADA' && m.status !== 'ENVIANDO' && m.status !== 'EM_DUVIDA' &&
-                      <button onClick={(e) => { e.stopPropagation(); setConferir(m); }} style={{ ...btnPri, height: 28, fontSize: 12 }}>Conferir</button>}
-                    {m.manif_id && <button onClick={(e) => { e.stopPropagation(); consultar(m); }} disabled={consultando === m.manif_id} style={{ ...btn, height: 28, fontSize: 12 }}>{consultando === m.manif_id ? 'Consultando…' : 'Consultar'}</button>}
-                    {isMaster && (m.status === 'EM_DUVIDA' || m.status === 'ENVIANDO') &&
-                      <button onClick={(e) => { e.stopPropagation(); setResolvendo(m); }} style={{ ...btn, height: 28, fontSize: 12, color: G.amber }}>Resolver</button>}
-                  </span>
-                )} />
-            </div>
-          </>
-        )}
-        {aba === 'chaves' && <AbaChaves isMaster={isMaster} />}
-        {aba === 'config' && cfg && <AbaConfig cfg={cfg} isMaster={isMaster} onSaved={() => { loadCfg(); load(); }} />}
-      </div>
-
+      {/* Fora de .idm-pg: dentro dele a janela fixa ficaria presa à área da tela. */}
+      {chaveAlvo && <ChaveForm alvo={chaveAlvo} onClose={() => setChaveAlvo(null)} onSaved={() => { setChaveAlvo(null); setRecargaChaves((n) => n + 1); }} />}
       {conferir && <ConferenciaModal mic={conferir} tipos={cfg?.tipos_embalagem || []} ambiente={ambiente} onClose={() => setConferir(null)}
         onEnviado={(r) => { setConferir(null); setResultados(r); load(); }} />}
       {resultados && <ResultadosModal resultados={resultados} onClose={() => setResultados(null)} />}

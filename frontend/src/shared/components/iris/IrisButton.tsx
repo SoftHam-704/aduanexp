@@ -68,7 +68,7 @@ const CSS_BOTAO = `
   position: relative; width: 34px; height: 34px; flex: none;
   display: grid; place-items: center; border-radius: 50%;
   border: 1.5px solid rgba(127, 212, 193, .55);
-  background: #081120;
+  background: #0c1214;
   box-shadow: 0 0 12px -4px rgba(127, 212, 193, .5);
   transition: border-color 160ms ease, box-shadow 160ms ease;
 }
@@ -98,14 +98,14 @@ const CSS_BOTAO = `
   position: absolute; bottom: -1px; right: -1px; z-index: 2;
   width: 10px; height: 10px; border-radius: 50%;
   background: #e0b184;                 /* âmbar: motor desconectado */
-  border: 2px solid #06243C;           /* recorta contra o cabeçalho */
+  border: 2px solid var(--id-abismo, #041113); /* recorta contra o cabeçalho */
   box-shadow: 0 0 6px rgba(224,177,132,.9);
 }
 
 /* A dica. Discreta parada, legível no hover — ensina sem gritar. */
 .iris-btn-kbd {
-  font-family: 'IBM Plex Mono', monospace;
-  font-size: 9.5px; letter-spacing: .04em; white-space: nowrap;
+  font-family: 'JetBrains Mono Variable', ui-monospace, monospace;
+  font-size: 12px; letter-spacing: .04em; white-space: nowrap;
   color: rgba(215, 225, 236, .55);
   padding: 2px 6px; border-radius: 6px;
   border: 1px solid rgba(168, 208, 246, .16);

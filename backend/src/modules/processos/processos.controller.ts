@@ -36,7 +36,7 @@ export async function listMemorandos(req: Request, res: Response, next: NextFunc
     // `processos.numero_nota` (número fixado na emissão) e `nfes_saida.numero` (pode divergir do
     // processo em reemissão) — e nesse caso IGNORA o filtro de ano, porque o operador lembra do
     // número do processo/nota, não em qual ano ele foi criado.
-    const qNumerico = /^\d+$/.test(q);
+    const qNumerico = /^\d{1,9}$/.test(q); // acima disso não cabe em integer (ex.: chave de 44 dígitos colada na busca)
     const params: any[] = [ano];
     let filtro = '';
     let anoFiltro = ' AND m.ano = $1';
@@ -49,7 +49,7 @@ export async function listMemorandos(req: Request, res: Response, next: NextFunc
              p2.numero = $2 OR p2.numero_nota = $2 OR
              EXISTS (SELECT 1 FROM nfes_saida ns2 WHERE ns2.processo_id = p2.id AND ns2.numero = $2)
            ))`;
-        anoFiltro = ''; // número de processo/NF-e é específico o bastante — não restringe por ano
+        anoFiltro = ' AND $1::int IS NOT NULL'; // não restringe por ano, mas o $1 precisa aparecer no SQL (senão o Postgres recusa: erro 500)
       } else {
         params.push(`%${q}%`);
         filtro = ` AND (f.nome ILIKE $2 OR m.referencia ILIKE $2)`;
@@ -223,9 +223,29 @@ export async function dashboard(req: Request, res: Response, next: NextFunction)
     // A LISTA dos travados — o card "Ação agora" deixou de contar e passou a NOMEAR.
     // Contar diz que há problema; nomear diz qual é. Rejeitada vem primeiro: alguém já tentou
     // e a SEFAZ recusou, então há um motivo escrito e uma ação óbvia (corrigir e reemitir).
+    // 11/12/2026: o dossiê do painel mostra as etapas e o prazo de cada travado (só leitura). As etapas
+    // são calculadas DEPOIS do LIMIT, só para as linhas que vão à tela; MIC/CRT pela relação, como no checklist.
     const travados = (await db.query(`
+      SELECT t.id, t.numero, t.total_nota, t.cliente, t.ult_status, t.motivo_rejeicao,
+             (COALESCE(NULLIF(t.numero_due::text, ''), NULLIF(t.chave_due::text, '')) IS NOT NULL) AS tem_due,
+             EXISTS(SELECT 1 FROM nfes_saida n JOIN mic_nfes_saida mn ON mn.nfe_saida_id = n.id
+                      JOIN mic m ON m.id = mn.mic_id AND m.ativo WHERE n.processo_id = t.id) AS tem_mic,
+             EXISTS(SELECT 1 FROM nfes_saida n JOIN mic_nfes_saida mn ON mn.nfe_saida_id = n.id
+                      JOIN mic m ON m.id = mn.mic_id AND m.ativo
+                      JOIN crt cr ON cr.id = m.crt_id AND cr.ativo WHERE n.processo_id = t.id) AS tem_crt,
+             (t.fatura_agregada_id IS NOT NULL) AS tem_fatura,
+             EXISTS(SELECT 1 FROM chaveamento_processos cp WHERE cp.processo_id = t.id) AS chaveado,
+             -- idade (dias) da nota de compra mais antiga vinculada: dela corre o prazo do fim específico
+             (SELECT (CURRENT_DATE - MIN(ne.data_emissao)::date)::int
+                FROM itens_processo ip
+                JOIN consumo_entrada ce ON ce.item_processo_id = ip.id
+                JOIN notas_entrada_itens nei ON nei.id = ce.nota_entrada_item_id
+                JOIN notas_entrada ne ON ne.id = nei.nota_entrada_id
+               WHERE ip.processo_id = t.id) AS dias_nota_antiga
+      FROM (
       SELECT p.id, p.numero, p.total_nota, c.razao_social AS cliente,
-             ult.status AS ult_status, ult.motivo_rejeicao
+             ult.status AS ult_status, ult.motivo_rejeicao,
+             p.numero_due, p.chave_due, p.fatura_agregada_id
       FROM processos p
       JOIN clientes c ON c.id = p.cliente_id
       LEFT JOIN LATERAL (
@@ -236,7 +256,8 @@ export async function dashboard(req: Request, res: Response, next: NextFunction)
         AND NOT EXISTS(SELECT 1 FROM nfes_saida n WHERE n.processo_id = p.id
               AND n.tipo='EXPORTACAO' AND n.status IN ('AUTORIZADA','PROCESSANDO'))
       ORDER BY (ult.status = 'REJEITADA') DESC NULLS LAST, p.numero
-      LIMIT 6`)).rows;
+      LIMIT 6) t
+      ORDER BY (t.ult_status = 'REJEITADA') DESC NULLS LAST, t.numero`)).rows;
 
     // Exportado DE VERDADE — só processo com NF-e autorizada. Nada de somar intenção.
     const exp = (await db.query(`

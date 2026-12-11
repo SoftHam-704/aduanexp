@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
-import { FotoHero } from '@/shared/components/FotoHero';
 import { DanfeDevolucaoModal } from '../components/DanfeDevolucaoModal';
 import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
@@ -18,14 +17,14 @@ import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarr
 // composição que vai na nota (mercadoria + ST + IPI devolvido).
 // ════════════════════════════════════════════════════════════════════════════════════════════
 
+// 11/12/2026 — identidade nova (`.id-raiz`). O DanfeDevolucaoModal fica FORA do `.id-raiz`: a folha não herda nada.
 const G = {
-  hero: '#06243C', card: 'var(--ae-panel)', border: 'var(--ae-border)',
-  text: 'var(--ae-text)', muted: 'var(--ae-text-subtle)', subtle: 'var(--ae-text-subtle)',
-  input: 'var(--ae-input-bg, rgba(2,15,28,.5))', mustard: '#FFD200', green: '#3DD797', red: '#F2606B',
-  accent: 'var(--ae-accent-bright)', accentSoft: 'var(--ae-accent-soft, rgba(25,182,130,.14))',
-  hairline: 'var(--ae-hairline, rgba(174,191,206,.08))',
+  card: 'var(--id-cartao)', border: 'var(--id-borda)',
+  text: 'var(--id-texto)', muted: 'var(--id-texto-3)', subtle: 'var(--id-texto-3)',
+  warn: 'var(--id-aviso)', green: 'var(--id-ok)', red: 'var(--id-risco)',
+  accent: 'var(--id-ok)', hairline: 'var(--ae-hairline)',
 };
-const mono = "'IBM Plex Mono',monospace";
+const mono = 'var(--id-f-tecnica)';
 const Ico = ({ d, size = 16, color = 'currentColor' }: { d: string; size?: number; color?: string }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: d }} />
 );
@@ -40,10 +39,9 @@ const I = {
   alerta: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
 };
 const fmtBRL = (v: any) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
-const lbl: React.CSSProperties = { fontSize: 10, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.06em', color: G.muted, display: 'block', marginBottom: 4 };
-const inp: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '8px 10px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 12.5, background: G.input, color: G.text, outline: 'none' };
-const btnPri: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, padding: '9px 16px', border: 'none', borderRadius: 8, fontSize: 13, fontWeight: 700, color: '#04231b', background: G.green, cursor: 'pointer' };
-const btnSec: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, padding: '9px 14px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 12.5, color: G.text, cursor: 'pointer', background: 'transparent' };
+const lbl: React.CSSProperties = { fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.04em', color: G.muted, display: 'block', marginBottom: 4 };
+const inp: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '8px 10px', border: '1px solid var(--idc-campo-borda)', borderRadius: 10, fontSize: 13, fontFamily: 'inherit', background: 'var(--id-campo)', color: G.text, outline: 'none' };
+const RAIZ: React.CSSProperties = { height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 };
 
 // ── LISTA ────────────────────────────────────────────────────────────────────────────────────
 export function DevolucaoPage() {
@@ -73,88 +71,90 @@ export function DevolucaoPage() {
       load();
     } catch (e: any) { setMsg(e?.response?.data?.message || 'Erro ao emitir.'); }
   }
-  async function excluir(d: any) {
-    if (!confirm('Descartar este rascunho?')) return;
+  async function excluir(d: any) {   // a confirmação é feita na própria linha do grid
     try { await api.delete(`/devolucao/${d.id}`); load(); }
     catch (e: any) { alert(e?.response?.data?.message || 'Erro'); }
   }
 
-  if (editando) return <Editor id={editando.id} onClose={() => setEditando(null)} onSaved={() => { setEditando(null); load(); }} onDanfe={setDanfeId} />;
+  // A prévia vai por cima do editor, que continua montado (nada do que foi digitado se perde).
+  const danfe = danfeId && <DanfeDevolucaoModal id={danfeId} onClose={() => setDanfeId(null)} />;
+
+  if (editando) return (
+    <>
+      <Editor id={editando.id} onClose={() => { setEditando(null); load(true); }} onSaved={() => { setEditando(null); load(); }} onDanfe={setDanfeId} />
+      {danfe}
+    </>
+  );
 
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      {/* 26/11/2026 — cabeçalho no padrão RepOne v2 (foto da rotina + degradê), fixo no topo; só o grid rola. */}
-      <div style={{ background: G.hero, position: 'relative', overflow: 'hidden', flex: 'none', borderBottom: '1px solid rgba(255,255,255,.1)' }}>
-        <FotoHero img="devolucao.webp" />
-        <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 14, padding: '22px 28px 16px' }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontFamily: mono, fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.16em', color: 'rgba(255,255,255,.65)' }}>
-              <span aria-hidden style={{ width: 4, height: 4, borderRadius: 2, background: G.mustard }} />Fiscal · Devolução
+    <>
+    <div className="id-raiz idc-raiz ide-raiz" style={RAIZ}>
+      <div className="idm-pg">
+        <header className="idm-hero">
+          <img src="/cadastros-hero/devolucao.webp" alt="" aria-hidden />
+          <div className="idm-veu" aria-hidden />
+          <div className="idm-hero__lin">
+            <div style={{ minWidth: 0 }}>
+              <div className="id-sobretitulo">Fiscal · Devolução</div>
+              <h1>Devolução de Compra</h1>
+              <p>NF-e ao fornecedor · espelha os impostos da nota de origem</p>
             </div>
-            <h1 style={{ margin: '2px 0 0', fontSize: 32, fontWeight: 600, lineHeight: 1.05, letterSpacing: '-.02em', color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Devolução de Compra</h1>
-            <p style={{ margin: '5px 0 0', fontSize: 13, color: 'rgba(255,255,255,.75)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>NF-e ao fornecedor · espelha os impostos da nota de origem</p>
+            <div className="idm-hero__botoes">
+              <button className="id-btn id-btn--acao" data-atalho="novo" onClick={() => setEditando({})}><Ico d={I.plus} size={15} /> Nova Devolução</button>
+            </div>
           </div>
-          <button data-atalho="novo" onClick={() => setEditando({})} style={{ ...btnPri, flex: 'none', height: 40, background: G.mustard, color: '#1E2D3D', boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Nova Devolução</button>
+        </header>
+
+        {msg && (
+          <div role="alert" className="ide-linha" style={{ background: 'color-mix(in srgb, var(--id-aviso) 12%, transparent)', color: G.warn, justifyContent: 'space-between', flexWrap: 'nowrap' }}>
+            <span>{msg}</span>
+            <button onClick={() => setMsg('')} className="id-icone" aria-label="Fechar aviso" style={{ color: G.warn }}>✕</button>
+          </div>
+        )}
+
+        <div className="idm-corpo">
+          <div className="id-cartao idm-quadro idc-quadro idf-pergunta">
+            <DataGrid
+              rows={rows} loading={loading} rowKey={(d: any) => d.id} fill actionsWidth={190}
+              emptyText="Nenhuma devolução. Clique em “Nova Devolução” e suba o XML da nota a devolver."
+              columns={[
+                { key: 'nfe_numero', label: 'Nº NF-e', width: 110, mono: true, noTruncate: true, render: (d: any) => d.nfe_numero
+                  ? <span style={{ fontWeight: 700, color: G.green }}>{d.nfe_numero}</span>
+                  : <span style={{ color: G.subtle }}>—</span> },
+                { key: 'data', label: 'Data', width: 112, mono: true, noTruncate: true, sortValue: (d: any) => d.data_iso },
+                { key: 'fornecedor_nome', label: 'Fornecedor (destinatário)', render: (d: any) => d.fornecedor_nome || '—' },
+                { key: 'chave_referenciada', label: 'Nota devolvida', width: 360, noTruncate: true, render: (d: any) => (
+                  <span style={{ fontFamily: mono, fontSize: 12, color: G.muted }}>{d.chave_referenciada}</span>
+                ) },
+                { key: 'itens', label: 'Itens', width: 80, align: 'right', mono: true, noTruncate: true },
+                { key: 'total', label: 'Total', width: 160, align: 'right', mono: true, noTruncate: true, sortValue: (d: any) => Number(d.total), render: (d: any) => fmtBRL(d.total) },
+                { key: 'nfe_status', label: 'Situação', width: 160, noTruncate: true, render: (d: any) => <Situacao s={d.nfe_status} /> },
+              ]}
+              acoes={(d: any) => {
+                const emitida = d.nfe_status === 'AUTORIZADA';
+                return [
+                  { titulo: 'Conferir DANFE', tom: 'ok' as const, icone: <Ico d={I.olho} size={15} />, onClick: () => setDanfeId(d.id) },
+                  ...(!emitida ? [
+                    { titulo: 'Editar rascunho', icone: <Ico d={I.edit} size={15} />, onClick: () => setEditando({ id: d.id }) },
+                    { titulo: 'Emitir NF-e', tom: 'ok' as const, icone: <Ico d={I.send} size={15} />, onClick: () => emitirDaLista(d) },
+                    { titulo: 'Descartar rascunho', tom: 'risco' as const, icone: <Ico d={I.trash} size={15} />, confirmar: 'Descartar este rascunho?', onClick: () => excluir(d) },
+                  ] : []),
+                ];
+              }}
+            />
+          </div>
         </div>
       </div>
-
-      {msg && (
-        <div style={{ background: 'rgba(255,210,0,.12)', color: G.mustard, padding: '8px 32px', fontSize: 13, flex: 'none', display: 'flex', justifyContent: 'space-between' }}>
-          <span>{msg}</span>
-          <button onClick={() => setMsg('')} style={{ background: 'none', border: 'none', color: G.mustard, cursor: 'pointer' }}>✕</button>
-        </div>
-      )}
-
-      <div style={{ margin: '16px 0 0', padding: '0 28px 24px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex' }}>
-        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-          <DataGrid
-            rows={rows} loading={loading} rowKey={(d: any) => d.id} fill actionsWidth={190}
-            emptyText="Nenhuma devolução. Clique em “Nova Devolução” e suba o XML da nota a devolver."
-            columns={[
-              { key: 'nfe_numero', label: 'Nº NF-e', width: 96, mono: true, render: (d: any) => d.nfe_numero
-                ? <span style={{ fontWeight: 700, color: G.green }}>{d.nfe_numero}</span>
-                : <span style={{ color: G.subtle }}>—</span> },
-              { key: 'data', label: 'Data', width: 100, sortValue: (d: any) => d.data_iso },
-              { key: 'fornecedor_nome', label: 'Fornecedor (destinatário)', render: (d: any) => d.fornecedor_nome || '—' },
-              { key: 'chave_referenciada', label: 'Nota devolvida', width: 300, render: (d: any) => (
-                <span style={{ fontFamily: mono, fontSize: 10, color: G.muted, wordBreak: 'break-all' }}>{d.chave_referenciada}</span>
-              ) },
-              { key: 'itens', label: 'Itens', width: 64, align: 'right' },
-              { key: 'total', label: 'Total', width: 120, align: 'right', sortValue: (d: any) => Number(d.total), render: (d: any) => fmtBRL(d.total) },
-              { key: 'nfe_status', label: 'Situação', width: 140, render: (d: any) => <Situacao s={d.nfe_status} /> },
-            ]}
-            actions={(d: any) => {
-              const emitida = d.nfe_status === 'AUTORIZADA';
-              return (
-                <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                  <button onClick={() => setDanfeId(d.id)} title="Conferir DANFE" style={acao(G.accent)}><Ico d={I.olho} size={15} /></button>
-                  {!emitida && <button onClick={() => setEditando({ id: d.id })} title="Editar rascunho" style={acao(G.muted)}><Ico d={I.edit} size={15} /></button>}
-                  {!emitida && <button onClick={() => emitirDaLista(d)} title="Emitir NF-e" style={acao(G.green)}><Ico d={I.send} size={15} /></button>}
-                  {!emitida && <button onClick={() => excluir(d)} title="Descartar rascunho" style={acao(G.red)}><Ico d={I.trash} size={14} /></button>}
-                </div>
-              );
-            }}
-          />
-        </div>
-      </div>
-
-      {danfeId && <DanfeDevolucaoModal id={danfeId} onClose={() => setDanfeId(null)} />}
     </div>
+    {danfe}
+    </>
   );
 }
 
-const acao = (cor: string): React.CSSProperties => ({ background: 'none', border: 'none', cursor: 'pointer', color: cor, padding: 4 });
-
 function Situacao({ s }: { s?: string }) {
   const st = s || 'RASCUNHO';
-  const cfg: Record<string, { c: string; b: string }> = {
-    AUTORIZADA: { c: G.green, b: 'rgba(61,215,151,.14)' },
-    REJEITADA: { c: G.red, b: 'rgba(242,96,107,.14)' },
-    PROCESSANDO: { c: G.mustard, b: 'rgba(255,210,0,.14)' },
-    RASCUNHO: { c: G.muted, b: 'rgba(174,191,206,.10)' },
-  };
-  const k = cfg[st] || cfg.RASCUNHO;
-  return <span style={{ padding: '2px 9px', borderRadius: 99, background: k.b, color: k.c, fontSize: 10.5, fontWeight: 700, letterSpacing: '.03em' }}>{st}</span>;
+  const tom: Record<string, string> = { AUTORIZADA: 'ok', REJEITADA: 'risco', PROCESSANDO: 'aviso', RASCUNHO: 'neutra' };
+  return <span className={`id-situ id-situ--${tom[st] || 'neutra'}`}>{st}</span>;
 }
 
 // ── EDITOR (novo ou rascunho) ────────────────────────────────────────────────────────────────
@@ -182,6 +182,9 @@ function Editor({ id, onClose, onSaved, onDanfe }: { id?: string; onClose: () =>
   const [sv, setSv] = useState(false); const [emitindo, setEmitindo] = useState(false);
   const [salvoId, setSalvoId] = useState<string | null>(id || null);
   const [emitRes, setEmitRes] = useState<any>(null);
+  // Retrato do que está gravado no servidor: só regrava quando a tela mudou. 'carregar' = tirar o
+  // retrato no próximo desenho, com o rascunho reaberto já preenchido.
+  const gravado = useRef<string | null>(null);
 
   // Rascunho reaberto: o XML já está no servidor, então só recarrega o preview a partir dele.
   useEffect(() => {
@@ -219,6 +222,7 @@ function Editor({ id, onClose, onSaved, onDanfe }: { id?: string; onClose: () =>
           const s: any = salvos.get(it.numero_item);
           return { ...it, sel: !!s, qtd: s ? Number(s.quantidade) : Number(it.quantidade), cfop_devolucao: s?.cfop || it.cfop_devolucao };
         }));
+        gravado.current = 'carregar';
       })
       .catch(() => setErr('Rascunho não encontrado.'))
       .finally(() => setLoading(false));
@@ -277,17 +281,26 @@ function Editor({ id, onClose, onSaved, onDanfe }: { id?: string; onClose: () =>
   const semCfop = selecionados.filter((i) => !String(i.cfop_devolucao || '').trim());
   const podeSalvar = !!prev && selecionados.length > 0 && semCfop.length === 0;
 
+  const corpo = {
+    xml: xmlText,
+    itens: selecionados.map((i) => ({ numero_item: i.numero_item, quantidade: Number(i.qtd), cfop_manual: i.cfop_devolucao })),
+    observacoes: obs, transporte: tr,
+  };
+  const retrato = JSON.stringify(corpo);
+  if (gravado.current === 'carregar') gravado.current = retrato;
+
+  /** Garante que o servidor tem EXATAMENTE o que está na tela — é dele que saem o DANFE e a NF-e. */
   async function salvar(): Promise<string | null> {
-    const sel = selecionados.map((i) => ({ numero_item: i.numero_item, quantidade: Number(i.qtd), cfop_manual: i.cfop_devolucao }));
+    if (salvoId && gravado.current === retrato) return salvoId;
     setSv(true); setErr('');
     try {
-      // Editar rascunho = regravar: apaga o anterior e cria de novo. Devolução é documento
-      // curto (uma nota de origem), então regravar é mais simples e seguro que diffar itens.
-      if (salvoId) { try { await api.delete(`/devolucao/${salvoId}`); } catch { /* já emitida → o backend barra */ } }
-      const c = await api.post('/devolucao', { xml: xmlText, itens: sel, observacoes: obs, transporte: tr });
-      const novo = c.data.data.id;
-      setSalvoId(novo);
-      return novo;
+      const r = salvoId
+        ? await api.put(`/devolucao/${salvoId}`, corpo)
+        : await api.post('/devolucao', corpo);
+      const gravadoId = r.data.data.id;
+      gravado.current = retrato;
+      setSalvoId(gravadoId);
+      return gravadoId;
     } catch (ex: any) { setErr(ex?.response?.data?.message || 'Erro ao salvar.'); return null; }
     finally { setSv(false); }
   }
@@ -295,12 +308,12 @@ function Editor({ id, onClose, onSaved, onDanfe }: { id?: string; onClose: () =>
   async function salvarESair() { const v = await salvar(); if (v) onSaved(); }
 
   async function conferir() {
-    const v = salvoId || await salvar();
+    const v = await salvar();
     if (v) onDanfe(v);
   }
 
   async function emitir() {
-    const v = salvoId || await salvar();
+    const v = await salvar();
     if (!v) return;
     if (!confirm('Transmitir esta devolução à SEFAZ?\n\nÉ fato fiscal — depois só se desfaz por cancelamento, que tem prazo.')) return;
     setEmitindo(true); setErr('');
@@ -312,57 +325,57 @@ function Editor({ id, onClose, onSaved, onDanfe }: { id?: string; onClose: () =>
     finally { setEmitindo(false); }
   }
 
-  const GC = '26px 34px 1fr 76px 78px 84px 96px 92px';
-  const th: React.CSSProperties = { fontSize: 9, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.05em', color: G.subtle };
+  const GC = '26px 40px minmax(180px,1fr) 80px 92px 120px 116px 116px';
+  const th: React.CSSProperties = { fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em', color: G.subtle };
 
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      <div style={{ background: G.hero, padding: '16px 32px', flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+    <div className="id-raiz idc-raiz ide-raiz" style={RAIZ}>
+     <div className="idm-pg">
+      <div className="id-hero" style={{ padding: '16px 28px', flex: 'none', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 11, minWidth: 0 }}>
-          <Ico d={I.volta} size={20} color={G.mustard} />
+          <Ico d={I.volta} size={20} color={G.accent} />
           <div style={{ minWidth: 0 }}>
-            <h1 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: '#fff' }}>
+            <h1 style={{ margin: 0, font: '700 22px var(--id-f-titulo)', color: '#fff' }}>
               {id ? 'Editar rascunho' : 'Nova Devolução'}
             </h1>
             {prev && (
-              <div style={{ fontSize: 11.5, color: 'rgba(255,255,255,.55)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              <div style={{ fontSize: 12.5, color: 'var(--id-texto-2)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 devolvendo a NF-e {prev.numero}/{prev.serie} de {prev.fornecedor?.nome}
               </div>
             )}
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 9, flex: 'none' }}>
-          <button data-atalho="fechar" onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.22)' }}>
+        <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          <button data-atalho="fechar" onClick={onClose} className="id-btn id-btn--sec">
             <Ico d={I.x} size={15} /> Fechar
           </button>
-          <button onClick={conferir} disabled={!podeSalvar || sv} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.35)', opacity: podeSalvar ? 1 : .45 }}>
+          <button onClick={conferir} disabled={!podeSalvar || sv} className="id-btn id-btn--sec">
             <Ico d={I.olho} size={15} /> Conferir DANFE
           </button>
-          <button data-atalho="salvar" onClick={salvarESair} disabled={!podeSalvar || sv} style={{ ...btnSec, background: 'rgba(255,255,255,.10)', color: '#fff', borderColor: 'rgba(255,255,255,.3)', opacity: podeSalvar ? 1 : .45 }}>
+          <button data-atalho="salvar" onClick={salvarESair} disabled={!podeSalvar || sv} className="id-btn id-btn--sec">
             <Ico d={I.save} size={15} /> {sv ? 'Salvando…' : 'Salvar rascunho'}
           </button>
-          <button onClick={emitir} disabled={!podeSalvar || emitindo || emitRes?.emitida}
-            style={{ ...btnPri, background: G.mustard, color: '#1E2D3D', opacity: (podeSalvar && !emitindo) ? 1 : .45 }}>
-            <Ico d={I.send} size={14} color="#1E2D3D" /> {emitindo ? 'Transmitindo…' : 'Emitir'}
+          <button onClick={emitir} disabled={!podeSalvar || sv || emitindo || emitRes?.emitida} className="id-btn id-btn--acao">
+            <Ico d={I.send} size={14} /> {emitindo ? 'Transmitindo…' : 'Emitir'}
           </button>
         </div>
       </div>
 
-      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '18px 32px 40px' }}>
+      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '18px 28px 40px' }}>
         <div style={{ maxWidth: 1320, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
 
           {err && <Aviso tom="erro">{err}</Aviso>}
 
           {emitRes && (
             <div style={{
-              background: emitRes.emitida ? 'rgba(61,215,151,.10)' : 'rgba(242,96,107,.10)',
+              background: emitRes.emitida ? 'color-mix(in srgb, var(--id-ok) 10%, transparent)' : 'color-mix(in srgb, var(--id-risco) 10%, transparent)',
               border: `1px solid ${emitRes.emitida ? G.green : G.red}`, borderRadius: 10, padding: '13px 16px', fontSize: 13,
             }}>
               <div style={{ fontWeight: 700, color: emitRes.emitida ? G.green : G.red, marginBottom: 4 }}>
                 {emitRes.emitida ? `✓ Devolução AUTORIZADA — NF-e ${emitRes.numero}` : `Rejeitada (cStat ${emitRes.codigo})`}
               </div>
               <div style={{ color: G.text }}>{emitRes.motivo}</div>
-              {emitRes.chave && <div style={{ fontFamily: mono, fontSize: 11, color: G.muted, marginTop: 5, wordBreak: 'break-all' }}>{emitRes.chave}</div>}
+              {emitRes.chave && <div style={{ fontFamily: mono, fontSize: 12, color: G.muted, marginTop: 5, wordBreak: 'break-all' }}>{emitRes.chave}</div>}
               {emitRes.orientacao && (
                 <div style={{ marginTop: 9, paddingTop: 9, borderTop: `1px solid ${G.hairline}`, lineHeight: 1.55 }}>
                   <b>Como resolver:</b> {emitRes.orientacao}
@@ -421,7 +434,7 @@ function Editor({ id, onClose, onSaved, onDanfe }: { id?: string; onClose: () =>
               <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden' }}>
                 <div style={{ padding: '10px 16px', borderBottom: `1px solid ${G.border}`, display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span style={{ ...th, color: G.accent }}>Nota de origem</span>
-                  <span style={{ fontSize: 11, color: G.subtle, fontFamily: mono }}>{prev.chave}</span>
+                  <span style={{ fontSize: 12, color: G.subtle, fontFamily: mono }}>{prev.chave}</span>
                 </div>
                 <div style={{ display: 'flex', gap: 26, flexWrap: 'wrap', padding: '13px 16px' }}>
                   <Campo t="Fornecedor" v={prev.fornecedor?.nome} sub={`${prev.fornecedor?.municipio || ''} · ${prev.fornecedor?.uf || ''}`} largo />
@@ -438,10 +451,12 @@ function Editor({ id, onClose, onSaved, onDanfe }: { id?: string; onClose: () =>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 16px', borderBottom: `1px solid ${G.border}` }}>
                   <span style={{ ...th, color: G.accent }}>Itens a devolver</span>
                   <div style={{ display: 'flex', gap: 8 }}>
-                    <button onClick={() => setItems((a) => a.map((x) => ({ ...x, sel: true })))} style={{ ...btnSec, padding: '4px 10px', fontSize: 11 }}>Marcar todos</button>
-                    <button onClick={() => setItems((a) => a.map((x) => ({ ...x, sel: false })))} style={{ ...btnSec, padding: '4px 10px', fontSize: 11 }}>Desmarcar</button>
+                    <button onClick={() => setItems((a) => a.map((x) => ({ ...x, sel: true })))} className="id-btn id-btn--sec id-btn--compacto">Marcar todos</button>
+                    <button onClick={() => setItems((a) => a.map((x) => ({ ...x, sel: false })))} className="id-btn id-btn--sec id-btn--compacto">Desmarcar</button>
                   </div>
                 </div>
+                <div style={{ overflowX: 'auto' }}>
+                <div style={{ minWidth: 780 }}>
                 <div style={{ display: 'grid', gridTemplateColumns: GC, gap: 8, padding: '8px 16px', borderBottom: `1px solid ${G.border}`, ...th }}>
                   <span>✓</span><span>Item</span><span>Descrição</span><span>CFOP orig.</span>
                   <span>CFOP dev.</span><span style={{ textAlign: 'right' }}>Comprado</span>
@@ -459,22 +474,22 @@ function Editor({ id, onClose, onSaved, onDanfe }: { id?: string; onClose: () =>
                         opacity: it.sel ? 1 : .42,
                       }}>
                         <input type="checkbox" checked={it.sel} onChange={(e) => setItems((a) => a.map((x, i) => i === idx ? { ...x, sel: e.target.checked } : x))} />
-                        <span style={{ fontFamily: mono, fontSize: 11, color: G.subtle }}>{it.numero_item}</span>
+                        <span style={{ fontFamily: mono, fontSize: 12, color: G.subtle }}>{it.numero_item}</span>
                         <span style={{ fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={`${it.codigo} · ${it.descricao} · NCM ${it.ncm}`}>
                           {it.descricao}
-                          {comST && <span style={{ marginLeft: 7, padding: '1px 6px', borderRadius: 99, background: 'rgba(255,210,0,.14)', color: G.mustard, fontSize: 9, fontWeight: 700 }}>ST</span>}
+                          {comST && <span style={{ marginLeft: 7, padding: '1px 6px', borderRadius: 99, background: 'color-mix(in srgb, var(--id-aviso) 14%, transparent)', color: G.warn, fontSize: 12, fontWeight: 700 }}>ST</span>}
                         </span>
-                        <span style={{ fontFamily: mono, fontSize: 11, color: G.muted }}>{it.cfop_origem}</span>
+                        <span style={{ fontFamily: mono, fontSize: 12, color: G.muted }}>{it.cfop_origem}</span>
                         {/* CFOP editável: a regra varia por UF e quem decide é o operador.
                             O sistema sugere pelo mapa, nunca impõe. */}
                         <input value={it.cfop_devolucao || ''} disabled={!it.sel}
                           onChange={(e) => setItems((a) => a.map((x, i) => i === idx ? { ...x, cfop_devolucao: e.target.value } : x))}
                           placeholder="?" title={semMapa ? 'Sem mapa para o CFOP de origem — informe manualmente' : undefined}
-                          style={{ ...inp, padding: '4px 6px', fontFamily: mono, fontSize: 11, borderColor: (it.sel && semMapa) ? G.red : G.border }} />
-                        <span style={{ textAlign: 'right', fontFamily: mono, fontSize: 11, color: G.subtle }}>
-                          {Number(it.quantidade).toLocaleString('pt-BR')} <span style={{ fontSize: 9 }}>{it.unidade}</span>
+                          style={{ ...inp, padding: '4px 6px', fontFamily: mono, fontSize: 12, borderColor: (it.sel && semMapa) ? G.red : G.border }} />
+                        <span style={{ textAlign: 'right', fontFamily: mono, fontSize: 12, color: G.subtle }}>
+                          {Number(it.quantidade).toLocaleString('pt-BR')} <span style={{ fontSize: 12 }}>{it.unidade}</span>
                         </span>
-                        <span style={{ textAlign: 'right', fontFamily: mono, fontSize: 10.5, color: comST ? G.mustard : G.subtle }}>
+                        <span style={{ textAlign: 'right', fontFamily: mono, fontSize: 12, color: comST ? G.warn : G.subtle }}>
                           {comST ? fmtBRL(it.vST) : '—'}
                         </span>
                         <input type="number" step="any" value={it.qtd} disabled={!it.sel}
@@ -485,6 +500,8 @@ function Editor({ id, onClose, onSaved, onDanfe }: { id?: string; onClose: () =>
                     );
                   })}
                 </div>
+                </div>
+                </div>
               </div>
 
               {/* ── TRANSPORTE ────────────────────────────────────────────────────────
@@ -494,7 +511,7 @@ function Editor({ id, onClose, onSaved, onDanfe }: { id?: string; onClose: () =>
               <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden' }}>
                 <div style={{ padding: '10px 16px', borderBottom: `1px solid ${G.border}`, display: 'flex', alignItems: 'center', gap: 10 }}>
                   <span style={{ ...th, color: G.accent }}>Transporte e volumes</span>
-                  <span style={{ fontSize: 10.5, color: G.subtle }}>o que efetivamente volta — não é o que veio na nota de origem</span>
+                  <span style={{ fontSize: 12, color: G.subtle }}>o que efetivamente volta — não é o que veio na nota de origem</span>
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 12, padding: '13px 16px' }}>
                   <label style={lbl}>Frete por conta de
@@ -527,7 +544,7 @@ function Editor({ id, onClose, onSaved, onDanfe }: { id?: string; onClose: () =>
                   </label>
                 </div>
                 {(!tr.qVol || !tr.pesoB) && (
-                  <div style={{ padding: '0 16px 12px', fontSize: 11.5, color: G.mustard }}>
+                  <div style={{ padding: '0 16px 12px', fontSize: 12, color: G.warn }}>
                     ⚠ Sem quantidade de volumes e peso bruto a nota sai incompleta — foi exatamente
                     o que gerou o pedido de carta de correção da ASTRA.
                   </div>
@@ -541,7 +558,7 @@ function Editor({ id, onClose, onSaved, onDanfe }: { id?: string; onClose: () =>
                   <>
                     <div style={{ padding: '4px 16px 0', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                       <span style={{ ...th, color: G.accent }}>Transportadora e veículo</span>
-                      <span style={{ fontSize: 10.5, color: G.subtle }}>sai na faixa TRANSPORTADOR do DANFE — sugerida a partir da nota de origem</span>
+                      <span style={{ fontSize: 12, color: G.subtle }}>sai na faixa TRANSPORTADOR do DANFE — sugerida a partir da nota de origem</span>
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 12, padding: '10px 16px 14px' }}>
                       <label style={{ ...lbl, gridColumn: 'span 2' }}>Nome / razão social
@@ -600,27 +617,27 @@ function Editor({ id, onClose, onSaved, onDanfe }: { id?: string; onClose: () =>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 22, alignItems: 'flex-end' }}>
                   <Linha t="Mercadoria (vProd)" v={vMerc} />
                   <Op>+</Op>
-                  <Linha t="ST retida (vST)" v={vST} cor={vST > 0 ? G.mustard : undefined} />
+                  <Linha t="ST retida (vST)" v={vST} cor={vST > 0 ? G.warn : undefined} />
                   <Op>+</Op>
-                  <Linha t="IPI devolvido" v={vIPI} cor={vIPI > 0 ? G.mustard : undefined} />
+                  <Linha t="IPI devolvido" v={vIPI} cor={vIPI > 0 ? G.warn : undefined} />
                   <Op>=</Op>
                   <div>
                     <div style={{ ...th, color: G.subtle }}>Total da nota (vNF)</div>
                     <div style={{ fontSize: 21, fontWeight: 800, color: G.green, fontFamily: mono }}>{fmtBRL(vNF)}</div>
                   </div>
                   <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
-                    <div style={{ fontSize: 11.5, color: G.muted }}>{selecionados.length} de {items.length} itens</div>
+                    <div style={{ fontSize: 12, color: G.muted }}>{selecionados.length} de {items.length} itens</div>
                     {devolveTudo && Math.abs(vNF - totalOrigem) < 0.02 && (
-                      <div style={{ fontSize: 11.5, color: G.green, fontWeight: 700 }}>✓ bate com o total da origem</div>
+                      <div style={{ fontSize: 12, color: G.green, fontWeight: 700 }}>✓ bate com o total da origem</div>
                     )}
                     {devolveTudo && Math.abs(vNF - totalOrigem) >= 0.02 && (
-                      <div style={{ fontSize: 11.5, color: G.red, fontWeight: 700 }}>
+                      <div style={{ fontSize: 12, color: G.red, fontWeight: 700 }}>
                         ⚠ devolução total, mas difere da origem em {fmtBRL(vNF - totalOrigem)}
                       </div>
                     )}
                   </div>
                 </div>
-                <div style={{ fontSize: 11, color: G.subtle, lineHeight: 1.55, marginTop: 12, paddingTop: 10, borderTop: `1px solid ${G.hairline}` }}>
+                <div style={{ fontSize: 12, color: G.subtle, lineHeight: 1.55, marginTop: 12, paddingTop: 10, borderTop: `1px solid ${G.hairline}` }}>
                   O ICMS-ST retido é reproduzido nos campos de ST da nota (base, alíquota e valor), com o CST da
                   origem preservado — o total é o mesmo, muda só a classificação. O IPI devolvido vai no grupo
                   próprio e compõe o total (vNF = vProd + vST + IPI devolvido) — é a fórmula que a SEFAZ confere
@@ -631,6 +648,7 @@ function Editor({ id, onClose, onSaved, onDanfe }: { id?: string; onClose: () =>
           )}
         </div>
       </div>
+     </div>
     </div>
   );
 }
@@ -638,16 +656,16 @@ function Editor({ id, onClose, onSaved, onDanfe }: { id?: string; onClose: () =>
 function Campo({ t, v, sub, destaque, largo }: { t: string; v: any; sub?: string; destaque?: boolean; largo?: boolean }) {
   return (
     <div style={{ minWidth: largo ? 240 : undefined }}>
-      <div style={{ fontSize: 9.5, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.05em', color: G.subtle }}>{t}</div>
-      <div style={{ fontSize: 13.5, fontWeight: 700, color: destaque ? G.mustard : G.text }}>{v || '—'}</div>
-      {sub && <div style={{ fontSize: 10.5, color: G.muted }}>{sub}</div>}
+      <div style={{ fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em', color: G.subtle }}>{t}</div>
+      <div style={{ fontSize: 13.5, fontWeight: 700, color: destaque ? G.warn : G.text }}>{v || '—'}</div>
+      {sub && <div style={{ fontSize: 12, color: G.muted }}>{sub}</div>}
     </div>
   );
 }
 function Linha({ t, v, cor }: { t: string; v: number; cor?: string }) {
   return (
     <div>
-      <div style={{ fontSize: 9.5, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.05em', color: G.subtle }}>{t}</div>
+      <div style={{ fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em', color: G.subtle }}>{t}</div>
       <div style={{ fontSize: 15, fontWeight: 700, color: cor || G.text, fontFamily: mono }}>{fmtBRL(v)}</div>
     </div>
   );
@@ -660,9 +678,9 @@ function Aviso({ tom, children }: { tom: 'erro' | 'atencao'; children: React.Rea
   return (
     <div style={{
       display: 'flex', gap: 10, alignItems: 'flex-start',
-      background: erro ? 'rgba(242,96,107,.11)' : 'rgba(255,210,0,.10)',
-      border: `1px solid ${erro ? 'rgba(242,96,107,.35)' : 'rgba(255,210,0,.3)'}`,
-      color: erro ? G.red : G.mustard, padding: '10px 14px', borderRadius: 10, fontSize: 12.5, lineHeight: 1.5,
+      background: erro ? 'color-mix(in srgb, var(--id-risco) 11%, transparent)' : 'color-mix(in srgb, var(--id-aviso) 10%, transparent)',
+      border: `1px solid ${erro ? 'color-mix(in srgb, var(--id-risco) 35%, transparent)' : 'color-mix(in srgb, var(--id-aviso) 30%, transparent)'}`,
+      color: erro ? G.red : G.warn, padding: '10px 14px', borderRadius: 10, fontSize: 12.5, lineHeight: 1.5,
     }}>
       <Ico d={I.alerta} size={15} />
       <span style={{ color: G.text }}>{children}</span>

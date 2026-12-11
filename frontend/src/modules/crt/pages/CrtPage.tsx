@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
-import { FotoHero } from '@/shared/components/FotoHero';
 import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 const G = {
-  hero: '#06243C', card: 'var(--ae-panel)', border: 'var(--ae-border)',
+  card: 'var(--ae-panel)', border: 'var(--ae-border)',
   text: 'var(--ae-text)', muted: 'var(--ae-text-subtle)', panelSolid: 'var(--ae-panel-solid, #06243c)',
-  input: 'var(--ae-input-bg, rgba(2,15,28,.5))', mustard: '#FFD200', green: '#3DD797', red: '#F2606B',
+  input: 'var(--ae-input-bg, rgba(2,15,28,.5))', green: '#3DD797', red: '#F2606B',
   accent: 'var(--ae-accent-bright)', accentSoft: 'var(--ae-accent-soft, rgba(25,182,130,.14))', accentEdge: 'var(--ae-accent-edge, rgba(25,182,130,.32))',
 };
 const mono = "'IBM Plex Mono',monospace";
@@ -62,33 +61,33 @@ function NumMask({ value, onChange, dec = 2 }: { value: any; onChange: (n: numbe
 // a sugestão rodando sozinha — quem está na tela confere e salva. Nada é criado sem a conferência.
 function CrtSugeridosModal({ grupos, carregando, onMontar, onClose }: { grupos: any[]; carregando: boolean; onMontar: (g: any) => void; onClose: () => void }) {
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgb(0 8 9 / .62)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} role="dialog" aria-label="CRTs sugeridos" style={{ width: 680, maxWidth: '100%', maxHeight: '84vh', background: G.panelSolid || '#0b2a30', border: `1px solid ${G.border}`, borderRadius: 14, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+    <div className="id-raiz" style={{ position: 'fixed', inset: 0, background: 'rgb(0 8 9 / .62)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()} role="dialog" aria-label="CRTs sugeridos" style={{ width: 680, maxWidth: '100%', maxHeight: '84vh', background: 'var(--id-cartao)', border: '1px solid var(--id-borda)', borderRadius: 14, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         <div style={{ padding: '18px 22px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flex: 'none' }}>
           <div>
             <div style={{ fontSize: 18, fontWeight: 700, color: '#fff' }}>CRTs sugeridos</div>
-            <div style={{ fontSize: 12.5, color: G.muted, marginTop: 3 }}>MICs ainda sem CRT, agrupados por importador, transportadora e dia. “Montar CRT” abre o formulário já preenchido — você só confere e salva.</div>
+            <div style={{ fontSize: 12.5, color: 'var(--id-texto-3)', marginTop: 3 }}>MICs ainda sem CRT, agrupados por importador, transportadora e dia. “Montar CRT” abre o formulário já preenchido — você só confere e salva.</div>
           </div>
-          <button data-atalho="fechar" onClick={onClose} aria-label="Fechar" style={{ background: 'none', border: 'none', color: G.muted, cursor: 'pointer', padding: 4 }}><Ico d={I.x} size={16} /></button>
+          <button data-atalho="fechar" onClick={onClose} aria-label="Fechar" className="id-icone" style={{ color: 'var(--id-texto-2)' }}><Ico d={I.x} size={16} /></button>
         </div>
-        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', borderTop: `1px solid ${G.border}` }}>
-          {carregando && <div style={{ padding: 24, textAlign: 'center', color: G.muted, fontSize: 13 }}>Carregando…</div>}
-          {!carregando && grupos.length === 0 && <div style={{ padding: 24, textAlign: 'center', color: G.green, fontSize: 13 }}>✓ Nenhum MIC esperando CRT.</div>}
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', borderTop: '1px solid var(--id-borda)' }}>
+          {carregando && <div style={{ padding: 24, textAlign: 'center', color: 'var(--id-texto-3)', fontSize: 13 }}>Carregando…</div>}
+          {!carregando && grupos.length === 0 && <div style={{ padding: 24, textAlign: 'center', color: 'var(--id-ok)', fontSize: 13 }}>✓ Nenhum MIC esperando CRT.</div>}
           {grupos.map((g) => (
-            <div key={g.key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '12px 22px', borderBottom: `1px solid ${G.border}` }}>
+            <div key={g.key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '12px 22px', borderBottom: '1px solid var(--id-borda)' }}>
               <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 13.5, fontWeight: 700, color: '#fff', fontFamily: mono }}>
+                <div style={{ fontSize: 13.5, fontWeight: 700, color: '#fff', fontFamily: tec }}>
                   {g.mics.length} MIC{g.mics.length === 1 ? '' : 's'}
-                  <span style={{ color: G.muted, fontWeight: 600 }}> · {g.notas} NF-e</span>
-                  <span style={{ color: G.muted, fontWeight: 400 }}> · {fmtBRL(g.valor_total)} · {Number(g.peso_total).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} kg</span>
+                  <span style={{ color: 'var(--id-texto-3)', fontWeight: 600 }}> · {g.notas} NF-e</span>
+                  <span style={{ color: 'var(--id-texto-3)', fontWeight: 400 }}> · {fmtBRL(g.valor_total)} · {Number(g.peso_total).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} kg</span>
                 </div>
-                <div style={{ fontSize: 12, color: G.muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <div style={{ fontSize: 12, color: 'var(--id-texto-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {g.data || 'sem data'} · {g.cliente || 'sem importador'} · {g.transportadora || 'sem transportadora'}
                 </div>
-                <div style={{ fontSize: 12, color: G.muted, fontFamily: mono, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{g.mics.map((m: any) => m.numero).join(', ')}</div>
-                {g.outros_dias && <div style={{ fontSize: 12, color: G.mustard }}>Há MICs deste importador e transportadora em outro dia — se for a mesma carga, use “Novo CRT” para juntar.</div>}
+                <div style={{ fontSize: 12, color: 'var(--id-texto-3)', fontFamily: tec, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{g.mics.map((m: any) => m.numero).join(', ')}</div>
+                {g.outros_dias && <div style={{ fontSize: 12, color: 'var(--id-aviso)' }}>Há MICs deste importador e transportadora em outro dia — se for a mesma carga, use “Novo CRT” para juntar.</div>}
               </div>
-              <button onClick={() => onMontar(g)} style={{ ...btnPri, flex: 'none', height: 34, background: G.mustard, color: '#1E2D3D' }}>Montar CRT</button>
+              <button onClick={() => onMontar(g)} className="id-btn id-btn--acao id-btn--compacto" style={{ flex: 'none' }}>Montar CRT</button>
             </div>
           ))}
         </div>
@@ -140,8 +139,7 @@ export function CrtPage() {
     if (!c) return;
     setEditing({ ...c, data: c.data ? String(c.data).slice(0, 10) : '', prazo_entrega: c.prazo_entrega ? String(c.prazo_entrega).slice(0, 10) : '', _mic_ids: (c.mics || []).map((m: any) => m.id) });
   }
-  async function excluir(id: string, numero: string) {
-    if (!confirm(`Excluir o CRT ${numero}? Os MICs serão desvinculados.`)) return;
+  async function excluir(id: string) {   // a confirmação é feita na própria linha do grid
     try { await api.delete(`/crt/${id}`); load(); } catch (e: any) { alert(e?.response?.data?.message || 'Erro'); }
   }
 
@@ -151,52 +149,58 @@ export function CrtPage() {
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      {/* 26/11/2026 — cabeçalho no padrão RepOne v2 (foto da rotina + degradê), fixo no topo; só o grid rola. */}
-      <div style={{ background: G.hero, position: 'relative', overflow: 'hidden', flex: 'none', borderBottom: '1px solid rgba(255,255,255,.1)' }}>
-        <FotoHero img="crt.webp" />
-        <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 14, padding: '22px 28px 16px' }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontFamily: mono, fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.16em', color: 'rgba(255,255,255,.65)' }}>
-              <span aria-hidden style={{ width: 4, height: 4, borderRadius: 2, background: G.mustard }} />Exportação · Transporte
-            </div>
-            <h1 style={{ margin: '2px 0 0', fontSize: 32, fontWeight: 600, lineHeight: 1.05, letterSpacing: '-.02em', color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Conhecimento Internacional de Transporte (CRT)</h1>
-            <p style={{ margin: '5px 0 0', fontSize: 13, color: 'rgba(255,255,255,.75)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Agrupa vários MICs · ao finalizar, os MICs recebem o nº do CRT</p>
-          </div>
-          <div style={{ display: 'flex', gap: 10, flex: 'none' }}>
-            <button onClick={() => setSugAberto(true)} title="MICs ainda sem CRT, já agrupados por importador, transportadora e dia" style={{ ...btnPri, flex: 'none', height: 40, background: 'rgba(255,255,255,.1)', color: '#fff', border: '1px solid rgba(255,255,255,.28)' }}>
-              CRTs sugeridos{sug.length ? ` (${sug.length})` : ''}
-            </button>
-            <button data-atalho="novo" onClick={novo} style={{ ...btnPri, flex: 'none', height: 40, background: G.mustard, color: '#1E2D3D', boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Novo CRT</button>
-          </div>
-        </div>
-      </div>
-      <div style={{ margin: '16px 0 0', padding: '0 28px 24px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex' }}>
-        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-          <DataGrid
-            rows={rows} loading={loading} rowKey={(c: any) => c.id} fill actionsWidth={120}
-            onRowClick={(c: any) => setSelId(c.id)} selectedKey={selId}
-            emptyText="Nenhum CRT. Clique em “Novo CRT” para agrupar MICs."
-            columns={[
-              // 09/09/2026: número truncava com "..." em CRTs de mais dígitos — noTruncate faz a
-              // célula nunca cortar o conteúdo, independente da largura da coluna.
-              { key: 'numero', label: 'Nº CRT', width: 140, mono: true, noTruncate: true, render: (c: any) => <span style={{ fontWeight: 700, color: G.text }}>{c.numero}</span> },
-              { key: 'data', label: 'Data', width: 110, sortValue: (c: any) => c.data_iso },
-              { key: 'cliente_nome', label: 'Cliente (importador)', render: (c: any) => c.cliente_nome || '—' },
-              { key: 'transportadora_nome', label: 'Transportadora', render: (c: any) => c.transportadora_nome || '—' },
-              { key: 'mics', label: 'MICs', width: 70, align: 'right' },
-              { key: 'valor', label: 'Valor', width: 130, align: 'right', sortValue: (c: any) => Number(c.valor), render: (c: any) => fmtBRL(c.valor) },
-            ]}
-            // 09/09/2026: cada ação também marca a própria linha como selecionada — ver
-            // comentário equivalente em MicPage.tsx (imprimir/editar sem clicar na linha antes
-            // deixava a lista sem seleção visível ao voltar).
-            actions={(c: any) => (
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }} onClick={(e) => e.stopPropagation()}>
-                <button onClick={() => { setSelId(c.id); setPrintId(c.id); }} title="Imprimir Carta de Porte" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.accent, padding: 4 }}><Ico d={I.printer} size={15} /></button>
-                <button onClick={() => { setSelId(c.id); editar(c.id); }} title="Editar" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted, padding: 4 }}><Ico d={I.edit} size={15} /></button>
-                <button onClick={() => excluir(c.id, c.numero)} title="Excluir" style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.red, padding: 4 }}><Ico d={I.trash} size={14} /></button>
+      {/* 11/12/2026 — lista na identidade, no modelo da lista do MIC. A janela de impressão fica FORA do
+          `.id-raiz`: a pré-visualização e a folha não herdam nada daqui. */}
+      <div className="id-raiz idc-raiz ide-raiz" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        <div className="idm-pg">
+          <header className="idm-hero">
+            <img src="/cadastros-hero/crt.webp" alt="" aria-hidden />
+            <div className="idm-veu" aria-hidden />
+            <div className="idm-hero__lin">
+              <div style={{ minWidth: 0 }}>
+                <div className="id-sobretitulo">Exportação · Transporte</div>
+                <h1>Conhecimento Internacional de Transporte (CRT)</h1>
+                <p>Agrupa vários MICs · ao finalizar, os MICs recebem o nº do CRT</p>
               </div>
-            )}
-          />
+              <div className="idm-hero__botoes">
+                <button className="id-btn id-btn--sec" onClick={() => setSugAberto(true)} title="MICs ainda sem CRT, já agrupados por importador, transportadora e dia">
+                  CRTs sugeridos{sug.length ? ` (${sug.length})` : ''}
+                </button>
+                <button className="id-btn id-btn--acao" data-atalho="novo" onClick={novo}><Ico d={I.plus} size={15} /> Novo CRT</button>
+              </div>
+            </div>
+          </header>
+          <div className="idm-corpo">
+            <div className="id-cartao idm-quadro idf-pergunta">
+              <DataGrid
+                rows={rows} loading={loading} rowKey={(c: any) => c.id} fill actionsWidth={230}
+                onRowClick={(c: any) => setSelId(c.id)} selectedKey={selId}
+                emptyText="Nenhum CRT. Clique em “Novo CRT” para agrupar MICs."
+                columns={[
+                  // 09/09/2026: número truncava com "..." em CRTs de mais dígitos — noTruncate faz a
+                  // célula nunca cortar o conteúdo, independente da largura da coluna.
+                  { key: 'numero', label: 'Nº CRT', width: 140, mono: true, noTruncate: true, render: (c: any) => <span style={{ fontWeight: 700, color: 'var(--id-forte)' }}>{c.numero}</span> },
+                  { key: 'data', label: 'Data', width: 112, mono: true, noTruncate: true, sortValue: (c: any) => c.data_iso },
+                  { key: 'cliente_nome', label: 'Cliente (importador)', render: (c: any) => c.cliente_nome || '—' },
+                  { key: 'transportadora_nome', label: 'Transportadora', render: (c: any) => c.transportadora_nome || '—' },
+                  { key: 'mics', label: 'MICs', width: 80, align: 'right', mono: true, noTruncate: true },
+                  { key: 'valor', label: 'Valor', width: 160, align: 'right', mono: true, noTruncate: true, sortValue: (c: any) => Number(c.valor), render: (c: any) => fmtBRL(c.valor) },
+                ]}
+                // 09/09/2026: cada ação também marca a própria linha como selecionada — ver
+                // comentário equivalente em MicPage.tsx (imprimir/editar sem clicar na linha antes
+                // deixava a lista sem seleção visível ao voltar).
+                acoes={(c: any) => [
+                  { titulo: 'Imprimir Carta de Porte', icone: <Ico d={I.printer} size={15} />, onClick: () => { setSelId(c.id); setPrintId(c.id); } },
+                  { titulo: 'Editar', icone: <Ico d={I.edit} size={15} />, onClick: () => { setSelId(c.id); editar(c.id); } },
+                  { titulo: 'Excluir', tom: 'risco', icone: <Ico d={I.trash} size={15} />, confirmar: 'Excluir? Os MICs serão desvinculados.', onClick: () => excluir(c.id) },
+                ]}
+              />
+              <div className="idm-rodape">
+                <span><b>{rows.length}</b> {rows.length === 1 ? 'CRT' : 'CRTs'}</span>
+                <span>Clique no título para ordenar · arraste a borda para ajustar a largura</span>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
       {printId && <CrtPrintModal id={printId} onClose={() => setPrintId(null)} />}

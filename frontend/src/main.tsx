@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import '@ds/styles.css'; // Design System (fonte única: raiz/DS)
 import './index.css';    // reset global (margin/box-sizing) — após o DS
+import './shared/styles/fontes-plex.css';
 import App from './App';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

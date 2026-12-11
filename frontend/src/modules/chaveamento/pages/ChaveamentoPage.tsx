@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
-import { FotoHero } from '@/shared/components/FotoHero';
+import '@/shared/styles/identidade.css';
 import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 // CHAVEAMENTO DE NOTAS — prova de fim específico para a SEFAZ.
@@ -10,14 +10,9 @@ import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarr
 //   • a seleção FILTRA (novo = só notas nunca chaveadas; editando = só as do lote);
 //   • uma nota não entra em dois lotes (UNIQUE no banco) — no legado nada impedia.
 
-const G = {
-  hero: '#06243C', card: 'var(--ae-panel)', border: 'var(--ae-border)',
-  text: 'var(--ae-text)', muted: 'var(--ae-text-subtle)', panelSolid: 'var(--ae-panel-solid, #06243c)',
-  input: 'var(--ae-input-bg, rgba(2,15,28,.5))', mustard: '#FFD200', green: '#3DD797', red: '#F2606B',
-  accent: 'var(--ae-accent-bright)', accentSoft: 'var(--ae-accent-soft, rgba(25,182,130,.14))', accentEdge: 'var(--ae-accent-edge, rgba(25,182,130,.32))',
-};
-const mono = "'IBM Plex Mono',monospace";
-const GRID_BG = `url("data:image/svg+xml,%3Csvg width='40' height='40' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0v40M40 0v40M0 0h40M0 40h40' stroke='%23ffffff' stroke-width='0.4' stroke-opacity='0.06'/%3E%3C/svg%3E")`;
+// 11/12/2026 — identidade nova (`.id-raiz`), classes `idm-`/`idc-`/`ide-` de identidade.css.
+const G = { text: 'var(--id-texto)', muted: 'var(--id-texto-3)', red: 'var(--id-risco)', accent: 'var(--id-ok)', border: 'var(--id-borda)' };
+const mono = 'var(--id-f-tecnica)';
 const Ico = ({ d, size = 16, color = 'currentColor' }: { d: string; size?: number; color?: string }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: d }} />
 );
@@ -30,11 +25,7 @@ const I = {
 };
 const fmtBRL = (v: any) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
 const qtd4 = (v: any) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
-const lbl: React.CSSProperties = { fontSize: 10, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.06em', color: G.muted, display: 'block', marginBottom: 4 };
-const inp: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '8px 10px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 12.5, background: G.input, color: G.text, outline: 'none' };
-const btnPri: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, padding: '9px 16px', border: 'none', borderRadius: 8, fontSize: 13, fontWeight: 700, color: '#04231b', background: G.green, cursor: 'pointer' };
-const btnSec: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, padding: '9px 14px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 12.5, color: G.text, cursor: 'pointer', background: 'transparent' };
-const Sec = ({ t }: { t: string }) => <div style={{ gridColumn: '1/-1', fontSize: 10.5, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.08em', color: G.accent, borderBottom: `1px solid ${G.border}`, paddingBottom: 5, marginTop: 6 }}>{t}</div>;
+const Sec = ({ t }: { t: string }) => <div style={{ gridColumn: '1/-1', fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.08em', color: G.accent, borderBottom: `1px solid ${G.border}`, paddingBottom: 5, marginTop: 6 }}>{t}</div>;
 
 // Download autenticado. `window.open` numa rota da API abre aba nova SEM o cabeçalho
 // Authorization (o JWT vive no axios, não no navegador) — a resposta era
@@ -71,8 +62,7 @@ export function ChaveamentoPage() {
     const c = await api.get(`/chaveamento/${id}`).then((r) => r.data.data).catch(() => null);
     if (c) setEditing({ ...c, _proc_ids: c.processo_ids || [] });
   }
-  async function excluir(id: string, numero: number) {
-    if (!confirm(`Excluir o chaveamento ${numero}? As notas voltam a ficar disponíveis.`)) return;
+  async function excluir(id: string) {
     try { await api.delete(`/chaveamento/${id}`); load(); } catch (e: any) { alert(e?.response?.data?.message || 'Erro'); }
   }
   const baixar = (id: string, numero: number) => baixarXlsx(id, numero);
@@ -80,40 +70,45 @@ export function ChaveamentoPage() {
   if (editing) return <ChaveamentoForm editing={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />;
 
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      {/* 26/11/2026 — cabeçalho no padrão RepOne v2 (foto da rotina + degradê), fixo no topo; só o grid rola. */}
-      <div style={{ background: G.hero, position: 'relative', overflow: 'hidden', flex: 'none', borderBottom: '1px solid rgba(255,255,255,.1)' }}>
-        <FotoHero img="chaveamento.webp" />
-        <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 14, padding: '22px 28px 16px' }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontFamily: mono, fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.16em', color: 'rgba(255,255,255,.65)' }}>
-              <span aria-hidden style={{ width: 4, height: 4, borderRadius: 2, background: G.mustard }} />Exportação · Fim específico
+    <div className="id-raiz ide-raiz" style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <div className="idm-pg">
+        {/* cabeçalho com a foto da rotina, fixo no topo; só o grid rola */}
+        <header className="idm-hero">
+          <img src="/cadastros-hero/chaveamento.webp" alt="" aria-hidden />
+          <div className="idm-veu" />
+          <div className="idm-hero__lin">
+            <div style={{ minWidth: 0 }}>
+              <div className="id-sobretitulo">Exportação · Fim específico</div>
+              <h1>Chaveamento de Notas</h1>
+              <p>Prova de fim específico · amarra item da NF-e de exportação ao item da nota de compra</p>
             </div>
-            <h1 style={{ margin: '2px 0 0', fontSize: 32, fontWeight: 600, lineHeight: 1.05, letterSpacing: '-.02em', color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Chaveamento de Notas</h1>
-            <p style={{ margin: '5px 0 0', fontSize: 13, color: 'rgba(255,255,255,.75)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Prova de fim específico · amarra item da NF-e de exportação ao item da nota de compra</p>
+            <div className="idm-hero__botoes">
+              <button className="id-btn id-btn--acao" data-atalho="novo" onClick={novo}><Ico d={I.plus} size={15} /> Novo Chaveamento</button>
+            </div>
           </div>
-          <button data-atalho="novo" onClick={novo} style={{ ...btnPri, flex: 'none', height: 40, background: G.mustard, color: '#1E2D3D', boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Novo Chaveamento</button>
-        </div>
-      </div>
-      <div style={{ margin: '16px 0 0', padding: '0 28px 24px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex' }}>
-        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-          <DataGrid
-            rows={rows} loading={loading} rowKey={(c: any) => c.id} fill actionsWidth={140}
-            emptyText="Nenhum chaveamento. Clique em “Novo Chaveamento” para agrupar notas."
-            columns={[
-              { key: 'numero', label: 'Nº', width: 80, mono: true, align: 'right', sortValue: (c: any) => Number(c.numero), render: (c: any) => <span style={{ fontWeight: 700, color: G.text }}>{c.numero}</span> },
-              { key: 'criado', label: 'Criado em', width: 120, sortValue: (c: any) => c.criado_iso },
-              { key: 'processos', label: 'Notas', width: 80, align: 'right' },
-              { key: 'notas', label: 'Números das notas', render: (c: any) => <span style={{ fontFamily: mono, fontSize: 11.5, color: G.muted }}>{c.notas || '—'}</span> },
-            ]}
-            actions={(c: any) => (
-              <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-                <button title="Baixar planilha" onClick={() => baixar(c.id, c.numero)} style={{ ...btnSec, padding: '5px 8px' }}><Ico d={I.down} size={14} /></button>
-                <button title="Abrir" onClick={() => abrir(c.id)} style={{ ...btnSec, padding: '5px 8px' }}><Ico d={I.sum} size={14} /></button>
-                <button title="Excluir" onClick={() => excluir(c.id, c.numero)} style={{ ...btnSec, padding: '5px 8px', color: G.red }}><Ico d={I.trash} size={14} /></button>
-              </div>
-            )}
-          />
+        </header>
+        <div className="idm-corpo">
+          <div className="id-cartao idm-quadro idc-quadro">
+            <DataGrid
+              rows={rows} loading={loading} rowKey={(c: any) => c.id} fill actionsWidth={220}
+              emptyText="Nenhum chaveamento. Clique em “Novo Chaveamento” para agrupar notas."
+              columns={[
+                { key: 'numero', label: 'Nº', width: 80, mono: true, align: 'right', sortValue: (c: any) => Number(c.numero), render: (c: any) => <span style={{ fontWeight: 700, color: G.text }}>{c.numero}</span> },
+                { key: 'criado', label: 'Criado em', width: 120, sortValue: (c: any) => c.criado_iso },
+                { key: 'processos', label: 'Notas', width: 80, align: 'right' },
+                { key: 'notas', label: 'Números das notas', render: (c: any) => <span style={{ fontFamily: mono, fontSize: 12, color: G.muted }}>{c.notas || '—'}</span> },
+              ]}
+              acoes={(c: any) => [
+                { titulo: 'Baixar planilha', icone: <Ico d={I.down} size={14} />, onClick: () => baixar(c.id, c.numero) },
+                { titulo: 'Abrir', icone: <Ico d={I.sum} size={14} />, onClick: () => abrir(c.id) },
+                { titulo: 'Excluir (as notas voltam a ficar disponíveis)', tom: 'risco', icone: <Ico d={I.trash} size={14} />, confirmar: `Excluir ${c.numero}?`, onClick: () => excluir(c.id) },
+              ]}
+            />
+            <div className="idm-rodape">
+              <span>{loading ? 'carregando…' : <><b>{rows.length}</b> chaveamento(s)</>}</span>
+              <span>Clique no título para ordenar · arraste a borda para ajustar a largura</span>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -159,43 +154,44 @@ function ChaveamentoForm({ editing, onClose, onSaved }: { editing: any; onClose:
   }
 
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      <div style={{ background: G.hero, padding: '16px 32px', flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+    <div className="id-raiz ide-raiz" style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <div className="idm-pg ide-rolavel">
+      <div className="id-det-cab" style={{ flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Ico d={I.key} size={20} color={G.mustard} />
+          <Ico d={I.key} size={20} color={G.accent} />
           <div>
-            <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: '#fff' }}>{isNew ? 'Novo Chaveamento' : `Chaveamento ${editing.numero}`}</h2>
-            <span style={{ fontSize: 11.5, color: 'rgba(255,255,255,.5)' }}>{sel.size} nota(s) · {linhas.length} linha(s) · {fmtBRL(totalSel)}</span>
+            <h2 className="id-titulo" style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#fff' }}>{isNew ? 'Novo Chaveamento' : `Chaveamento ${editing.numero}`}</h2>
+            <span style={{ fontSize: 12.5, color: 'var(--id-texto-2)' }}>{sel.size} nota(s) · {linhas.length} linha(s) · {fmtBRL(totalSel)}</span>
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button data-atalho="fechar" onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.25)' }}><Ico d={I.x} size={14} /> Cancelar</button>
-          {!isNew && <button onClick={() => baixarXlsx(editing.id, editing.numero)} style={{ ...btnPri, background: G.mustard, color: '#1E2D3D' }}><Ico d={I.down} size={14} color="#1E2D3D" /> Baixar planilha</button>}
-          {isNew && <button data-atalho="salvar" onClick={salvar} disabled={saving} style={{ ...btnPri, background: G.mustard, color: '#1E2D3D', opacity: saving ? .6 : 1 }}>{saving ? 'Salvando…' : 'Salvar'}</button>}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button className="id-btn id-btn--sec" data-atalho="fechar" onClick={onClose}><Ico d={I.x} size={14} /> Cancelar</button>
+          {!isNew && <button className="id-btn id-btn--marca" onClick={() => baixarXlsx(editing.id, editing.numero)}><Ico d={I.down} size={14} /> Baixar planilha</button>}
+          {isNew && <button className="id-btn id-btn--acao" data-atalho="salvar" onClick={salvar} disabled={saving}>{saving ? 'Salvando…' : 'Salvar'}</button>}
         </div>
       </div>
 
-      {err && <div style={{ background: 'rgba(242,96,107,.12)', borderBottom: `1px solid ${G.border}`, color: G.red, padding: '9px 32px', fontSize: 12.5 }}>⚠ {err}</div>}
+      {err && <div role="alert" className="ide-linha" style={{ background: 'color-mix(in srgb, var(--id-risco) 12%, transparent)', color: G.red }}>⚠ {err}</div>}
 
-      <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 420px' }}>
-        <div style={{ overflow: 'auto', padding: '18px 32px 24px' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '160px 1fr', gap: 14, maxWidth: 900 }}>
+      <div className="ide-lado">
+        <div className="ide-principal" style={{ overflow: 'auto', padding: '18px 28px 24px' }}>
+          <div className="ide-chave">
             <Sec t="Identificação" />
-            <div><span style={lbl}>Número</span>
+            <div><span className="idl-rotulo">Número</span>
               <input value={numero} onChange={(e) => setNumero(e.target.value.replace(/\D/g, ''))} disabled={!isNew}
-                style={{ ...inp, fontFamily: mono, textAlign: 'right', opacity: isNew ? 1 : .6 }} /></div>
-            <div><span style={lbl}>Notas</span>
-              <input value={notas} readOnly style={{ ...inp, fontFamily: mono, fontSize: 11.5, color: G.muted }} placeholder="clique em Processar" /></div>
-            <div style={{ gridColumn: '1/-1' }}><span style={lbl}>Observação</span>
-              <input value={obs} onChange={(e) => setObs(e.target.value)} disabled={!isNew} style={{ ...inp, opacity: isNew ? 1 : .6 }} /></div>
+                className="idl-campo" style={{ fontFamily: mono, textAlign: 'right', opacity: isNew ? 1 : .6 }} /></div>
+            <div><span className="idl-rotulo">Notas</span>
+              <input value={notas} readOnly className="idl-campo" style={{ fontFamily: mono, fontSize: 12.5, color: G.muted }} placeholder="clique em Processar" /></div>
+            <div style={{ gridColumn: '1/-1' }}><span className="idl-rotulo">Observação</span>
+              <input value={obs} onChange={(e) => setObs(e.target.value)} disabled={!isNew} className="idl-campo" style={{ opacity: isNew ? 1 : .6 }} /></div>
             <Sec t="Chaveamento · item da exportação × item da nota de compra" />
           </div>
 
-          <div style={{ marginTop: 12, border: `1px solid ${G.border}`, borderRadius: 10, overflow: 'hidden' }}>
+          <div className="id-cartao" style={{ marginTop: 12, overflow: 'hidden' }}>
             <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.5, fontFamily: mono, minWidth: 860 }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, fontFamily: mono, minWidth: 860 }}>
                 <thead>
-                  <tr style={{ background: G.panelSolid, color: G.muted }}>
+                  <tr style={{ background: 'var(--id-cartao-2)', color: G.muted }}>
                     {['NFE', 'NFE_CHAVE', 'SEQSAI', 'NOTA DE COMPRA', 'SEQENTR', 'QTD. TRIB.'].map((h) => (
                       <th key={h} style={{ textAlign: h === 'QTD. TRIB.' ? 'right' : 'left', padding: '7px 9px', borderBottom: `1px solid ${G.border}`, fontWeight: 600, whiteSpace: 'nowrap' }}>{h}</th>
                     ))}
@@ -228,10 +224,10 @@ function ChaveamentoForm({ editing, onClose, onSaved }: { editing: any; onClose:
           </div>
         </div>
 
-        <div style={{ borderLeft: `1px solid ${G.border}`, background: G.card, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+        <div className="ide-lateral">
           <div style={{ padding: '14px 16px 8px', flex: 'none' }}>
-            <div style={{ fontSize: 12.5, fontWeight: 700, color: G.text }}>NF-es autorizadas · selecione as notas</div>
-            <div style={{ fontSize: 11, color: G.muted }}>{isNew ? 'Só notas que ainda não foram chaveadas.' : 'Notas deste chaveamento.'}</div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>NF-es autorizadas · selecione as notas</div>
+            <div style={{ fontSize: 12, color: G.muted }}>{isNew ? 'Só notas que ainda não foram chaveadas.' : 'Notas deste chaveamento.'}</div>
           </div>
           <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '0 10px 10px' }}>
             {procs.length === 0 && (
@@ -240,12 +236,12 @@ function ChaveamentoForm({ editing, onClose, onSaved }: { editing: any; onClose:
               </div>
             )}
             {procs.map((p) => (
-              <label key={p.id} style={{ display: 'flex', gap: 9, alignItems: 'flex-start', padding: '8px 8px', borderRadius: 8, cursor: isNew ? 'pointer' : 'default', background: sel.has(p.id) ? G.accentSoft : 'transparent', border: `1px solid ${sel.has(p.id) ? G.accentEdge : 'transparent'}`, marginBottom: 4 }}>
+              <label key={p.id} style={{ display: 'flex', gap: 9, alignItems: 'flex-start', padding: '8px 8px', borderRadius: 8, cursor: isNew ? 'pointer' : 'default', background: sel.has(p.id) ? '#0e2a31' : 'transparent', border: `1px solid ${sel.has(p.id) ? 'var(--ae-accent-edge)' : 'transparent'}`, marginBottom: 4 }}>
                 <input type="checkbox" checked={sel.has(p.id)} disabled={!isNew} onChange={() => isNew && toggle(p.id)} style={{ marginTop: 2 }} />
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div style={{ fontSize: 12.5, color: G.text }}><strong>NF-e {p.numero}</strong> · <span style={{ color: G.muted }}>{p.data}</span></div>
-                  <div style={{ fontSize: 10.5, fontFamily: mono, color: G.muted, wordBreak: 'break-all' }}>{p.chave_acesso}</div>
-                  <div style={{ fontSize: 11, color: G.muted }}>{p.cliente_nome}</div>
+                  <div style={{ fontSize: 12, fontFamily: mono, color: G.muted, wordBreak: 'break-all' }}>{p.chave_acesso}</div>
+                  <div style={{ fontSize: 12, color: G.muted }}>{p.cliente_nome}</div>
                 </div>
                 <div style={{ fontSize: 12, color: G.text, whiteSpace: 'nowrap' }}>{fmtBRL(p.total_nota)}</div>
               </label>
@@ -253,12 +249,13 @@ function ChaveamentoForm({ editing, onClose, onSaved }: { editing: any; onClose:
           </div>
           {isNew && (
             <div style={{ flex: 'none', padding: 12, borderTop: `1px solid ${G.border}` }}>
-              <button onClick={processar} style={{ ...btnSec, width: '100%', justifyContent: 'center', color: G.accent, borderColor: G.accentEdge }}>
-                <Ico d={I.sum} size={14} color={G.accent} /> Processar
+              <button className="id-btn id-btn--marca" onClick={processar} style={{ width: '100%', justifyContent: 'center' }}>
+                <Ico d={I.sum} size={14} /> Processar
               </button>
             </div>
           )}
         </div>
+      </div>
       </div>
     </div>
   );

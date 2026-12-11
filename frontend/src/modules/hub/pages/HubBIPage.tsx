@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import '@/shared/styles/identidade.css';
 import { useNavigate } from 'react-router-dom';
-import { api } from '@/shared/lib/api';
 import { useNetworkMap, HubPage } from './HubPage';
 import { OeaModal, useAvisoOea } from '../components/AvisoOea';
 import { PainelAvisos, montarAvisos, useAvisoCct } from '../components/PainelAvisos';
-import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
+import { PainelNovo } from './PainelNovoPage';
+import { Delta, PERIODOS, brl, compacto, dBR, janelas, limpa, mesCurto, num, usePainelDados, type Periodo } from '../painelBase';
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════
 // PAINEL BI (18/11/2026) — revisão integral do Hub com a skill consultor-bi + dataviz.
@@ -23,48 +23,6 @@ import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarr
 const mono = 'var(--id-f-tecnica)';
 const COR = { exp: '#3E93D6', ok: '#1FAE84', anterior: '#5C7D96', parcial: '#DD6014', bom: '#3DD797', ruim: '#F2606B', alerta: '#FFD200' };
 const FAIXA = { vencido: '#C4353F', critico: '#E5484D', atencao: '#5C7D96', confortavel: '#1FAE84' };
-
-const brl = (v: any) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
-const compacto = (v: any) => {
-  const n = Number(v) || 0;
-  if (Math.abs(n) >= 1e6) return `R$ ${(n / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} Mi`;
-  if (Math.abs(n) >= 1e3) return `R$ ${(n / 1e3).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} mil`;
-  return brl(n);
-};
-const num = (v: any, d = 0) => Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: d });
-const dBR = (s?: string | null) => (s ? String(s).slice(0, 10).split('-').reverse().join('/') : '—');
-const MESN = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
-const mesCurto = (ym: string) => MESN[(Number(String(ym).slice(5, 7)) || 1) - 1];
-const p2 = (n: number) => String(n).padStart(2, '0');
-const iso = (d: Date) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
-
-// ── Períodos e o período de comparação JUSTO de cada um ────────────────────────────────────
-type Periodo = 'mes' | 'mes-passado' | '90d' | 'ano';
-const PERIODOS: { id: Periodo; rotulo: string; cmp: string }[] = [
-  { id: 'mes', rotulo: 'Este mês', cmp: 'mesmo trecho do mês anterior' },
-  { id: 'mes-passado', rotulo: 'Mês passado', cmp: 'mês anterior a ele' },
-  { id: '90d', rotulo: '90 dias', cmp: '90 dias anteriores' },
-  { id: 'ano', rotulo: 'Este ano', cmp: 'mesmo trecho do ano passado' },
-];
-function janelas(id: Periodo) {
-  const h = new Date(); const Y = h.getFullYear(), M = h.getMonth(), D = h.getDate();
-  const ultimo = (y: number, m: number) => new Date(y, m + 1, 0).getDate();
-  if (id === 'mes') return { de: iso(new Date(Y, M, 1)), ate: iso(h), cde: iso(new Date(Y, M - 1, 1)), cate: iso(new Date(Y, M - 1, Math.min(D, ultimo(Y, M - 1)))) };
-  if (id === 'mes-passado') return { de: iso(new Date(Y, M - 1, 1)), ate: iso(new Date(Y, M, 0)), cde: iso(new Date(Y, M - 2, 1)), cate: iso(new Date(Y, M - 1, 0)) };
-  if (id === '90d') { const a = new Date(h); a.setDate(D - 89); const ca = new Date(a); ca.setDate(a.getDate() - 1); const cd = new Date(ca); cd.setDate(ca.getDate() - 89); return { de: iso(a), ate: iso(h), cde: iso(cd), cate: iso(ca) }; }
-  return { de: iso(new Date(Y, 0, 1)), ate: iso(h), cde: iso(new Date(Y - 1, 0, 1)), cate: iso(new Date(Y - 1, M, Math.min(D, ultimo(Y - 1, M)))) };
-}
-
-// ── Texto vindo de XML/ERP: "&amp;amp;" aparecia na tela ("MOTTIN &amp;amp; PAVIN") ───────────
-// O nome do fornecedor chega do XML da nota já com a entidade escapada (e às vezes DUAS vezes);
-// o React escapa de novo ao desenhar. Decodifica até estabilizar — só para EXIBIR.
-const limpa = (s: any): string => {
-  let t = String(s ?? '');
-  for (let i = 0; i < 3 && /&(amp|lt|gt|quot|#39);/.test(t); i++) {
-    t = t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
-  }
-  return t;
-};
 
 // ── Tokens que o painel usava do Hub antigo, traduzidos para a identidade ───────────────────
 const HUB_ID_CSS = `
@@ -114,20 +72,6 @@ const HUB_ID_CSS = `
 `;
 
 // ── Peças visuais (escopo de MÓDULO — nunca componente dentro do render) ───────────────────
-/** Variação contra o período de comparação. `menorMelhor` inverte a leitura (dias, retrabalho). O sinal
- *  vai em SETA + número (nunca só cor); a cor vem dos tokens da superfície onde o cartão está. */
-function Delta({ atual, anterior, menorMelhor, sufixo = '%', absoluto }: { atual: number; anterior: number | null | undefined; menorMelhor?: boolean; sufixo?: string; absoluto?: boolean }) {
-  if (anterior === null || anterior === undefined || (!absoluto && !anterior)) return <span style={{ color: 'var(--id-texto-3)' }}>sem base de comparação</span>;
-  const v = absoluto ? atual - anterior : ((atual - anterior) / anterior) * 100;
-  if (Math.abs(v) < 0.05) return <span style={{ color: 'var(--id-texto-3)', fontFamily: mono }}>= estável</span>;
-  const melhorou = menorMelhor ? v < 0 : v > 0;
-  return (
-    <span style={{ color: melhorou ? 'var(--id-ok)' : 'var(--id-risco)', fontFamily: mono, fontWeight: 700 }}>
-      {v > 0 ? '▲' : '▼'} {num(Math.abs(v), 1)}{sufixo}
-    </span>
-  );
-}
-
 function Kpi({ titulo, valor, sub, delta, dica, superficie }: { titulo: string; valor: React.ReactNode; sub?: React.ReactNode; delta?: React.ReactNode; dica?: string; superficie?: 'marca' | 'meiotom' }) {
   return (
     <div className={`id-cartao id-kpi ${superficie ? `id-sup-${superficie}` : ''}`} style={{ padding: '14px 18px 15px' }} title={dica}>
@@ -499,36 +443,34 @@ export function PainelBIView({ periodo, setPeriodo, op, bi, carregando, erro, on
 /** Container: busca os dados e entrega à view (a view é pura — dá para renderizá-la com dados de teste). */
 function PainelBI({ onClassico }: { onClassico: () => void }) {
   const nav = useNavigate();
-  const [periodo, setPeriodo] = useState<Periodo>(() => { try { return (localStorage.getItem('aduanexp.hub.periodo') as Periodo) || 'mes'; } catch { return 'mes'; } });
-  const [op, setOp] = useState<any>(null);      // operacional (não depende de período)
-  const [bi, setBi] = useState<any>(null);      // números do período
-  const [carregando, setCarregando] = useState(true);
-  const [erro, setErro] = useState('');
-  const jan = useMemo(() => janelas(periodo), [periodo]);
-
-  const [recarga, setRecarga] = useState(0);
-  useRecarregarAoVoltar(() => setRecarga((n) => n + 1));
-  useEffect(() => { api.get('/processos/dashboard').then((r) => setOp(r.data.data)).catch(() => {}); }, [recarga]);
-  useEffect(() => {
-    try { localStorage.setItem('aduanexp.hub.periodo', periodo); } catch { /* */ }
-    setCarregando(true); setErro('');
-    api.get('/processos/dashboard-bi', { params: jan }).then((r) => setBi(r.data.data))
-      .catch((e) => setErro(e?.response?.data?.message || 'Não foi possível carregar os indicadores.')).finally(() => setCarregando(false));
-  }, [jan, periodo, recarga]);
+  const { periodo, setPeriodo, op, bi, carregando, erro } = usePainelDados();
 
   return <PainelBIView periodo={periodo} setPeriodo={setPeriodo} op={op} bi={bi} carregando={carregando} erro={erro} onClassico={onClassico} irPara={nav} />;
 }
 
-/** Raiz do Hub: painel BI por padrão, com o clássico acessível até o dono aprovar o novo. */
+const lerChave = (k: string) => { try { return localStorage.getItem(k) === '1'; } catch { return false; } };
+const gravarChave = (k: string, v: boolean) => { try { localStorage.setItem(k, v ? '1' : '0'); } catch { /* */ } };
+
+/** Raiz do Hub (11/12/2026): o painel novo é o padrão; o Painel BI e o clássico seguem a um clique. */
 export function HubRoot() {
-  const [classico, setClassico] = useState(() => { try { return localStorage.getItem('aduanexp.hub.classico') === '1'; } catch { return false; } });
-  const trocar = (v: boolean) => { setClassico(v); try { localStorage.setItem('aduanexp.hub.classico', v ? '1' : '0'); } catch { /* */ } };
-  if (!classico) return <PainelBI onClassico={() => trocar(true)} />;
+  const [classico, setClassico] = useState(() => lerChave('aduanexp.hub.classico'));
+  const [painelBi, setPainelBi] = useState(() => lerChave('aduanexp.hub.bi'));
+  const trocar = (v: boolean) => { setClassico(v); gravarChave('aduanexp.hub.classico', v); };
+  const trocarBi = (v: boolean) => { setPainelBi(v); gravarChave('aduanexp.hub.bi', v); };
+  if (!classico && !painelBi) return <PainelNovo onPainelBi={() => trocarBi(true)} />;
+  if (!classico) return (
+    <>
+      <PainelBI onClassico={() => trocar(true)} />
+      <button type="button" onClick={() => trocarBi(false)}
+        style={{ position: 'absolute', top: 14, right: 84, zIndex: 20, height: 30, padding: '0 12px', borderRadius: 8, cursor: 'pointer', fontSize: 12, fontWeight: 700,
+          border: '1px solid rgba(61,215,151,.55)', background: 'rgba(25,182,130,.18)', color: '#fff' }}>Ver painel novo</button>
+    </>
+  );
   return (
     <div style={{ position: 'relative' }}>
       <button type="button" onClick={() => trocar(false)}
         style={{ position: 'absolute', top: 14, right: 22, zIndex: 20, height: 30, padding: '0 12px', borderRadius: 8, cursor: 'pointer', fontSize: 12, fontWeight: 700,
-          border: '1px solid rgba(61,215,151,.55)', background: 'rgba(25,182,130,.18)', color: '#fff' }}>Ver painel BI (novo)</button>
+          border: '1px solid rgba(61,215,151,.55)', background: 'rgba(25,182,130,.18)', color: '#fff' }}>{painelBi ? 'Ver painel BI' : 'Ver painel novo'}</button>
       <HubPage />
     </div>
   );

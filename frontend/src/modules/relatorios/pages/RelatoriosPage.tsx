@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '@/shared/lib/api';
 import { exportarPdf } from '@/shared/lib/dom-pdf';
+import { FundoHero } from '@/shared/components/IdentidadeFundo';
+import '@/shared/styles/identidade.css';
 
 // ════════════════════════════════════════════════════════════════════════════════════════════
 // RELATÓRIOS DE EXPORTAÇÃO — os cinco do legado Delphi (aba "Relatórios" do tbsExport).
@@ -15,14 +17,10 @@ import { exportarPdf } from '@/shared/lib/dom-pdf';
 // entre o que foi conferido e o que foi impresso.
 // ════════════════════════════════════════════════════════════════════════════════════════════
 
-const G = {
-  hero: '#06243C', card: 'var(--ae-panel)', border: 'var(--ae-border)',
-  text: 'var(--ae-text)', muted: 'var(--ae-text-subtle)', subtle: 'var(--ae-text-subtle)',
-  input: 'var(--ae-input-bg, rgba(2,15,28,.5))', mustard: '#FFD200', green: '#3DD797', red: '#F2606B',
-  accent: 'var(--ae-accent-bright)', accentSoft: 'var(--ae-accent-soft, rgba(25,182,130,.14))',
-  accentEdge: 'var(--ae-accent-edge, rgba(25,182,130,.32))',
-};
-const mono = "'IBM Plex Mono',monospace";
+// 11/12/2026 — identidade nova. O invólucro da página NÃO é `.id-raiz`: só cabeçalho, trilho e barra de ações são,
+// para a folha A4 não herdar fonte, cor nem leiaute (o PDF lê o estilo calculado).
+const G = { muted: 'var(--id-texto-3)' };
+const mono = "'IBM Plex Mono',monospace";   // usada SÓ na folha impressa — não trocar
 const Ico = ({ d, size = 16, color = 'currentColor' }: { d: string; size?: number; color?: string }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: d }} />
 );
@@ -143,11 +141,6 @@ const RELATORIOS: {
   },
 ];
 
-const lbl: React.CSSProperties = { fontSize: 10, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.06em', color: G.muted, display: 'block', marginBottom: 4 };
-const inp: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '8px 10px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 12.5, background: G.input, color: G.text, outline: 'none' };
-const btnPri: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, padding: '9px 16px', border: 'none', borderRadius: 8, fontSize: 13, fontWeight: 700, color: '#04231b', background: G.green, cursor: 'pointer' };
-const btnSec: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, padding: '9px 14px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 12.5, color: G.text, cursor: 'pointer', background: 'transparent' };
-
 const hoje = () => new Date().toISOString().slice(0, 10);
 const trintaDias = () => new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
 
@@ -250,84 +243,73 @@ export function RelatoriosPage() {
   const podeGerar = sel.filtro === 'produto' ? termo.trim().length >= 2 : !!de && !!ate;
 
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      <div style={{ background: G.hero, padding: '20px 32px 16px', flex: 'none' }}>
-        <div style={{ margin: '0 0', display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Ico d={I.doc} size={22} color={G.mustard} />
-          <div>
-            <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#fff' }}>Relatórios de Exportação</h1>
-            <p style={{ margin: 0, fontSize: 12, color: 'rgba(255,255,255,.5)' }}>
-              Gere, confira na tela e só então imprima
-            </p>
-          </div>
+    <div className="ide-rel" style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <div className="id-raiz ide-raiz" style={{ flex: 'none' }}>
+      <header className="id-hero">
+        <FundoHero />
+        <div style={{ padding: '18px 28px 14px' }}>
+          <div className="id-sobretitulo">Gerência</div>
+          <h1 style={{ margin: '4px 0 0', font: '700 26px/1.1 var(--id-f-titulo)', color: '#fff' }}>Relatórios de Exportação</h1>
+          <p style={{ margin: '5px 0 0', color: 'var(--id-texto-2)' }}>Gere, confira na tela e só então imprima</p>
         </div>
+      </header>
       </div>
 
-      <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+      <div className="ide-rel__corpo">
         {/* ── Rail: escolha do relatório + filtro ─────────────────────────────── */}
-        <div style={{ width: 320, flex: 'none', borderRight: `1px solid ${G.border}`, display: 'flex', flexDirection: 'column', minHeight: 0, background: 'rgba(0,0,0,.12)' }}>
-          <div style={{ padding: '14px 16px 8px', fontSize: 10, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.06em', color: G.subtle }}>
-            Relatório
-          </div>
-          <div style={{ overflowY: 'auto', flex: 1, minHeight: 0, padding: '0 10px' }}>
+        <div className="id-raiz ide-raiz ide-rel__rail" style={{ borderRight: '1px solid var(--id-borda)' }}>
+          <div className="idl-rotulo" style={{ padding: '14px 16px 2px' }}>Relatório</div>
+          <div style={{ overflowY: 'auto', flex: 1, minHeight: 0 }}>
             {RELATORIOS.map((r) => (
-              <button key={r.id} onClick={() => escolher(r)} style={{
-                width: '100%', textAlign: 'left', padding: '10px 12px', marginBottom: 6, cursor: 'pointer',
-                background: sel.id === r.id ? G.accentSoft : 'transparent',
-                border: `1px solid ${sel.id === r.id ? G.accentEdge : 'transparent'}`,
-                borderRadius: 9, color: G.text,
-              }}>
-                <div style={{ fontSize: 12.5, fontWeight: 700 }}>{r.nome}</div>
-                <div style={{ fontSize: 10.5, color: G.muted, lineHeight: 1.35, marginTop: 2 }}>{r.desc}</div>
+              <button key={r.id} type="button" className="idl-dono" aria-current={sel.id === r.id} onClick={() => escolher(r)}>
+                <div style={{ fontSize: 13, fontWeight: 700 }}>{r.nome}</div>
+                <div style={{ fontSize: 12, color: G.muted, lineHeight: 1.35, marginTop: 2 }}>{r.desc}</div>
               </button>
             ))}
           </div>
 
-          <div style={{ padding: 16, borderTop: `1px solid ${G.border}`, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ padding: 16, borderTop: '1px solid var(--id-borda)', display: 'flex', flexDirection: 'column', gap: 10, flex: 'none' }}>
             {sel.filtro === 'periodo' ? (
               <div style={{ display: 'flex', gap: 10 }}>
-                <label style={{ ...lbl, flex: 1 }}>De<input type="date" value={de} onChange={(e) => setDe(e.target.value)} style={inp} /></label>
-                <label style={{ ...lbl, flex: 1 }}>Até<input type="date" value={ate} onChange={(e) => setAte(e.target.value)} style={inp} /></label>
+                <label className="idl-rotulo" style={{ flex: 1, minWidth: 0, margin: 0 }}>De<input type="date" value={de} onChange={(e) => setDe(e.target.value)} className="idl-campo" style={{ marginTop: 4 }} /></label>
+                <label className="idl-rotulo" style={{ flex: 1, minWidth: 0, margin: 0 }}>Até<input type="date" value={ate} onChange={(e) => setAte(e.target.value)} className="idl-campo" style={{ marginTop: 4 }} /></label>
               </div>
             ) : (
-              <label style={lbl}>Produto (código ou descrição)
+              <label className="idl-rotulo" style={{ margin: 0 }}>Produto (código ou descrição)
                 <input data-atalho="busca" value={termo} onChange={(e) => setTermo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && podeGerar && gerar()}
-                  placeholder="ex.: CIALLAR ou 63549" style={inp} />
+                  placeholder="ex.: CIALLAR ou 63549" className="idl-campo" style={{ marginTop: 4 }} />
               </label>
             )}
-            <button onClick={gerar} disabled={!podeGerar || carregando}
-              style={{ ...btnPri, justifyContent: 'center', opacity: podeGerar && !carregando ? 1 : .5 }}>
-              <Ico d={I.lupa} size={14} color="#04231b" /> {carregando ? 'Gerando…' : 'Gerar preview'}
+            <button className="id-btn id-btn--marca" onClick={gerar} disabled={!podeGerar || carregando} style={{ justifyContent: 'center' }}>
+              <Ico d={I.lupa} size={14} /> {carregando ? 'Gerando…' : 'Gerar preview'}
             </button>
           </div>
         </div>
 
         {/* ── Preview ─────────────────────────────────────────────────────────── */}
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-          <div style={{ padding: '10px 20px', borderBottom: `1px solid ${G.border}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flex: 'none' }}>
+          <div className="id-raiz ide-raiz" style={{ padding: '10px 20px', borderBottom: '1px solid var(--id-borda)', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, flex: 'none' }}>
             <span style={{ fontSize: 12.5, color: G.muted }}>
               {dados ? `${dados.linhas.length} linha(s) · confira antes de imprimir` : 'Escolha o relatório e gere o preview'}
             </span>
-            <div style={{ display: 'flex', gap: 9 }}>
-              <button onClick={() => dados && exportarCsv(sel, dados)} disabled={!dados}
-                title="Baixa um .csv que abre no Excel — ajuste valores (ex.: frete) na planilha sem mexer no sistema"
-                style={{ ...btnSec, opacity: dados ? 1 : .45 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 9 }}>
+              <button className="id-btn id-btn--sec" onClick={() => dados && exportarCsv(sel, dados)} disabled={!dados}
+                title="Baixa um .csv que abre no Excel — ajuste valores (ex.: frete) na planilha sem mexer no sistema">
                 <Ico d={I.xls} size={14} /> Exportar Excel
               </button>
-              <button onClick={() => folha.current && exportarPdf(folha.current, `${sel.id}.pdf`)} disabled={!dados}
-                style={{ ...btnSec, opacity: dados ? 1 : .45 }}>
+              <button className="id-btn id-btn--sec" onClick={() => folha.current && exportarPdf(folha.current, `${sel.id}.pdf`)} disabled={!dados}>
                 <Ico d={I.pdf} size={14} /> Exportar PDF
               </button>
-              <button onClick={imprimir} disabled={!dados} style={{ ...btnPri, opacity: dados ? 1 : .45 }}>
-                <Ico d={I.print} size={14} color="#04231b" /> Imprimir
+              <button className="id-btn id-btn--acao" onClick={imprimir} disabled={!dados}>
+                <Ico d={I.print} size={14} /> Imprimir
               </button>
             </div>
           </div>
 
-          <div style={{ flex: 1, minHeight: 0, overflow: 'auto', background: '#4a4f57', padding: 20, display: 'flex', justifyContent: 'center', alignItems: 'flex-start' }}>
+          <div style={{ flex: 1, minHeight: 0, overflow: 'auto', background: '#17262a', padding: 20, display: 'flex', justifyContent: 'safe center', alignItems: 'flex-start' }}>
             {erro && <div style={{ color: '#fff', padding: 30, maxWidth: 520, textAlign: 'center' }}>{erro}</div>}
             {!dados && !erro && (
-              <div style={{ color: 'rgba(255,255,255,.55)', padding: 40, textAlign: 'center', fontSize: 13 }}>
+              <div style={{ color: 'rgba(255,255,255,.65)', padding: 40, textAlign: 'center', fontSize: 13 }}>
                 O preview aparece aqui.<br />Nada é impresso antes de você conferir.
               </div>
             )}

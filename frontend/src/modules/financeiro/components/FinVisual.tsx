@@ -33,9 +33,9 @@ export function FinHero({ img, sobretitulo, titulo, sub, desc, acoes, children }
   img: string; sobretitulo: string; titulo: string; sub?: string; desc?: ReactNode; acoes?: ReactNode; children?: ReactNode;
 }) {
   return (
-    <div className="id-hero" style={{ padding: '22px 32px 16px' }}>
+    <div className="id-hero idh-topo" style={{ padding: '22px 32px 16px' }}>
       <FotoHero img={img} tom="abismo" />
-      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 20 }}>
+      <div className="idh-linha" style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 20 }}>
         <div style={{ minWidth: 0 }}>
           <div className="id-sobretitulo">{sobretitulo}</div>
           <h1 className="id-titulo-hero">{titulo}{sub && <> <span>{sub}</span></>}</h1>
@@ -59,7 +59,7 @@ export interface FinKpi {
 /** Faixa de números no molde da DU-E (id-kpi). */
 export function FinKpis({ kpis }: { kpis: FinKpi[] }) {
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: `repeat(${kpis.length}, minmax(0, 1fr))`, gap: 10, flex: 'none' }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10, flex: 'none' }}>
       {kpis.map((k, i) => (
         <div key={k.r} className={`id-cartao id-kpi id-sobe ${k.sup || ''}`} style={{ animationDelay: `${i * 40}ms` }}>
           <div className="id-kpi__r">{k.cor && <span className="id-ponto" style={{ color: k.cor, width: 8, height: 8 }} />}{k.r}</div>

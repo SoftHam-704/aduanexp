@@ -24,7 +24,7 @@ const primeiroDiaMes = () => { const d = new Date(); return new Date(d.getFullYe
 
 const fInp: React.CSSProperties = { padding: '7px 10px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 13, background: G.input, color: G.text, outline: 'none' };
 const btn: React.CSSProperties = { ...pilAcao, border: 'none' };
-const th: React.CSSProperties = { padding: '8px 10px', textAlign: 'left', color: G.muted, fontSize: 10.5, textTransform: 'uppercase', letterSpacing: '.05em', borderBottom: `1px solid ${G.border}`, position: 'sticky', top: 0, background: 'var(--ae-head-solid, #062238)', zIndex: 1 };
+const th: React.CSSProperties = { padding: '8px 10px', textAlign: 'left', color: G.muted, fontSize: 12, textTransform: 'uppercase', letterSpacing: '.05em', borderBottom: `1px solid ${G.border}`, position: 'sticky', top: 0, background: 'var(--ae-head-solid)', zIndex: 1 };
 const td: React.CSSProperties = { padding: '7px 10px', color: G.text, fontSize: 12.5, borderBottom: `1px solid var(--ae-hairline, rgba(174,191,206,.08))` };
 
 export function BaixaLoteModal({ onClose, onFeito }: { onClose: () => void; onFeito: () => void }) {
@@ -102,7 +102,7 @@ export function BaixaLoteModal({ onClose, onFeito }: { onClose: () => void; onFe
         <div style={{ background: G.hero, padding: '14px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <div>
             <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#fff' }}>Baixa em lote</h2>
-            <p style={{ margin: 0, fontSize: 11.5, color: 'rgba(255,255,255,.55)' }}>Marque as parcelas pagas e quite todas de uma vez</p>
+            <p style={{ margin: 0, fontSize: 12, color: 'rgba(255,255,255,.55)' }}>Marque as parcelas pagas e quite todas de uma vez</p>
           </div>
           <button data-atalho="fechar" onClick={onClose} style={{ ...btn, background: 'transparent', border: '1px solid rgba(255,255,255,.3)', color: '#fff', fontWeight: 400 }}>Fechar</button>
         </div>
@@ -158,10 +158,10 @@ export function BaixaLoteModal({ onClose, onFeito }: { onClose: () => void; onFe
                         <input type="checkbox" checked={marcada} onChange={() => alternar(l.id_parcela)} onClick={(e) => e.stopPropagation()} />
                       </td>
                       <td style={td}>{l.vencimento}</td>
-                      <td style={{ ...td, fontFamily: "'IBM Plex Mono',monospace", fontSize: 11.5 }}>
+                      <td style={{ ...td, fontFamily: 'var(--id-f-tecnica)', fontSize: 12 }}>
                         {[l.numero_documento || '—', String(l.numero_parcela).padStart(2, '0')].join('/')}
                         {Array.isArray(l.gemeas) && l.gemeas.length > 0 && (
-                          <span className="id-situ id-situ--risco" style={{ marginLeft: 6, fontSize: 10, fontFamily: 'inherit' }}
+                          <span className="id-situ id-situ--risco" style={{ marginLeft: 6, fontSize: 12, fontFamily: 'inherit' }}
                             title={`Possível duplicada: a conta nº ${l.gemeas.join(', nº ')} tem o mesmo documento, valor e vencimento. Baixe só a conta certa.`}>
                             duplicada?
                           </span>
@@ -173,7 +173,7 @@ export function BaixaLoteModal({ onClose, onFeito }: { onClose: () => void; onFe
                       <td style={{ ...td, textAlign: 'right', fontWeight: 700 }}>
                         {brl(l.saldo)}
                         {/* Parcela paga pela metade: o lote quita só o que falta, e o operador precisa ver isso */}
-                        {parcial && <div style={{ fontSize: 10, color: G.mustard, fontWeight: 400 }}>parcial · pago {brl(l.pago)}</div>}
+                        {parcial && <div style={{ fontSize: 12, color: G.mustard, fontWeight: 400 }}>parcial · pago {brl(l.pago)}</div>}
                       </td>
                     </tr>
                   );

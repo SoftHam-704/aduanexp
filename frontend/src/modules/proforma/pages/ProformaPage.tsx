@@ -1,21 +1,16 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
-import { FotoHero } from '@/shared/components/FotoHero';
 import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 // Factura Proforma — serviço AVULSO. Não vira processo, não gera NF-e, não movimenta estoque.
 // Item sem cadastro é o caso NORMAL: tudo aqui é texto. Ver docs/PROFORMA_ESTUDO.md §1b.
 
+// 11/12/2026 — identidade (.id-raiz): a tela usa só tokens. `G`, `btnPri` e `btnSec` ficam para a janela de impressão.
 const G = {
-  hero: '#06243C', card: 'var(--ae-panel)', border: 'var(--ae-border)',
-  text: 'var(--ae-text)', muted: 'var(--ae-text-subtle)', subtle: 'var(--ae-text-subtle)',
-  input: 'var(--ae-input-bg, rgba(2,15,28,.5))', mustard: '#FFD200', green: '#3DD797', red: '#F2606B',
-  accent: 'var(--ae-accent-bright)', accentSoft: 'var(--ae-accent-soft, rgba(25,182,130,.14))',
-  accentEdge: 'var(--ae-accent-edge, rgba(25,182,130,.32))', cyan: '#5FD0E8',
+  border: 'var(--ae-border)', text: 'var(--ae-text)', green: '#3DD797',
 };
-const mono = "'IBM Plex Mono',monospace";
-const GRID_BG = `url("data:image/svg+xml,%3Csvg width='40' height='40' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0v40M40 0v40M0 0h40M0 40h40' stroke='%23ffffff' stroke-width='0.4' stroke-opacity='0.06'/%3E%3C/svg%3E")`;
+const tec = 'var(--id-f-tecnica)';
 const Ico = ({ d, size = 16, color = 'currentColor' }: { d: string; size?: number; color?: string }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: d }} />
 );
@@ -27,19 +22,18 @@ const I = {
   check: '<path d="M20 6 9 17l-5-5"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>',
   wand: '<path d="m12 3-1.9 5.8L4 10l6.1 1.2L12 17l1.9-5.8L20 10l-6.1-1.2z"/>',
 };
-const lbl: React.CSSProperties = { fontSize: 10, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.06em', color: G.muted, display: 'block', marginBottom: 4 };
-const inp: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '8px 10px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 12.5, background: G.input, color: G.text, outline: 'none' };
+const lbl: React.CSSProperties = { fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.04em', color: 'var(--id-texto-3)', display: 'block', marginBottom: 5 };
 const btnPri: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, padding: '9px 16px', border: 'none', borderRadius: 8, fontSize: 13, fontWeight: 700, color: '#04231b', background: G.green, cursor: 'pointer' };
 const btnSec: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, padding: '9px 14px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 12.5, color: G.text, cursor: 'pointer', background: 'transparent' };
 const fmt2 = (v: any) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 // Origem do NCM: a cor diz o quanto se pode confiar sem olhar.
 const ORIGEM: Record<string, { c: string; t: string }> = {
-  MEMORIA:     { c: G.green,  t: 'memória' },
-  HISTORICO:   { c: G.cyan,   t: 'histórico' },
-  HISTORICO_D: { c: G.mustard, t: 'histórico (descrição)' },
-  DIGITADO:    { c: G.green,  t: 'digitado' },
-  SUGERIDO_IA: { c: G.red,    t: 'palpite — confirme' },
+  MEMORIA:     { c: 'var(--id-ok)',    t: 'memória' },
+  HISTORICO:   { c: '#68ACBF',         t: 'histórico' },
+  HISTORICO_D: { c: 'var(--id-aviso)', t: 'histórico (descrição)' },
+  DIGITADO:    { c: 'var(--id-ok)',    t: 'digitado' },
+  SUGERIDO_IA: { c: 'var(--id-risco)', t: 'palpite — confirme' },
 };
 
 export function ProformaPage() {
@@ -75,8 +69,7 @@ export function ProformaPage() {
       setMsg({ t: 'erro', x: d?.message || 'Erro' });
     } finally { load(); }
   }
-  async function excluir(p: any) {
-    if (!confirm(`Excluir a proforma ${p.referencia}?`)) return;
+  async function excluir(p: any) {   // a confirmação é feita na própria linha do grid
     try { await api.delete(`/proforma/${p.id}`); load(); }
     catch (e: any) { setMsg({ t: 'erro', x: e?.response?.data?.message || 'Erro' }); }
   }
@@ -85,53 +78,56 @@ export function ProformaPage() {
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      {/* 26/11/2026 — cabeçalho no padrão RepOne v2 (foto da rotina + degradê), fixo no topo; só o grid rola. */}
-      <div style={{ background: G.hero, position: 'relative', overflow: 'hidden', flex: 'none', borderBottom: '1px solid rgba(255,255,255,.1)' }}>
-        <FotoHero img="proforma.webp" />
-        <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 14, padding: '22px 28px 16px' }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontFamily: mono, fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.16em', color: 'rgba(255,255,255,.65)' }}>
-              <span aria-hidden style={{ width: 4, height: 4, borderRadius: 2, background: G.mustard }} />Exportação · Comercial
-            </div>
-            <h1 style={{ margin: '2px 0 0', fontSize: 32, fontWeight: 600, lineHeight: 1.05, letterSpacing: '-.02em', color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Factura Proforma</h1>
-            <p style={{ margin: '5px 0 0', fontSize: 13, color: 'rgba(255,255,255,.75)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Proposta comercial avulsa · não gera NF-e nem movimenta estoque</p>
-          </div>
-          <button data-atalho="novo" onClick={novo} style={{ ...btnPri, flex: 'none', height: 40, background: G.mustard, color: '#1E2D3D', boxShadow: '0 8px 20px rgba(0,0,0,.3)' }}><Ico d={I.plus} size={15} color="#1E2D3D" /> Nova Proforma</button>
-        </div>
-      </div>
-
-      <div style={{ margin: '16px 0 0', padding: '0 28px 24px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {msg && (
-          <div style={{ padding: '10px 14px', borderRadius: 8, fontSize: 12.5, lineHeight: 1.5, background: msg.t === 'ok' ? 'rgba(61,215,151,.12)' : 'rgba(242,96,107,.12)', color: msg.t === 'ok' ? G.green : G.red, border: `1px solid ${msg.t === 'ok' ? 'rgba(61,215,151,.3)' : 'rgba(242,96,107,.3)'}` }}>{msg.x}</div>
-        )}
-        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-          <DataGrid
-            rows={rows} loading={loading} rowKey={(p: any) => p.id} fill actionsWidth={150}
-            emptyText="Nenhuma proforma. Clique em “Nova Proforma”."
-            columns={[
-              { key: 'referencia', label: 'Nº', width: 100, mono: true, sortValue: (p: any) => Number(p.numero), render: (p: any) => <span style={{ fontWeight: 700, color: G.text }}>{p.referencia}</span> },
-              { key: 'data_fmt', label: 'Data', width: 100, mono: true, sortValue: (p: any) => p.data_iso || '' },
-              { key: 'importador_nome', label: 'Importador', render: (p: any) => p.importador_nome || '—' },
-              { key: 'fabricante_nome', label: 'Fabricante / pedido', render: (p: any) => `${p.fabricante_nome || '—'}${p.pedido_origem ? ` · ${p.pedido_origem}` : ''}` },
-              { key: 'itens', label: 'Itens', width: 70, align: 'right', mono: true },
-              { key: 'pendentes_ncm', label: 'Sem NCM', width: 90, align: 'right', mono: true, render: (p: any) => (Number(p.pendentes_ncm) > 0
-                  ? <span style={{ color: G.mustard, fontWeight: 700 }}>{p.pendentes_ncm}</span> : <span style={{ color: G.subtle }}>—</span>) },
-              { key: 'valor_total', label: 'Total', width: 140, align: 'right', mono: true, sortValue: (p: any) => Number(p.valor_total), render: (p: any) => `R$ ${fmt2(p.valor_total)}` },
-              { key: 'status', label: 'Situação', width: 100, render: (p: any) => {
-                  const c = p.status === 'EMITIDA' ? G.green : p.status === 'CANCELADA' ? G.red : G.muted;
-                  return <span style={{ fontFamily: mono, fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: c }}>{p.status}</span>; } },
-            ]}
-            actions={(p: any) => (
-              <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
-                {p.status === 'RASCUNHO' && <>
-                  <button title="Editar" onClick={() => editar(p.id)} style={{ ...btnSec, padding: 6 }}><Ico d={I.edit} size={14} /></button>
-                  <button title="Emitir" onClick={() => emitir(p)} style={{ ...btnSec, padding: 6, borderColor: G.accentEdge, color: G.accent }}><Ico d={I.check} size={14} /></button>
-                  <button title="Excluir" onClick={() => excluir(p)} style={{ ...btnSec, padding: 6, color: G.red }}><Ico d={I.trash} size={14} /></button>
-                </>}
-                <button title="Imprimir" onClick={() => setPrintId(p.id)} style={{ ...btnSec, padding: 6 }}><Ico d={I.printer} size={14} /></button>
+      {/* 11/12/2026 — tela na identidade. A janela de impressão fica FORA do `.id-raiz`: a folha não herda nada daqui. */}
+      <div className="id-raiz idc-raiz ide-raiz" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        <div className="idm-pg">
+          <header className="idm-hero">
+            <img src="/cadastros-hero/proforma.webp" alt="" aria-hidden />
+            <div className="idm-veu" aria-hidden />
+            <div className="idm-hero__lin">
+              <div style={{ minWidth: 0 }}>
+                <div className="id-sobretitulo">Exportação · Comercial</div>
+                <h1>Factura Proforma</h1>
+                <p>Proposta comercial avulsa · não gera NF-e nem movimenta estoque</p>
               </div>
+              <div className="idm-hero__botoes">
+                <button className="id-btn id-btn--acao" data-atalho="novo" onClick={novo}><Ico d={I.plus} size={15} /> Nova Proforma</button>
+              </div>
+            </div>
+          </header>
+          <div className="idm-corpo" style={{ flexDirection: 'column', gap: 12 }}>
+            {msg && (
+              <div role="alert" style={{ flex: 'none', padding: '10px 14px', borderRadius: 10, fontSize: 13, lineHeight: 1.5, color: msg.t === 'ok' ? 'var(--id-ok)' : 'var(--id-risco)',
+                background: `color-mix(in srgb, var(--id-${msg.t === 'ok' ? 'ok' : 'risco'}) 12%, transparent)`, border: `1px solid color-mix(in srgb, var(--id-${msg.t === 'ok' ? 'ok' : 'risco'}) 35%, transparent)` }}>{msg.x}</div>
             )}
-          />
+            <div className="id-cartao idm-quadro idf-pergunta">
+              <DataGrid
+                rows={rows} loading={loading} rowKey={(p: any) => p.id} fill actionsWidth={200}
+                emptyText="Nenhuma proforma. Clique em “Nova Proforma”."
+                columns={[
+                  { key: 'referencia', label: 'Nº', width: 120, mono: true, noTruncate: true, sortValue: (p: any) => Number(p.numero), render: (p: any) => <span style={{ fontWeight: 700, color: 'var(--id-forte)' }}>{p.referencia}</span> },
+                  { key: 'data_fmt', label: 'Data', width: 112, mono: true, noTruncate: true, sortValue: (p: any) => p.data_iso || '' },
+                  { key: 'importador_nome', label: 'Importador', render: (p: any) => p.importador_nome || '—' },
+                  { key: 'fabricante_nome', label: 'Fabricante / pedido', render: (p: any) => `${p.fabricante_nome || '—'}${p.pedido_origem ? ` · ${p.pedido_origem}` : ''}` },
+                  { key: 'itens', label: 'Itens', width: 80, align: 'right', mono: true, noTruncate: true },
+                  { key: 'pendentes_ncm', label: 'Sem NCM', width: 110, align: 'right', mono: true, noTruncate: true, render: (p: any) => (Number(p.pendentes_ncm) > 0
+                      ? <span style={{ color: 'var(--id-aviso)', fontWeight: 700 }}>{p.pendentes_ncm}</span> : <span style={{ color: 'var(--id-texto-3)' }}>—</span>) },
+                  { key: 'valor_total', label: 'Total', width: 160, align: 'right', mono: true, noTruncate: true, sortValue: (p: any) => Number(p.valor_total), render: (p: any) => `R$ ${fmt2(p.valor_total)}` },
+                  { key: 'status', label: 'Situação', width: 130, render: (p: any) => {
+                      const c = p.status === 'EMITIDA' ? 'ok' : p.status === 'CANCELADA' ? 'risco' : 'neutra';
+                      return <span className={`id-situ id-situ--${c}`}>{p.status}</span>; } },
+                ]}
+                acoes={(p: any) => [
+                  ...(p.status === 'RASCUNHO' ? [
+                    { titulo: 'Editar', icone: <Ico d={I.edit} size={15} />, onClick: () => editar(p.id) },
+                    { titulo: 'Emitir', tom: 'ok' as const, icone: <Ico d={I.check} size={15} />, onClick: () => emitir(p) },
+                    { titulo: 'Excluir', tom: 'risco' as const, icone: <Ico d={I.trash} size={15} />, confirmar: `Excluir ${p.referencia}?`, onClick: () => excluir(p) },
+                  ] : []),
+                  { titulo: 'Imprimir', icone: <Ico d={I.printer} size={15} />, onClick: () => setPrintId(p.id) },
+                ]}
+              />
+            </div>
+          </div>
         </div>
       </div>
 
@@ -272,37 +268,39 @@ function ProformaForm({ editing, onClose, onSaved }: { editing: any; onClose: ()
   }
 
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '20px 32px', flex: 'none' }}>
-        <div style={{ margin: '0 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#fff' }}>
+    <div className="id-raiz idc-raiz ide-raiz" style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+     <div className="idm-pg">
+      <div className="id-hero" style={{ padding: '16px 28px', flex: 'none', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 14 }}>
+        <div style={{ minWidth: 0 }}>
+          <div className="id-sobretitulo" style={{ letterSpacing: '.16em' }}>Exportação · Comercial</div>
+          <h1 style={{ margin: '2px 0 0', font: '700 24px var(--id-f-titulo)', color: '#fff', letterSpacing: '-.01em' }}>
             {editing._novo ? 'Nova Factura Proforma' : `Proforma ${f.referencia}`}
           </h1>
-          <div style={{ display: 'flex', gap: 10 }}>
-            <button data-atalho="fechar" onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.25)' }}>Cancelar</button>
-            <button data-atalho="salvar" onClick={salvar} disabled={sv} style={btnPri}><Ico d={I.check} size={15} color="#04231b" /> {sv ? 'Salvando…' : 'Salvar'}</button>
-          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 10 }}>
+          <button data-atalho="fechar" onClick={onClose} className="id-btn id-btn--sec">Cancelar</button>
+          <button data-atalho="salvar" onClick={salvar} disabled={sv} className="id-btn id-btn--acao"><Ico d={I.check} size={15} /> {sv ? 'Salvando…' : 'Salvar'}</button>
         </div>
       </div>
 
-      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '16px 32px 32px' }}>
+      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '16px 28px 32px' }}>
         <div style={{ margin: '0 0', display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {err && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '9px 13px', borderRadius: 8, fontSize: 12.5 }}>{err}</div>}
+          {err && <div role="alert" style={{ background: 'color-mix(in srgb, var(--id-risco) 14%, transparent)', color: 'var(--id-risco)', padding: '9px 13px', borderRadius: 10, fontSize: 13 }}>{err}</div>}
 
-          <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 16, display: 'grid', gridTemplateColumns: 'repeat(12,1fr)', gap: 12 }}>
+          <div className="id-cartao idf-g12" style={{ padding: 16, display: 'grid', gap: 12 }}>
             <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Nº da proforma</span>
-              <div style={{ ...inp, display: 'flex', alignItems: 'center', padding: 0, overflow: 'hidden' }}>
+              <div className="idl-campo" style={{ display: 'flex', alignItems: 'center', padding: 0, overflow: 'hidden' }}>
                 <input value={f.numero ?? ''} maxLength={3} inputMode="numeric" disabled={!editing._novo}
                   onChange={(e) => set('numero', e.target.value.replace(/\D/g, '').slice(0, 3))}
                   onBlur={(e) => { const v = e.target.value.replace(/\D/g, ''); set('numero', v ? String(Number(v)).padStart(3, '0') : ''); }}
-                  style={{ width: '3.6em', border: 'none', outline: 'none', background: 'transparent', color: G.accent, fontFamily: mono, fontWeight: 700, fontSize: 13, padding: '8px 0 8px 10px', textAlign: 'right' }} />
-                <span style={{ fontFamily: mono, fontWeight: 700, fontSize: 13, color: G.subtle, paddingRight: 10 }}>/{f.ano}</span>
+                  style={{ width: '3.6em', border: 'none', outline: 'none', background: 'transparent', color: 'var(--id-forte)', fontFamily: tec, fontWeight: 700, fontSize: 13, padding: '8px 0 8px 10px', textAlign: 'right' }} />
+                <span style={{ fontFamily: tec, fontWeight: 700, fontSize: 13, color: 'var(--id-texto-3)', paddingRight: 10 }}>/{f.ano}</span>
               </div>
             </div>
-            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Data</span><input type="date" value={f.data || ''} onChange={(e) => set('data', e.target.value)} style={inp} /></div>
-            <div style={{ gridColumn: 'span 4' }}><span style={lbl}>Fabricante (origem do orçamento)</span><input value={f.fabricante_nome || ''} onChange={(e) => set('fabricante_nome', e.target.value)} placeholder="METALURGICA RAMASSOL LTDA" style={inp} /></div>
-            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>CNPJ do fabricante</span><input value={f.fabricante_doc || ''} onChange={(e) => set('fabricante_doc', e.target.value)} style={{ ...inp, fontFamily: mono }} /></div>
-            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Nº do pedido</span><input value={f.pedido_origem || ''} onChange={(e) => set('pedido_origem', e.target.value)} placeholder="554419" style={{ ...inp, fontFamily: mono }} /></div>
+            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Data</span><input type="date" value={f.data || ''} onChange={(e) => set('data', e.target.value)} className="idl-campo" /></div>
+            <div style={{ gridColumn: 'span 4' }}><span style={lbl}>Fabricante (origem do orçamento)</span><input value={f.fabricante_nome || ''} onChange={(e) => set('fabricante_nome', e.target.value)} placeholder="METALURGICA RAMASSOL LTDA" className="idl-campo" /></div>
+            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>CNPJ do fabricante</span><input value={f.fabricante_doc || ''} onChange={(e) => set('fabricante_doc', e.target.value)} className="idl-campo" style={{ fontFamily: tec }} /></div>
+            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Nº do pedido</span><input value={f.pedido_origem || ''} onChange={(e) => set('pedido_origem', e.target.value)} placeholder="554419" className="idl-campo" style={{ fontFamily: tec }} /></div>
 
             <div style={{ gridColumn: 'span 4' }}><span style={lbl}>Importador (do cadastro, opcional)</span>
               <select value={f.importador_id || ''} onChange={(e) => {
@@ -311,32 +309,32 @@ function ProformaForm({ editing, onClose, onSaved }: { editing: any; onClose: ()
                   importador_nome: cli ? cli.razao_social : o.importador_nome,
                   importador_doc: cli ? (cli.documento || cli.ruc || '') : o.importador_doc,
                   importador_endereco: cli ? [cli.endereco, cli.numero, cli.bairro, cli.cidade].filter(Boolean).join(', ') : o.importador_endereco }));
-              }} style={inp}>
+              }} className="idl-campo">
                 <option value="">— digitar manualmente —</option>
                 {clientes.map((c) => <option key={c.id} value={c.id}>{c.razao_social}</option>)}
               </select>
             </div>
-            <div style={{ gridColumn: 'span 4' }}><span style={lbl}>Importador — razão social</span><input value={f.importador_nome || ''} onChange={(e) => set('importador_nome', e.target.value)} style={inp} /></div>
-            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>RUC / documento</span><input value={f.importador_doc || ''} onChange={(e) => set('importador_doc', e.target.value)} style={{ ...inp, fontFamily: mono }} /></div>
+            <div style={{ gridColumn: 'span 4' }}><span style={lbl}>Importador — razão social</span><input value={f.importador_nome || ''} onChange={(e) => set('importador_nome', e.target.value)} className="idl-campo" /></div>
+            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>RUC / documento</span><input value={f.importador_doc || ''} onChange={(e) => set('importador_doc', e.target.value)} className="idl-campo" style={{ fontFamily: tec }} /></div>
             <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Incoterm</span>
-              <select value={f.incoterm_id || ''} onChange={(e) => { const ic = incoterms.find((x) => String(x.value) === e.target.value); setF((o: any) => ({ ...o, incoterm_id: e.target.value ? Number(e.target.value) : null, incoterm_sigla: ic ? String(ic.label).split(' - ')[0] : o.incoterm_sigla })); }} style={inp}>
+              <select value={f.incoterm_id || ''} onChange={(e) => { const ic = incoterms.find((x) => String(x.value) === e.target.value); setF((o: any) => ({ ...o, incoterm_id: e.target.value ? Number(e.target.value) : null, incoterm_sigla: ic ? String(ic.label).split(' - ')[0] : o.incoterm_sigla })); }} className="idl-campo">
                 <option value="">—</option>{incoterms.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
               </select>
             </div>
-            <div style={{ gridColumn: 'span 8' }}><span style={lbl}>Endereço do importador</span><input value={f.importador_endereco || ''} onChange={(e) => set('importador_endereco', e.target.value)} style={inp} /></div>
-            <div style={{ gridColumn: 'span 4' }}><span style={lbl}>Forma de pagamento</span><input value={f.forma_pagamento || ''} onChange={(e) => set('forma_pagamento', e.target.value)} placeholder="A VISTA" style={inp} /></div>
+            <div style={{ gridColumn: 'span 8' }}><span style={lbl}>Endereço do importador</span><input value={f.importador_endereco || ''} onChange={(e) => set('importador_endereco', e.target.value)} className="idl-campo" /></div>
+            <div style={{ gridColumn: 'span 4' }}><span style={lbl}>Forma de pagamento</span><input value={f.forma_pagamento || ''} onChange={(e) => set('forma_pagamento', e.target.value)} placeholder="A VISTA" className="idl-campo" /></div>
 
-            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Volumes</span><input type="number" step="any" value={f.volumes_qtd ?? ''} onChange={(e) => set('volumes_qtd', e.target.value)} style={{ ...inp, fontFamily: mono }} /></div>
-            <div style={{ gridColumn: 'span 1' }}><span style={lbl}>Espécie</span><input value={f.volumes_especie || ''} onChange={(e) => set('volumes_especie', e.target.value)} style={inp} /></div>
-            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Peso bruto (kg)</span><input type="number" step="any" value={f.peso_bruto ?? ''} onChange={(e) => set('peso_bruto', e.target.value)} style={{ ...inp, fontFamily: mono }} /></div>
-            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Peso líquido (kg)</span><input type="number" step="any" value={f.peso_liquido ?? ''} onChange={(e) => set('peso_liquido', e.target.value)} style={{ ...inp, fontFamily: mono }} /></div>
-            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Transporte</span><input value={f.transporte || ''} onChange={(e) => set('transporte', e.target.value)} style={inp} /></div>
-            <div style={{ gridColumn: 'span 3' }}><span style={lbl}>Porto de embarque</span><input value={f.porto_embarque || ''} onChange={(e) => set('porto_embarque', e.target.value)} placeholder="PONTA PORÃ – MS – BRASIL" style={inp} /></div>
-            <div style={{ gridColumn: 'span 3' }}><span style={lbl}>Porto de destino</span><input value={f.porto_destino || ''} onChange={(e) => set('porto_destino', e.target.value)} placeholder="PEDRO JUAN CABALLERO – PY" style={inp} /></div>
-            <div style={{ gridColumn: 'span 3' }}><span style={lbl}>Fronteira de cruze</span><input value={f.fronteira_cruze || ''} onChange={(e) => set('fronteira_cruze', e.target.value)} style={inp} /></div>
-            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>País de origem</span><input value={f.pais_origem || ''} onChange={(e) => set('pais_origem', e.target.value)} style={inp} /></div>
-            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>País de destino</span><input value={f.pais_destino || ''} onChange={(e) => set('pais_destino', e.target.value)} style={inp} /></div>
-            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Valor do frete</span><input type="number" step="any" value={f.valor_frete ?? ''} onChange={(e) => set('valor_frete', e.target.value)} style={{ ...inp, fontFamily: mono }} /></div>
+            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Volumes</span><input type="number" step="any" value={f.volumes_qtd ?? ''} onChange={(e) => set('volumes_qtd', e.target.value)} className="idl-campo" style={{ fontFamily: tec }} /></div>
+            <div style={{ gridColumn: 'span 1' }}><span style={lbl}>Espécie</span><input value={f.volumes_especie || ''} onChange={(e) => set('volumes_especie', e.target.value)} className="idl-campo" /></div>
+            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Peso bruto (kg)</span><input type="number" step="any" value={f.peso_bruto ?? ''} onChange={(e) => set('peso_bruto', e.target.value)} className="idl-campo" style={{ fontFamily: tec }} /></div>
+            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Peso líquido (kg)</span><input type="number" step="any" value={f.peso_liquido ?? ''} onChange={(e) => set('peso_liquido', e.target.value)} className="idl-campo" style={{ fontFamily: tec }} /></div>
+            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Transporte</span><input value={f.transporte || ''} onChange={(e) => set('transporte', e.target.value)} className="idl-campo" /></div>
+            <div style={{ gridColumn: 'span 3' }}><span style={lbl}>Porto de embarque</span><input value={f.porto_embarque || ''} onChange={(e) => set('porto_embarque', e.target.value)} placeholder="PONTA PORÃ – MS – BRASIL" className="idl-campo" /></div>
+            <div style={{ gridColumn: 'span 3' }}><span style={lbl}>Porto de destino</span><input value={f.porto_destino || ''} onChange={(e) => set('porto_destino', e.target.value)} placeholder="PEDRO JUAN CABALLERO – PY" className="idl-campo" /></div>
+            <div style={{ gridColumn: 'span 3' }}><span style={lbl}>Fronteira de cruze</span><input value={f.fronteira_cruze || ''} onChange={(e) => set('fronteira_cruze', e.target.value)} className="idl-campo" /></div>
+            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>País de origem</span><input value={f.pais_origem || ''} onChange={(e) => set('pais_origem', e.target.value)} className="idl-campo" /></div>
+            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>País de destino</span><input value={f.pais_destino || ''} onChange={(e) => set('pais_destino', e.target.value)} className="idl-campo" /></div>
+            <div style={{ gridColumn: 'span 2' }}><span style={lbl}>Valor do frete</span><input type="number" step="any" value={f.valor_frete ?? ''} onChange={(e) => set('valor_frete', e.target.value)} className="idl-campo" style={{ fontFamily: tec }} /></div>
           </div>
 
           {/* ── Entrada dos itens: Magic Load (IA) ou colagem manual ────────────────────────
@@ -344,16 +342,16 @@ function ProformaForm({ editing, onClose, onSaved }: { editing: any; onClose: ()
               entre colunas e com os campos fora de ordem — nenhum parser dá conta (medido no
               orçamento da Ramassol). A colagem fica como alternativa para quem copia de Excel
               e como rede quando a IA não estiver configurada no servidor. */}
-          <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+          <div className="id-cartao" style={{ padding: 16 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
               <div>
                 <div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>Carregar os itens do orçamento</div>
-                <div style={{ fontSize: 11, color: G.subtle, marginTop: 2 }}>
+                <div style={{ fontSize: 12, color: 'var(--id-texto-3)', marginTop: 2 }}>
                   Envie o <b>PDF do fabricante</b> e a IA extrai os itens — código, descrição, quantidade e preço.
-                  {iaOn === false && <span style={{ color: G.mustard }}> · leitura por IA indisponível neste servidor; use a colagem abaixo</span>}
+                  {iaOn === false && <span style={{ color: 'var(--id-aviso)' }}> · leitura por IA indisponível neste servidor; use a colagem abaixo</span>}
                 </div>
               </div>
-              <label style={{ ...btnSec, padding: '8px 14px', flex: 'none', borderColor: G.accentEdge, color: G.accent, cursor: iaOn === false || magic ? 'default' : 'pointer', opacity: iaOn === false || magic ? .5 : 1 }}>
+              <label className="id-btn id-btn--sec" style={{ flex: 'none', cursor: iaOn === false || magic ? 'default' : 'pointer', opacity: iaOn === false || magic ? .5 : 1 }}>
                 <Ico d={I.wand} size={14} /> {magic ? 'Lendo…' : 'Magic Load (IA)'}
                 <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv" disabled={iaOn === false || magic}
                   onChange={(e) => { const f = e.target.files?.[0]; if (f) enviarMagicLoad(f); e.target.value = ''; }}
@@ -362,73 +360,76 @@ function ProformaForm({ editing, onClose, onSaved }: { editing: any; onClose: ()
             </div>
 
             {magicInfo && (
-              <div style={{ marginTop: 10, padding: '9px 12px', borderRadius: 8, fontSize: 11.5, lineHeight: 1.5, background: G.accentSoft, border: `1px solid ${G.accentEdge}`, color: G.text }}>
+              <div style={{ marginTop: 10, padding: '9px 12px', borderRadius: 10, fontSize: 12.5, lineHeight: 1.5, background: 'color-mix(in srgb, var(--id-ok) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--id-ok) 35%, transparent)', color: G.text }}>
                 {magicInfo}
               </div>
             )}
 
-            <div style={{ borderTop: `1px solid ${G.border}`, marginTop: 14, paddingTop: 12 }}>
-              <div style={{ fontSize: 11.5, fontWeight: 700, color: G.muted }}>Ou cole a lista</div>
-              <div style={{ fontSize: 10.5, color: G.subtle, marginTop: 2, marginBottom: 8 }}>
+            <div style={{ borderTop: '1px solid var(--id-borda)', marginTop: 14, paddingTop: 12 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--id-texto-2)' }}>Ou cole a lista</div>
+              <div style={{ fontSize: 12, color: 'var(--id-texto-3)', marginTop: 2, marginBottom: 8 }}>
                 Colunas separadas por TAB ou espaçamento — <b>código · descrição · quantidade · unitário · total</b>.
               </div>
               <textarea value={colar} onChange={(e) => setColar(e.target.value)} rows={3} placeholder={'1017808   PTA QUADR UNIC SOL LISO 83 R120 DIR   6   33,21   486,57   2.919,41'}
-                style={{ ...inp, fontFamily: mono, fontSize: 11.5, resize: 'vertical' }} />
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
+                className="idl-campo" style={{ fontFamily: tec, fontSize: 12, resize: 'vertical' }} />
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
                 {iaOn !== false && (
                   <button onClick={() => enviarMagicLoad(null)} disabled={!colar.trim() || magic}
                     title="Manda o texto colado para a IA separar as colunas — útil quando a colagem sai embaralhada"
-                    style={{ ...btnSec, borderColor: G.accentEdge, color: G.accent, opacity: colar.trim() && !magic ? 1 : .5 }}>
+                    className="id-btn id-btn--sec id-btn--compacto">
                     <Ico d={I.wand} size={13} /> Separar com IA
                   </button>
                 )}
-                <button onClick={importarColado} disabled={!colar.trim()} style={{ ...btnSec, opacity: colar.trim() ? 1 : .5 }}>Importar linhas</button>
+                <button onClick={importarColado} disabled={!colar.trim()} className="id-btn id-btn--sec id-btn--compacto">Importar linhas</button>
               </div>
             </div>
           </div>
 
           {/* Itens */}
-          <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
+          <div className="id-cartao" style={{ padding: 16 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
               <div>
                 <div style={{ fontSize: 13, fontWeight: 700, color: G.text }}>Itens · {itens.length}</div>
-                <div style={{ fontSize: 11, color: semNcm ? G.mustard : G.subtle, marginTop: 2 }}>
+                <div style={{ fontSize: 12, color: semNcm ? 'var(--id-aviso)' : 'var(--id-texto-3)', marginTop: 2 }}>
                   {semNcm ? `⚠ ${semNcm} sem NCM confirmado — a proforma não pode ser emitida assim.` : 'Todos os itens com NCM confirmado.'}
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button onClick={resolverNcm} disabled={!itens.length} style={{ ...btnSec, padding: '6px 12px', borderColor: G.accentEdge, color: G.accent, opacity: itens.length ? 1 : .5 }}><Ico d={I.wand} size={13} /> Buscar NCM</button>
-                <button onClick={aplicarNcmATodos} disabled={!semNcm} style={{ ...btnSec, padding: '6px 12px', opacity: semNcm ? 1 : .5 }}>Aplicar NCM a todos</button>
-                <button onClick={addItem} style={{ ...btnSec, padding: '6px 12px' }}><Ico d={I.plus} size={13} /> Item</button>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                <button onClick={resolverNcm} disabled={!itens.length} className="id-btn id-btn--sec id-btn--compacto"><Ico d={I.wand} size={13} /> Buscar NCM</button>
+                <button onClick={aplicarNcmATodos} disabled={!semNcm} className="id-btn id-btn--sec id-btn--compacto">Aplicar NCM a todos</button>
+                <button onClick={addItem} className="id-btn id-btn--sec id-btn--compacto"><Ico d={I.plus} size={13} /> Item</button>
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '110px 1fr 120px 90px 110px 110px 34px', gap: 8, padding: '0 4px 6px', fontSize: 9.5, fontFamily: mono, textTransform: 'uppercase', color: G.subtle }}>
+            {/* itens: em área estreita rolam na horizontal, sem espremer os campos */}
+            <div style={{ overflowX: 'auto' }}>
+            <div style={{ minWidth: 780 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '110px 1fr 120px 90px 110px 110px 34px', gap: 8, padding: '0 4px 6px', fontSize: 12, fontWeight: 600, textTransform: 'uppercase', color: 'var(--id-texto-3)' }}>
               <span>Código</span><span>Descrição</span><span>NCM</span><span style={{ textAlign: 'right' }}>Qtd</span><span style={{ textAlign: 'right' }}>Unitário</span><span style={{ textAlign: 'right' }}>Total</span><span />
             </div>
-            {itens.length === 0 && <div style={{ fontSize: 12, color: G.subtle, padding: '10px 4px' }}>Nenhum item. Cole a lista acima ou clique em “Item”.</div>}
+            {itens.length === 0 && <div style={{ fontSize: 13, color: 'var(--id-texto-3)', padding: '10px 4px' }}>Nenhum item. Cole a lista acima ou clique em “Item”.</div>}
             {itens.map((it, i) => {
               const o = it.ncm_origem ? ORIGEM[it.ncm_origem] : null;
               return (
                 <div key={i} style={{ marginBottom: 6 }}>
                   <div style={{ display: 'grid', gridTemplateColumns: '110px 1fr 120px 90px 110px 110px 34px', gap: 8, alignItems: 'center' }}>
-                    <input value={it.codigo || ''} onChange={(e) => setItem(i, 'codigo', e.target.value)} style={{ ...inp, padding: '6px 8px', fontFamily: mono, fontSize: 11.5 }} />
-                    <input value={it.descricao || ''} onChange={(e) => setItem(i, 'descricao', e.target.value)} style={{ ...inp, padding: '6px 8px', fontSize: 11.5 }} />
+                    <input value={it.codigo || ''} onChange={(e) => setItem(i, 'codigo', e.target.value)} className="idl-campo ide-mini" style={{ fontFamily: tec }} />
+                    <input value={it.descricao || ''} onChange={(e) => setItem(i, 'descricao', e.target.value)} className="idl-campo ide-mini" />
                     <input value={it.ncm || ''} maxLength={8} onChange={(e) => setItem(i, 'ncm', e.target.value.replace(/\D/g, ''))} placeholder="00000000"
-                      style={{ ...inp, padding: '6px 8px', fontFamily: mono, fontSize: 11.5, borderColor: it.ncm ? G.border : 'rgba(255,210,0,.5)' }} />
-                    <input type="number" step="any" value={it.quantidade ?? ''} onChange={(e) => setItem(i, 'quantidade', e.target.value)} style={{ ...inp, padding: '6px 8px', textAlign: 'right', fontFamily: mono, fontSize: 11.5 }} />
-                    <input type="number" step="any" value={it.valor_unitario ?? ''} onChange={(e) => setItem(i, 'valor_unitario', e.target.value)} style={{ ...inp, padding: '6px 8px', textAlign: 'right', fontFamily: mono, fontSize: 11.5 }} />
-                    <span style={{ textAlign: 'right', fontFamily: mono, fontSize: 12, color: G.text }}>{fmt2((Number(it.quantidade) || 0) * (Number(it.valor_unitario) || 0))}</span>
-                    <button onClick={() => setItens((a) => a.filter((_, x) => x !== i))} style={{ ...btnSec, padding: 6, color: G.red }}><Ico d={I.trash} size={13} /></button>
+                      className="idl-campo ide-mini" style={{ fontFamily: tec, ...(it.ncm ? {} : { borderColor: 'color-mix(in srgb, var(--id-aviso) 60%, transparent)' }) }} />
+                    <input type="number" step="any" value={it.quantidade ?? ''} onChange={(e) => setItem(i, 'quantidade', e.target.value)} className="idl-campo ide-mini" style={{ textAlign: 'right', fontFamily: tec }} />
+                    <input type="number" step="any" value={it.valor_unitario ?? ''} onChange={(e) => setItem(i, 'valor_unitario', e.target.value)} className="idl-campo ide-mini" style={{ textAlign: 'right', fontFamily: tec }} />
+                    <span style={{ textAlign: 'right', fontFamily: tec, fontSize: 12.5, color: G.text }}>{fmt2((Number(it.quantidade) || 0) * (Number(it.valor_unitario) || 0))}</span>
+                    <button onClick={() => setItens((a) => a.filter((_, x) => x !== i))} className="id-icone" aria-label="Remover item" style={{ color: 'var(--id-risco)' }}><Ico d={I.trash} size={14} /></button>
                   </div>
                   {(o || it.ncm_descricao || it._sugestao) && (
-                    <div style={{ fontSize: 10, color: G.subtle, padding: '3px 0 0 118px', lineHeight: 1.45 }}>
+                    <div style={{ fontSize: 12, color: 'var(--id-texto-3)', padding: '3px 0 0 118px', lineHeight: 1.45 }}>
                       {o && <span style={{ color: o.c, fontWeight: 700 }}>{o.t}</span>}
                       {it.ncm_descricao && <span> · {it.ncm_descricao}</span>}
                       {it._sugestao && !it.ncm && (
-                        <span style={{ color: G.red }}>
+                        <span style={{ color: 'var(--id-risco)' }}>
                           {' '}· palpite: {it._sugestao.ncm} — {it._sugestao.descricao} ({(it._sugestao.score * 100).toFixed(0)}%)
-                          <button onClick={() => setItem(i, 'ncm', it._sugestao.ncm)} style={{ ...btnSec, padding: '1px 7px', fontSize: 10, marginLeft: 8, display: 'inline-flex' }}>usar</button>
+                          <button onClick={() => setItem(i, 'ncm', it._sugestao.ncm)} className="id-btn id-btn--sec id-btn--compacto" style={{ marginLeft: 8, height: 24, padding: '0 8px', fontSize: 12 }}>usar</button>
                         </span>
                       )}
                     </div>
@@ -436,15 +437,18 @@ function ProformaForm({ editing, onClose, onSaved }: { editing: any; onClose: ()
                 </div>
               );
             })}
+            </div>
+            </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 24, marginTop: 12, paddingTop: 12, borderTop: `1px solid ${G.border}` }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 24, marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--id-borda)' }}>
               <div style={{ textAlign: 'right' }}><span style={lbl}>Valor total</span>
-                <div style={{ fontFamily: mono, fontSize: 17, fontWeight: 700, color: G.accent }}>R$ {fmt2(total)}</div>
+                <div style={{ fontFamily: tec, fontSize: 18, fontWeight: 700, color: 'var(--id-forte)' }}>R$ {fmt2(total)}</div>
               </div>
             </div>
           </div>
         </div>
       </div>
+     </div>
     </div>
   );
 }

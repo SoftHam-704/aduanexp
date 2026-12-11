@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
 import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
+import { FundoHero } from '@/shared/components/IdentidadeFundo';
 
 // ENVIO DE XML AO CONTADOR — 10/09/2026. Port da rotina do legado Delphi (uXmlContab.pas): o
 // operador escolhe um período, o sistema junta os XMLs das NF-es de EXPORTAÇÃO autorizadas nesse
@@ -11,14 +12,9 @@ import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarr
 //  - RASTRO: fica registrado o que já foi enviado (envios_contador/envios_contador_nfes) — o
 //    legado não guardava nada, então não dava pra saber depois o que já tinha sido mandado.
 
-const G = {
-  hero: '#06243C', card: 'var(--ae-panel)', border: 'var(--ae-border)',
-  text: 'var(--ae-text)', muted: 'var(--ae-text-subtle)', panelSolid: 'var(--ae-panel-solid, #06243c)',
-  input: 'var(--ae-input-bg, rgba(2,15,28,.5))', mustard: '#FFD200', green: '#3DD797', red: '#F2606B',
-  accentSoft: 'var(--ae-accent-soft, rgba(25,182,130,.14))', accentEdge: 'var(--ae-accent-edge, rgba(25,182,130,.32))',
-};
-const mono = "'IBM Plex Mono',monospace";
-const GRID_BG = `url("data:image/svg+xml,%3Csvg width='40' height='40' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0v40M40 0v40M0 0h40M0 40h40' stroke='%23ffffff' stroke-width='0.4' stroke-opacity='0.06'/%3E%3C/svg%3E")`;
+// 11/12/2026 — identidade nova (`.id-raiz`), classes `idm-`/`idc-`/`ide-` de identidade.css.
+const G = { text: 'var(--id-texto)', muted: 'var(--id-texto-3)', green: 'var(--id-ok)', red: 'var(--id-risco)', aviso: 'var(--id-aviso)', mdfe: '#68ACBF' };
+const mono = 'var(--id-f-tecnica)';
 const Ico = ({ d, size = 16, color = 'currentColor' }: { d: string; size?: number; color?: string }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: d }} />
 );
@@ -40,11 +36,6 @@ const docBR = (v?: string | null) => {
   return d || 'sem CNPJ';
 };
 const dBR = (s?: string | null) => (s ? String(s).slice(0, 10).split('-').reverse().join('/') : '—');
-const inp: React.CSSProperties = { padding: '8px 10px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 13, background: G.input, color: G.text, outline: 'none' };
-const lbl: React.CSSProperties = { fontSize: 11, color: G.muted, fontWeight: 600, display: 'block', marginBottom: 4 };
-const btnPri: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, padding: '9px 16px', border: 'none', borderRadius: 8, fontSize: 13, fontWeight: 700, color: '#04231b', background: G.green, cursor: 'pointer' };
-const btnSec: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, padding: '9px 14px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 12.5, color: G.text, cursor: 'pointer', background: 'transparent' };
-
 export function EnvioContadorPage() {
   const [dataDe, setDataDe] = useState(inicioMesISO);
   const [dataAte, setDataAte] = useState(hojeISO);
@@ -138,37 +129,40 @@ export function EnvioContadorPage() {
   }
 
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '24px 32px 20px', position: 'relative', overflow: 'hidden', flex: 'none' }}>
-        <div style={{ position: 'absolute', top: -40, right: -40, width: 160, height: 160, borderRadius: '50%', background: `radial-gradient(circle, ${G.mustard}20 0%, transparent 70%)` }} />
-        <div style={{ margin: '0 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Ico d={I.mail} size={22} color={G.mustard} />
-            <div><h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#fff' }}>{paraFornecedor ? 'Envio de XML ao Fornecedor' : 'Envio de XML ao Contador'}</h1>
-              <p style={{ margin: 0, fontSize: 12, color: 'rgba(255,255,255,.5)' }}>{paraFornecedor ? `NF-es de exportação que levaram mercadoria de ${fornecedor.nome}, em um .zip único` : 'NF-es de exportação e MDF-es autorizados no período, em um .zip único'}</p></div>
+    <div className="id-raiz ide-raiz" style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <div className="idm-pg ide-rolavel">
+        <header className="id-hero idm-hero">
+          <FundoHero />
+          <div className="idm-hero__lin">
+            <div style={{ minWidth: 0 }}>
+              <div className="id-sobretitulo">Fiscal</div>
+              <h1>{paraFornecedor ? 'Envio de XML ao Fornecedor' : 'Envio de XML ao Contador'}</h1>
+              <p>{paraFornecedor ? `NF-es de exportação que levaram mercadoria de ${fornecedor.nome}, em um .zip único` : 'NF-es de exportação e MDF-es autorizados no período, em um .zip único'}</p>
+            </div>
+            <div className="idm-hero__botoes">
+              <button className="id-btn id-btn--sec" onClick={abrirHistorico}><Ico d={I.history} size={14} /> Histórico</button>
+            </div>
           </div>
-          <button onClick={abrirHistorico} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.25)' }}><Ico d={I.history} size={14} /> Histórico</button>
-        </div>
-      </div>
+        </header>
 
-      <div style={{ margin: '0 0', padding: '18px 32px 32px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 16, overflow: 'auto' }}>
         {/* Filtro de período */}
-        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 16, display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-          <div><span style={lbl}>De</span><input type="date" value={dataDe} onChange={(e) => setDataDe(e.target.value)} style={inp} /></div>
-          <div><span style={lbl}>Até</span><input type="date" value={dataAte} onChange={(e) => setDataAte(e.target.value)} style={inp} /></div>
+        <div className="idc-barra" style={{ alignItems: 'flex-end' }}>
+          <div><span className="idl-rotulo">De</span><input type="date" value={dataDe} onChange={(e) => setDataDe(e.target.value)} className="idl-campo" /></div>
+          <div><span className="idl-rotulo">Até</span><input type="date" value={dataAte} onChange={(e) => setDataAte(e.target.value)} className="idl-campo" /></div>
           {filtroHabilitado && (
-            <label style={{ minWidth: 260 }}><span style={lbl}>Fornecedor (envia só as notas com a mercadoria dele)</span>
-              <select value={fornecedorId} onChange={(e) => setFornecedorId(e.target.value)} style={{ ...inp, width: '100%', boxSizing: 'border-box' }}>
+            <label style={{ flex: '0 1 420px', minWidth: 240 }}><span className="idl-rotulo">Fornecedor (envia só as notas com a mercadoria dele)</span>
+              <select value={fornecedorId} onChange={(e) => setFornecedorId(e.target.value)} className="idl-campo">
                 <option value="">Todas as exportações — envio ao contador</option>
                 {fornecedores.map((f) => <option key={f.id} value={f.id}>{f.nome} — {docBR(f.cnpj)}</option>)}
               </select>
             </label>
           )}
-          <span style={{ marginLeft: 'auto', fontSize: 11.5, color: G.muted }}>{loading ? 'Buscando…' : `${pendentes.filter((n) => n.tipo === 'NFE').length} NF-e(s) e ${pendentes.filter((n) => n.tipo === 'MDFE').length} MDF-e(s) no período`}</span>
+          <span style={{ marginLeft: 'auto', fontSize: 12.5, color: G.muted }}>{loading ? 'Buscando…' : `${pendentes.filter((n) => n.tipo === 'NFE').length} NF-e(s) e ${pendentes.filter((n) => n.tipo === 'MDFE').length} MDF-e(s) no período`}</span>
         </div>
 
         {/* Lista de NF-es do período */}
-        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', flex: 1, minHeight: 220, display: 'flex', flexDirection: 'column' }}>
+        <div className="idm-corpo ide-corpo">
+        <div className="id-cartao idm-quadro idc-quadro">
           <DataGrid
             rows={pendentes} loading={loading} rowKey={(n: any) => n.key} fill
             emptyText="Nenhuma NF-e de exportação nem MDF-e autorizado neste período."
@@ -177,17 +171,17 @@ export function EnvioContadorPage() {
                 key: 'sel', label: '', width: 36, sortable: false,
                 render: (n: any) => <input type="checkbox" checked={sel.has(n.key)} onChange={() => toggle(n.key)} aria-label={`Selecionar ${n.tipo === 'MDFE' ? 'MDF-e' : 'NF-e'} ${n.numero}`} />,
               },
-              { key: 'tipo', label: 'Documento', width: 90, render: (n: any) => <span style={{ fontFamily: 'IBM Plex Mono, monospace', fontSize: 10.5, fontWeight: 700, color: n.tipo === 'MDFE' ? G.mustard : G.text }}>{n.tipo === 'MDFE' ? 'MDF-e' : 'NF-e'}</span> },
+              { key: 'tipo', label: 'Documento', width: 116, noTruncate: true, render: (n: any) => <span style={{ fontFamily: mono, fontSize: 12, fontWeight: 700, color: n.tipo === 'MDFE' ? G.mdfe : G.text }}>{n.tipo === 'MDFE' ? 'MDF-e' : 'NF-e'}</span> },
               { key: 'numero', label: 'Número', width: 90, mono: true, noTruncate: true },
               { key: 'processo_numero', label: 'Processo', width: 90, mono: true },
-              { key: 'data', label: 'Data', width: 100, render: (n: any) => dBR(n.data) },
+              { key: 'data', label: 'Data', width: 114, noTruncate: true, render: (n: any) => dBR(n.data) },
               { key: 'cliente_nome', label: 'Cliente / viagem', render: (n: any) => n.cliente_nome || '—' },
               {
                 key: 'ja_enviada', label: '', width: 190, sortable: false,
                 render: (n: any) => (
                   <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                    {n.ja_enviada && <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 10.5, color: G.mustard }}><Ico d={I.alert} size={12} color={G.mustard} /> já enviada antes</span>}
-                    {n.n_fornecedores > 1 && <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 10.5, color: G.red }} title="O XML inclui itens e valores de outro fornecedor"><Ico d={I.alert} size={12} color={G.red} /> {n.n_fornecedores} fornecedores na nota</span>}
+                    {n.ja_enviada && <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, color: G.aviso }}><Ico d={I.alert} size={12} color={G.aviso} /> já enviada antes</span>}
+                    {n.n_fornecedores > 1 && <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, color: G.red }} title="O XML inclui itens e valores de outro fornecedor"><Ico d={I.alert} size={12} color={G.red} /> {n.n_fornecedores} fornecedores na nota</span>}
                   </span>
                 ),
               },
@@ -195,37 +189,40 @@ export function EnvioContadorPage() {
             actions={() => null}
           />
           {pendentes.length > 0 && (
-            <div style={{ padding: '8px 14px', borderTop: `1px solid ${G.border}`, display: 'flex', alignItems: 'center', gap: 10, fontSize: 11.5, color: G.muted }}>
-              <button onClick={toggleTudo} style={{ ...btnSec, padding: '4px 10px', fontSize: 11 }}>{sel.size === pendentes.length ? 'Desmarcar todas' : 'Marcar todas'}</button>
+            <div className="idm-rodape" style={{ justifyContent: 'flex-start', alignItems: 'center' }}>
+              <button className="id-btn id-btn--sec id-btn--compacto" onClick={toggleTudo}>{sel.size === pendentes.length ? 'Desmarcar todas' : 'Marcar todas'}</button>
               <span>{sel.size} selecionada(s)</span>
               {qtdJaEnviadasSelecionadas > 0 && (
-                <span style={{ color: G.mustard, marginLeft: 'auto' }}>⚠ {qtdJaEnviadasSelecionadas} já enviada(s) antes — será reenviada</span>
+                <span style={{ color: G.aviso, marginLeft: 'auto' }}>⚠ {qtdJaEnviadasSelecionadas} já enviada(s) antes — será reenviada</span>
               )}
             </div>
           )}
         </div>
+        </div>
 
         {/* Envio */}
-        <div data-form-aba style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 16 }}>
-          {err && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 12 }}>{err}</div>}
-          {msg && <div style={{ background: G.accentSoft, color: G.green, padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}><Ico d={I.check} size={14} color={G.green} /> {msg}</div>}
-          <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 12, marginBottom: 12 }}>
-            <label><span style={lbl}>{paraFornecedor ? `E-mail de ${fornecedor.nome} (${docBR(fornecedor.cnpj)})` : 'E-mail do contador'}</span><input type="email" value={to} onChange={(e) => setTo(e.target.value)} placeholder={paraFornecedor ? 'sem e-mail no cadastro — digite aqui' : 'contador@escritorio.com.br'} style={{ ...inp, width: '100%', boxSizing: 'border-box' }} /></label>
-            <label><span style={lbl}>Cópia (opcional)</span><input type="email" value={cc} onChange={(e) => setCc(e.target.value)} style={{ ...inp, width: '100%', boxSizing: 'border-box' }} /></label>
+        <div className="ide-faixa" style={{ paddingTop: 0, paddingBottom: 18 }}>
+          <div data-form-aba className="id-cartao" style={{ padding: 16 }}>
+            {err && <div role="alert" style={{ background: 'color-mix(in srgb, var(--id-risco) 12%, transparent)', color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 12 }}>{err}</div>}
+            {msg && <div role="status" style={{ background: 'var(--ae-accent-soft)', color: G.green, padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}><Ico d={I.check} size={14} color={G.green} /> {msg}</div>}
+            <div className="ide-duas" style={{ marginBottom: 12 }}>
+              <label><span className="idl-rotulo">{paraFornecedor ? `E-mail de ${fornecedor.nome} (${docBR(fornecedor.cnpj)})` : 'E-mail do contador'}</span><input type="email" value={to} onChange={(e) => setTo(e.target.value)} placeholder={paraFornecedor ? 'sem e-mail no cadastro — digite aqui' : 'contador@escritorio.com.br'} className="idl-campo" /></label>
+              <label><span className="idl-rotulo">Cópia (opcional)</span><input type="email" value={cc} onChange={(e) => setCc(e.target.value)} className="idl-campo" /></label>
+            </div>
+            <label style={{ display: 'block', marginBottom: 14 }}><span className="idl-rotulo">Mensagem (opcional)</span>
+              <textarea value={mensagem} onChange={(e) => setMensagem(e.target.value)} rows={2} placeholder="Padrão: menciona o período e a quantidade de notas." className="idl-campo" style={{ resize: 'vertical' }} />
+            </label>
+            <button className="id-btn id-btn--acao" onClick={enviar} disabled={enviando || !sel.size}>
+              <Ico d={I.zip} size={15} /> {enviando ? 'Enviando…' : `Enviar .zip (${sel.size} nota${sel.size === 1 ? '' : 's'})`}
+            </button>
           </div>
-          <label style={{ display: 'block', marginBottom: 14 }}><span style={lbl}>Mensagem (opcional)</span>
-            <textarea value={mensagem} onChange={(e) => setMensagem(e.target.value)} rows={2} placeholder="Padrão: menciona o período e a quantidade de notas." style={{ ...inp, width: '100%', boxSizing: 'border-box', resize: 'vertical', fontFamily: 'inherit' }} />
-          </label>
-          <button onClick={enviar} disabled={enviando || !sel.size} style={{ ...btnPri, opacity: enviando || !sel.size ? .5 : 1 }}>
-            <Ico d={I.zip} size={15} color="#04231b" /> {enviando ? 'Enviando…' : `Enviar .zip (${sel.size} nota${sel.size === 1 ? '' : 's'})`}
-          </button>
         </div>
       </div>
 
       {verHistorico && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={() => setVerHistorico(false)}>
-          <div style={{ background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 14, padding: 20, width: 760, maxWidth: '100%', maxHeight: '80vh', overflow: 'auto', boxShadow: '0 24px 60px rgba(0,0,0,.5)' }} onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ margin: '0 0 14px', fontSize: 15, fontWeight: 700, color: G.text }}>Histórico de envios (contador e fornecedores)</h3>
+          <div className="id-cartao" style={{ padding: 20, width: 760, maxWidth: '100%', maxHeight: '80vh', overflow: 'auto', boxShadow: '0 24px 60px rgba(0,0,0,.5)' }} onClick={(e) => e.stopPropagation()}>
+            <h3 className="id-titulo" style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 700, color: G.text }}>Histórico de envios (contador e fornecedores)</h3>
             <DataGrid
               rows={historico} rowKey={(h: any) => h.id}
               emptyText="Nenhum envio registrado ainda."
@@ -234,7 +231,7 @@ export function EnvioContadorPage() {
                 { key: 'periodo', label: 'Período', width: 150, render: (h: any) => `${dBR(h.data_de)} – ${dBR(h.data_ate)}` },
                 { key: 'qtd_notas', label: 'Notas', width: 70, align: 'right' },
                 { key: 'destinatario', label: 'Destinatário', render: (h: any) => h.destino_tipo === 'FORNECEDOR' ? `${h.fornecedor_nome || 'Fornecedor'} (${docBR(h.fornecedor_cnpj)}) · ${h.destinatario}` : `Contador · ${h.destinatario}` },
-                { key: 'status', label: 'Status', width: 90, render: (h: any) => <span style={{ fontSize: 10.5, fontWeight: 700, color: h.status === 'ENVIADO' ? G.green : G.red }}>{h.status}</span> },
+                { key: 'status', label: 'Status', width: 90, render: (h: any) => <span className={`id-situ ${h.status === 'ENVIADO' ? 'id-situ--ok' : 'id-situ--risco'}`}>{h.status}</span> },
               ]}
             />
           </div>

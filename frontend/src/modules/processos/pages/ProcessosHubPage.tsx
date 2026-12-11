@@ -7,6 +7,7 @@ import { DataGrid } from '@/shared/components/DataGrid';
 import { Fios } from '@/shared/components/IdentidadeFundo';
 import { FotoHero } from '@/shared/components/FotoHero';
 import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
+import { pegarProcessoPedido } from '../processoPedido';
 
 // Identidade nova do AduanExp (25/11/2026 — mesma da DU-E): a página é renderizada dentro de `.id-raiz`
 // (shared/styles/identidade.css). Cor é SINAL — teal = ok, âmbar = atenção, vermelho = risco; o mostarda da
@@ -955,7 +956,7 @@ function CartaModal({ processoId, onClose }: { processoId: string; onClose: () =
   return (
     <Modal title="Carta de ciência ao fornecedor" onClose={onClose} width={780}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-        <span style={{ fontSize: 11.5, color: G.subtle }}>{cartas.length} carta(s) — uma por indústria fornecedora dos itens exportados.</span>
+        <span style={{ fontSize: 12, color: G.subtle }}>{cartas.length} carta(s) — uma por indústria fornecedora dos itens exportados.</span>
         <button onClick={imprimir} disabled={!cartas.length} style={{ ...btnPri, padding: '8px 14px' }}><Ico d={I.file} size={14} color="#04231b" /> Imprimir</button>
       </div>
       <div style={{ maxHeight: '64vh', overflowY: 'auto', background: 'rgba(0,0,0,.25)', borderRadius: 10, padding: 12 }}>
@@ -1030,7 +1031,7 @@ function MemorandoExportModal({ memorandoId, onClose }: { memorandoId: string; o
   return (
     <Modal title="Memorando de Exportação" onClose={onClose} width={900}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-        <span style={{ fontSize: 11.5, color: G.subtle }}>Documento do memorando — consolida os processos (notas, produtos, remessas). Página 2 (CRT/transporte) após a emissão do CRT.</span>
+        <span style={{ fontSize: 12, color: G.subtle }}>Documento do memorando — consolida os processos (notas, produtos, remessas). Página 2 (CRT/transporte) após a emissão do CRT.</span>
         <button onClick={imprimir} disabled={!d} style={{ ...btnPri, padding: '8px 14px' }}><Ico d={I.file} size={14} color="#04231b" /> Imprimir</button>
       </div>
       <div style={{ maxHeight: '66vh', overflow: 'auto', background: 'rgba(0,0,0,.25)', borderRadius: 10, padding: 12 }}>
@@ -1185,7 +1186,7 @@ function NcmNotaModal({ memorandoId, processoId, onClose }: { memorandoId: strin
   return (
     <Modal title="Notas Emitidas por NCM" onClose={onClose} width={880}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-        <span style={{ fontSize: 11.5, color: G.subtle }}>Itens do processo agrupados por NCM, com subtotais e total da nota.</span>
+        <span style={{ fontSize: 12, color: G.subtle }}>Itens do processo agrupados por NCM, com subtotais e total da nota.</span>
         <button onClick={imprimir} disabled={!d} style={{ ...btnPri, padding: '8px 14px' }}><Ico d={I.file} size={14} color="#04231b" /> Imprimir</button>
       </div>
       <div style={{ maxHeight: '66vh', overflow: 'auto', background: 'rgba(0,0,0,.25)', borderRadius: 10, padding: 12 }}>
@@ -1275,7 +1276,7 @@ function EspelhoModal({ processoId, onClose, finalizar }: { processoId: string; 
   return (
     <Modal title={finalizar ? 'Preview da Nota Fiscal · conferência antes de transmitir' : 'Espelho da NF-e (conferência)'} onClose={onClose} width={940}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-        <span style={{ fontSize: 11.5, color: G.subtle }}>{finalizar ? 'Pré-visualização completa da NF-e' : 'Prévia da NF-e'} — confira os dados e valores <b style={{ color: G.muted }}>antes de transmitir</b>. Unitário tributável com 4 casas; total arredondado.</span>
+        <span style={{ fontSize: 12, color: G.subtle }}>{finalizar ? 'Pré-visualização completa da NF-e' : 'Prévia da NF-e'} — confira os dados e valores <b style={{ color: G.muted }}>antes de transmitir</b>. Unitário tributável com 4 casas; total arredondado.</span>
         <button onClick={imprimir} disabled={!d} style={{ ...btnPri, padding: '8px 14px' }}><Ico d={I.file} size={14} color="#04231b" /> Imprimir</button>
       </div>
       <div style={{ maxHeight: '66vh', overflow: 'auto', background: 'rgba(0,0,0,.25)', borderRadius: 10, padding: 12 }}>
@@ -1480,7 +1481,7 @@ function EspelhoModal({ processoId, onClose, finalizar }: { processoId: string; 
       {finalizar ? (
         <div style={{ marginTop: 14, borderTop: `1px solid ${G.border}`, paddingTop: 14 }}>
           {emitRes && !emitRes.pronto && (
-            <div style={{ background: 'rgba(242,96,107,.12)', border: '1px solid rgba(242,96,107,.4)', borderRadius: 8, padding: '10px 12px', marginBottom: 12 }}>
+            <div style={{ background: 'color-mix(in srgb, var(--id-risco) 12%, transparent)', border: '1px solid color-mix(in srgb, var(--id-risco) 40%, transparent)', borderRadius: 8, padding: '10px 12px', marginBottom: 12 }}>
               <div style={{ color: G.red, fontWeight: 700, fontSize: 12.5, marginBottom: 4 }}>Ainda não dá pra emitir:</div>
               <ul style={{ margin: 0, paddingLeft: 18, color: G.muted, fontSize: 12 }}>{emitRes.faltando.map((f: string, i: number) => <li key={i}>{f}</li>)}</ul>
             </div>
@@ -1488,7 +1489,7 @@ function EspelhoModal({ processoId, onClose, finalizar }: { processoId: string; 
           {emitRes && emitRes.pronto && emitRes.emitida && (
             <div style={{ background: G.accentSoft, border: `1px solid ${G.accentEdge}`, borderRadius: 8, padding: '10px 12px', marginBottom: 12, color: G.accentBright, fontSize: 12.5 }}>
               <div style={{ fontWeight: 700, marginBottom: 3 }}>✓ NF-e AUTORIZADA ({emitRes.ambiente}) · cStat {emitRes.codigo}</div>
-              <div style={{ fontFamily: mono, fontSize: 11, wordBreak: 'break-all', color: G.muted }}>Chave: {emitRes.chave}</div>
+              <div style={{ fontFamily: mono, fontSize: 12, wordBreak: 'break-all', color: G.muted }}>Chave: {emitRes.chave}</div>
               {/* UAT 05/08/2026: imprimir exigia sair da rotina e procurar a nota em Fiscal → NF-e. */}
               <button type="button" onClick={() => abrirDanfeProcesso(processoId)}
                 style={{ ...btnSec, marginTop: 9, padding: '6px 12px', fontSize: 12, borderColor: G.accentEdge, color: G.accentBright }}>
@@ -1497,14 +1498,14 @@ function EspelhoModal({ processoId, onClose, finalizar }: { processoId: string; 
             </div>
           )}
           {emitRes && emitRes.pronto && !emitRes.emitida && (
-            <div style={{ background: 'rgba(242,96,107,.12)', border: '1px solid rgba(242,96,107,.4)', borderRadius: 8, padding: '10px 12px', marginBottom: 12, color: G.red, fontSize: 12.5 }}>
+            <div style={{ background: 'color-mix(in srgb, var(--id-risco) 12%, transparent)', border: '1px solid color-mix(in srgb, var(--id-risco) 40%, transparent)', borderRadius: 8, padding: '10px 12px', marginBottom: 12, color: G.red, fontSize: 12.5 }}>
               <div style={{ fontWeight: 700, marginBottom: 3 }}>{emitRes.status === 'PROCESSANDO' ? 'Em processamento na SEFAZ' : `Rejeitada${emitRes.codigo ? ` (cStat ${emitRes.codigo})` : ''}`}</div>
               <div style={{ color: G.muted }}>{emitRes.motivo || 'Sem detalhe — tente novamente em instantes.'}</div>
               {/* Rejeição de duplicidade (204/539) vira instrução: o texto cru da SEFAZ diz que o
                   número existe, mas não diz o que fazer. Acontece quando um documento sai por
                   outro sistema e queima o número que este contador achava livre. */}
               {emitRes.orientacao && (
-                <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid rgba(242,96,107,.3)', color: G.text, lineHeight: 1.55 }}>
+                <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid color-mix(in srgb, var(--id-risco) 30%, transparent)', color: G.text, lineHeight: 1.55 }}>
                   <b>Como resolver:</b> {emitRes.orientacao}
                 </div>
               )}
@@ -1797,6 +1798,7 @@ export function ProcessosHubPage() {
   const [modal, setModal] = useState<'' | 'memo' | 'proc'>('');
   const [editMemo, setEditMemo] = useState<any>(null);
   const [hoverMemo, setHoverMemo] = useState<string | null>(null);
+  const [excluindoMemo, setExcluindoMemo] = useState<any>(null);
   const [soAndamento, setSoAndamento] = useState(true);
   const [proximoNumero, setProximoNumero] = useState(0);
   // Fila de emissão (06/10/2026) — pedido do Amarildo: 14 notas de fornecedores diferentes
@@ -1823,9 +1825,35 @@ export function ProcessosHubPage() {
     api.get('/cadastros/usuarios').then((r) => setFuncionarios(r.data.data || [])).catch(() => {});
   }
   useEffect(() => { loadRefs(); }, []);
+  // Pedido vindo do Painel: acha o memorando do processo (a busca por número ignora ano e andamento) e abre.
+  const raizRef = useRef<HTMLDivElement>(null);
+  /** Devolve true quando vai abrir o pedido. Com janela ou editor aberto na tela não troca de
+   *  memorando: o que está sendo digitado iria para o memorando errado ou se perderia. */
+  function abrirPedido() {
+    const id = pegarProcessoPedido();
+    if (!id) return false;
+    if (raizRef.current?.querySelector('[style*="position: fixed"], [data-form-aba]')) {
+      alert('Há uma janela aberta em Processos. Feche-a e clique de novo em "Abrir processo" no Painel.');
+      return false;
+    }
+    irAoProcesso(id);
+    return true;
+  }
+  async function irAoProcesso(id: string) {
+    try {
+      const p = (await api.get(`/processos/${id}`)).data.data;
+      const r = await api.get('/processos/memorandos', { params: { q: String(p.numero) } });
+      const memo = (r.data.data.memorandos || []).find((m: any) => m.id === p.memorando_id);
+      if (!memo) return;
+      abrirRef.current = id;
+      setSelMemo(memo);
+    } catch { /* processo excluído nesse meio-tempo: a tela fica como está */ }
+  }
+  useEffect(() => { abrirPedido(); }, []);
   // Voltou para a aba: atualiza as listas e o processo aberto SEM perder o memorando e o processo selecionados.
   useRecarregarAoVoltar(() => {
     loadMemos(true); loadRefs();
+    if (abrirPedido()) return;   // vai trocar de memorando: não recarregar o antigo por cima
     if (selMemo) api.get('/processos', { params: { memorando_id: selMemo.id } }).then((r) => setProcs(r.data.data || [])).catch(() => {});
     if (selProc) api.get(`/processos/${selProc}`).then((r) => setProc(r.data.data))
       .catch((e) => { if (e?.response?.status === 404) { setSelProc(null); setProc(null); } });
@@ -1838,8 +1866,8 @@ export function ProcessosHubPage() {
   useEffect(() => { if (!selProc) { setProc(null); return; } api.get(`/processos/${selProc}`).then((r) => setProc(r.data.data)).catch(() => {}); }, [selProc]);
 
   function reloadAll() { loadMemos(); if (selMemo) api.get('/processos', { params: { memorando_id: selMemo.id } }).then((r) => setProcs(r.data.data || [])); }
-  async function excluirMemo(m: any) {
-    if (!confirm(`Excluir o memorando ${m.referencia}?`)) return;
+  async function excluirMemo(m: any) {   // a confirmação é feita no próprio cartão do memorando
+    setExcluindoMemo(null);
     try {
       await api.delete(`/processos/memorandos/${m.id}`);
       if (selMemo?.id === m.id) { setSelMemo(null); setSelProc(null); setProc(null); }
@@ -1855,7 +1883,7 @@ export function ProcessosHubPage() {
   );
 
   return (
-    <div className="id-raiz" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+    <div ref={raizRef} className="id-raiz" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       {/* Hero — identidade nova: fios, grade de pontos e "+" (estáticos). Mesmos controles de sempre. */}
       <div className="id-hero" style={{ padding: '16px 28px' }}>
         <FotoHero img="processos.webp" tom="abismo" forte />
@@ -1877,7 +1905,7 @@ export function ProcessosHubPage() {
             <input data-atalho="busca" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Fornecedor / referência / Nº processo / Nº NF-e…" style={{ width: '100%', boxSizing: 'border-box', padding: '9px 14px 9px 36px', borderRadius: 999, border: '1px solid var(--id-contorno)', background: 'rgb(4 17 19 / .55)', color: '#fff', fontSize: 13, outline: 'none' }} />
           </div>
           {/* KPIs */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 'auto' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4, marginLeft: 'auto' }}>
             {kpiChip('Memorandos', String(kpis.memorandos ?? 0), 'var(--id-texto-2)')}
             {kpiChip('Processos', String(kpis.processos ?? 0), 'var(--id-ok)')}
             {kpiChip('Exportado', fmtBRL(kpis.valor), 'var(--id-teal-vivo)')}
@@ -1918,8 +1946,15 @@ export function ProcessosHubPage() {
                   {/* Ações do memorando — aparecem no hover/seleção, no canto direito */}
                   <div style={{ position: 'absolute', top: 8, right: 10, display: 'flex', gap: 5, opacity: showAct ? 1 : 0, transition: 'opacity .15s', pointerEvents: showAct ? 'auto' : 'none' }}>
                     <button title="Editar memorando" onClick={(e) => { e.stopPropagation(); setEditMemo(m); setModal('memo'); }} style={{ ...iconBtn, color: G.muted }}><Ico d={I.edit} size={13} /></button>
-                    <button title="Excluir memorando" onClick={(e) => { e.stopPropagation(); excluirMemo(m); }} style={{ ...iconBtn, color: G.red, borderColor: 'rgba(249,63,78,.4)' }}><Ico d={I.trash} size={13} /></button>
+                    <button title="Excluir memorando" onClick={(e) => { e.stopPropagation(); setExcluindoMemo(m.id); }} style={{ ...iconBtn, color: G.red, borderColor: 'rgba(249,63,78,.4)' }}><Ico d={I.trash} size={13} /></button>
                   </div>
+                  {excluindoMemo === m.id && (
+                    <div role="group" aria-label={`Excluir o memorando ${m.referencia}?`} onClick={(e) => e.stopPropagation()} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 8, cursor: 'default', fontSize: 12.5, fontWeight: 600, color: G.text }}>
+                      Excluir o memorando {m.referencia}?
+                      <button type="button" onClick={() => excluirMemo(m)} className="id-btn id-btn--compacto" style={{ background: G.red, borderColor: G.red, color: '#fff' }}>Sim</button>
+                      <button type="button" autoFocus onClick={() => setExcluindoMemo(null)} className="id-btn id-btn--sec id-btn--compacto">Não</button>
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -1939,12 +1974,12 @@ export function ProcessosHubPage() {
               {/* Processos do memorando — oculto quando um processo está aberto (detalhe) ou em criação (modal) */}
               {!proc && modal !== 'proc' && (
               <div className="id-cartao" style={{ overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-                <div style={{ flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '14px 18px', borderBottom: `1px solid ${G.border}` }}>
-                  <div style={{ minWidth: 0 }}>
+                <div style={{ flex: 'none', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '14px 18px', borderBottom: `1px solid ${G.border}` }}>
+                  <div style={{ flex: '1 1 240px', minWidth: 0 }}>
                     <div style={{ fontSize: 18, fontWeight: 700, color: G.text, fontFamily: titulo }}>Memo {selMemo.referencia} · {selMemo.fornecedor_nome}</div>
                     <div style={{ fontSize: 12, color: G.subtle }}>{selMemo.funcionario_nome ? `Funcionário: ${selMemo.funcionario_nome} · ` : ''}Processos relativos ao memorando</div>
                   </div>
-                  <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                     <button onClick={() => setMemoDoc(selMemo)} title="Imprimir o Memorando de Exportação (consolida os processos)" style={{ ...btnSec, padding: '8px 14px' }}><Ico d={I.file} size={14} /> Memorando Export.</button>
                     <button onClick={() => setNcmFiltro(selMemo)} title="Relatório de itens por NCM — de uma nota ou do memorando todo" style={{ ...btnSec, padding: '8px 14px' }}><Ico d={I.file} size={14} /> NCM por Nota</button>
                     <button data-atalho="novo" onClick={() => setModal('proc')} style={{ ...btnPri }}><Ico d={I.plus} size={14} /> Novo Processo</button>
@@ -2054,7 +2089,7 @@ function FilaEmissaoModal({ onClose }: { onClose: () => void }) {
       )}
       {!loading && rows.length > 0 && (
         <div style={{ maxHeight: '60vh', overflowY: 'auto', border: `1px solid ${G.border}`, borderRadius: 10 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr 1.4fr 140px 110px', gap: 8, padding: '8px 12px', borderBottom: `1px solid ${G.border}`, fontSize: 12, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.05em', color: G.subtle, position: 'sticky', top: 0, background: 'var(--ae-head-solid, #062238)' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr 1.4fr 140px 110px', gap: 8, padding: '8px 12px', borderBottom: `1px solid ${G.border}`, fontSize: 12, fontFamily: mono, textTransform: 'uppercase', letterSpacing: '.05em', color: G.subtle, position: 'sticky', top: 0, background: 'var(--ae-head-solid)' }}>
             <span>Processo</span><span>Fornecedor</span><span>Cliente</span><span>Nº Nota</span><span></span>
           </div>
           {rows.map((r, idx) => (
@@ -2154,8 +2189,8 @@ function ProcessoDetalhe({ proc, onClose, onReload, onDeleted }: { proc: any; on
     <>
     <div className="id-cartao" style={{ overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       <div style={{ padding: '14px 16px', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
-          <div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
+          <div style={{ flex: '1 1 260px', minWidth: 0 }}>
             <div className="id-sobretitulo">Processo</div>
             <div style={{ fontSize: 22, fontWeight: 700, color: '#fff', fontFamily: titulo }}>Nº <span style={{ fontFamily: mono, fontWeight: 500 }}>{proc.numero}</span> · {proc.cliente_nome}</div>
           </div>

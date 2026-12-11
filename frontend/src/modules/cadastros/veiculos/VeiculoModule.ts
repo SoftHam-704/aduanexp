@@ -1,4 +1,6 @@
+import { createElement } from 'react';
 import { CrudModule } from '@/shared/crud/CrudModule';
+import { Placa } from '@/shared/components/Placa';
 import type { CrudField, CrudColumn, CrudOption } from '@/shared/crud/CrudModule';
 
 // ── Silhuetas (viewBox 0 0 64 32, traço em currentColor) — 27/11, benchmark SimplesCTe: o operador reconhece o
@@ -100,7 +102,7 @@ export class VeiculoModule extends CrudModule {
   ];
 
   columns: CrudColumn[] = [
-    { key: 'placa', label: 'Placa' },
+    { key: 'placa', label: 'Placa', render: (r) => (r.placa?.trim() ? createElement(Placa, { placa: r.placa, uf: r.uf, tamanho: 'p' }) : '—') },
     { key: 'tipo', label: 'Tipo' },
     { key: 'marca', label: 'Marca' },
     { key: 'capacidade', label: 'Capac. (kg)', align: 'right' },

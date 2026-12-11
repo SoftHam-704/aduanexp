@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
 import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
+import { FundoHero } from '@/shared/components/IdentidadeFundo';
+import '@/shared/styles/identidade.css';
 
 // AUDITORIA DE QUANTIDADE TRIBUTÁVEL — 08/09/2026.
 // Origem: a Cosmos teve NF-es com qTrib divergente do padrão (a Colorado não faz isso). A
@@ -14,14 +16,9 @@ import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarr
 // Mostra, lado a lado, o que foi ajustado manualmente × o que cada NF-e de exportação realmente
 // transmitiu à SEFAZ (payload é snapshot imutável — nunca mentira).
 
-const G = {
-  hero: '#06243C', card: 'var(--ae-panel)', border: 'var(--ae-border)',
-  text: 'var(--ae-text)', muted: 'var(--ae-text-subtle)', panelSolid: 'var(--ae-panel-solid, #06243c)',
-  mustard: '#FFD200', green: '#3DD797', red: '#F2606B',
-  accent: 'var(--ae-accent-bright)', accentSoft: 'var(--ae-accent-soft, rgba(25,182,130,.14))',
-};
-const mono = "'IBM Plex Mono',monospace";
-const GRID_BG = `url("data:image/svg+xml,%3Csvg width='40' height='40' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0v40M40 0v40M0 0h40M0 40h40' stroke='%23ffffff' stroke-width='0.4' stroke-opacity='0.06'/%3E%3C/svg%3E")`;
+// 11/12/2026 — identidade nova (`.id-raiz`), classes `idm-`/`idc-`/`ide-` de identidade.css.
+const G = { text: 'var(--id-texto)', muted: 'var(--id-texto-3)', red: 'var(--id-risco)', aviso: 'var(--id-aviso)', border: 'var(--id-borda)' };
+const mono = 'var(--id-f-tecnica)';
 const Ico = ({ d, size = 16, color = 'currentColor' }: { d: string; size?: number; color?: string }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: d }} />
 );
@@ -50,32 +47,31 @@ export function AuditoriaTribPage() {
   const alertas = rows.filter((r) => r.alerta_diverge_do_transmitido).length;
 
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '24px 32px 20px', position: 'relative', overflow: 'hidden', flex: 'none' }}>
-        <div style={{ position: 'absolute', top: -40, right: -40, width: 160, height: 160, borderRadius: '50%', background: `radial-gradient(circle, ${G.mustard}20 0%, transparent 70%)` }} />
-        <div style={{ margin: '0 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Ico d={I.scale} size={22} color={G.mustard} />
-            <div>
-              <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#fff' }}>Auditoria · Quantidade Tributável</h1>
-              <p style={{ margin: 0, fontSize: 12, color: 'rgba(255,255,255,.5)' }}>Itens corrigidos manualmente × o que cada NF-e realmente transmitiu — revise antes de lançar a DU-E</p>
-            </div>
+    <div className="id-raiz ide-raiz" style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <div className="idm-pg ide-rolavel">
+      <header className="id-hero idm-hero">
+        <FundoHero />
+        <div className="idm-hero__lin">
+          <div style={{ minWidth: 0 }}>
+            <div className="id-sobretitulo">Exportação</div>
+            <h1>Auditoria · Quantidade Tributável</h1>
+            <p>Itens corrigidos manualmente × o que cada NF-e realmente transmitiu — revise antes de lançar a DU-E</p>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div className="idm-hero__botoes" style={{ alignItems: 'center' }}>
             {alertas > 0 && (
-              <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: G.red, background: 'rgba(242,96,107,.14)', border: '1px solid rgba(242,96,107,.35)', borderRadius: 8, padding: '6px 12px' }}>
+              <span className="id-situ id-situ--risco" style={{ height: 30 }}>
                 <Ico d={I.alert} size={14} color={G.red} /> {alertas} com divergência
               </span>
             )}
-            <span style={{ fontSize: 11.5, color: 'rgba(255,255,255,.5)' }}>{rows.length} item(ns) ajustado(s)</span>
+            <span className="id-chip id-chip--escuro">{rows.length} item(ns) ajustado(s)</span>
           </div>
         </div>
-      </div>
+      </header>
 
-      <div style={{ margin: '16px 0 0', padding: '0 28px 24px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex' }}>
-        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+      <div className="idm-corpo ide-corpo">
+        <div className="id-cartao idm-quadro idc-quadro">
           <DataGrid
-            rows={rows} loading={loading} rowKey={(r: any) => r.item_processo_id} fill actionsWidth={40}
+            rows={rows} loading={loading} rowKey={(r: any) => r.item_processo_id} fill actionsWidth={80}
             emptyText="Nenhum item com quantidade tributável ajustada manualmente."
             columns={[
               {
@@ -86,37 +82,36 @@ export function AuditoriaTribPage() {
               { key: 'nota_numero', label: 'Nota compra', width: 110, mono: true, sortValue: (r: any) => Number(r.nota_numero) },
               { key: 'codigo_fornecedor', label: 'Código', width: 130, mono: true },
               {
-                key: 'ajustado_no_processo', label: 'Origem', width: 90, sortable: false,
-                render: (r: any) => <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 99, background: r.ajustado_no_processo ? G.accentSoft : 'rgba(255,210,0,.12)', color: r.ajustado_no_processo ? G.accent : G.mustard }}>{r.ajustado_no_processo ? 'processo' : 'nota'}</span>,
+                key: 'ajustado_no_processo', label: 'Origem', width: 112, noTruncate: true, sortable: false,
+                render: (r: any) => <span className={`id-situ ${r.ajustado_no_processo ? 'id-situ--ok' : 'id-situ--neutra'}`}>{r.ajustado_no_processo ? 'processo' : 'nota'}</span>,
               },
               { key: 'descricao', label: 'Descrição', render: (r: any) => <span style={{ color: G.text }}>{r.descricao}</span> },
-              { key: 'qtd_comercial', label: 'Comercial', width: 110, align: 'right', mono: true, sortValue: (r: any) => r.qtd_comercial, render: (r: any) => <span>{qtd4(r.qtd_comercial)} <span style={{ color: G.muted }}>{r.unidade}</span></span> },
+              { key: 'qtd_comercial', label: 'Comercial', width: 150, noTruncate: true, align: 'right', mono: true, sortValue: (r: any) => r.qtd_comercial, render: (r: any) => <span>{qtd4(r.qtd_comercial)} <span style={{ color: G.muted }}>{r.unidade}</span></span> },
               { key: 'qtd_trib_xml', label: 'Trib. antes', width: 130, align: 'right', mono: true, sortValue: (r: any) => r.qtd_trib_xml, render: (r: any) => <span style={{ color: G.muted }}>{r.qtd_trib_xml != null ? qtd4(r.qtd_trib_xml) : '—'}</span> },
-              { key: 'qtd_trib_atual', label: 'Trib. ajustada', width: 130, align: 'right', mono: true, sortValue: (r: any) => r.qtd_trib_atual, render: (r: any) => <span style={{ color: G.mustard, fontWeight: 700 }}>{qtd4(r.qtd_trib_atual)}</span> },
+              { key: 'qtd_trib_atual', label: 'Trib. ajustada', width: 130, align: 'right', mono: true, sortValue: (r: any) => r.qtd_trib_atual, render: (r: any) => <span style={{ color: G.aviso, fontWeight: 700 }}>{qtd4(r.qtd_trib_atual)}</span> },
               { key: 'fator', label: 'Fator', width: 80, align: 'right', mono: true, sortValue: (r: any) => r.fator, render: (r: any) => <span style={{ color: G.muted }}>{r.fator != null ? r.fator.toLocaleString('pt-BR', { maximumFractionDigits: 4 }) : '—'}</span> },
               { key: 'nfes', label: 'NF-e', width: 80, align: 'right', sortable: false, render: (r: any) => <span style={{ color: G.text }}>{r.nfes.length ? r.nfes[0].nfe_numero : '—'}</span> },
-              { key: 'ajustada_em', label: 'Ajustado em', width: 140, sortValue: (r: any) => r.ajustada_em, render: (r: any) => <span style={{ fontSize: 11 }}>{dtBR(r.ajustada_em)}</span> },
+              { key: 'ajustada_em', label: 'Ajustado em', width: 158, noTruncate: true, sortValue: (r: any) => r.ajustada_em, render: (r: any) => <span style={{ fontSize: 12 }}>{dtBR(r.ajustada_em)}</span> },
               { key: 'ajustada_por', label: 'Por', width: 110 },
-              { key: 'motivo', label: 'Motivo', width: 200, render: (r: any) => <span style={{ color: G.muted, fontSize: 11.5 }}>{r.motivo || '—'}</span> },
+              { key: 'motivo', label: 'Motivo', width: 200, render: (r: any) => <span style={{ color: G.muted, fontSize: 12 }}>{r.motivo || '—'}</span> },
             ]}
-            actions={(r: any) => (
-              <button title="Ver NF-es" onClick={() => toggle(r.item_processo_id)} style={{ display: 'grid', placeItems: 'center', width: 26, height: 26, borderRadius: 7, border: `1px solid ${G.border}`, background: 'transparent', cursor: 'pointer', color: G.muted, transform: aberto.has(r.item_processo_id) ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }}>
-                <Ico d={I.chev} size={14} />
-              </button>
-            )}
+            acoes={(r: any) => [{
+              titulo: 'Ver NF-es', onClick: () => toggle(r.item_processo_id),
+              icone: <span style={{ display: 'grid', transform: aberto.has(r.item_processo_id) ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }}><Ico d={I.chev} size={14} /></span>,
+            }]}
           />
         </div>
       </div>
 
       {/* Detalhe das NF-es por item — abaixo do grid, um painel por item aberto */}
       {rows.filter((r) => aberto.has(r.item_processo_id)).map((r) => (
-        <div key={r.item_processo_id} style={{ margin: '0 0 16px', padding: '0 32px', width: '100%', boxSizing: 'border-box' }}>
-          <div style={{ background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 10, padding: '12px 16px' }}>
-            <div style={{ fontSize: 11.5, fontWeight: 700, color: G.text, marginBottom: 8 }}>{r.codigo_fornecedor} · {r.descricao} — processo {r.processo_numero}</div>
+        <div key={r.item_processo_id} className="ide-faixa" style={{ paddingTop: 0, paddingBottom: 14 }}>
+          <div className="id-cartao" style={{ padding: '12px 16px', overflowX: 'auto' }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: G.text, marginBottom: 8 }}>{r.codigo_fornecedor} · {r.descricao} — processo {r.processo_numero}</div>
             {r.nfes.length === 0 ? (
-              <div style={{ fontSize: 11.5, color: G.muted }}>Este processo ainda não tem NF-e de exportação autorizada.</div>
+              <div style={{ fontSize: 12.5, color: G.muted }}>Este processo ainda não tem NF-e de exportação autorizada.</div>
             ) : (
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.5, fontFamily: mono }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, fontFamily: mono }}>
                 <thead>
                   <tr style={{ color: G.muted }}>
                     {['Processo', 'NF-e', 'Status', 'Qtd. trib. transmitida', 'Chave'].map((h) => (
@@ -131,7 +126,7 @@ export function AuditoriaTribPage() {
                       <td style={{ padding: '4px 8px', color: G.text }}>{n.nfe_numero}</td>
                       <td style={{ padding: '4px 8px', color: G.muted }}>{n.status}</td>
                       <td style={{ padding: '4px 8px', textAlign: 'right', color: G.text }}>{qtd4(n.qtrib_transmitido)}</td>
-                      <td style={{ padding: '4px 8px', color: G.muted, fontSize: 10, wordBreak: 'break-all' }}>{n.chave_acesso}</td>
+                      <td style={{ padding: '4px 8px', color: G.muted, fontSize: 12, wordBreak: 'break-all' }}>{n.chave_acesso}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -140,6 +135,7 @@ export function AuditoriaTribPage() {
           </div>
         </div>
       ))}
+      </div>
     </div>
   );
 }

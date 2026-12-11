@@ -316,3 +316,317 @@
 @media (prefers-reduced-motion: reduce) {
   .id-raiz *, .id-raiz *::before, .id-raiz *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
 }
+
+/* ───────────── painel inicial novo (11/12/2026, amostra aprovada docs/amostras/painel-amostra.html) ─────────────
+   Prefixo `idp-`: só o painel novo usa. Satoshi no texto e fundo quase preto valem só dentro de `.id-painel`. */
+.id-raiz.id-painel { --id-f-texto: "AE Titulo", "Inter Variable", system-ui, sans-serif; position: relative; background: #010101; }
+.id-raiz.id-painel * { box-sizing: border-box; }
+.id-raiz .idp-nuvem { position: absolute; inset: 0; overflow: hidden; pointer-events: none; background:
+  radial-gradient(60% 420px at 8% 190px, rgba(3, 55, 69, 0.55), transparent 70%),
+  radial-gradient(55% 520px at 98% 520px, rgba(1, 125, 151, 0.2), transparent 70%),
+  radial-gradient(50% 460px at 20% 1100px, rgba(3, 55, 69, 0.45), transparent 70%); }
+.id-raiz .idp-pg { position: relative; padding: 0 22px 26px; display: flex; flex-direction: column; gap: 14px; container: idp / inline-size; }
+.id-raiz .idp-topo { position: relative; margin: 0 -22px; padding: 18px 22px 16px; overflow: hidden; min-height: 126px; border-bottom: 1px solid rgba(169, 188, 188, 0.14); }
+.id-raiz .idp-topo__mapa { position: absolute; inset: 0; opacity: 0.85; pointer-events: none; }
+.id-raiz .idp-topo__mapa canvas { display: block; width: 100%; height: 100%; }
+.id-raiz .idp-topo__lin { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; min-height: 90px; text-shadow: 0 1px 8px #010101; }
+.id-raiz .idp-topo h1 { margin: 4px 0; font: 700 34px/1 var(--id-f-titulo); letter-spacing: -0.025em; color: #fff; }
+.id-raiz .idp-sub { font-size: 12.5px; color: var(--id-texto-2); line-height: 1.45; }
+.id-raiz .idp-seg { display: flex; gap: 2px; padding: 3px; border-radius: 11px; background: rgba(4, 17, 19, 0.72); border: 1px solid rgba(169, 188, 188, 0.2); text-shadow: none; }
+.id-raiz .idp-seg button { border: 0; background: transparent; color: var(--id-texto-3); font: 600 12px var(--id-f-texto); padding: 7px 13px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+.id-raiz .idp-seg button[aria-pressed="true"] { background: #033745; color: #fff; box-shadow: inset 0 0 0 1px rgba(104, 172, 191, 0.45); }
+.id-raiz .idp-vidro { position: relative; border-radius: 18px; border: 1px solid rgba(156, 185, 193, 0.17); background: linear-gradient(180deg, rgba(16, 24, 29, 0.86), rgba(11, 16, 19, 0.8)); box-shadow: inset 0 1px 0 rgba(253, 254, 255, 0.07), 0 22px 44px -28px #000; padding: 18px 20px; min-width: 0; animation: id-sobe 380ms var(--id-ease) both; animation-delay: calc(var(--i, 0) * 55ms); }
+.id-raiz .idp-vidro::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 0.25s; background: radial-gradient(340px circle at var(--x, 50%) var(--y, 0), rgba(104, 172, 191, 0.12), transparent 70%); }
+.id-raiz .idp-vidro:hover::after { opacity: 1; }
+.id-raiz .idp-rot { font-size: 12px; font-weight: 600; color: var(--id-texto-3); }
+.id-raiz .idp-tit { font: 700 14px var(--id-f-texto); color: #fff; margin: 0; }
+.id-raiz .idp-num { font-family: var(--id-f-tecnica); font-weight: 700; color: #fff; letter-spacing: -0.035em; white-space: nowrap; }
+.id-raiz .idp-lin { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.id-raiz .idp-corta { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.id-raiz .idp-vazio { font-size: 13px; color: var(--id-texto-3); margin-top: 10px; }
+.id-raiz .idp-faixa { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 14px; border-radius: 13px; border: 1px solid rgba(249, 63, 78, 0.38); background: linear-gradient(90deg, rgba(249, 63, 78, 0.13), rgba(12, 17, 20, 0.8) 55%); font-size: 13px; color: var(--id-texto-2); }
+.id-raiz .idp-faixa--aviso { border-color: rgba(245, 158, 10, 0.4); background: linear-gradient(90deg, rgba(245, 158, 10, 0.1), rgba(12, 17, 20, 0.8) 55%); }
+.id-raiz .idp-faixa--info { border-color: rgba(104, 172, 191, 0.38); background: linear-gradient(90deg, rgba(1, 125, 151, 0.16), rgba(12, 17, 20, 0.8) 55%); }
+.id-raiz .idp-bento { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 14px; }
+.id-raiz .idp-cock { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 14px; }
+.id-raiz .idp-tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.id-raiz .idp-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.id-raiz .idp-heroi { overflow: hidden; background: #0c1114; display: flex; flex-direction: column; gap: 12px; }
+.id-raiz .idp-heroi__pontos { position: absolute; inset: 0; pointer-events: none; background-image: radial-gradient(rgba(156, 185, 193, 0.13) 1px, transparent 1px); background-size: 18px 18px; }
+.id-raiz .idp-heroi__seda { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(70% 90% at 100% 0%, rgba(1, 125, 151, 0.4), transparent 65%), radial-gradient(60% 70% at 85% 10%, rgba(3, 55, 69, 0.9), transparent 70%); }
+.id-raiz .idp-heroi > div:not(.idp-heroi__pontos):not(.idp-heroi__seda) { position: relative; }
+.id-raiz .idp-heroi > .id-mais { position: absolute; right: 18px; top: 16px; width: 20px; height: 20px; }
+.id-raiz .idp-barra { height: 8px; border-radius: 99px; display: flex; overflow: hidden; gap: 2px; background: #010101; }
+.id-raiz .idp-leg { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--id-texto-2); margin-top: 8px; }
+.id-raiz .idp-leg i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
+.id-raiz .idp-leg b { font-family: var(--id-f-tecnica); color: #fff; }
+.id-raiz .idp-divisa { border-top: 1px solid rgba(156, 185, 193, 0.16); padding-top: 8px; font-size: 12px; color: var(--id-texto-3); }
+.id-raiz .idp-curva { flex: 1; display: flex; flex-direction: column; min-height: 140px; gap: 4px; }
+.id-raiz .idp-curva svg { flex: 1; width: 100%; min-height: 100px; }
+.id-raiz .idp-meses { display: flex; font: 500 12px var(--id-f-tecnica); }
+.id-raiz .idp-meses span { flex: 1; text-align: center; overflow: hidden; }
+.id-raiz .idp-mostra { display: flex; gap: 18px; align-items: center; }
+.id-raiz .idp-pilar { display: flex; flex-direction: column; gap: 3px; }
+.id-raiz .idp-pilar > div:first-child { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--id-texto-2); }
+.id-raiz .idp-trilha { height: 4px; border-radius: 9px; background: #1b2a2e; overflow: hidden; }
+.id-raiz .idp-trilha i { display: block; height: 100%; border-radius: 9px; background: linear-gradient(90deg, #017d97, #2ed4be); }
+.id-raiz .idp-par { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; flex: 1; }
+.id-raiz .idp-par .idp-vidro { display: flex; flex-direction: column; justify-content: space-between; gap: 10px; padding: 15px 13px; }
+.id-raiz .idp-faixas { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 10px; }
+.id-raiz .idp-faixas button { flex: 1 0 auto; padding: 5px 1px; letter-spacing: -0.05em; border-radius: 8px; border: 1px solid rgba(156, 185, 193, 0.2); background: var(--id-cartao-2); color: var(--id-texto-2); font: 600 12px var(--id-f-tecnica); cursor: pointer; white-space: nowrap; }
+.id-raiz .idp-faixas button[aria-pressed="true"] { background: #017d97; color: #fff; border-color: #68acbf; }
+.id-raiz .idp-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(156, 185, 193, 0.15); background: rgba(15, 26, 29, 0.6); color: var(--id-texto); cursor: pointer; text-align: left; font: 400 13px var(--id-f-texto); margin-top: 7px; }
+.id-raiz .idp-item:hover { border-color: rgba(104, 172, 191, 0.5); }
+.id-raiz .idp-item[aria-pressed="true"] { border-color: rgba(46, 212, 190, 0.6); background: #0e2a31; box-shadow: inset 3px 0 0 #2ed4be; }
+.id-raiz .idp-passos { display: flex; margin: 16px 0; }
+.id-raiz .idp-passo { flex: 1; text-align: center; position: relative; font-size: 12px; color: var(--id-texto-3); }
+.id-raiz .idp-passo span { width: 28px; height: 28px; border-radius: 99px; margin: 0 auto 5px; display: grid; place-items: center; border: 1px solid var(--id-fio); background: var(--id-cartao); position: relative; z-index: 1; font-weight: 700; }
+.id-raiz .idp-passo--ok span { background: #2ed4be; border-color: #2ed4be; color: #04231b; }
+.id-raiz .idp-passo--agora span { background: #fff; border-color: #fff; color: #07242c; }
+.id-raiz .idp-passo--agora { color: #fff; }
+.id-raiz .idp-passo:not(:last-child)::after { content: ""; position: absolute; left: 50%; width: 100%; top: 14px; height: 1px; background: var(--id-fio); }
+.id-raiz .idp-nota { display: flex; gap: 14px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid rgba(156, 185, 193, 0.13); font-size: 13px; }
+.id-raiz .idp-nota .idp-num:not(:last-child) { width: 96px; flex: none; }
+.id-raiz .idp-part { margin-top: 12px; }
+.id-raiz .idp-part > div:first-child { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; margin-bottom: 5px; }
+.id-raiz .idp-part .idp-trilha { height: 6px; }
+.id-raiz .idp-avisos { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0 22px; }
+.id-raiz .idp-aviso { padding: 10px 0; border-bottom: 1px solid rgba(156, 185, 193, 0.13); font-size: 12.5px; color: var(--id-texto-2); line-height: 1.45; }
+.id-raiz .idp-aviso p { margin: 6px 0 0; }
+.id-raiz .idp-aviso b, .id-raiz .idp-faixa b { color: #fff; }
+.id-raiz .idp-link { margin-top: 6px; padding: 0; background: none; border: none; cursor: pointer; font: 600 12.5px var(--id-f-texto); color: var(--id-nevoa); }
+.id-raiz .idp-link:hover { text-decoration: underline; }
+/* Degraus pela largura do PAINEL (não da janela): menu e abas já foram descontados.
+   Referência: o protótipo do Frotas 360 (uma coluna abaixo do monitor grande, conteúdo até 1440). */
+.id-raiz .idp-pg > :not(.idp-topo) { width: 100%; max-width: 1440px; margin-left: auto; margin-right: auto; }
+.id-raiz .idp-topo__lin { max-width: 1440px; margin-left: auto; margin-right: auto; }
+.id-raiz .idp-dossie-prazo { text-align: right; flex: none; }
+.id-raiz .idp-grande { font-size: clamp(27px, 7.6cqi, 40px); line-height: 1; }
+@container idp (max-width: 1140px) {  /* notebook pequeno: o destaque ganha a linha toda */
+  .id-raiz .idp-bento { grid-template-columns: minmax(0, 1fr); }
+  .id-raiz .idp-bento > .idp-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
+}
+@container idp (max-width: 980px) {
+  .id-raiz .idp-tres { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .id-raiz .idp-tres > :last-child { grid-column: 1 / -1; }
+}
+@container idp (max-width: 874px) {   /* duas metades de 420 já não cabem */
+  .id-raiz .idp-bento > .idp-col { grid-template-columns: minmax(0, 1fr); }
+}
+@container idp (max-width: 760px) {   /* tablet em pé */
+  .id-raiz .idp-cock { grid-template-columns: minmax(0, 1fr); }
+}
+@container idp (max-width: 620px) {   /* celular */
+  .id-raiz .idp-tres { grid-template-columns: minmax(0, 1fr); }
+  .id-raiz .idp-vidro { padding: 15px 14px; }
+  .id-raiz .idp-mostra { flex-direction: column; align-items: stretch; }
+  .id-raiz .idp-mostra > svg { align-self: center; }
+  .id-raiz .idp-seg { width: 100%; overflow-x: auto; }
+  .id-raiz .idp-seg button { flex: 1 0 auto; padding: 9px 10px; }
+  .id-raiz .idp-faixa { flex-wrap: wrap; }
+  .id-raiz .idp-nota { flex-wrap: wrap; gap: 2px 14px; }
+  .id-raiz .idp-nota .idp-corta { order: 1; flex-basis: 100%; }
+  .id-raiz .idp-nota .idp-num:last-child { margin-left: auto; }
+  .id-raiz .idp-item { flex-wrap: wrap; }
+  .id-raiz .idp-item .idp-corta { order: 1; flex-basis: 100%; }
+  .id-raiz .idp-heroi > .id-mais { display: none; }
+  .id-raiz .idp-dossie-topo { flex-direction: column; }
+  .id-raiz .idp-dossie-prazo { text-align: left; }
+  .id-raiz .idp-heroi .id-chip { flex-wrap: wrap; height: auto; white-space: normal; line-height: 1.4; padding-top: 5px; padding-bottom: 5px; }
+}
+@container idp (max-width: 430px) {
+  .id-raiz .idp-par { grid-template-columns: minmax(0, 1fr); }
+  .id-raiz .idp-passo span { width: 24px; height: 24px; }
+  .id-raiz .idp-passo:not(:last-child)::after { top: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .id-raiz .idp-vidro { animation: none; } }
+
+/* ───────────── lista do MIC (11/12/2026, amostra aprovada docs/amostras/mic-amostra.html) ─────────────
+   Prefixo `idm-`. A página não rola: só o grid, por dentro. Degraus pela largura da TELA da rotina (container). */
+.id-raiz .idm-pg { flex: 1; min-height: 0; display: flex; flex-direction: column; container: idm / inline-size; }
+.id-raiz .idm-pg * { box-sizing: border-box; }
+.id-raiz .idm-hero { position: relative; overflow: hidden; flex: none; border-bottom: 1px solid var(--id-borda); }
+.id-raiz .idm-hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: saturate(0.35); pointer-events: none; }
+.id-raiz .idm-veu { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgba(4, 17, 19, 0.94), rgba(3, 55, 69, 0.78) 48%, rgba(1, 125, 151, 0.22)), linear-gradient(0deg, rgba(4, 17, 19, 0.85), transparent); }
+.id-raiz .idm-hero__lin { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 22px 28px 16px; }
+.id-raiz .idm-hero h1 { margin: 4px 0 0; font: 700 30px/1.1 var(--id-f-titulo); letter-spacing: -0.015em; color: #fff; }
+.id-raiz .idm-hero p { margin: 5px 0 0; font-size: 13px; color: var(--id-texto-2); }
+.id-raiz .idm-hero__botoes { display: flex; gap: 10px; flex-wrap: wrap; }
+.id-raiz .idm-corpo { flex: 1; min-height: 0; display: flex; padding: 16px 28px 20px; }
+.id-raiz .idm-quadro { --ae-head-solid: var(--id-cartao-2); --ae-surface: var(--id-cartao-2); --ae-warn: var(--id-aviso); --ae-danger: var(--id-risco); flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.id-raiz .idm-quadro td { height: 62px; }
+.id-raiz .idm-quadro tbody tr:hover td { background: #10232a !important; }
+.id-raiz .idm-quadro tbody tr[aria-selected="true"] td { background: #0e2a31 !important; }
+.id-raiz .idm-quadro tbody tr[aria-selected="true"] td:first-child { box-shadow: inset 3px 0 0 var(--id-ok); }
+.id-raiz .idm-quadro tbody td.ae-col-acoes { background: var(--id-cartao) !important; }
+.id-raiz .idm-quadro .ae-col-acoes { border-left: 1px solid var(--id-borda); }
+.id-raiz .idm-quadro .ae-acao:hover { background: var(--id-teal-marca) !important; border-color: var(--id-teal-marca) !important; color: #fff !important; }
+.id-raiz .idm-quadro .ae-acao--risco:hover { background: var(--id-risco) !important; border-color: var(--id-risco) !important; }
+.id-raiz .idm-conj { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.id-raiz .idm-rodape { flex: none; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; padding: 10px 16px; border-top: 1px solid var(--id-borda); background: var(--id-cartao-2); font-size: 12.5px; color: var(--id-texto-3); }
+.id-raiz .idm-rodape b { color: #fff; font-family: var(--id-f-tecnica); }
+@container idm (max-width: 900px) {   /* tablet */
+  .id-raiz .idm-hero__lin { padding: 14px 16px 12px; }
+  .id-raiz .idm-hero h1 { font-size: 22px; }
+  .id-raiz .idm-corpo { padding: 10px 12px 12px; }
+  .id-raiz .idm-rodape > span:last-child { display: none; }
+}
+@container idm (max-width: 620px) {   /* celular: ações deixam de ser fixas, senão cobririam a lista */
+  .id-raiz .idm-hero p { display: none; }
+  .id-raiz .idm-quadro .ae-col-acoes { position: static !important; }
+}
+
+/* ───────────── cadastros (11/12/2026, Fase 5): CrudPage no modelo da lista do MIC (`idm-`) ─────────────
+   Prefixo `idc-`. A borda do campo é própria: `--id-campo-borda` mede 2,55:1 contra o cartão; esta, 3,9:1. */
+.id-raiz.idc-raiz { --idc-campo-borda: #5b787c; }
+.id-raiz .idc-barra { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 28px 0; }
+.id-raiz .idm-quadro.idc-quadro td { height: 52px; }
+.id-raiz .idc-janela { container: idc / inline-size; }
+.id-raiz .idc-janela * { box-sizing: border-box; }
+.id-raiz .idc-secoes { display: flex; align-items: stretch; min-height: 320px; }
+.id-raiz .idc-trilho { flex: 0 0 210px; border-right: 1px solid var(--id-borda); padding: 16px; }
+.id-raiz .idc-grade { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+@container idm (max-width: 900px) { .id-raiz .idc-barra { padding: 10px 12px 0; } }
+@container idc (max-width: 620px) {   /* janela estreita: seções em cima, um campo por linha */
+  .id-raiz .idc-secoes { flex-direction: column; }
+  .id-raiz .idc-trilho { flex: none; border-right: none; border-bottom: 1px solid var(--id-borda); }
+  .id-raiz .idc-grade > div { grid-column: 1 / -1 !important; }
+}
+
+/* ───────────── Fase 6, lote A (11/12/2026): login, e-mails, revisão de proprietários, barra de status ─────────────
+   Prefixo `idl-` (telas) e `idb-` (barra). Reaproveita as classes `idm-`/`idc-` onde já servem. */
+/* login: fora da casca; a rolagem, quando a janela é baixa, é só desta região */
+.id-raiz.idl-login { height: 100%; overflow: auto; display: flex; padding: 24px; background: radial-gradient(120% 90% at 85% 0%, var(--id-petroleo) 0%, var(--id-abismo) 62%); }
+.id-raiz.idl-login * { box-sizing: border-box; }
+.id-raiz.idl-login form { width: 380px; max-width: 100%; margin: auto; }
+.id-raiz .idl-rotulo { display: block; margin-bottom: 6px; font: 600 12px var(--id-f-texto); letter-spacing: 0.08em; text-transform: uppercase; color: var(--id-texto-3); }
+.id-raiz .idl-campo { width: 100%; min-height: 38px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--idc-campo-borda); background: var(--id-campo); color: var(--id-texto); font-size: 13px; outline: none; }
+
+/* revisão de proprietários: lista à esquerda, decisões à direita; cada coluna rola por dentro */
+.id-raiz .idl-duas { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 12px; }
+.id-raiz .idl-dono { display: block; width: 100%; text-align: left; padding: 10px 12px; border: none; border-bottom: 1px solid var(--id-borda); background: transparent; color: var(--id-texto); cursor: pointer; }
+.id-raiz .idl-dono:hover { background: #10232a; }
+.id-raiz .idl-dono[aria-current="true"] { background: #0e2a31; box-shadow: inset 3px 0 0 var(--id-ok); }
+.id-raiz .idl-opcao { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px; text-align: left; border-radius: 12px; border: 1px solid var(--idc-campo-borda); background: var(--id-campo); color: var(--id-texto); cursor: pointer; }
+.id-raiz .idl-opcao:hover:not(:disabled) { border-color: var(--id-ok); }
+.id-raiz .idl-opcao:disabled { opacity: 0.45; cursor: not-allowed; }
+@container idm (max-width: 760px) {
+  .id-raiz .idl-duas { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 2fr) minmax(0, 3fr); }
+}
+
+/* barra de status: em janela estreita ESCONDE os itens menos importantes (empresa e "Atualizar versão" ficam) */
+.id-raiz.idb-barra { container: idb / inline-size; white-space: nowrap; font-size: 12px; background: var(--id-cartao); }
+.id-raiz .idb-item { flex: none; display: flex; align-items: center; gap: 7px; height: 100%; padding: 0 13px; border-left: 1px solid var(--id-borda); }
+.id-raiz button.idb-item { border-width: 0 0 0 1px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.id-raiz button.idb-item:hover { background: var(--ae-accent-soft); }
+.id-raiz .idb-item.idb-empresa { flex: 0 1 auto; min-width: 0; border-left: none; }
+.id-raiz .idb-nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: var(--id-texto); }
+.id-raiz .idb-curta { display: none; }
+@container idb (max-width: 1300px) { .id-raiz .idb-maquina { display: none; } }
+@container idb (max-width: 1180px) {
+  .id-raiz .idb-longa { display: none; }
+  .id-raiz .idb-curta { display: inline; }
+}
+@container idb (max-width: 1000px) { .id-raiz .idb-cnpj, .id-raiz .idb-extra { display: none; } }
+@container idb (max-width: 860px) { .id-raiz .idb-data { display: none; } }
+@container idb (max-width: 620px) {
+  .id-raiz .idb-hora, .id-raiz .idb-rotulo { display: none; }
+  .id-raiz .idb-item { padding: 0 9px; }
+}
+
+/* ───────────── Fase 6, lote B (11/12/2026): compras, envio ao contador, chaveamento, auditoria, mapa e relatórios ─────────────
+   Prefixo `ide-`. Reaproveita `idm-` (página, cabeçalho, quadro), `idc-` (barra) e `idl-` (rótulo, campo, item). */
+.id-raiz.ide-raiz { --idc-campo-borda: #5b787c; --ae-accent: var(--id-ok); --ae-panel-solid: var(--id-cartao); }
+.id-raiz .idl-campo { font-family: inherit; }
+.id-raiz .ide-mini { min-height: 30px; padding: 4px 8px; font-size: 12.5px; border-radius: 8px; }
+.id-raiz input[type="checkbox"] { accent-color: var(--id-teal-marca); }
+/* tela com muitos blocos fixos: quando a altura não dá, rola a região da tela (nunca a janela) e o quadro mantém um piso */
+.id-raiz .ide-rolavel { overflow-y: auto; }
+.id-raiz .ide-corpo { min-height: 300px; }
+.id-raiz .ide-faixa { flex: none; padding: 14px 28px 0; }
+.id-raiz .ide-linha { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 28px; border-bottom: 1px solid var(--id-borda); font-size: 13px; line-height: 1.45; }
+.id-raiz .ide-campos { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; }
+.id-raiz .ide-duas { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 12px; }
+.id-raiz .ide-janela { container: idej / inline-size; }
+.id-raiz .ide-quatro { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@container idej (max-width: 560px) { .id-raiz .ide-quatro { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* conteúdo + painel lateral (mapa de entradas, formulário do chaveamento): abaixo de 900 px, um embaixo do outro */
+.id-raiz .ide-lado { flex: 1; min-height: 0; display: flex; }
+.id-raiz .ide-principal { flex: 1; min-width: 0; }
+.id-raiz .ide-lateral { flex: none; width: 440px; display: flex; flex-direction: column; min-height: 0; background: var(--id-cartao); border-left: 1px solid var(--id-borda); }
+.id-raiz .ide-chave { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 14px; max-width: 900px; }
+@container idm (max-width: 900px) {
+  .id-raiz .ide-faixa { padding: 10px 12px 0; }
+  .id-raiz .ide-linha { padding: 8px 12px; }
+  .id-raiz .ide-lado { flex: none; flex-direction: column; }
+  .id-raiz .ide-lado > * { flex: none; }
+  .id-raiz .ide-lado > .ide-principal { height: 420px; }
+  .id-raiz .ide-lateral { width: auto; height: 380px; border-left: none; border-top: 1px solid var(--id-borda); }
+}
+@container idm (max-width: 620px) {
+  .id-raiz .ide-duas, .id-raiz .ide-chave { grid-template-columns: minmax(0, 1fr); }
+}
+/* relatórios: o invólucro NÃO é `.id-raiz` (a folha A4 não pode herdar fonte nem cor); só leiaute aqui */
+.ide-rel { container: ider / inline-size; }
+.ide-rel__corpo { flex: 1; min-height: 0; display: flex; }
+.ide-rel__rail { width: 300px; flex: none; display: flex; flex-direction: column; min-height: 0; }
+@container ider (max-width: 760px) {
+  .ide-rel__corpo { flex-direction: column; }
+  .ide-rel__rail { width: auto; max-height: 55%; }
+}
+
+/* ───────────── Fase 6, lote C (11/12/2026): CRT, CCT, proforma e fatura (só a tela) ─────────────
+   Prefixo `idf-`. Reaproveita `idm-`, `idc-`, `idl-` e `ide-`. */
+/* confirmação na linha com aviso longo: o texto quebra dentro da coluna de ações, sem sair da vista */
+.id-raiz .idf-pergunta td.ae-col-acoes [role="group"] { flex-wrap: wrap; justify-content: center; white-space: normal; line-height: 1.3; }
+/* formulários em grade: menos colunas quando a área estreita */
+.id-raiz .idf-g12 { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.id-raiz .idf-g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@container idm (max-width: 900px) { .id-raiz .idf-g12 > div { grid-column: span 6 !important; } }
+@container idm (max-width: 620px) {
+  .id-raiz .idf-g12 > div { grid-column: 1 / -1 !important; }
+  .id-raiz .idf-g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ───────────── Fase 6, lote D (11/12/2026): NF-e, MDF-e, devolução e configurações ─────────────
+   Prefixo `idg-`. Reaproveita `idm-`, `idc-`, `idl-`, `ide-` e `idf-`. */
+/* barra de ações da NF-e: todos os botões do mesmo tamanho; em área estreita quebram em linhas */
+.id-raiz .idg-barra { display: flex; align-items: center; gap: 14px; padding: 12px 28px; }
+.id-raiz .idg-barra__sel { flex: none; width: 150px; font-size: 12px; color: var(--id-texto-3); }
+.id-raiz .idg-acoes { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
+.id-raiz .idg-acao { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-width: 0; height: 62px; padding: 0 6px; border-radius: 11px; border: 1px solid var(--idc-campo-borda); background: var(--id-cartao-2); color: var(--id-texto); font: 600 12px var(--id-f-texto); white-space: nowrap; cursor: pointer; }
+.id-raiz .idg-acao:hover:not(:disabled) { background: var(--ae-accent-soft); border-color: var(--id-ok); }
+.id-raiz .idg-acao--risco:not(:disabled) { color: var(--id-risco); border-color: color-mix(in srgb, var(--id-risco) 45%, transparent); }
+.id-raiz .idg-acao--risco:hover:not(:disabled) { background: color-mix(in srgb, var(--id-risco) 14%, transparent); border-color: var(--id-risco); }
+.id-raiz .idg-acao:disabled { opacity: 0.45; border-color: var(--id-borda); cursor: not-allowed; }
+@container idm (max-width: 900px) {
+  .id-raiz .idg-barra { padding: 8px 12px; gap: 8px; }
+  .id-raiz .idg-barra__sel { display: none; }
+  .id-raiz .idg-acoes { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .id-raiz .idg-acao { height: 52px; gap: 3px; }
+}
+/* formulários em 12 colunas: um campo por linha em área estreita */
+.id-raiz .idg-g12 { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.id-raiz .idg-condutor { display: grid; grid-template-columns: 1.4fr 1.2fr 0.8fr auto; gap: 10px; margin-bottom: 8px; align-items: end; }
+.id-raiz .idg-atr { grid-template-columns: 1fr 1.3fr 150px; }
+.id-raiz .idg-rolo { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 28px 28px; }
+@container idm (max-width: 760px) {
+  .id-raiz .idg-g12 > div { grid-column: 1 / -1 !important; }
+  .id-raiz .idg-condutor, .id-raiz .idg-atr { grid-template-columns: minmax(0, 1fr); }
+  .id-raiz .idg-rolo { padding: 12px; }
+}
+/* MDF-e: trilho de seções mais estreito e rodapé que quebra (o FichaShell é compartilhado e não muda) */
+@container idm (max-width: 760px) {
+  .id-raiz .idg-ficha aside { width: 156px !important; padding: 10px !important; }
+  .id-raiz .idg-ficha section { padding: 14px !important; }
+  .id-raiz .idg-ficha div:has(> div > aside) > div:last-child { flex-wrap: wrap; }
+}
+
+/* ───────────── Fase 6, lote E (11/12/2026): só área estreita nos topos das telas já aprovadas (DU-E e Financeiro) ─────────────
+   Prefixo `idh-`. Acima de 900 px de topo nada muda. */
+.id-raiz .idh-topo { container: idh / inline-size; }
+@container idh (max-width: 900px) {
+  .id-raiz .idh-linha { flex-wrap: wrap; }
+  .id-raiz .idh-linha > div:last-child { flex-wrap: wrap; }
+  .id-raiz .idh-linha .id-titulo-hero { flex-wrap: wrap; white-space: normal; font-size: 28px; }
+}

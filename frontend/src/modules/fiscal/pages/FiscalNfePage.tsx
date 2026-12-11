@@ -1,18 +1,16 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
-import { FotoHero } from '@/shared/components/FotoHero';
 import { DanfeModal } from '@/modules/processos/components/DanfeModal';
 import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
+// 11/12/2026 — identidade nova (`.id-raiz`). O DanfeModal fica FORA do `.id-raiz`: a folha não herda nada daqui.
 const G = {
-  hero: '#06243C', card: 'var(--ae-panel)', border: 'var(--ae-border)',
-  text: 'var(--ae-text)', muted: 'var(--ae-text-subtle)',
-  input: 'var(--ae-input-bg, rgba(2,15,28,.5))', panelSolid: 'var(--ae-panel-solid, #06243c)',
-  mustard: '#FFD200', green: '#3DD797', red: '#F2606B', cyan: '#3DC5D7',
-  accentSoft: 'var(--ae-accent-soft, rgba(25,182,130,.14))', accentEdge: 'var(--ae-accent-edge, rgba(25,182,130,.32))',
+  border: 'var(--id-borda)', text: 'var(--id-texto)', muted: 'var(--id-texto-3)',
+  warn: 'var(--id-aviso)', green: 'var(--id-ok)', red: 'var(--id-risco)',
+  accentSoft: 'var(--ae-accent-soft)',
 };
-const mono = "'IBM Plex Mono',monospace";
+const mono = 'var(--id-f-tecnica)';
 
 /** Data em YYYY-MM-DD no fuso LOCAL. `toISOString()` converte para UTC e, à noite no Brasil,
  *  devolveria o dia seguinte — num filtro fiscal isso esconderia as notas do próprio dia. */
@@ -22,7 +20,6 @@ const dISO = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStar
 // ajusta à vontade — isto é só o ponto de partida.
 const hojeISO = dISO(new Date());
 const inicioMesAnterior = dISO(new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1));
-const GRID_BG = `url("data:image/svg+xml,%3Csvg width='40' height='40' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0v40M40 0v40M0 0h40M0 40h40' stroke='%23ffffff' stroke-width='0.4' stroke-opacity='0.06'/%3E%3C/svg%3E")`;
 const Ico = ({ d, size = 16, color = 'currentColor' }: { d: string; size?: number; color?: string }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: d }} />
 );
@@ -38,39 +35,27 @@ const I = {
   doc: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
 };
 const fmtBRL = (v: any) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
-const inp: React.CSSProperties = { padding: '8px 10px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 13, background: G.input, color: G.text, outline: 'none' };
-const lbl: React.CSSProperties = { fontSize: 11, color: G.muted, fontWeight: 600 };
-const btnSec: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, padding: '9px 14px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 12.5, color: G.text, cursor: 'pointer', background: 'transparent' };
+const inp: React.CSSProperties = { padding: '8px 10px', border: '1px solid var(--idc-campo-borda)', borderRadius: 10, fontSize: 13, fontFamily: 'inherit', background: 'var(--id-campo)', color: G.text, outline: 'none' };
+const lbl: React.CSSProperties = { fontSize: 12, color: G.muted, fontWeight: 600, marginBottom: 4 };
+const janela: React.CSSProperties = { padding: 24, maxWidth: '100%', maxHeight: '100%', overflowY: 'auto', boxShadow: '0 24px 60px rgba(0,0,0,.5)' };
 
-const STATUS: Record<string, { label: string; bg: string; fg: string }> = {
-  AUTORIZADA: { label: 'Autorizada', bg: 'rgba(61,215,151,.16)', fg: G.green },
-  REJEITADA: { label: 'Rejeitada', bg: 'rgba(242,96,107,.16)', fg: G.red },
-  PROCESSANDO: { label: 'Processando', bg: 'rgba(255,210,0,.16)', fg: G.mustard },
-  CANCELADA: { label: 'Cancelada', bg: 'rgba(174,191,206,.14)', fg: G.muted },
+const STATUS: Record<string, { label: string; tom: string }> = {
+  AUTORIZADA: { label: 'Autorizada', tom: 'ok' },
+  REJEITADA: { label: 'Rejeitada', tom: 'risco' },
+  PROCESSANDO: { label: 'Processando', tom: 'aviso' },
+  CANCELADA: { label: 'Cancelada', tom: 'neutra' },
 };
 function StatusBadge({ s }: { s: string }) {
-  const c = STATUS[s] || { label: s || '—', bg: 'rgba(174,191,206,.14)', fg: G.muted };
-  return <span style={{ fontSize: 10.5, fontWeight: 700, padding: '3px 9px', borderRadius: 5, background: c.bg, color: c.fg, whiteSpace: 'nowrap' }}>{c.label}</span>;
+  const c = STATUS[s] || { label: s || '—', tom: 'neutra' };
+  return <span className={`id-situ id-situ--${c.tom}`}>{c.label}</span>;
 }
 
 // ── Botão da barra de ações: TODOS do mesmo tamanho (uniforme) ───────────────
 function ActionBtn({ icon, label, onClick, disabled, danger, busy }: { icon: string; label: string; onClick: () => void; disabled?: boolean; danger?: boolean; busy?: boolean }) {
   const off = disabled || busy;
-  const fg = danger ? G.red : G.text;
   return (
-    <button onClick={onClick} disabled={off} title={label}
-      style={{
-        flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6,
-        height: 62, padding: '0 6px', borderRadius: 11, cursor: off ? 'not-allowed' : 'pointer',
-        background: off ? 'rgba(174,191,206,.04)' : 'rgba(174,191,206,.06)',
-        border: `1px solid ${danger && !off ? 'rgba(242,96,107,.4)' : G.border}`,
-        color: off ? 'rgba(174,191,206,.35)' : fg, transition: 'background .15s, border-color .15s',
-        fontSize: 11.5, fontWeight: 600, whiteSpace: 'nowrap',
-      }}
-      onMouseEnter={(e) => { if (!off) { e.currentTarget.style.background = danger ? 'rgba(242,96,107,.12)' : G.accentSoft; e.currentTarget.style.borderColor = danger ? 'rgba(242,96,107,.5)' : G.accentEdge; } }}
-      onMouseLeave={(e) => { e.currentTarget.style.background = off ? 'rgba(174,191,206,.04)' : 'rgba(174,191,206,.06)'; e.currentTarget.style.borderColor = danger && !off ? 'rgba(242,96,107,.4)' : G.border; }}
-    >
-      <Ico d={busy ? I.sync : icon} size={18} color={off ? 'rgba(174,191,206,.35)' : (danger ? G.red : G.green)} />
+    <button onClick={onClick} disabled={off} title={label} className={`idg-acao${danger ? ' idg-acao--risco' : ''}`}>
+      <Ico d={busy ? I.sync : icon} size={18} color={off ? 'currentColor' : (danger ? G.red : G.green)} />
       {busy ? 'Aguarde…' : label}
     </button>
   );
@@ -109,17 +94,17 @@ function CancelarModal({ nfe, onClose, onDone }: { nfe: any; onClose: () => void
   }
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div style={{ background: G.panelSolid, border: `1px solid ${G.red}`, borderRadius: 14, padding: 24, width: 560, maxWidth: '100%', boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
+      <div className="id-cartao" style={{ ...janela, width: 560, borderColor: G.red }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
           <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: G.red }}>Cancelar NF-e {nfe.numero}</h3>
-          <button data-atalho="fechar" onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted }}><Ico d={I.x} size={18} /></button>
+          <button data-atalho="fechar" onClick={onClose} className="id-icone" aria-label="Fechar" style={{ color: G.muted }}><Ico d={I.x} size={18} /></button>
         </div>
         <p style={{ fontSize: 12, color: G.muted, marginTop: 0 }}>
           Cancelar é <b style={{ color: G.red }}>irreversível</b> e só vale dentro do prazo legal (via de regra <b style={{ color: G.muted }}>24 horas</b> após a autorização).
           Não cancele nota cuja mercadoria já circulou — nesse caso o caminho é a recusa pelo destinatário.
         </p>
         {(vinculos.length > 0 || foraDe24h) && (
-          <div role="alert" style={{ background: 'rgba(255,210,0,.10)', border: '1px solid rgba(255,210,0,.45)', borderRadius: 10, padding: '11px 14px', marginBottom: 12, fontSize: 12.5, color: G.text, lineHeight: 1.55, maxHeight: '32vh', overflowY: 'auto' }}>
+          <div role="alert" style={{ background: 'color-mix(in srgb, var(--id-aviso) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--id-aviso) 45%, transparent)', borderRadius: 10, padding: '11px 14px', marginBottom: 12, fontSize: 12.5, color: G.text, lineHeight: 1.55, maxHeight: '32vh', overflowY: 'auto' }}>
             <b>⚠ Atenção antes de cancelar: há risco de multa.</b>
             {vinculos.length > 0 && (
               <div style={{ marginTop: 6 }}>
@@ -136,20 +121,20 @@ function CancelarModal({ nfe, onClose, onDone }: { nfe: any; onClose: () => void
           </div>
         )}
         {semSinais && <div style={{ fontSize: 12, color: G.muted, marginBottom: 10 }}>⚠ Não foi possível verificar se a nota está em MIC, MDF-e ou DU-E. Confira antes de cancelar.</div>}
-        <div style={{ fontSize: 11.5, color: G.muted, marginBottom: 10, fontFamily: mono }}>
-          {nfe.chave_acesso || '—'} · {nfe.acbr_environment === 'producao' ? '⚠ PRODUÇÃO' : 'homologação'}
+        <div style={{ fontSize: 12, color: G.muted, marginBottom: 10, fontFamily: mono }}>
+          {nfe.chave_acesso || '—'} · {nfe.acbr_environment === 'producao' ? <span className="id-situ id-situ--aviso" style={{ fontWeight: 800 }}>⚠ PRODUÇÃO</span> : <span className="id-situ id-situ--neutra">homologação</span>}
         </div>
-        {err && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 10 }}>{err}</div>}
+        {err && <div style={{ background: 'color-mix(in srgb, var(--id-risco) 14%, transparent)', color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 10 }}>{err}</div>}
         <textarea value={txt} onChange={(e) => setTxt(e.target.value)} rows={4} placeholder="Justificativa do cancelamento (mínimo 15 caracteres)…" style={{ ...inp, width: '100%', boxSizing: 'border-box', resize: 'vertical', lineHeight: 1.5 }} />
-        <div style={{ fontSize: 11, color: okTxt ? G.green : G.muted, marginTop: 4 }}>{txt.trim().length}/15+ caracteres</div>
+        <div style={{ fontSize: 12, color: okTxt ? G.green : G.muted, marginTop: 4 }}>{txt.trim().length}/15+ caracteres</div>
         <div style={{ marginTop: 12 }}>
-          <label style={{ fontSize: 11.5, color: G.muted, display: 'block', marginBottom: 4 }}>Digite <b style={{ fontFamily: mono, color: G.red }}>CANCELAR</b> para confirmar</label>
+          <label style={{ fontSize: 12, color: G.muted, display: 'block', marginBottom: 4 }}>Digite <b style={{ fontFamily: mono, color: G.red }}>CANCELAR</b> para confirmar</label>
           <input value={conf} onChange={(e) => setConf(e.target.value)} style={{ ...inp, fontFamily: mono, width: 200 }} />
         </div>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 14 }}>
-          <button data-atalho="fechar" onClick={onClose} style={btnSec}>Fechar</button>
-          <button onClick={enviar} disabled={busy || !okTxt || !okConf}
-            style={{ ...btnSec, background: (okTxt && okConf) ? G.red : 'transparent', color: (okTxt && okConf) ? '#2a0508' : G.muted, border: 'none', fontWeight: 700, cursor: (okTxt && okConf) ? 'pointer' : 'not-allowed' }}>
+          <button data-atalho="fechar" onClick={onClose} className="id-btn id-btn--sec">Fechar</button>
+          <button onClick={enviar} disabled={busy || !okTxt || !okConf} className="id-btn id-btn--sec"
+            style={(okTxt && okConf) ? { background: G.red, borderColor: G.red, color: '#2a0508', fontWeight: 700 } : { color: G.muted }}>
             {busy ? 'Cancelando…' : 'Cancelar NF-e'}
           </button>
         </div>
@@ -203,36 +188,35 @@ function CCeModal({ nfe, onClose, onDone }: { nfe: any; onClose: () => void; onD
   }
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div style={{ background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 14, padding: 24, width: 560, maxWidth: '100%', boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
+      <div className="id-cartao" style={{ ...janela, width: 560 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
           <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: G.text }}>Carta de Correção · NF-e {nfe.numero}</h3>
-          <button data-atalho="fechar" onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted }}><Ico d={I.x} size={18} /></button>
+          <button data-atalho="fechar" onClick={onClose} className="id-icone" aria-label="Fechar" style={{ color: G.muted }}><Ico d={I.x} size={18} /></button>
         </div>
         <p style={{ fontSize: 12, color: G.muted, marginTop: 0 }}>A CC-e corrige dados que <b style={{ color: G.muted }}>não alteram valores, impostos nem o destinatário</b>. Para esses casos, é cancelamento/recusa.</p>
-        {err && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 10 }}>{err}</div>}
+        {err && <div style={{ background: 'color-mix(in srgb, var(--id-risco) 14%, transparent)', color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 10 }}>{err}</div>}
         <textarea value={txt} onChange={(e) => setTxt(e.target.value)} rows={5} placeholder="Texto da correção (mínimo 15 caracteres)…" style={{ ...inp, width: '100%', boxSizing: 'border-box', resize: 'vertical', lineHeight: 1.5 }} />
-        <div style={{ fontSize: 11, color: G.muted, marginTop: 4 }}>{txt.trim().length}/15+ caracteres</div>
+        <div style={{ fontSize: 12, color: G.muted, marginTop: 4 }}>{txt.trim().length}/15+ caracteres</div>
         {eventos.length > 0 && (
           <div style={{ marginTop: 16, borderTop: `1px solid ${G.border}`, paddingTop: 12 }}>
-            <div style={{ fontSize: 11, color: G.muted, textTransform: 'uppercase', letterSpacing: .5, marginBottom: 8 }}>Correções já registradas</div>
+            <div style={{ fontSize: 12, color: G.muted, textTransform: 'uppercase', letterSpacing: .5, marginBottom: 8 }}>Correções já registradas</div>
             {eventos.map((ev) => (
               <div key={ev.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0', borderBottom: `1px solid ${G.border}` }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 12, color: G.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ev.texto}</div>
-                  <div style={{ fontSize: 10.5, color: G.muted, fontFamily: mono }}>
+                  <div style={{ fontSize: 12, color: G.muted, fontFamily: mono }}>
                     {new Date(ev.criado_em).toLocaleString('pt-BR')}{ev.sequencia ? ` · seq ${ev.sequencia}` : ''}{ev.codigo_status ? ` · cStat ${ev.codigo_status}` : ''}
                   </div>
                 </div>
-                <button type="button" onClick={() => abrirEventoPdf(nfe.id, ev.id)} disabled={!ev.acbr_evento_id}
-                  title={ev.acbr_evento_id ? 'Imprimir a carta de correção (DACCe)' : 'Sem identificador do evento na ACBr — impressão indisponível'}
-                  style={{ ...btnSec, padding: '5px 11px', fontSize: 12, opacity: ev.acbr_evento_id ? 1 : .45, cursor: ev.acbr_evento_id ? 'pointer' : 'not-allowed' }}>Imprimir</button>
+                <button type="button" className="id-btn id-btn--sec id-btn--compacto" onClick={() => abrirEventoPdf(nfe.id, ev.id)} disabled={!ev.acbr_evento_id}
+                  title={ev.acbr_evento_id ? 'Imprimir a carta de correção (DACCe)' : 'Sem identificador do evento na ACBr — impressão indisponível'}>Imprimir</button>
               </div>
             ))}
           </div>
         )}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 14 }}>
-          <button data-atalho="fechar" onClick={onClose} style={btnSec}>Fechar</button>
-          <button onClick={enviar} disabled={busy} style={{ ...btnSec, background: G.green, color: '#04231b', border: 'none', fontWeight: 700 }}>{busy ? 'Enviando…' : 'Enviar CC-e'}</button>
+          <button data-atalho="fechar" onClick={onClose} className="id-btn id-btn--sec">Fechar</button>
+          <button onClick={enviar} disabled={busy} className="id-btn id-btn--acao">{busy ? 'Enviando…' : 'Enviar CC-e'}</button>
         </div>
       </div>
     </div>
@@ -299,93 +283,93 @@ export function FiscalNfePage() {
   const autorizadas = rows.filter((r) => r.status === 'AUTORIZADA').length;
 
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      {/* 26/11/2026 — cabeçalho no padrão RepOne v2 (foto da rotina + degradê), fixo no topo; só o grid rola. */}
-      <div style={{ background: G.hero, position: 'relative', overflow: 'hidden', flex: 'none', borderBottom: '1px solid rgba(255,255,255,.1)' }}>
-        <FotoHero img="nfe.webp" />
-        <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 14, padding: '22px 28px 16px' }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontFamily: mono, fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.16em', color: 'rgba(255,255,255,.65)' }}>
-              <span aria-hidden style={{ width: 4, height: 4, borderRadius: 2, background: G.mustard }} />Fiscal · NF-e
+    <>
+    <div className="id-raiz idc-raiz ide-raiz" style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <div className="idm-pg ide-rolavel">
+        <header className="idm-hero">
+          <img src="/cadastros-hero/nfe.webp" alt="" aria-hidden />
+          <div className="idm-veu" aria-hidden />
+          <div className="idm-hero__lin">
+            <div style={{ minWidth: 0 }}>
+              <div className="id-sobretitulo">Fiscal · NF-e</div>
+              <h1>Notas Fiscais Emitidas</h1>
+              <p>Status SEFAZ, chave e documentos {rows.length ? `· ${autorizadas} autorizada(s) de ${rows.length}` : ''}</p>
             </div>
-            <h1 style={{ margin: '2px 0 0', fontSize: 32, fontWeight: 600, lineHeight: 1.05, letterSpacing: '-.02em', color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Notas Fiscais Emitidas</h1>
-            <p style={{ margin: '5px 0 0', fontSize: 13, color: 'rgba(255,255,255,.75)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Status SEFAZ, chave e documentos {rows.length ? `· ${autorizadas} autorizada(s) de ${rows.length}` : ''}</p>
           </div>
+        </header>
 
+        {/* filtros */}
+        <div className="ide-faixa">
+          <div className="ide-campos">
+            <div><div style={lbl}>Operação</div>
+              <select value={operacao} onChange={(e) => setOperacao(e.target.value)} style={inp}>
+                <option value="EXPORTACAO">Notas de exportação</option><option value="LOCAL">Mercado interno</option><option value="TODAS">Todas</option>
+              </select>
+            </div>
+            <div><div style={lbl}>Status</div>
+              {/* Ordem pedida pelo dono (05/08/2026): Autorizadas · Canceladas · Todas.
+                  Rejeitadas e Processando ficam DEPOIS de "Todas" em vez de sumir — são estados
+                  reais que o operador precisa achar (nota que falhou, nota presa na SEFAZ). */}
+              <select value={status} onChange={(e) => setStatus(e.target.value)} style={inp}>
+                <option value="AUTORIZADA">Autorizadas</option>
+                <option value="CANCELADA">Canceladas</option>
+                <option value="">Todas</option>
+                <option value="REJEITADA">Rejeitadas</option>
+                <option value="PROCESSANDO">Processando</option>
+              </select>
+            </div>
+            <div><div style={lbl}>De</div><input type="date" value={de} onChange={(e) => setDe(e.target.value)} style={inp} /></div>
+            <div><div style={lbl}>Até</div><input type="date" value={ate} onChange={(e) => setAte(e.target.value)} style={inp} /></div>
+            <button onClick={() => { setDe(inicioMesAnterior); setAte(hojeISO); }} title="Voltar ao período padrão (mês anterior até hoje)"
+              className="id-btn id-btn--sec">Período padrão</button>
+            <div style={{ flex: 1, minWidth: 180 }}><div style={lbl}>Busca (nº, processo, destinatário, chave)</div>
+              <input data-atalho="busca" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && load()} placeholder="Digite e Enter…" style={{ ...inp, width: '100%', boxSizing: 'border-box' }} />
+            </div>
+            <button onClick={load} className="id-btn id-btn--sec"><Ico d={I.sync} size={15} /> Pesquisar</button>
+          </div>
         </div>
-      </div>
 
-      {/* filtros */}
-      <div style={{ margin: '0 0', padding: '14px 32px 0', width: '100%', boxSizing: 'border-box', flex: 'none' }}>
-        <div style={{ display: 'flex', gap: 14, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-          <div><div style={lbl}>Operação</div>
-            <select value={operacao} onChange={(e) => setOperacao(e.target.value)} style={inp}>
-              <option value="EXPORTACAO">Notas de exportação</option><option value="LOCAL">Mercado interno</option><option value="TODAS">Todas</option>
-            </select>
+        {/* lista */}
+        <div className="idm-corpo ide-corpo">
+          <div className="id-cartao idm-quadro idc-quadro">
+            <DataGrid
+              rows={rows} loading={loading} rowKey={(n: any) => n.id} fill
+              onRowClick={(n: any) => setSel(n)} selectedKey={sel?.id ?? null}
+              emptyText="Nenhuma NF-e emitida. A emissão acontece em Exportação → Processos → Finalizar Processo."
+              columns={[
+                { key: 'emitida_em', label: 'Emissão', width: 150, noTruncate: true, sortValue: (n: any) => n.criado_em, render: (n: any) => n.emitida_em },
+                { key: 'numero', label: 'Nº NF-e', width: 110, mono: true, align: 'right', noTruncate: true },
+                { key: 'processo_numero', label: 'Processo', width: 110, mono: true, align: 'right', noTruncate: true, render: (n: any) => n.processo_numero ?? '—' },
+                { key: 'dest_nome', label: 'Destinatário', render: (n: any) => <span style={{ color: G.text }}>{n.dest_nome || '—'}</span> },
+                { key: 'valor', label: 'Valor', width: 160, mono: true, align: 'right', noTruncate: true, sortValue: (n: any) => Number(n.valor), render: (n: any) => fmtBRL(n.valor) },
+                { key: 'status', label: 'Status', width: 140, noTruncate: true, render: (n: any) => <StatusBadge s={n.status} /> },
+                { key: 'chave_acesso', label: 'Chave de acesso', width: 360, mono: true, noTruncate: true, render: (n: any) => n.chave_acesso ? <span title={n.chave_acesso} style={{ fontSize: 12 }}>{n.chave_acesso}</span> : (n.motivo_rejeicao ? <span title={n.motivo_rejeicao} style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', color: G.red, fontSize: 12 }}>{n.motivo_rejeicao}</span> : '—') },
+              ]}
+            />
           </div>
-          <div><div style={lbl}>Status</div>
-            {/* Ordem pedida pelo dono (05/08/2026): Autorizadas · Canceladas · Todas.
-                Rejeitadas e Processando ficam DEPOIS de "Todas" em vez de sumir — são estados
-                reais que o operador precisa achar (nota que falhou, nota presa na SEFAZ). */}
-            <select value={status} onChange={(e) => setStatus(e.target.value)} style={inp}>
-              <option value="AUTORIZADA">Autorizadas</option>
-              <option value="CANCELADA">Canceladas</option>
-              <option value="">Todas</option>
-              <option value="REJEITADA">Rejeitadas</option>
-              <option value="PROCESSANDO">Processando</option>
-            </select>
-          </div>
-          <div><div style={lbl}>De</div><input type="date" value={de} onChange={(e) => setDe(e.target.value)} style={inp} /></div>
-          <div><div style={lbl}>Até</div><input type="date" value={ate} onChange={(e) => setAte(e.target.value)} style={inp} /></div>
-          <button onClick={() => { setDe(inicioMesAnterior); setAte(hojeISO); }} title="Voltar ao período padrão (mês anterior até hoje)"
-            style={{ ...btnSec, padding: '8px 12px' }}>Período padrão</button>
-          <div style={{ flex: 1, minWidth: 180 }}><div style={lbl}>Busca (nº, processo, destinatário, chave)</div>
-            <input data-atalho="busca" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && load()} placeholder="Digite e Enter…" style={{ ...inp, width: '100%', boxSizing: 'border-box' }} />
-          </div>
-          <button onClick={load} style={btnSec}><Ico d={I.sync} size={15} /> Pesquisar</button>
         </div>
-      </div>
 
-      {/* lista */}
-      <div style={{ margin: '14px 0 0', padding: '0 32px', width: '100%', boxSizing: 'border-box', flex: 1, minHeight: 0, display: 'flex' }}>
-        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-          <DataGrid
-            rows={rows} loading={loading} rowKey={(n: any) => n.id} fill
-            onRowClick={(n: any) => setSel(n)} selectedKey={sel?.id ?? null}
-            emptyText="Nenhuma NF-e emitida. A emissão acontece em Exportação → Processos → Finalizar Processo."
-            columns={[
-              { key: 'emitida_em', label: 'Emissão', width: 130, sortValue: (n: any) => n.criado_em, render: (n: any) => n.emitida_em },
-              { key: 'numero', label: 'Nº NF-e', width: 88, mono: true, align: 'right' },
-              { key: 'processo_numero', label: 'Processo', width: 88, mono: true, align: 'right', render: (n: any) => n.processo_numero ?? '—' },
-              { key: 'dest_nome', label: 'Destinatário', render: (n: any) => <span style={{ color: G.text }}>{n.dest_nome || '—'}</span> },
-              { key: 'valor', label: 'Valor', width: 118, align: 'right', sortValue: (n: any) => Number(n.valor), render: (n: any) => fmtBRL(n.valor) },
-              { key: 'status', label: 'Status', width: 104, render: (n: any) => <StatusBadge s={n.status} /> },
-              { key: 'chave_acesso', label: 'Chave de acesso', mono: true, render: (n: any) => n.chave_acesso ? <span title={n.chave_acesso} style={{ fontSize: 10.5 }}>{n.chave_acesso}</span> : (n.motivo_rejeicao ? <span title={n.motivo_rejeicao} style={{ color: G.red, fontSize: 11 }}>{n.motivo_rejeicao}</span> : '—') },
-            ]}
-          />
-        </div>
-      </div>
-
-      {/* barra de ações — TODOS os botões do mesmo tamanho */}
-      <div style={{ flex: 'none', borderTop: `1px solid ${G.border}`, background: 'rgba(0,0,0,.18)' }}>
-        <div style={{ margin: '0 0', padding: '12px 32px', display: 'flex', alignItems: 'center', gap: 14 }}>
-          <div style={{ fontSize: 11, color: G.muted, width: 150, flex: 'none' }}>
-            {sel ? <>Selecionada:<br /><b style={{ color: G.text, fontFamily: mono }}>NF-e {sel.numero}</b></> : 'Selecione uma NF-e na lista'}
-          </div>
-          <div style={{ display: 'flex', gap: 10, flex: 1 }}>
-            <ActionBtn icon={I.eye} label="Visualizar" onClick={() => visualizar(sel)} disabled={!sel} />
-            <ActionBtn icon={I.send} label="Enviar NF-e" onClick={() => enviar(sel)} disabled={!can(sel?.status !== 'AUTORIZADA')} />
-            <ActionBtn icon={I.check} label="Validar XML" onClick={() => validarXml(sel)} disabled={!can(!!sel?.acbr_id)} busy={busy === 'val'} />
-            <ActionBtn icon={I.edit} label="Eventos (CC-e)" onClick={() => setCce(true)} disabled={!can(sel?.status === 'AUTORIZADA')} />
-            <ActionBtn icon={I.mail} label="E-mail" onClick={() => setEmailOpen(true)} disabled={!can(!!sel?.acbr_id)} />
-            {/* 06/10/2026 — troca o PDF nativo da ACBr (sem dualidade uCom/uTrib) pelo DANFE
-                PRÓPRIO da casa (mesmo usado no Processo), que já resolve isso. Só vale para
-                exportação — devolução (tipo LOCAL) não tem a dualidade comercial×tributável no
-                mesmo sentido, então continua no PDF nativo. */}
-            <ActionBtn icon={I.printer} label="Imprimir DANFE"
-              onClick={() => sel?.tipo === 'EXPORTACAO' ? setDanfeOpen(true) : abrirPdf(sel)}
-              disabled={!can(sel?.status === 'AUTORIZADA')} />
-            <ActionBtn icon={I.x} label="Cancelar NF-e" danger onClick={() => setCanc(true)} disabled={!can(sel?.status === 'AUTORIZADA')} />
+        {/* barra de ações — TODOS os botões do mesmo tamanho */}
+        <div style={{ flex: 'none', borderTop: `1px solid ${G.border}`, background: 'var(--id-cartao)' }}>
+          <div className="idg-barra">
+            <div className="idg-barra__sel">
+              {sel ? <>Selecionada:<br /><b style={{ color: G.text, fontFamily: mono }}>NF-e {sel.numero}</b></> : 'Selecione uma NF-e na lista'}
+            </div>
+            <div className="idg-acoes">
+              <ActionBtn icon={I.eye} label="Visualizar" onClick={() => visualizar(sel)} disabled={!sel} />
+              <ActionBtn icon={I.send} label="Enviar NF-e" onClick={() => enviar(sel)} disabled={!can(sel?.status !== 'AUTORIZADA')} />
+              <ActionBtn icon={I.check} label="Validar XML" onClick={() => validarXml(sel)} disabled={!can(!!sel?.acbr_id)} busy={busy === 'val'} />
+              <ActionBtn icon={I.edit} label="Eventos (CC-e)" onClick={() => setCce(true)} disabled={!can(sel?.status === 'AUTORIZADA')} />
+              <ActionBtn icon={I.mail} label="E-mail" onClick={() => setEmailOpen(true)} disabled={!can(!!sel?.acbr_id)} />
+              {/* 06/10/2026 — troca o PDF nativo da ACBr (sem dualidade uCom/uTrib) pelo DANFE
+                  PRÓPRIO da casa (mesmo usado no Processo), que já resolve isso. Só vale para
+                  exportação — devolução (tipo LOCAL) não tem a dualidade comercial×tributável no
+                  mesmo sentido, então continua no PDF nativo. */}
+              <ActionBtn icon={I.printer} label="Imprimir DANFE"
+                onClick={() => sel?.tipo === 'EXPORTACAO' ? setDanfeOpen(true) : abrirPdf(sel)}
+                disabled={!can(sel?.status === 'AUTORIZADA')} />
+              <ActionBtn icon={I.x} label="Cancelar NF-e" danger onClick={() => setCanc(true)} disabled={!can(sel?.status === 'AUTORIZADA')} />
+            </div>
           </div>
         </div>
       </div>
@@ -393,8 +377,9 @@ export function FiscalNfePage() {
       {cce && sel && <CCeModal nfe={sel} onClose={() => setCce(false)} onDone={() => { setCce(false); alert('Carta de Correção enviada à SEFAZ.'); load(); }} />}
       {canc && sel && <CancelarModal nfe={sel} onClose={() => setCanc(false)} onDone={() => { setCanc(false); alert('NF-e cancelada na SEFAZ.'); load(); }} />}
       {emailOpen && sel && <EmailModal nfe={sel} onClose={() => setEmailOpen(false)} />}
-      {danfeOpen && sel && <DanfeModal nfeId={sel.id} onClose={() => setDanfeOpen(false)} />}
     </div>
+    {danfeOpen && sel && <DanfeModal nfeId={sel.id} onClose={() => setDanfeOpen(false)} />}
+    </>
   );
 }
 
@@ -410,21 +395,21 @@ function EmailModal({ nfe, onClose }: { nfe: any; onClose: () => void }) {
   }
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div style={{ background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 14, padding: 24, width: 520, maxWidth: '100%', boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
+      <div className="id-cartao" style={{ ...janela, width: 520 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
           <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: G.text }}>Enviar NF-e {nfe.numero} por e-mail</h3>
-          <button data-atalho="fechar" onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted }}><Ico d={I.x} size={18} /></button>
+          <button data-atalho="fechar" onClick={onClose} className="id-icone" aria-label="Fechar" style={{ color: G.muted }}><Ico d={I.x} size={18} /></button>
         </div>
         <p style={{ fontSize: 12, color: G.muted, marginTop: 0 }}>Anexa a <b style={{ color: G.muted }}>DANFE (PDF)</b> e o <b style={{ color: G.muted }}>XML</b>. Usa o SMTP de Configurações → E-mail.</p>
-        {err && <div style={{ background: 'rgba(242,96,107,.14)', color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 10 }}>{err}</div>}
+        {err && <div style={{ background: 'color-mix(in srgb, var(--id-risco) 14%, transparent)', color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 10 }}>{err}</div>}
         {ok && <div style={{ background: G.accentSoft, color: G.green, padding: '8px 12px', borderRadius: 8, fontSize: 13, marginBottom: 10 }}>✓ {ok}</div>}
         <label style={{ ...lbl, display: 'block', marginBottom: 4 }}>Destinatário</label>
         <input value={to} onChange={(e) => setTo(e.target.value)} placeholder="importador@empresa.com" style={{ ...inp, width: '100%', boxSizing: 'border-box', marginBottom: 10 }} />
         <label style={{ ...lbl, display: 'block', marginBottom: 4 }}>Mensagem (opcional)</label>
         <textarea value={msg} onChange={(e) => setMsg(e.target.value)} rows={4} placeholder="Segue em anexo a NF-e de exportação…" style={{ ...inp, width: '100%', boxSizing: 'border-box', resize: 'vertical', lineHeight: 1.5 }} />
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 14 }}>
-          <button data-atalho="fechar" onClick={onClose} style={btnSec}>Cancelar</button>
-          <button onClick={enviar} disabled={busy} style={{ ...btnSec, background: G.green, color: '#04231b', border: 'none', fontWeight: 700 }}>{busy ? 'Enviando…' : 'Enviar e-mail'}</button>
+          <button data-atalho="fechar" onClick={onClose} className="id-btn id-btn--sec">Cancelar</button>
+          <button onClick={enviar} disabled={busy} className="id-btn id-btn--acao">{busy ? 'Enviando…' : 'Enviar e-mail'}</button>
         </div>
       </div>
     </div>

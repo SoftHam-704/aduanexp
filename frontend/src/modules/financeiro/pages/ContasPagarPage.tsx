@@ -137,7 +137,7 @@ function ContaModal({ planos, centros, conta, onClose, onSaved }: { planos: Opt[
             </div>
           )}
           {editando && !temPagamento && (
-            <div style={{ fontSize: 11.5, color: G.muted }}>
+            <div style={{ fontSize: 12, color: G.muted }}>
               Salvar refaz as parcelas a partir do valor, do vencimento e do parcelamento acima.
             </div>
           )}
@@ -181,7 +181,7 @@ function VerModal({ id, onClose, onChanged }: { id: number; onClose: () => void;
     catch (e: any) { alert(e?.response?.data?.message || 'Erro ao estornar.'); }
   }
 
-  const th: React.CSSProperties = { padding: '8px 12px', textAlign: 'left', color: G.muted, fontSize: 10.5, textTransform: 'uppercase', letterSpacing: '.05em', borderBottom: `1px solid ${G.border}` };
+  const th: React.CSSProperties = { padding: '8px 12px', textAlign: 'left', color: G.muted, fontSize: 12, textTransform: 'uppercase', letterSpacing: '.05em', borderBottom: `1px solid ${G.border}` };
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, overflowY: 'auto' }}>
       <div style={{ background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 14, padding: 26, width: 680, maxWidth: '100%', margin: 'auto', boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
@@ -218,8 +218,8 @@ function VerModal({ id, onClose, onChanged }: { id: number; onClose: () => void;
                     <td style={{ padding: '8px 12px', color: G.text }}>{dBR(p.data_vencimento)}</td>
                     <td style={{ padding: '8px 12px', color: G.text }}>{fmtBRL(p.valor)}</td>
                     <td style={{ padding: '8px 12px', color: G.muted }}>{fmtBRL(p.valor_pago)}</td>
-                    <td style={{ padding: '8px 12px' }}><span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 5, background: p.status === 'PAGO' ? tintaDe(G.green, 16) : tintaDe(G.mustard, 16), color: p.status === 'PAGO' ? G.green : G.mustard }}>{p.status}</span></td>
-                    <td style={{ padding: '8px 12px', textAlign: 'right' }}>{p.status !== 'PAGO' && p.status !== 'CANCELADO' && data.status !== 'CANCELADO' && <button onClick={() => abrirPg(p)} style={{ ...btnPri, padding: '4px 12px', fontSize: 11, background: G.green, color: '#04231b' }}>Pagar</button>}</td>
+                    <td style={{ padding: '8px 12px' }}><span style={{ fontSize: 12, fontWeight: 600, padding: '2px 8px', borderRadius: 5, background: p.status === 'PAGO' ? tintaDe(G.green, 16) : tintaDe(G.mustard, 16), color: p.status === 'PAGO' ? G.green : G.mustard }}>{p.status}</span></td>
+                    <td style={{ padding: '8px 12px', textAlign: 'right' }}>{p.status !== 'PAGO' && p.status !== 'CANCELADO' && data.status !== 'CANCELADO' && <button onClick={() => abrirPg(p)} style={{ ...btnPri, padding: '4px 12px', fontSize: 12, background: G.green, color: '#04231b' }}>Pagar</button>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -236,7 +236,7 @@ function VerModal({ id, onClose, onChanged }: { id: number; onClose: () => void;
                     Informada, o pagamento também entra no Livro Caixa; em branco, apenas quita a
                     duplicata. */}
                 {caixas.length === 0 && (
-                  <div style={{ color: G.muted, fontSize: 11.5, marginBottom: 10 }}>
+                  <div style={{ color: G.muted, fontSize: 12, marginBottom: 10 }}>
                     Sem conta de caixa cadastrada — a baixa quita a duplicata normalmente. Se um dia
                     quiser controlar entradas e saídas, cadastre em Financeiro › Livro Caixa.
                   </div>
@@ -272,7 +272,7 @@ function VerModal({ id, onClose, onChanged }: { id: number; onClose: () => void;
                         <td style={{ padding: '7px 12px', color: b.tipo === 'BAIXA' ? G.green : G.red }}>{b.tipo}</td>
                         <td style={{ padding: '7px 12px', color: G.text }}>{fmtBRL(b.valor_pago)}</td>
                         <td style={{ padding: '7px 12px', color: G.muted }}>{b.caixa_nome || '—'}</td>
-                        <td style={{ padding: '7px 12px', textAlign: 'right' }}>{b.tipo === 'BAIXA' && !b.estornada && <button onClick={() => estornar(b.id)} style={{ ...btnSec, padding: '3px 10px', fontSize: 11, color: G.red, borderColor: 'rgba(242,96,107,.4)' }}>Estornar</button>}{b.estornada && <span style={{ fontSize: 10.5, color: G.muted }}>estornada</span>}</td>
+                        <td style={{ padding: '7px 12px', textAlign: 'right' }}>{b.tipo === 'BAIXA' && !b.estornada && <button onClick={() => estornar(b.id)} style={{ ...btnSec, padding: '3px 10px', fontSize: 12, color: G.red, borderColor: tintaDe(G.red, 40) }}>Estornar</button>}{b.estornada && <span style={{ fontSize: 12, color: G.muted }}>estornada</span>}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -443,7 +443,7 @@ export function ContasPagarPage() {
             )}
           </div>
           <DataGrid
-            rows={rows} loading={loading} rowKey={(c: any) => c.id} fill actionsWidth={150} emptyText="Nenhuma conta a pagar."
+            rows={rows} loading={loading} rowKey={(c: any) => c.id} fill actionsWidth={170} emptyText="Nenhuma conta a pagar."
             columns={[
               { key: 'sel', label: '', width: 38, render: (c: any) => (
                 <input type="checkbox" checked={sel.has(c.id)} disabled={!selecionavel(c)}
@@ -456,7 +456,7 @@ export function ContasPagarPage() {
                   {c.descricao}
                   {/* 04/12/2026: mesmo doc, valor e vencimento em outra conta — o par que fazia "a baixa voltar" */}
                   {Array.isArray(c.gemeas) && c.gemeas.length > 0 && (
-                    <span className="id-situ id-situ--risco" style={{ marginLeft: 8, fontSize: 10.5 }}
+                    <span className="id-situ id-situ--risco" style={{ marginLeft: 8, fontSize: 12 }}
                       title={`Possível duplicada: a conta nº ${c.gemeas.join(', nº ')} tem o mesmo documento, valor e vencimento. Confira em qual delas o pagamento deve ser lançado.`}>
                       duplicada?
                     </span>
@@ -476,12 +476,12 @@ export function ContasPagarPage() {
                     e primeiro na linha. Conta já paga volta a ser só consulta. */}
                 {c.status !== 'PAGO' && c.status !== 'CANCELADO' ? (
                   <button onClick={() => setVer(c.id)} title="Registrar o pagamento desta duplicata"
-                    style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '4px 11px', border: 'none', borderRadius: 7, fontSize: 11.5, fontWeight: 700, background: G.green, color: '#04231b', cursor: 'pointer' }}>
+                    style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '4px 11px', border: 'none', borderRadius: 999, fontSize: 12, fontWeight: 700, background: G.green, color: '#04231b', cursor: 'pointer' }}>
                     <Ico d={I.cifrao} size={13} color="#04231b" /> Baixar
                   </button>
                 ) : (
                   <button onClick={() => setVer(c.id)} title="Ver parcelas e extrato de pagamentos"
-                    style={{ background: 'none', border: `1px solid ${G.border}`, borderRadius: 7, cursor: 'pointer', color: G.muted, padding: '4px 10px', fontSize: 11.5 }}>Extrato</button>
+                    style={{ background: 'none', border: `1px solid ${G.border}`, borderRadius: 999, cursor: 'pointer', color: G.muted, padding: '4px 10px', fontSize: 12 }}>Extrato</button>
                 )}
                 <button onClick={() => abrirEdicao(c.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted, padding: 4 }} title="Editar"><Ico d={I.lapis} size={15} /></button>
                 <button onClick={() => excluir(c.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.red, padding: 4 }} title="Excluir"><Ico d={I.trash} size={14} /></button>

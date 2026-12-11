@@ -1161,7 +1161,7 @@ function XmlModal({ dueId, retificacao, motivo, onClose }: { dueId: string; reti
         <span style={{ fontSize: 13, fontWeight: 700 }}>{retificacao ? 'XML da RETIFICAÇÃO' : 'XML da DU-E'} · prévia (não transmite)</span>
         <button data-atalho="fechar" onClick={onClose} style={{ ...btnSec, color: '#fff', borderColor: 'rgba(255,255,255,.3)' }}>Fechar</button>
       </div>
-      <pre style={{ flex: 1, minHeight: 0, overflow: 'auto', background: '#0b1622', color: '#cfe', padding: 16, borderRadius: 8, fontSize: 12, fontFamily: mono, margin: 0 }}>
+      <pre style={{ flex: 1, minHeight: 0, overflow: 'auto', background: 'var(--id-abismo)', border: '1px solid var(--id-borda)', color: 'var(--id-texto-2)', padding: 16, borderRadius: 8, fontSize: 12, fontFamily: mono, margin: 0 }}>
         {erro || xml || 'Gerando…'}
       </pre>
     </div>

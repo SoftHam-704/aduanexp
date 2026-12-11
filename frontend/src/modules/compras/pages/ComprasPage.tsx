@@ -2,14 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
 import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
+import { FundoHero } from '@/shared/components/IdentidadeFundo';
 
-const G = {
-  hero: '#06243C', card: 'var(--ae-panel)', border: 'var(--ae-border)',
-  text: 'var(--ae-text)', muted: 'var(--ae-text-subtle)',
-  input: 'var(--ae-input-bg, rgba(2,15,28,.5))', panelSolid: 'var(--ae-panel-solid, #06243c)',
-  mustard: '#FFD200', green: '#3DD797', red: '#F2606B', accentSoft: 'var(--ae-accent-soft, rgba(25,182,130,.14))', accentEdge: 'var(--ae-accent-edge, rgba(25,182,130,.32))',
-};
-const GRID_BG = `url("data:image/svg+xml,%3Csvg width='40' height='40' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0v40M40 0v40M0 0h40M0 40h40' stroke='%23ffffff' stroke-width='0.4' stroke-opacity='0.06'/%3E%3C/svg%3E")`;
+// 11/12/2026 — identidade nova (`.id-raiz`), classes `idm-`/`idc-`/`ide-` de identidade.css.
+const G = { text: 'var(--id-texto)', muted: 'var(--id-texto-3)', green: 'var(--id-ok)', red: 'var(--id-risco)', aviso: 'var(--id-aviso)' };
 const Ico = ({ d, size = 16, color = 'currentColor' }: { d: string; size?: number; color?: string }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: d }} />
 );
@@ -29,10 +25,7 @@ const readFile = (f: File) => new Promise<string>((ok, no) => { const r = new Fi
 const TOKEN = () => localStorage.getItem('ae_token');
 
 type Opt = { id: number; codigo?: string; descricao: string; tipo?: string };
-const inp: React.CSSProperties = { padding: '8px 10px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 13, background: G.input, color: G.text, outline: 'none' };
-const lbl: React.CSSProperties = { fontSize: 11, color: G.muted, fontWeight: 600 };
-const btnPri: React.CSSProperties = { padding: '9px 18px', border: 'none', borderRadius: 8, fontSize: 13, color: '#04231b', cursor: 'pointer', fontWeight: 700, background: G.green };
-const btnSec: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, padding: '9px 14px', border: `1px solid ${G.border}`, borderRadius: 8, fontSize: 12.5, color: G.text, cursor: 'pointer', background: 'transparent' };
+const mono = 'var(--id-f-tecnica)';
 
 function VerModal({ id, onClose }: { id: number; onClose: () => void }) {
   const [d, setD] = useState<any>(null);
@@ -45,18 +38,18 @@ function VerModal({ id, onClose }: { id: number; onClose: () => void }) {
   const totVenda = (d?.itens || []).reduce((s: number, i: any) => s + Number(i.valor_venda_total || 0), 0);
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', backdropFilter: 'blur(2px)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, overflowY: 'auto' }}>
-      <div style={{ background: G.panelSolid, border: `1px solid ${G.border}`, borderRadius: 14, padding: 24, width: 760, maxWidth: '100%', margin: 'auto', boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
+      <div className="id-cartao ide-janela" style={{ padding: 24, width: 760, maxWidth: '100%', margin: 'auto', boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-          <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: G.text }}>NF-e {d?.numero} · {d?.emitente_nome || d?.fornecedor_nome}</h3>
-          <button data-atalho="fechar" onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted }}><Ico d={I.x} size={18} /></button>
+          <h3 className="id-titulo" style={{ margin: 0, fontSize: 16, fontWeight: 700, color: G.text }}>NF-e {d?.numero} · {d?.emitente_nome || d?.fornecedor_nome}</h3>
+          <button data-atalho="fechar" className="id-icone" aria-label="Fechar" onClick={onClose} style={{ color: G.muted }}><Ico d={I.x} size={18} /></button>
         </div>
         {!d ? <div style={{ color: G.muted, padding: 20 }}>Carregando…</div> : (
           <>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, fontSize: 12.5, marginBottom: 16 }}>
-              <div><div style={lbl}>Chave</div><div style={{ color: G.text, fontFamily: "'IBM Plex Mono',monospace", fontSize: 10.5, wordBreak: 'break-all' }}>{d.chave}</div></div>
-              <div><div style={lbl}>Emissão</div><div style={{ color: G.text }}>{dBR(d.data_emissao)}</div></div>
-              <div><div style={lbl}>Valor total</div><div style={{ color: G.text, fontWeight: 700 }}>{fmtBRL(d.valor_total)}</div></div>
-              <div><div style={lbl}>Origem</div><div style={{ color: G.text }}>{d.origem}</div></div>
+            <div className="ide-quatro" style={{ fontSize: 12.5, marginBottom: 16 }}>
+              <div><div className="idl-rotulo">Chave</div><div style={{ color: G.text, fontFamily: mono, fontSize: 12, wordBreak: 'break-all' }}>{d.chave}</div></div>
+              <div><div className="idl-rotulo">Emissão</div><div style={{ color: G.text }}>{dBR(d.data_emissao)}</div></div>
+              <div><div className="idl-rotulo">Valor total</div><div style={{ color: G.text, fontWeight: 700 }}>{fmtBRL(d.valor_total)}</div></div>
+              <div><div className="idl-rotulo">Origem</div><div style={{ color: G.text }}>{d.origem}</div></div>
             </div>
             {/* ── COMPOSIÇÃO DO CUSTO (03/09/2026) ────────────────────────────────────────
                 O operador rateava frete/IPI à mão antes de aplicar a margem, porque o sistema
@@ -64,19 +57,19 @@ function VerModal({ id, onClose }: { id: number; onClose: () => void }) {
                 campo: nasce com o que o XML trouxe e é editável — houve o caso do caminhão que
                 quebrou no trajeto, e a manutenção não está em XML nenhum.
                 A conta fica ABERTA na tela: quem confere precisa ver de onde saiu o preço. */}
-            <div style={{ marginBottom: 12, padding: '12px 14px', border: `1px solid ${G.accentEdge}`, borderRadius: 10, background: G.accentSoft }}>
+            <div style={{ marginBottom: 12, padding: '12px 14px', border: '1px solid var(--id-borda)', borderRadius: 12, background: 'var(--id-cartao-2)' }}>
               <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
-                <div><div style={lbl}>Custo adicional (frete, IPI, etc.)</div>
+                <div><div className="idl-rotulo">Custo adicional (frete, IPI, etc.)</div>
                   <input type="number" step="0.01" min="0" value={ca} onChange={(e) => setCa(e.target.value)}
-                    style={{ ...inp, width: 140 }} title="Rateado entre os itens proporcionalmente ao valor, antes de aplicar a margem" />
+                    className="idl-campo" style={{ width: 140 }} title="Rateado entre os itens proporcionalmente ao valor, antes de aplicar a margem" />
                 </div>
-                <div><div style={lbl}>% acréscimo (margem export)</div>
-                  <input type="number" step="0.01" min="0" value={pe} onChange={(e) => setPe(e.target.value)} style={{ ...inp, width: 120 }} /></div>
-                <button onClick={aplicarPe} disabled={savingPe} style={{ ...btnPri, opacity: savingPe ? 0.6 : 1 }}>{savingPe ? 'Aplicando…' : 'Aplicar'}</button>
+                <div><div className="idl-rotulo">% acréscimo (margem export)</div>
+                  <input type="number" step="0.01" min="0" value={pe} onChange={(e) => setPe(e.target.value)} className="idl-campo" style={{ width: 120 }} /></div>
+                <button className="id-btn id-btn--marca" onClick={aplicarPe} disabled={savingPe}>{savingPe ? 'Aplicando…' : 'Aplicar'}</button>
                 {/* Só aparece quando o valor FOI alterado: botão que não faz nada é ruído. */}
                 {Number(ca) !== Number(d.custo_adicional_xml ?? 0) && (
                   <button onClick={() => setCa(String(d.custo_adicional_xml ?? 0))}
-                    style={{ ...btnSec, fontSize: 12 }}
+                    className="id-btn id-btn--sec"
                     title={`A nota trouxe ${fmtBRL(d.custo_adicional_xml)}`}>usar o valor da nota</button>
                 )}
               </div>
@@ -87,7 +80,7 @@ function VerModal({ id, onClose }: { id: number; onClose: () => void }) {
                 <span style={{ marginLeft: 'auto', color: G.green, fontWeight: 700 }}>Venda {fmtBRL(totVenda)}</span>
               </div>
               {Number(d.custo_adicional_xml) > 0 && Number(d.custo_adicional) !== Number(d.custo_adicional_xml) && (
-                <div style={{ marginTop: 6, fontSize: 11, color: G.mustard }}>
+                <div style={{ marginTop: 6, fontSize: 12, color: G.aviso }}>
                   A nota trouxe {fmtBRL(d.custo_adicional_xml)} de despesas; o custo em uso é {fmtBRL(d.custo_adicional)}.
                 </div>
               )}
@@ -105,7 +98,7 @@ function VerModal({ id, onClose }: { id: number; onClose: () => void }) {
                 { key: 'marca', label: 'Marca', width: 130, sortValue: (i: any) => i.marca || '', render: (i: any) => (
                   <input defaultValue={i.marca || ''} maxLength={60} placeholder={i.marca_efetiva || '—'} title="Marca do produto — sai na Fatura Agregada. Em cinza: a marca vinda do cadastro do fornecedor (ou o nome dele). Digite para sobrepor só este item."
                     onBlur={(e) => { const v = e.target.value.trim(); if (v !== (i.marca || '')) api.put(`/compras/itens/${i.id}/marca`, { marca: v }).then(() => { i.marca = v; }).catch(() => {}); }}
-                    style={{ ...inp, padding: '4px 6px', fontSize: 12, width: '100%' }} />) },
+                    className="idl-campo ide-mini" />) },
                 { key: 'valor_total', label: 'Custo', align: 'right', sortValue: (i: any) => Number(i.valor_total), render: (i: any) => fmtBRL(i.valor_total) },
                 { key: 'valor_venda_total', label: 'V. Venda', align: 'right', sortValue: (i: any) => Number(i.valor_venda_total), render: (i: any) => <span style={{ color: G.green, fontWeight: 700 }}>{fmtBRL(i.valor_venda_total)}</span> },
                 { key: 'qtd_em_estoque', label: 'Estoque', align: 'right', sortValue: (i: any) => Number(i.qtd_em_estoque), render: (i: any) => (i.qtd_em_estoque != null ? <span style={{ color: G.text, fontWeight: 600 }}>{Number(i.qtd_em_estoque).toLocaleString('pt-BR')}</span> : '—') },
@@ -179,7 +172,6 @@ export function ComprasPage() {
     finally { setImporting(false); if (fileRef.current) fileRef.current.value = ''; }
   }
   async function excluir(id: number) {
-    if (!confirm('Excluir esta nota de entrada?')) return;
     try { await api.delete(`/compras/notas/${id}`); load(); } catch (e: any) { alert(e?.response?.data?.message || 'Erro'); }
   }
   async function sincronizar() {
@@ -197,80 +189,88 @@ export function ComprasPage() {
     finally { setBusy(''); }
   }
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      <div style={{ background: G.hero, backgroundImage: GRID_BG, padding: '26px 32px 48px', position: 'relative', overflow: 'hidden', flex: 'none' }}>
-        <div style={{ position: 'absolute', top: -40, right: -40, width: 160, height: 160, borderRadius: '50%', background: `radial-gradient(circle, ${G.mustard}20 0%, transparent 70%)`, pointerEvents: 'none' }} />
-        <div style={{ margin: '0 0', display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Ico d={I.box} size={22} color={G.mustard} />
-          <div><h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#fff' }}>Compras — Entrada de NF-e</h1><p style={{ margin: 0, fontSize: 12, color: 'rgba(255,255,255,.5)' }}>Importa a NF-e do fornecedor → estoque (e financeiro)</p></div>
-        </div>
-      </div>
-
-      {/* importar */}
-      <div style={{ margin: '-26px 0 0', padding: '0 32px', position: 'relative', zIndex: 1, flex: 'none' }}>
-        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, padding: 18 }}>
-          <div style={{ display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-            <input ref={fileRef} type="file" accept=".xml,text/xml,application/xml" style={{ display: 'none' }} onChange={(e) => onFile(e.target.files?.[0])} />
-            <button data-atalho="novo" onClick={() => { if (!faltaMargem()) fileRef.current?.click(); }} disabled={importing} style={{ ...btnPri, display: 'flex', alignItems: 'center', gap: 8, opacity: importing ? 0.6 : 1 }}><Ico d={I.upload} size={16} color="#04231b" /> {importing ? 'Importando…' : 'Importar XML'}</button>
-            <div><div style={lbl}>% acréscimo (margem) *</div><input type="number" step="0.01" min="0" value={pctAcr} onChange={(e) => setPctAcr(e.target.value)} style={{ ...inp, width: 110 }} title="Vem de Configurações › Dados gerais. Aplicado sobre o custo → valor de venda dos itens" /></div>
-            {/* Vazio = usa o frete/IPI que vier no XML. Preenchido = manda o valor real (o caso
-                do caminhão que quebrou no trajeto, despesa que não está em nota nenhuma). */}
-            <div><div style={lbl}>Custo adicional</div><input type="number" step="0.01" min="0" value={custoAdic} onChange={(e) => setCustoAdic(e.target.value)} placeholder="do XML" style={{ ...inp, width: 120 }} title="Frete, IPI e outras despesas que compõem o custo. Vazio = usa o que vier no XML. Rateado entre os itens antes da margem." /></div>
-            <div><div style={lbl}>Plano de contas (a pagar)</div><select value={plano} onChange={(e) => setPlano(e.target.value)} style={inp}><option value="">—</option>{planos.map((p) => <option key={p.id} value={p.id}>{p.codigo} — {p.descricao}</option>)}</select></div>
-            <div><div style={lbl}>Centro de custo</div><select value={centro} onChange={(e) => setCentro(e.target.value)} style={inp}><option value="">—</option>{centros.map((c) => <option key={c.id} value={c.id}>{c.descricao}</option>)}</select></div>
-            <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
-              <button onClick={sincronizar} disabled={!!busy} title="Buscar NF-e emitidas contra o nosso CNPJ na SEFAZ (ACBr distribuição)" style={{ ...btnSec, opacity: busy === 'cnpj' ? 0.6 : 1 }}><Ico d={I.sync} size={15} /> {busy === 'cnpj' ? 'Buscando…' : 'Buscar XMLs (CNPJ)'}</button>
-              <button onClick={() => setChaveOpen((o) => !o)} disabled={!!busy} title="Consultar uma NF-e pela chave de acesso" style={btnSec}><Ico d={I.key} size={15} /> Por chave</button>
+    <div className="id-raiz ide-raiz" style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <div className="idm-pg ide-rolavel">
+        <header className="id-hero idm-hero">
+          <FundoHero />
+          <div className="idm-hero__lin">
+            <div style={{ minWidth: 0 }}>
+              <div className="id-sobretitulo">Exportação</div>
+              <h1>Compras — Entrada de NF-e</h1>
+              <p>Importa a NF-e do fornecedor → estoque (e financeiro)</p>
+            </div>
+            <div className="idm-hero__botoes">
+              <button className="id-btn id-btn--acao" data-atalho="novo" onClick={() => { if (!faltaMargem()) fileRef.current?.click(); }} disabled={importing}><Ico d={I.upload} size={16} /> {importing ? 'Importando…' : 'Importar XML'}</button>
             </div>
           </div>
-          {chaveOpen && (
-            <div style={{ display: 'flex', gap: 8, marginTop: 12, alignItems: 'center' }}>
-              <input value={chave} onChange={(e) => setChave(e.target.value)} placeholder="Chave de acesso da NF-e (44 dígitos)" maxLength={54} style={{ ...inp, flex: 1, fontFamily: "'IBM Plex Mono',monospace" }} />
-              <button onClick={buscarChave} disabled={busy === 'chave'} style={{ ...btnPri, opacity: busy === 'chave' ? 0.6 : 1 }}>{busy === 'chave' ? 'Buscando…' : 'Buscar e importar'}</button>
+        </header>
+
+        {/* importar */}
+        <div className="ide-faixa">
+          <div className="id-cartao" style={{ padding: 16 }}>
+            <div className="ide-campos">
+              <input ref={fileRef} type="file" accept=".xml,text/xml,application/xml" style={{ display: 'none' }} onChange={(e) => onFile(e.target.files?.[0])} />
+              <div><div className="idl-rotulo">% acréscimo (margem) *</div><input type="number" step="0.01" min="0" value={pctAcr} onChange={(e) => setPctAcr(e.target.value)} className="idl-campo" style={{ width: 120 }} title="Vem de Configurações › Dados gerais. Aplicado sobre o custo → valor de venda dos itens" /></div>
+              {/* Vazio = usa o frete/IPI que vier no XML. Preenchido = manda o valor real (o caso
+                  do caminhão que quebrou no trajeto, despesa que não está em nota nenhuma). */}
+              <div><div className="idl-rotulo">Custo adicional</div><input type="number" step="0.01" min="0" value={custoAdic} onChange={(e) => setCustoAdic(e.target.value)} placeholder="do XML" className="idl-campo" style={{ width: 120 }} title="Frete, IPI e outras despesas que compõem o custo. Vazio = usa o que vier no XML. Rateado entre os itens antes da margem." /></div>
+              <div style={{ flex: '1 1 180px', maxWidth: 300 }}><div className="idl-rotulo">Plano de contas (a pagar)</div><select value={plano} onChange={(e) => setPlano(e.target.value)} className="idl-campo"><option value="">—</option>{planos.map((p) => <option key={p.id} value={p.id}>{p.codigo} — {p.descricao}</option>)}</select></div>
+              <div style={{ flex: '1 1 150px', maxWidth: 240 }}><div className="idl-rotulo">Centro de custo</div><select value={centro} onChange={(e) => setCentro(e.target.value)} className="idl-campo"><option value="">—</option>{centros.map((c) => <option key={c.id} value={c.id}>{c.descricao}</option>)}</select></div>
+              <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button className="id-btn id-btn--sec" onClick={sincronizar} disabled={!!busy} title="Buscar NF-e emitidas contra o nosso CNPJ na SEFAZ (ACBr distribuição)"><Ico d={I.sync} size={15} /> {busy === 'cnpj' ? 'Buscando…' : 'Buscar XMLs (CNPJ)'}</button>
+                <button className="id-btn id-btn--sec" onClick={() => setChaveOpen((o) => !o)} disabled={!!busy} title="Consultar uma NF-e pela chave de acesso"><Ico d={I.key} size={15} /> Por chave</button>
+              </div>
             </div>
-          )}
-          {msg && <div style={{ marginTop: 12, padding: 10, color: G.green, fontSize: 12.5, background: G.accentSoft, border: `1px solid ${G.accentEdge}`, borderRadius: 8 }}>✓ {msg}</div>}
-          {err && <div style={{ marginTop: 12, padding: 10, color: G.red, fontSize: 12.5, border: `1px solid ${G.border}`, borderRadius: 8 }}>⚠ {err}</div>}
-        </div>
-      </div>
-
-      {/* busca/filtro */}
-      <div style={{ margin: '20px 0 0', padding: '0 32px', display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap', flex: 'none' }}>
-        <div style={{ position: 'relative', flex: '1 1 280px', maxWidth: 420 }}>
-          <div style={lbl}>Buscar</div>
-          <span style={{ position: 'absolute', left: 10, top: 30, color: G.muted, display: 'flex' }}><Ico d={I.search} size={14} /></span>
-          <input data-atalho="busca" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nº, chave, fornecedor ou produto…" style={{ ...inp, width: '100%', boxSizing: 'border-box', paddingLeft: 32 }} />
-        </div>
-        <div><div style={lbl}>De</div><input type="date" value={dataDe} onChange={(e) => setDataDe(e.target.value)} style={inp} /></div>
-        <div><div style={lbl}>Até</div><input type="date" value={dataAte} onChange={(e) => setDataAte(e.target.value)} style={inp} /></div>
-        {(q || dataDe || dataAte) && (
-          <button onClick={() => { setQ(''); setDataDe(''); setDataAte(''); }} style={{ ...btnSec, padding: '8px 12px' }}><Ico d={I.x} size={13} /> Limpar</button>
-        )}
-        <span style={{ marginLeft: 'auto', fontSize: 11.5, color: G.muted }}>{loading ? 'Buscando…' : `${rows.length} nota(s)`}</span>
-      </div>
-
-      {/* lista */}
-      <div style={{ padding: '14px 32px 24px', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-        <div style={{ background: G.card, border: `1px solid ${G.border}`, borderRadius: 12, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-          <DataGrid
-            rows={rows} loading={loading} rowKey={(n: any) => n.id} fill actionsWidth={96}
-            emptyText={q || dataDe || dataAte ? 'Nenhuma nota encontrada com esse filtro.' : 'Nenhuma nota de entrada. Importe o primeiro XML acima.'}
-            columns={[
-              { key: 'data_emissao', label: 'Emissão', render: (n: any) => dBR(n.data_emissao) },
-              { key: 'numero', label: 'NF-e', render: (n: any) => `${n.numero}${n.serie ? '/' + n.serie : ''}` },
-              { key: 'fornecedor_nome', label: 'Fornecedor', sortValue: (n: any) => n.fornecedor_nome || n.emitente_nome, render: (n: any) => n.fornecedor_nome || n.emitente_nome || '—' },
-              { key: 'valor_total', label: 'Valor', align: 'right', sortValue: (n: any) => Number(n.valor_total), render: (n: any) => fmtBRL(n.valor_total) },
-              { key: 'itens', label: 'Itens', align: 'right' },
-              { key: 'origem', label: 'Origem', render: (n: any) => <span style={{ fontSize: 10.5, fontWeight: 600, padding: '2px 8px', borderRadius: 5, background: 'rgba(174,191,206,.12)', color: G.muted }}>{n.origem}</span> },
-              { key: 'conta_pagar_id', label: 'C.Pagar', render: (n: any) => (n.conta_pagar_id ? <span style={{ fontSize: 10.5, color: G.green }}>✓ #{n.conta_pagar_id}</span> : <span style={{ color: G.muted }}>—</span>) },
-            ]}
-            actions={(n: any) => (
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                <button onClick={() => setVer(n.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted, padding: 4 }} title="Ver"><Ico d={I.eye} size={15} /></button>
-                <button onClick={() => excluir(n.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.red, padding: 4 }} title="Excluir"><Ico d={I.trash} size={14} /></button>
+            {chaveOpen && (
+              <div style={{ display: 'flex', gap: 8, marginTop: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+                <input value={chave} onChange={(e) => setChave(e.target.value)} placeholder="Chave de acesso da NF-e (44 dígitos)" maxLength={54} className="idl-campo" style={{ flex: '1 1 260px', width: 'auto', fontFamily: mono }} />
+                <button className="id-btn id-btn--marca" onClick={buscarChave} disabled={busy === 'chave'}>{busy === 'chave' ? 'Buscando…' : 'Buscar e importar'}</button>
               </div>
             )}
-          />
+            {msg && <div role="status" style={{ marginTop: 12 }}><span className="id-situ id-situ--ok" style={{ height: 'auto', minHeight: 24, padding: '3px 10px', whiteSpace: 'normal' }}>✓ {msg}</span></div>}
+            {err && <div role="alert" style={{ marginTop: 12, color: G.red, fontSize: 13 }}>⚠ {err}</div>}
+          </div>
+        </div>
+
+        {/* busca/filtro */}
+        <div className="idc-barra" style={{ alignItems: 'flex-end' }}>
+          <div style={{ position: 'relative', flex: '1 1 260px', maxWidth: 420 }}>
+            <div className="idl-rotulo">Buscar</div>
+            <span style={{ position: 'absolute', left: 11, bottom: 12, color: G.muted, display: 'flex' }}><Ico d={I.search} size={14} /></span>
+            <input data-atalho="busca" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nº, chave, fornecedor ou produto…" className="idl-campo" style={{ paddingLeft: 32 }} />
+          </div>
+          <div><div className="idl-rotulo">De</div><input type="date" value={dataDe} onChange={(e) => setDataDe(e.target.value)} className="idl-campo" /></div>
+          <div><div className="idl-rotulo">Até</div><input type="date" value={dataAte} onChange={(e) => setDataAte(e.target.value)} className="idl-campo" /></div>
+          {(q || dataDe || dataAte) && (
+            <button className="id-btn id-btn--fantasma" onClick={() => { setQ(''); setDataDe(''); setDataAte(''); }}><Ico d={I.x} size={13} /> Limpar</button>
+          )}
+        </div>
+
+        {/* lista */}
+        <div className="idm-corpo ide-corpo">
+          <div className="id-cartao idm-quadro idc-quadro">
+            <DataGrid
+              rows={rows} loading={loading} rowKey={(n: any) => n.id} fill actionsWidth={190}
+              emptyText={q || dataDe || dataAte ? 'Nenhuma nota encontrada com esse filtro.' : 'Nenhuma nota de entrada. Importe o primeiro XML acima.'}
+              columns={[
+                { key: 'data_emissao', label: 'Emissão', render: (n: any) => dBR(n.data_emissao) },
+                { key: 'numero', label: 'NF-e', render: (n: any) => `${n.numero}${n.serie ? '/' + n.serie : ''}` },
+                { key: 'fornecedor_nome', label: 'Fornecedor', sortValue: (n: any) => n.fornecedor_nome || n.emitente_nome, render: (n: any) => n.fornecedor_nome || n.emitente_nome || '—' },
+                { key: 'valor_total', label: 'Valor', align: 'right', sortValue: (n: any) => Number(n.valor_total), render: (n: any) => fmtBRL(n.valor_total) },
+                { key: 'itens', label: 'Itens', align: 'right' },
+                { key: 'origem', label: 'Origem', render: (n: any) => <span className="id-situ id-situ--neutra">{n.origem}</span> },
+                { key: 'conta_pagar_id', label: 'C.Pagar', render: (n: any) => (n.conta_pagar_id ? <span style={{ color: G.green }}>✓ #{n.conta_pagar_id}</span> : <span style={{ color: G.muted }}>—</span>) },
+              ]}
+              acoes={(n: any) => [
+                { titulo: 'Ver', icone: <Ico d={I.eye} size={15} />, onClick: () => setVer(n.id) },
+                { titulo: 'Excluir', tom: 'risco', icone: <Ico d={I.trash} size={14} />, confirmar: 'Excluir?', onClick: () => excluir(n.id) },
+              ]}
+            />
+            <div className="idm-rodape">
+              <span>{loading ? 'Buscando…' : <><b>{rows.length}</b> nota(s)</>}</span>
+              <span>Clique no título para ordenar · arraste a borda para ajustar a largura</span>
+            </div>
+          </div>
         </div>
       </div>
 

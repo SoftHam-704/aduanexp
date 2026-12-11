@@ -113,8 +113,13 @@ export async function list(req: Request, res: Response, next: NextFunction): Pro
   } catch (e) { next(e); }
 }
 
-/** POST /api/devolucao { xml, itens[], observacoes } — grava o rascunho da devolução. */
-export async function criar(req: Request, res: Response, next: NextFunction): Promise<void> {
+/** Recusa de negócio ao gravar o rascunho: vira resposta com este status, não erro 500. */
+class Recusa extends Error { constructor(public http: number, message: string) { super(message); } }
+
+/** POST /api/devolucao (novo) e PUT /api/devolucao/:id (rascunho já gravado) { xml, itens[], observacoes, transporte }.
+ *  O PUT atualiza o MESMO registro, numa transação: antes a tela apagava e criava outro, o que podia
+ *  deixar um segundo rascunho emitível de uma nota ainda em processamento. */
+async function gravar(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const db = req.db!;
     const { xml, itens, observacoes, transporte } = req.body as Record<string, any>;
@@ -129,21 +134,18 @@ export async function criar(req: Request, res: Response, next: NextFunction): Pr
     const sel = (itens as ItemDevolucao[]).filter((i) => Number(i.quantidade) > 0);
     if (!sel.length) { res.status(400).json({ success: false, message: 'Nenhum item com quantidade.' }); return; }
 
+    const alvo = req.params.id;
     const id = await db.transaction(async (c: any) => {
-      const ins = await c.query(
-        // Transporte (21/08): modalidade do frete + volumes que efetivamente voltam. Sem isso a
-        // nota saiu sem peso e sem volume, e a ASTRA pediu carta de correção.
-        `INSERT INTO vendas_locais (finalidade, chave_referenciada, xml_origem, destinatario_snapshot,
-                                    data, observacoes, status, subtotal, total,
-                                    modalidade_frete, qtd_volumes, especie_volumes, marca_volumes,
-                                    peso_bruto, peso_liquido,
-                                    transportadora_nome, transportadora_documento, transportadora_ie,
-                                    transportadora_endereco, transportadora_municipio, transportadora_uf,
-                                    veiculo_placa, veiculo_uf, veiculo_rntrc)
-         VALUES ('DEVOLUCAO', $1, $2, $3, CURRENT_DATE, $4, 'ABERTA', 0, 0,
-                 $5, $6, $7, $8, $9, $10,
-                 $11, $12, $13, $14, $15, $16, $17, $18, $19) RETURNING id`,
-        [nf.chave, xml,
+      if (alvo) {
+        // Mesma trava da reserva em emitir(), que ainda confere se `atualizado_em` mudou.
+        const v = (await c.query(
+          `SELECT id FROM vendas_locais WHERE id = $1 AND finalidade = 'DEVOLUCAO' FOR UPDATE`, [alvo])).rows[0];
+        if (!v) throw new Recusa(404, 'Devolução não encontrada.');
+        const viva = (await c.query(
+          `SELECT 1 FROM nfes_saida WHERE venda_local_id = $1 AND status IN ('AUTORIZADA','PROCESSANDO') LIMIT 1`, [alvo])).rows;
+        if (viva.length) throw new Recusa(409, 'Esta devolução já tem NF-e autorizada ou em processamento: não pode ser alterada.');
+      }
+      const campos = [nf.chave, xml,
          JSON.stringify({ cnpj: nf.emit.CNPJ, nome: nf.emit.xNome, ie: nf.emit.IE,
                           uf: nf.emit_ender.UF, municipio: nf.emit_ender.xMun }),
          observacoes || null,
@@ -163,15 +165,41 @@ export async function criar(req: Request, res: Response, next: NextFunction): Pr
          siglaUf(transporte?.transportadora_uf),
          lim(String(transporte?.veiculo_placa || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), 7),
          siglaUf(transporte?.veiculo_uf),
-         lim(transporte?.veiculo_rntrc, 20)]);
-      const vendaId = ins.rows[0].id;
+         lim(transporte?.veiculo_rntrc, 20)];
+      // Transporte (21/08): modalidade do frete + volumes que efetivamente voltam. Sem isso a
+      // nota saiu sem peso e sem volume, e a ASTRA pediu carta de correção.
+      let vendaId = alvo;
+      if (alvo) {
+        await c.query(
+          `UPDATE vendas_locais SET chave_referenciada = $1, xml_origem = $2, destinatario_snapshot = $3,
+                  data = CURRENT_DATE, observacoes = $4, modalidade_frete = $5, qtd_volumes = $6,
+                  especie_volumes = $7, marca_volumes = $8, peso_bruto = $9, peso_liquido = $10,
+                  transportadora_nome = $11, transportadora_documento = $12, transportadora_ie = $13,
+                  transportadora_endereco = $14, transportadora_municipio = $15, transportadora_uf = $16,
+                  veiculo_placa = $17, veiculo_uf = $18, veiculo_rntrc = $19, atualizado_em = now()
+            WHERE id = $20`, [...campos, alvo]);
+        await c.query(`DELETE FROM vendas_locais_itens WHERE venda_id = $1`, [alvo]);
+      } else {
+        const ins = await c.query(
+          `INSERT INTO vendas_locais (finalidade, chave_referenciada, xml_origem, destinatario_snapshot,
+                                      data, observacoes, status, subtotal, total,
+                                      modalidade_frete, qtd_volumes, especie_volumes, marca_volumes,
+                                      peso_bruto, peso_liquido,
+                                      transportadora_nome, transportadora_documento, transportadora_ie,
+                                      transportadora_endereco, transportadora_municipio, transportadora_uf,
+                                      veiculo_placa, veiculo_uf, veiculo_rntrc)
+           VALUES ('DEVOLUCAO', $1, $2, $3, CURRENT_DATE, $4, 'ABERTA', 0, 0,
+                   $5, $6, $7, $8, $9, $10,
+                   $11, $12, $13, $14, $15, $16, $17, $18, $19) RETURNING id`, campos);
+        vendaId = ins.rows[0].id;
+      }
 
       let subtotal = 0;
       for (const s of sel) {
         const o = porItem.get(Number(s.numero_item));
-        if (!o) throw new Error(`Item ${s.numero_item} não existe na nota de origem.`);
+        if (!o) throw new Recusa(400, `Item ${s.numero_item} não existe na nota de origem.`);
         const q = Number(s.quantidade);
-        if (q > Number(o.qCom) + 1e-9) throw new Error(`Item ${s.numero_item}: devolvendo ${q} de ${o.qCom} comprados.`);
+        if (q > Number(o.qCom) + 1e-9) throw new Recusa(400, `Item ${s.numero_item}: devolvendo ${q} de ${o.qCom} comprados.`);
         const f = q / Number(o.qCom);
         const vTotal = Number((Number(o.vProd) * f).toFixed(2));
         subtotal += vTotal;
@@ -188,8 +216,10 @@ export async function criar(req: Request, res: Response, next: NextFunction): Pr
 
     res.json({ success: true, data: { id }, message: 'Devolução gravada. Confira e emita.' });
   } catch (e: any) {
-    if (e?.message && /devolvendo|não existe/.test(e.message)) { res.status(400).json({ success: false, message: e.message }); return; }
+    if (e instanceof Recusa) { res.status(e.http).json({ success: false, message: e.message }); return; }
     next(e);
   }
 }
 
+export const criar = gravar;
+export const atualizar = gravar;

@@ -65,7 +65,7 @@ function PlanoModal({ initial, items, onClose, onSaved }: { initial: Partial<Pla
         <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {error && <div style={{ background: tintaDe(G.red, 14), color: G.red, padding: '8px 12px', borderRadius: 8, fontSize: 13 }}>{error}</div>}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 12 }}>
-            <label style={lbl}>Código *<input value={form.codigo} onChange={(e) => set('codigo', e.target.value)} style={{ ...inputStyle, fontFamily: "'IBM Plex Mono',monospace" }} placeholder="1.1.01" required /></label>
+            <label style={lbl}>Código *<input value={form.codigo} onChange={(e) => set('codigo', e.target.value)} style={{ ...inputStyle, fontFamily: 'var(--id-f-tecnica)' }} placeholder="1.1.01" required /></label>
             <label style={lbl}>Descrição *<input value={form.descricao} onChange={(e) => set('descricao', e.target.value)} style={inputStyle} required /></label>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -110,8 +110,7 @@ export function PlanoContasPage() {
   useEffect(() => { load(); }, []);
   useRecarregarAoVoltar(() => load(true));
 
-  async function handleDelete(id: number) {
-    if (!confirm('Inativar esta conta?')) return;
+  async function handleDelete(id: number) {   // a confirmação é feita na própria linha do grid
     await api.delete(`/financeiro/plano-contas/${id}`); load();
   }
 
@@ -151,9 +150,9 @@ export function PlanoContasPage() {
           <input data-atalho="busca" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por código ou descrição…" style={{ ...inputStyle, marginTop: 0 }} />
         </div>
 
-        <div className="id-cartao" style={{ overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        <div className="id-cartao idf-pergunta" style={{ overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <DataGrid
-            rows={filtered} loading={loading} rowKey={(i: any) => i.id} fill actionsWidth={96} emptyText="Nenhuma conta encontrada."
+            rows={filtered} loading={loading} rowKey={(i: any) => i.id} fill actionsWidth={190} emptyText="Nenhuma conta encontrada."
             columns={[
               { key: 'codigo', label: 'Código', mono: true },
               { key: 'descricao', label: 'Descrição', render: (i: any) => <span style={{ fontWeight: i.nivel === 1 ? 700 : 400 }}>{nivelPad(i)}{i.descricao}</span> },
@@ -161,12 +160,10 @@ export function PlanoContasPage() {
               { key: 'nivel', label: 'Nível', align: 'right' },
               { key: 'ativo', label: 'Status', sortValue: (i: any) => (i.ativo ? 1 : 0), render: (i: any) => <span className={`id-situ ${i.ativo ? 'id-situ--ok' : 'id-situ--neutra'}`}>{i.ativo ? 'Ativo' : 'Inativo'}</span> },
             ]}
-            actions={(item: any) => (
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                <button onClick={() => setModal({ open: true, item })} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.muted, padding: 4 }} title="Editar"><Ico d={I.pencil} size={14} /></button>
-                <button onClick={() => handleDelete(item.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: G.red, padding: 4 }} title="Inativar"><Ico d={I.trash} size={14} /></button>
-              </div>
-            )}
+            acoes={(item: any) => [
+              { titulo: 'Editar', icone: <Ico d={I.pencil} size={15} />, onClick: () => setModal({ open: true, item }) },
+              { titulo: 'Inativar', tom: 'risco' as const, icone: <Ico d={I.trash} size={15} />, confirmar: 'Inativar esta conta?', onClick: () => handleDelete(item.id) },
+            ]}
           />
         </div>
       </div>
@@ -179,7 +176,7 @@ export function PlanoContasPage() {
             <div style={{ padding: '18px 22px', borderBottom: `1px solid ${G.border}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <span style={{ width: 38, height: 38, borderRadius: 11, background: G.navy, display: 'grid', placeItems: 'center' }}><Ico d={I.help} size={19} color="#fff" /></span>
-                <div><h2 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: G.text }}>Como usar o Plano de Contas</h2><p style={{ margin: 0, fontSize: 11, color: G.muted }}>Guia rápido</p></div>
+                <div><h2 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: G.text }}>Como usar o Plano de Contas</h2><p style={{ margin: 0, fontSize: 12, color: G.muted }}>Guia rápido</p></div>
               </div>
               <button data-atalho="fechar" onClick={() => setHelpOpen(false)} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: G.muted, padding: 4 }}><Ico d={I.x} size={18} /></button>
             </div>
