@@ -56,6 +56,25 @@ export function situacao(status: string | null | undefined): Situacao {
   return { label: nome, tom: 'neutra', etapa: 0, grupo: 'andamento' };
 }
 
+/**
+ * Prazo para APRESENTAR A CARGA (IN RFB 1702/2017, art. 69, I): a DU-E é cancelada automaticamente se, 15 dias depois
+ * do registro, a apresentação da carga para despacho não tiver sido registrada. É só AVISO (nunca trava o operador).
+ * Conta só DU-E de PRODUÇÃO ainda sem carga apresentada; a contagem é em dias corridos de calendário, a partir do dia
+ * do registro (confirmar com o despachante se ele conta diferente).
+ */
+export const PRAZO_CARGA_DIAS = 15;
+const SEM_CARGA_APRESENTADA = ['REGISTRADA', 'REGISTRADA_LOCAL_PENDENTE'];
+export interface PrazoCarga { restam: number; tom: 'ok' | 'aviso' | 'risco'; texto: string }
+export function prazoCarga(d: { status?: string | null; ambiente?: string | null; data_registro_iso?: string | null }, hoje = new Date()): PrazoCarga | null {
+  if (d.ambiente !== 'producao' || !d.data_registro_iso) return null;
+  if (!SEM_CARGA_APRESENTADA.includes(String(d.status || '').trim().toUpperCase())) return null;
+  const dia = (x: Date) => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate());
+  const restam = PRAZO_CARGA_DIAS - Math.round((dia(hoje) - dia(new Date(d.data_registro_iso))) / 86400000);
+  const tom = restam <= 2 ? 'risco' : restam <= 5 ? 'aviso' : 'ok';
+  const texto = restam < 0 ? `venceu há ${-restam} dia${restam === -1 ? '' : 's'}` : restam === 0 ? 'vence hoje' : `faltam ${restam} dia${restam === 1 ? '' : 's'}`;
+  return { restam, tom, texto };
+}
+
 /** Selo de situação: ponto + texto (a cor nunca é o único código). */
 export function SeloSituacao({ status, teste, semSufixo }: { status: string; teste?: boolean; semSufixo?: boolean }) {
   const s = situacao(status);

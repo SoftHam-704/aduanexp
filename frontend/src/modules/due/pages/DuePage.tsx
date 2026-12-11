@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DueDetail } from '../components/DueWizard';
-import { SeloSituacao, situacao, Ambiente } from '../components/dueVisual';
+import { SeloSituacao, situacao, Ambiente, prazoCarga, PRAZO_CARGA_DIAS } from '../components/dueVisual';
 import { FotoHero } from '@/shared/components/FotoHero';
 import { DataGrid } from '@/shared/components/DataGrid';
 import { Placa } from '@/shared/components/Placa';
@@ -125,11 +125,15 @@ function Numeros({ rows, crtsSemDue }: { rows: any[]; crtsSemDue: number | null 
   for (const d of prod) if (d.numero && mesmoMes(d.data_registro_iso)) porMoeda.set(d.moeda || 'BRL', (porMoeda.get(d.moeda || 'BRL') || 0) + Number(d.valor || 0));
   const moedas = [...porMoeda.entries()].sort((a, b) => b[1] - a[1]);
   const dias = diasDesde(maisAntiga);
+  const aApresentar = prod.map((d) => prazoCarga(d)).filter((p): p is NonNullable<typeof p> => !!p);
   const kpis = [
     { r: 'Aguardando averbação', sup: 'id-sup-papel', cor: 'var(--id-aviso)', v: String(andando.length), a: andando.length ? `a mais antiga registrada há ${dias} dia${dias === 1 ? '' : 's'}` : 'nenhuma em produção (teste não conta)' },
     { r: 'Averbadas no mês', sup: 'id-sup-marca', cor: 'var(--id-ok)', v: String(averbadasMes), a: 'só produção · fecham o fim específico' },
     { r: 'Valor registrado no mês', sup: 'id-sup-meiotom', v: moedas.length ? fmtValor(moedas[0][1], moedas[0][0]) : '—', a: moedas.length > 1 ? `+ ${moedas.length - 1} outra${moedas.length > 2 ? 's' : ''} moeda${moedas.length > 2 ? 's' : ''}` : 'soma das DU-Es registradas' },
     { r: 'CRTs sem DU-E', sup: '', v: crtsSemDue == null ? '—' : String(crtsSemDue), a: 'com NF-e dos últimos 30 dias' },
+    { r: `Carga a apresentar (${PRAZO_CARGA_DIAS} d)`, sup: '', cor: aApresentar.some((p) => p.tom === 'risco') ? 'var(--id-risco)' : aApresentar.some((p) => p.tom === 'aviso') ? 'var(--id-aviso)' : 'var(--id-ok)',
+      v: String(aApresentar.filter((p) => p.tom !== 'ok').length),
+      a: aApresentar.length ? `${aApresentar.length} registrada${aApresentar.length === 1 ? '' : 's'} sem carga · vencem em até 5 dias ou já venceram` : 'nenhuma registrada aguardando a carga' },
   ];
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10, flex: 'none' }}>
@@ -273,6 +277,11 @@ export function DuePage() {
               { key: 'ambiente', label: 'Ambiente', width: 100, render: (d: any) => <Ambiente amb={d.ambiente} compacto /> },
               { key: 'status', label: 'Situação', width: 196, sortValue: (d: any) => situacao(d.status).label, render: (d: any) => <SeloSituacao status={d.status} teste={d.ambiente !== 'producao' && !!d.numero} semSufixo /> },   // neutro em validação; "teste" já está na coluna Ambiente
               { key: 'valor', label: 'Valor', width: 132, mono: true, align: 'right', sortValue: (d: any) => Number(d.valor || 0), render: (d: any) => fmtValor(d.valor, d.moeda || 'BRL') },
+              { key: 'prazo_carga', label: 'Prazo da carga', width: 124, mono: true, sortValue: (d: any) => prazoCarga(d)?.restam ?? 9999,
+                render: (d: any) => { const p = prazoCarga(d); return p
+                  ? <span title={`A DU-E é cancelada pelo Portal se a carga não for apresentada em ${PRAZO_CARGA_DIAS} dias do registro (IN RFB 1702/2017, art. 69). É só um aviso.`}
+                      style={{ color: p.tom === 'risco' ? 'var(--id-risco)' : p.tom === 'aviso' ? 'var(--id-aviso)' : 'var(--id-texto-2)', fontWeight: p.tom === 'ok' ? 400 : 700 }}>{p.texto}</span>
+                  : <span style={{ color: 'var(--id-texto-3)' }}>—</span>; } },
               { key: 'data_registro', label: 'Registro', width: 100, mono: true, sortValue: (d: any) => d.data_registro_iso || '', render: (d: any) => d.data_registro_iso ? new Date(d.data_registro_iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '—' },
             ]}
             actionsWidth={120}
