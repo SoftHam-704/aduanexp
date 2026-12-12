@@ -289,7 +289,7 @@ export function CrudPage({ module }: { module: CrudModule }) {
               {module.descricao && <p>{module.descricao}</p>}
             </div>
             <div className="idm-hero__botoes">
-              <button className="id-btn id-btn--acao" data-atalho="novo" onClick={() => openForm(module.emptyForm())}>+ Novo {module.singular}</button>
+              <button className="id-btn id-btn--acao" data-atalho="novo" onClick={() => openForm(module.emptyForm())}>+ {module.feminino ? 'Nova' : 'Novo'} {module.singular}</button>
             </div>
           </div>
         </header>
@@ -339,7 +339,7 @@ export function CrudPage({ module }: { module: CrudModule }) {
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '16px 20px', borderBottom: `1px solid ${C.border}`, background: 'linear-gradient(90deg, var(--id-petroleo) 0%, var(--id-cartao) 75%)' }}>
                 <div>
                   <div style={{ ...labelCss, marginBottom: 2 }}>{form.id ? `Editar ${module.singular}` : 'Novo cadastro'}</div>
-                  <div style={{ fontSize: 18, fontWeight: 700, fontFamily: 'var(--id-f-titulo)', color: 'var(--id-forte)' }}>{form[module.fields[0].name] || `Novo ${module.singular}`}</div>
+                  <div style={{ fontSize: 18, fontWeight: 700, fontFamily: 'var(--id-f-titulo)', color: 'var(--id-forte)' }}>{form.razao_social || form.nome || form.placa || form[module.fields[0].name] || `${module.feminino ? 'Nova' : 'Novo'} ${module.singular}`}</div>
                 </div>
                 <button className="id-btn id-btn--sec id-btn--compacto" onClick={() => setForm(null)}>Fechar (Esc) ×</button>
               </div>

@@ -7,6 +7,7 @@ export class TransportadoraModule extends CrudModule {
   descricao = 'Quem leva a carga até a fronteira — consta no MIC e no CRT.';
   heroImg = 'transportadoras.webp';
   singular = 'Transportadora';
+  feminino = true;
 
   fields: CrudField[] = [
     // Identificação

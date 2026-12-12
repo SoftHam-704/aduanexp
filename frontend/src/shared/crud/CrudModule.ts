@@ -54,6 +54,7 @@ export abstract class CrudModule {
   abstract endpoint: string;   // ex.: 'cadastros/fornecedores'
   abstract title: string;      // ex.: 'Fornecedores'
   abstract singular: string;   // ex.: 'Fornecedor'
+  feminino = false;           // true → "Nova Transportadora"
   /** Frase curta sob o título do cabeçalho (padrão RepOne v2). */
   descricao?: string;
   /** Foto escura do cabeçalho, em /public/cadastros-hero/ (ex.: 'caminhao.webp'). Sem foto = fundo navy. */
