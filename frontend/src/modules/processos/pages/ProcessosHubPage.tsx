@@ -223,6 +223,22 @@ function MemorandoModal({ editing, fornecedores, funcionarios, proximoNumero, on
   );
 }
 
+// Aduanas que o CORREDOR sugere (14/12/2026, 1ª exportação para a Bolívia): a alfândega de origem da
+// empresa só vale no corredor "da casa". Nos demais, despacho e saída são o local do corredor — senão a
+// NF-e de Corumbá saía com "Ponta Porã". Só troca o que está vazio ou foi preenchido automaticamente.
+const localDoCorredor = (c: any): string => String(c?.aduana_saida || '').replace(/\s*\(.*\)\s*$/, '');
+const semAcento = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+function aduanasDoCorredor(o: any, novo: any, anterior: any, origem: string) {
+  const local = localDoCorredor(novo);
+  if (!local) return {};
+  const daCasa = !!origem && semAcento(origem).startsWith(semAcento(local));
+  const automatico = (v: string) => !v || v === origem || (!!anterior && (v === anterior.aduana_saida || v === localDoCorredor(anterior)));
+  return {
+    aduana_despacho: automatico(o.aduana_despacho) ? (daCasa ? origem : local) : o.aduana_despacho,
+    aduana_saida: automatico(o.aduana_saida) && !(daCasa && o.aduana_saida === origem) ? local : o.aduana_saida,
+  };
+}
+
 function NovoProcessoModal({ memo, clientes, corredores, incoterms, onClose, onSaved }: { memo: any; clientes: Opt[]; corredores: any[]; incoterms: Opt[]; onClose: () => void; onSaved: () => void }) {
   const [f, setF] = useState<any>({ cliente_id: '', corredor_codigo: '', modal: '', regime: 'DEFINITIVA', tipo_exportacao: '', incoterm_id: '', data: new Date().toISOString().slice(0, 10), aduana_despacho: '', aduana_saida: '' });
   const [err, setErr] = useState(''); const [sv, setSv] = useState(false);
@@ -263,7 +279,7 @@ function NovoProcessoModal({ memo, clientes, corredores, incoterms, onClose, onS
       ...o,
       corredor_codigo: codigo,
       modal: c?.modal_padrao || o.modal,
-      aduana_saida: o.aduana_saida || c?.aduana_saida || o.aduana_saida,
+      ...aduanasDoCorredor(o, c, corredores.find((x) => x.value === o.corredor_codigo), alfandegaOrigem),
     }));
   };
   async function submit(e: React.FormEvent) { e.preventDefault(); if (!f.cliente_id) { setErr('Selecione o cliente (importador).'); return; } setSv(true); setErr(''); try { await api.post('/processos', { ...f, memorando_id: memo.id, incoterm_id: f.incoterm_id || null }); onSaved(); } catch (e: any) { setErr(e?.response?.data?.message || 'Erro'); } finally { setSv(false); } }
@@ -475,7 +491,10 @@ function ProcessoEditModal({ proc, onClose, onSaved }: { proc: any; onClose: () 
   // a alfândega de origem — só se o processo ainda não tiver o campo preenchido. Nunca sobrescreve
   // o que o operador já digitou.
   useEffect(() => {
-    if (alfandegaOrigem && !f.aduana_despacho) set('aduana_despacho', alfandegaOrigem);
+    if (alfandegaOrigem && !f.aduana_despacho) {
+      const cr = corredores.find((x) => x.value === f.corredor_codigo);
+      set('aduana_despacho', (aduanasDoCorredor(f, cr, null, alfandegaOrigem) as any).aduana_despacho || alfandegaOrigem);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alfandegaOrigem]);
   const onCorredor = (codigo: string) => {
@@ -484,8 +503,7 @@ function ProcessoEditModal({ proc, onClose, onSaved }: { proc: any; onClose: () 
       ...o,
       corredor_codigo: codigo,
       modal: cr?.modal_padrao || o.modal,
-      // Correção UAT 2026-08-01/#3: aduana de saída vem do corredor — só se ainda estiver vazia.
-      aduana_saida: o.aduana_saida || cr?.aduana_saida || o.aduana_saida,
+      ...aduanasDoCorredor(o, cr, corredores.find((x) => x.value === o.corredor_codigo), alfandegaOrigem),
     }));
   };
   const onPct = (p: number) => { setPct(p); setDesc(Number((produtos * p / 100).toFixed(2))); };
@@ -1713,7 +1731,7 @@ const DOC_PARA_QUE: Record<string, string> = {
   DUE: 'Declaração Única de Exportação. Registrada na Receita/Siscomex referenciando a NF-e; é a base do despacho e prova a saída do país (averbação).',
   FATURA_AGREGADA: 'Fatura comercial (Commercial Invoice) — mostra o valor da venda ao importador. Exigida no destino.',
   PACKING_LIST: 'Romaneio de carga — o que vai em cada volume (peso, quantidade). Confere a mercadoria na fronteira.',
-  CERT_ORIGEM: 'Certificado de Origem MERCOSUL (ACE-18) — comprova a origem brasileira → o importador paga menos imposto no Paraguai.',
+  CERT_ORIGEM: 'Certificado de Origem MERCOSUL — comprova a origem brasileira → o importador paga menos imposto no destino (ACE-18 Paraguai, ACE-36 Bolívia).',
   MIC_DTA: 'Manifesto Internacional de Carga + Declaração de Trânsito Aduaneiro — autoriza a carga a cruzar a fronteira por via terrestre.',
   CRT: 'Conhecimento de Transporte Rodoviário internacional — o "contrato de frete" do Mercosul. Emitido pela transportadora.',
   CONHEC_AQUAV: 'Conhecimento de Transporte Aquaviário — equivale ao CRT, mas para a hidrovia (corredor fluvial).',
