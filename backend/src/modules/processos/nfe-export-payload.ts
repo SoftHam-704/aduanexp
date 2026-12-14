@@ -51,6 +51,11 @@ function sanitizeInf(s: any, max: number): string {
     .replace(/\n{3,}/g, '\n\n')                    // no máximo uma linha em branco
     .trim().slice(0, max);
 }
+/** Campo de uma linha (endereço): o XSD recusa espaço na ponta e caractere fora do Latin-1 (ACBr 400 em xLgr, 14/12/2026). */
+function linha(s: any, max: number, padrao: string): string {
+  return sanitizeInf(s, 5000).replace(/\n+/g, ' ').trim().slice(0, max).trim() || padrao;
+}
+
 function foneValido(s: any): string | null { const d = clean(s); return d.length >= 6 && d.length <= 14 ? d : null; }
 
 export interface EmitData {
@@ -282,11 +287,11 @@ export function buildNfeExportPayload(opts: {
     idEstr = '';
   }
   const enderDest: Record<string, unknown> = {
-    xLgr: (dest.endereco || 'EXTERIOR').slice(0, 60),
-    nro: (dest.numero || 'S/N').slice(0, 60),
-    xBairro: (dest.bairro || 'EXTERIOR').slice(0, 60),
+    xLgr: linha(dest.endereco, 60, 'EXTERIOR'),
+    nro: linha(dest.numero, 60, 'S/N'),
+    xBairro: linha(dest.bairro, 60, 'EXTERIOR'),
     cMun: '9999999',
-    xMun: (dest.cidade || 'EXTERIOR').slice(0, 60),
+    xMun: linha(dest.cidade, 60, 'EXTERIOR'),
     UF: 'EX',
     // 5860 = PARAGUAI na tabela BACEN. Era '2496' — que é ESTADOS UNIDOS — pareado
     // com o texto 'PARAGUAI' na linha de baixo: o código dizia uma coisa e o texto
@@ -401,11 +406,11 @@ export function buildNfeExportPayload(opts: {
 
   const infCpl = sanitizeInf(opts.observacoes, 5000);
   const enderEmit: Record<string, unknown> = {
-    xLgr: (emit.endereco || 'NAO INFORMADO').slice(0, 60),
-    nro: (emit.numero || 'S/N').slice(0, 60),
-    xBairro: (emit.bairro || 'NAO INFORMADO').slice(0, 60),
+    xLgr: linha(emit.endereco, 60, 'NAO INFORMADO'),
+    nro: linha(emit.numero, 60, 'S/N'),
+    xBairro: linha(emit.bairro, 60, 'NAO INFORMADO'),
     cMun: empMun,
-    xMun: (emit.municipio_nome || 'NAO INFORMADO').slice(0, 60),
+    xMun: linha(emit.municipio_nome, 60, 'NAO INFORMADO'),
     UF: empUF,
     CEP: clean(emit.cep).slice(0, 8).padEnd(8, '0'),
     cPais: '1058', xPais: 'BRASIL',

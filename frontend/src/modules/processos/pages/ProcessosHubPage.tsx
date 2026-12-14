@@ -1407,10 +1407,8 @@ function EspelhoModal({ processoId, onClose, finalizar }: { processoId: string; 
                   <td style={{ ...cell, textAlign: 'right' }}>V. Produtos<br /><b>{m2(d.vprod)}</b></td>
                 </tr>
                 <tr>
-                  {/* V.Frete some do bloco de totais: a NF-e sempre leva 0 desde 03/09. Mostrar
-                      um campo eternamente zerado no espelho ensina o operador a ignora-lo — e um
-                      dia ele ignora um que importa. O valor continua visivel na aba Volumes. */}
-                  <td style={{ ...cell, textAlign: 'right' }}>V. Seguro<br /><b>{m2(0)}</b></td>
+                  {/* V. Frete sai sempre 0,00 na NF-e (desde 03/09); o valor contratado continua na aba Volumes. */}
+                  <td style={{ ...cell, textAlign: 'right' }}>V. Frete<br /><b>{m2(0)}</b></td>
                   <td style={{ ...cell, textAlign: 'right' }}>V. Seguro<br /><b>{m2(d.seguro)}</b></td>
                   <td style={{ ...cell, textAlign: 'right' }}>Desconto<br /><b>{m2(d.desconto)}</b></td>
                   <td style={{ ...cell, textAlign: 'right' }}>Outras Desp.<br /><b>{m2(d.outras)}</b></td>
