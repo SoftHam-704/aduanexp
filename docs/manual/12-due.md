@@ -11,7 +11,7 @@ Montar a DU-E **a partir do CRT** — uma DU-E por CRT, com todas as NF-e de exp
 ## Como acessar
 Menu **Exportação › DU-E** (rota `/exportacao/due`).
 
-Hero da página: sobretítulo **“Exportação · Portal Único Siscomex”**, título **“DU-E · Declaração Única de Exportação”** e a frase *“Do CRT à averbação, sem abrir o Siscomex. Uma DU-E por CRT, com todas as NF-e de exportação dele.”*
+Hero da página: sobretítulo **“Exportação · Portal Único Siscomex”**, título **“DU-E · Declaração Única de Exportação”** e a frase *“Do CRT à averbação, com o andamento num lugar só. Uma DU-E por CRT, com todas as NF-e de exportação dele.”*
 
 Botão no canto superior direito: **Nova DU-E**.
 

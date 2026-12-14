@@ -210,7 +210,7 @@ export function DuePage() {
           <div style={{ minWidth: 0 }}>
             <div className="id-sobretitulo">Exportação · Portal Único Siscomex</div>
             <h1 className="id-titulo-hero">DU-E <span>Declaração Única de Exportação</span></h1>
-            <div style={{ fontSize: 13, color: 'var(--id-texto-2)' }}>Do CRT à averbação, sem abrir o Siscomex. Uma DU-E por CRT, com todas as NF-e de exportação dele.</div>
+            <div style={{ fontSize: 13, color: 'var(--id-texto-2)' }}>Do CRT à averbação, com o andamento num lugar só. Uma DU-E por CRT, com todas as NF-e de exportação dele.</div>
           </div>
           <button data-atalho="novo" onClick={() => setShowNovo(true)} className="id-btn id-btn--acao" style={{ flex: 'none' }}><Ico d={I.plus} size={15} /> Nova DU-E</button>
         </div>
