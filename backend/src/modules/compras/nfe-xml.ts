@@ -50,6 +50,8 @@ export interface NFeParsed {
   seguro: number | null; outras_despesas: number | null; desconto: number | null; valor_st: number | null;
   vol: { quantidade: number | null; especie: string; marca: string; numeracao: string; peso_liquido: number | null; peso_bruto: number | null };
   itens: NFeItem[]; duplicatas: NFeDuplicata[];
+    /** Nota SEM cobrança: bonificação/brinde/doação (CFOP x910 em todos os itens), forma de pagamento 90 ("sem pagamento") e nenhuma duplicata. Não gera conta a pagar. */
+  sem_cobranca: boolean;
 }
 
 const onlyDate = (raw: string): string | null => {
@@ -99,6 +101,14 @@ export function parseNFe(xml: string): NFeParsed {
     numero: tag(d, 'nDup'), vencimento: onlyDate(tag(d, 'dVenc')), valor: num(tag(d, 'vDup')),
   }));
 
+  // Forma de pagamento: tPag 90 = "Sem pagamento" (bonificação, amostra, remessa). Só vale como "sem cobrança" se o XML
+  // declara o grupo <pag> e NENHUMA duplicata — na dúvida (sem <pag>, ou com duplicata) a nota continua gerando a conta.
+  const formasPag = blocks(block(xml, 'pag'), 'detPag').map((d) => tag(d, 'tPag'));
+  // O tPag 90 SOZINHO não basta: medido na Aquidaban (15/12/2026), 14 de 17 notas com 90 e sem duplicata eram compras/vendas
+  // normais (CFOP 6501/6502/6102…) cujo fornecedor marca 90 mesmo cobrando. Por isso exige também CFOP de bonificação (5910/6910/7910).
+  const sem_cobranca = formasPag.length > 0 && formasPag.every((t) => t === '90') && duplicatas.length === 0
+    && itens.length > 0 && itens.every((i) => /^[567]910$/.test(i.cfop));
+
   return {
     chave,
     numero: tag(ide, 'nNF'),
@@ -144,7 +154,7 @@ export function parseNFe(xml: string): NFeParsed {
       peso_bruto: num(tag(volB, 'pesoB')),
     },
     itens,
-    duplicatas,
+    duplicatas, sem_cobranca,
   };
 }
 

@@ -101,7 +101,8 @@ export async function importarNFe(db: any, xml: string, opts: ImportOpts = {}): 
     const jaLancada = await acharContaPagarDuplicada(client, {
       numero_documento: nf.numero || nf.chave, valor_total: nf.valor_total || 0, data_vencimento: venc1 });
     if (jaLancada && !jaLancada.veio_de_xml) contaPagarId = jaLancada.id;
-    if (contaPagarId == null) { // compra SEMPRE gera conta a pagar (custo do fabricante) no ato
+    // 15/12/2026: nota SEM cobrança no XML (tPag 90, sem duplicata — bonificação) NÃO gera conta a pagar; os itens entram no estoque do mesmo jeito.
+    if (contaPagarId == null && !nf.sem_cobranca) { // compra COM cobrança gera conta a pagar (custo do fabricante) no ato
       const cp = await client.query(
         `INSERT INTO fin_contas_pagar (descricao,id_fornecedor,numero_documento,valor_total,data_emissao,data_vencimento,id_plano_contas,id_centro_custo)
          VALUES ($1,NULL,$2,$3,$4,$5,$6,$7) RETURNING id`,
@@ -140,7 +141,7 @@ export async function importarNFe(db: any, xml: string, opts: ImportOpts = {}): 
     // 03/09/2026: antes a margem incidia sobre o valor do produto PURO e o frete/IPI da nota
     // ficava de fora — era isso que o operador refazia à mão. Agora o rateio é do sistema.
     await recalcularCustoEVenda(client, notaId);
-    return { id: notaId, conta_pagar_id: contaPagarId, itens: nf.itens.length, chave: nf.chave };
+    return { id: notaId, conta_pagar_id: contaPagarId, itens: nf.itens.length, chave: nf.chave, sem_cobranca: nf.sem_cobranca };
   });
 }
 
@@ -249,7 +250,7 @@ export async function importarXml(req: Request, res: Response, next: NextFunctio
     try { r = await importarNFe(req.db!, xml, { origem: 'MANUAL', percentual_acrescimo: req.body.percentual_acrescimo, custo_adicional: req.body.custo_adicional, id_plano_contas: req.body.id_plano_contas, id_centro_custo: req.body.id_centro_custo }); }
     catch (e: any) { res.status(400).json({ success: false, message: e.message }); return; }
     if (r.duplicada) { res.status(409).json({ success: false, message: 'Esta NF-e já foi importada (chave duplicada).', data: r }); return; }
-    res.json({ success: true, message: `NF-e importada (${r.itens} item(ns))${r.conta_pagar_id ? ' + conta a pagar gerada' : ''}.`, data: r });
+    res.json({ success: true, message: `NF-e importada (${r.itens} item(ns))${r.conta_pagar_id ? ' + conta a pagar gerada' : r.sem_cobranca ? ' (nota sem cobrança: nenhuma conta a pagar gerada)' : ''}.`, data: r });
   } catch (e) { next(e); }
 }
 
