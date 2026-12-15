@@ -3,6 +3,7 @@ import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
 import { nomeProprio } from '@/shared/utils/nome';
 import { Ic } from '@/modules/processos/andamento';
+import { FaturaFreteModal } from '../components/FaturaFreteModal';
 import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
 const G = {
@@ -103,6 +104,7 @@ export function CrtPage() {
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<any>(null);
   const [printId, setPrintId] = useState<string | null>(null);
+  const [freteId, setFreteId] = useState<string | null>(null);
   // 09/09/2026: seleção de linha — mesma lógica do MIC (ver MicPage.tsx): sobrevive ao clique em
   // Imprimir/Editar, só troca quando outra linha é clicada.
   const [selId, setSelId] = useState<string | null>(null);
@@ -175,7 +177,7 @@ export function CrtPage() {
           <div className="idm-corpo">
             <div className="id-cartao idm-quadro idf-pergunta">
               <DataGrid
-                rows={rows} loading={loading} rowKey={(c: any) => c.id} fill actionsWidth={230}
+                rows={rows} loading={loading} rowKey={(c: any) => c.id} fill actionsWidth={280}
                 onRowClick={(c: any) => setSelId(c.id)} selectedKey={selId}
                 emptyText="Nenhum CRT. Clique em “Novo CRT” para agrupar MICs."
                 columns={[
@@ -209,6 +211,7 @@ export function CrtPage() {
                 // deixava a lista sem seleção visível ao voltar).
                 acoes={(c: any) => [
                   { titulo: 'Imprimir Carta de Porte', icone: <Ico d={I.printer} size={15} />, onClick: () => { setSelId(c.id); setPrintId(c.id); } },
+                  { titulo: 'Imprimir Fatura de Frete', tom: 'ok' as const, icone: <Ico d={I.doc} size={15} />, onClick: () => { setSelId(c.id); setFreteId(c.id); } },
                   { titulo: 'Editar', icone: <Ico d={I.edit} size={15} />, onClick: () => { setSelId(c.id); editar(c.id); } },
                   { titulo: 'Excluir', tom: 'risco', icone: <Ico d={I.trash} size={15} />, confirmar: 'Excluir? Os MICs serão desvinculados.', onClick: () => excluir(c.id) },
                 ]}
@@ -222,6 +225,7 @@ export function CrtPage() {
         </div>
       </div>
       {printId && <CrtPrintModal id={printId} onClose={() => setPrintId(null)} />}
+      {freteId && <FaturaFreteModal id={freteId} onClose={() => setFreteId(null)} />}
       {sugAberto && <CrtSugeridosModal grupos={sug} carregando={sugCarregando} onMontar={montarSugerido} onClose={() => setSugAberto(false)} />}
     </div>
   );

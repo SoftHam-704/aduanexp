@@ -381,6 +381,51 @@ export async function getCrt(req: Request, res: Response, next: NextFunction): P
   } catch (e) { next(e); }
 }
 
+/**
+ * GET /api/crt/:id/frete-doc — dados da FATURA DE FRETE (documento comercial do exportador cobrando o frete do
+ * importador; NÃO é documento fiscal). Tudo sai do CRT: número, data, importador, trecho e valor do frete; o nº da
+ * fatura comercial é o do CRT ou, na falta, o dos processos dos MICs. A moeda NÃO vem do CRT: no CRT o frete
+ * costuma estar em R$ e a fatura de frete é em US$ — quem escolhe é a tela de impressão (padrão US$).
+ */
+export async function getCrtFrete(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const db = req.db!; const { id } = req.params;
+    const c = (await db.query(`
+      SELECT c.numero, to_char(c.data,'DD/MM/YYYY') AS data_fmt, c.local_emissao, c.local_responsabilidade, c.local_entrega,
+             c.valor_frete, c.fatura_comercial,
+             cl.razao_social AS imp_nome, cl.documento AS imp_doc, cl.endereco AS imp_end, cl.numero AS imp_num,
+             cl.cidade AS imp_cidade, pa.codigo_iso AS imp_pais
+      FROM crt c LEFT JOIN clientes cl ON cl.id = c.cliente_id LEFT JOIN public.paises pa ON pa.id = cl.pais_id
+      WHERE c.id = $1`, [id])).rows[0];
+    if (!c) { res.status(404).json({ success: false, message: 'CRT não encontrado.' }); return; }
+    let fatura = String(c.fatura_comercial || '').trim();
+    if (!fatura) {
+      fatura = (await db.query(`
+        SELECT string_agg(DISTINCT p.numero_fatura, ' / ') AS f
+          FROM mic m JOIN mic_nfes_saida mn ON mn.mic_id = m.id
+          JOIN nfes_saida ns ON ns.id = mn.nfe_saida_id JOIN processos p ON p.id = ns.processo_id
+         WHERE m.crt_id = $1 AND m.ativo AND NULLIF(p.numero_fatura, '') IS NOT NULL`, [id])).rows[0]?.f || '';
+    }
+    const em = (await db.query(`
+      SELECT ce.razao_social, ce.cnpj, ce.endereco, ce.numero, ce.bairro, ce.cep, ce.uf, ce.telefone, ce.email,
+             ce.logotipo, ci.nome AS cidade
+      FROM config_emitente ce LEFT JOIN public.cidades ci ON ci.codigo_ibge = ce.municipio_ibge LIMIT 1`)).rows[0] || {};
+    // O cadastro guarda "Cidade - EX / PAÍS" para destinos no exterior: o "EX" (UF) não faz sentido num documento comercial.
+    const limpa = (v?: string) => String(v || '').replace(/\s*-\s*EX\b/i, '').trim();
+    const destino = limpa(c.local_entrega);
+    res.json({ success: true, data: {
+      numero: c.numero, data: c.data_fmt || '', fatura,
+      importador: { nome: c.imp_nome || '', documento: c.imp_doc || '',
+        endereco: [[c.imp_end, c.imp_num].filter(Boolean).join(', '), [c.imp_cidade, c.imp_pais].filter(Boolean).join(' – ')].filter(Boolean).join(' - ') },
+      origem: limpa(c.local_responsabilidade || c.local_emissao), destino, porto_descarga: destino,
+      valor_frete: Number(c.valor_frete || 0),
+      emitente: { nome: em.razao_social || '', cnpj: em.cnpj || '', endereco: [em.endereco, em.numero].filter(Boolean).join(', '), bairro: em.bairro || '',
+        cep: em.cep || '', cidade: em.cidade || '', uf: em.uf || '', telefone: em.telefone || '', email: em.email || '' },
+      logo: em.logotipo || null,
+    } });
+  } catch (e) { next(e); }
+}
+
 /** CCT (revisão 26/11/2026, achado 6): MIC manifestado (ou em andamento) no CCT em PRODUÇÃO leva o CRT junto
  *  no XML — o CRT dele não pode mudar, sumir, nem o MIC ser religado a outro CRT. Tenant sem a migration = sem trava. */
 class TravaCct extends Error {}
