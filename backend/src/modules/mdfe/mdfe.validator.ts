@@ -13,7 +13,7 @@
  *   · tpEmit = 1 aceita CT-e, não NF-e; carga própria (2) é o inverso.
  */
 import type { MdfeInput, MdfeVeiculo } from './mdfe-payload';
-import { codigoRodado, codigoCarroceria, descargaDo, normalizarCiot, tpProp } from './mdfe-payload';
+import { ufsPercurso, codigoRodado, codigoCarroceria, descargaDo, normalizarCiot, tpProp } from './mdfe-payload';
 
 /** CNPJ com dígito verificador (a SEFAZ confere o DV — inclusive o da seguradora). */
 export function cnpjValido(v: unknown): boolean {
@@ -90,6 +90,14 @@ export function validarMdfe(input: MdfeInput): MdfeErro[] {
   exige(cab.uf_inicio, 'uf_inicio', 'UF de início do percurso');
   exige(cab.uf_fim, 'uf_fim', 'UF de fim do percurso');
   if (!cab.municipio_carga_ibge) e.push({ campo: 'municipio_carga_id', mensagem: 'Informe o município de carregamento.' });
+  // UFs de percurso (infPercurso): só siglas válidas, sem repetir e sem incluir início/fim (rejeição 663 se faltar entre UFs não vizinhas).
+  {
+    const lista = ufsPercurso(cab.ufs_percurso);
+    const invalidas = lista.filter((u) => !/^(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)$/.test(u));
+    if (invalidas.length) e.push({ campo: 'ufs_percurso', mensagem: 'UF de percurso inválida: ' + invalidas.join(', ') + '.' });
+    else if (new Set(lista).size !== lista.length) e.push({ campo: 'ufs_percurso', mensagem: 'UF de percurso repetida.' });
+    else if (lista.some((u) => u === String(cab.uf_inicio).toUpperCase() || u === String(cab.uf_fim).toUpperCase())) e.push({ campo: 'ufs_percurso', mensagem: 'As UFs de início e de fim não entram no percurso; informe só as intermediárias.' });
+  }
   // Revisão 27/11: município tem de ser da UF declarada (trocar a UF na tela não limpava o município).
   if (cab.municipio_carga_uf && cab.uf_inicio && cab.municipio_carga_uf.toUpperCase() !== cab.uf_inicio.toUpperCase()) {
     e.push({ campo: 'municipio_carga_id', mensagem: `Município de carregamento (${cab.municipio_carga_nome}/${cab.municipio_carga_uf}) não é da UF de início ${cab.uf_inicio}.` });

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
 import { Placa } from '@/shared/components/Placa';
@@ -777,6 +777,15 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
     });
   }, [editing.id]);
   // Município de carga é da UF de INÍCIO e o de descarga é da UF de FIM (a carga da 149 foi em SP).
+  // UFs do percurso (infPercurso): sugere o caminho mais curto entre início e fim; o operador confirma/edita.
+  const percursoUfs = useRef<string>(`${f.uf_inicio}>${f.uf_fim}`);
+  useEffect(() => {
+    const par = `${f.uf_inicio || 'MS'}>${f.uf_fim || 'MS'}`; const mudou = par !== percursoUfs.current; percursoUfs.current = par;
+    if (!mudou && f.ufs_percurso) return;
+    api.get('/mdfe/percurso-sugerido', { params: { ini: f.uf_inicio || 'MS', fim: f.uf_fim || 'MS' } })
+      .then((r) => set('ufs_percurso', r.data.data?.ufs || null)).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [f.uf_inicio, f.uf_fim]);
   useEffect(() => { api.get(`/ref/cidades?uf=${f.uf_inicio || 'MS'}`).then((r) => setCidCarga(r.data.data || [])).catch(() => setCidCarga([])); }, [f.uf_inicio]);
   useEffect(() => { api.get(`/ref/cidades?uf=${f.uf_fim || 'MS'}`).then((r) => setCidDesc(r.data.data || [])).catch(() => setCidDesc([])); }, [f.uf_fim]);
   // Manifesto NOVO vem com os padrões da empresa (seguradora/apólice/descarga) — dado real cadastrado uma vez.
@@ -1089,6 +1098,7 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
           <option value="">—</option>{cidDesc.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
         </select>
       </div>
+      <div style={{ gridColumn: 'span 8' }}><span style={lbl}>UFs do percurso (entre início e fim, em ordem)</span><input value={f.ufs_percurso || ''} placeholder='ex.: SC,PR — vazio se as UFs forem vizinhas' onChange={(e) => set('ufs_percurso', e.target.value.toUpperCase().replace(/[^A-Z,]/g, '') || null)} style={inp} /><span style={{ ...lbl, textTransform: 'none', opacity: 0.8 }}>Sugerido pelo caminho mais curto; confira com a rota real. Sem isso a SEFAZ recusa (663) quando início e fim não são vizinhos.</span></div>
       <div style={{ gridColumn: 'span 4' }}><span style={lbl}>Início da viagem (opcional)</span><input type="date" value={f.data_inicio_viagem ? String(f.data_inicio_viagem).slice(0, 10) : ''} onChange={(e) => set('data_inicio_viagem', e.target.value || null)} style={inp} /></div>
     </div>
   );

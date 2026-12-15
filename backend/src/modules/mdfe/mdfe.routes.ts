@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { authMiddleware } from '../../middleware/auth';
 import { tenantMiddleware } from '../../middleware/tenant';
 import {
-  listMdfe, proximoNumeroMdfe, nfesDisponiveisMdfe, localizarChavesMdfe, sugestaoMdfe, getMdfe, previaMdfe,
+  listMdfe, percursoSugeridoMdfe, proximoNumeroMdfe, nfesDisponiveisMdfe, localizarChavesMdfe, sugestaoMdfe, getMdfe, previaMdfe,
   createMdfe, updateMdfe, deleteMdfe,
   emitirMdfeCtrl, consultarMdfeCtrl, cancelarMdfeCtrl, encerrarMdfeCtrl, pdfMdfe,
   incluirCondutorCtrl, incluirDocumentoCtrl, trocarVeiculoCtrl, xmlMdfe, emailMdfe, getConfigMdfe, putConfigMdfe,
@@ -17,6 +17,7 @@ router.use(authMiddleware, tenantMiddleware);
 // pegadinha que já mordeu o módulo da DU-E com `/config`).
 router.get('/', listMdfe);
 router.get('/proximo-numero', proximoNumeroMdfe);
+router.get('/percurso-sugerido', percursoSugeridoMdfe);
 router.get('/nfes-disponiveis', nfesDisponiveisMdfe);
 // Padrões da empresa (seguradora/apólice/descarga) — antes de /:id; só master altera.
 router.get('/config', getConfigMdfe);

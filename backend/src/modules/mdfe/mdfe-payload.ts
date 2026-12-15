@@ -53,6 +53,8 @@ export function normalizarCiot(v: unknown): string {
 }
 
 export class MdfePayloadError extends Error {}
+/** "SC, pr" -> ["SC","PR"] (só o que foi gravado; não deduz nada). */
+export const ufsPercurso = (v?: string | null): string[] => String(v ?? "").split(/[,;\s]+/).map((s) => s.trim().toUpperCase()).filter(Boolean);
 const falta = (o: string): never => { throw new MdfePayloadError(`MDF-e sem ${o} — o validador deveria ter barrado. Nada foi transmitido.`); };
 
 // ── Tradução do cadastro para os códigos oficiais (sem palpite) ──────────────────────────────
@@ -133,6 +135,8 @@ export interface MdfeCabecalho {
   serie: number; numero: number;
   tipo_emitente: 1 | 2;
   uf_inicio: string; uf_fim: string;
+  /** UFs INTERMEDIÁRIAS do percurso, em ordem ("SC,PR"). Só o que o operador confirmou; vazio = UFs vizinhas. */
+  ufs_percurso?: string | null;
   municipio_carga_ibge?: string | null; municipio_carga_nome?: string | null;
   /** Município de descarregamento do manifesto (docs sem o próprio herdam este). */
   municipio_descarga_ibge?: string | null; municipio_descarga_nome?: string | null;
@@ -227,6 +231,8 @@ export function buildMdfePayload(input: MdfeInput): Record<string, unknown> {
     UFFim: cab.uf_fim.toUpperCase(),
     // Revisão 27/11: previsão de início da viagem só se o operador informou — não se presume = emissão.
     ...(cab.data_inicio_viagem ? { dhIniViagem: dhLocal(uf, cab.data_inicio_viagem) } : {}),
+    // infPercurso (rejeição 663): só as UFs que o operador gravou no manifesto — nada é deduzido aqui.
+    ...(ufsPercurso(cab.ufs_percurso).length ? { infPercurso: ufsPercurso(cab.ufs_percurso).map((UFPer) => ({ UFPer })) } : {}),
     infMunCarrega: [{
       cMunCarrega: cab.municipio_carga_ibge || falta('município de carregamento'),
       xMunCarrega: cab.municipio_carga_nome || falta('nome do município de carregamento'),

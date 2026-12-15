@@ -12,6 +12,7 @@
  *   · snapshot do payload e da resposta preservados (CLAUDE.md §4)
  */
 import { Request, Response, NextFunction } from 'express';
+import { ufsDoPercurso } from "./mdfe-percurso";
 import {
   emitirMdfe as acbrEmitir, consultarMdfe as acbrConsultar, cancelarMdfe as acbrCancelar,
   encerrarMdfe as acbrEncerrar, getMdfeXml as acbrXml, incluirCondutorMdfe as acbrIncluirCondutor, incluirDfeMdfe as acbrIncluirDfe, getMdfePdf as acbrPdf, configurarMdfeEmpresa as acbrConfigurarMdfe, AcbrError, Ambiente,
@@ -34,6 +35,8 @@ const COLS = [
   'tipo_carga', 'ncm_predominante', 'cep_carrega', 'cep_descarrega',
   // 11/12/2026 — infPag (NT 2025.001, rejeição 302): pagamento do frete (db/mdfe_pagamento_2026-12-11.sql).
   'pag_doc', 'pag_nome', 'pag_valor_contrato', 'pag_valor_frete', 'pag_ind', 'pag_banco', 'pag_agencia', 'pag_cnpj_ipef', 'pag_pix',
+  // 15/12/2026 — UFs intermediárias do percurso (infPercurso, rejeição 663): db/mdfe_ufs_percurso_2026-12-15.sql.
+  'ufs_percurso',
 ];
 const norm = (v: any) => (v === '' ? null : v);
 
@@ -117,6 +120,12 @@ export async function listMdfe(req: Request, res: Response, next: NextFunction):
 }
 
 /** GET /api/mdfe/proximo-numero */
+/** Sugestão (NÃO grava) das UFs intermediárias entre início e fim: caminho mais curto pela vizinhança. O operador confirma na tela. */
+export async function percursoSugeridoMdfe(req: Request, res: Response): Promise<void> {
+  const ini = String(req.query.ini || "").toUpperCase(); const fim = String(req.query.fim || "").toUpperCase();
+  res.json({ success: true, data: { ufs: ufsDoPercurso(ini, fim).join(",") } });
+}
+
 export async function proximoNumeroMdfe(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const n = (await req.db!.query(
@@ -527,7 +536,7 @@ async function montarInput(db: any, id: string): Promise<MdfeInput> {
     cab: {
       serie: Number(m.serie), numero: Number(m.numero),
       tipo_emitente: Number(m.tipo_emitente) === 1 ? 1 : 2,
-      uf_inicio: m.uf_inicio, uf_fim: m.uf_fim,
+      uf_inicio: m.uf_inicio, uf_fim: m.uf_fim, ufs_percurso: m.ufs_percurso || null,
       municipio_carga_ibge: mcarga.codigo_ibge ? String(mcarga.codigo_ibge) : null,
       municipio_carga_nome: m.municipio_carga_nome || mcarga.nome || null,
       municipio_descarga_ibge: mdesc.codigo_ibge ? String(mdesc.codigo_ibge) : null,
@@ -1063,8 +1072,8 @@ export async function trocarVeiculoCtrl(req: Request, res: Response, next: NextF
          // CIOT NÃO acompanha (revisão 27/11): é do contrato com o dono do caminhão ANTERIOR — o novo informa o dele.
          orig.seg_cnpj, orig.seg_apolice, orig.seg_averbacoes, orig.contratante_nome, orig.contratante_doc, null,
          null])).rows[0];
-      await c.query(`UPDATE mdfe SET tipo_carga=$2, ncm_predominante=$3, cep_carrega=$4, cep_descarrega=$5 WHERE id=$1`,
-        [ins.id, orig.tipo_carga, orig.ncm_predominante, orig.cep_carrega, orig.cep_descarrega]);
+      await c.query(`UPDATE mdfe SET tipo_carga=$2, ncm_predominante=$3, cep_carrega=$4, cep_descarrega=$5, ufs_percurso=$6 WHERE id=$1`,
+        [ins.id, orig.tipo_carga, orig.ncm_predominante, orig.cep_carrega, orig.cep_descarrega, orig.ufs_percurso || null]);
       // Mesma carreta, outro cavalo: os reboques acompanham (menos se o novo tração for um deles).
       await c.query(`INSERT INTO mdfe_reboques (mdfe_id, veiculo_id, ordem)
                      SELECT $1, veiculo_id, ordem FROM mdfe_reboques WHERE mdfe_id=$2 AND veiculo_id <> $3`, [ins.id, id, veiculoId]);
