@@ -39,6 +39,19 @@ function dhLocal(uf: string, base?: Date): string {
   return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}T${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}${tag}`;
 }
 
+/**
+ * dhIniViagem a partir do DIA informado (coluna date; o pg entrega meia-noite UTC desse dia). Nunca anterior a dhEmi:
+ * dia de hoje (ou passado) = agora; dia futuro = início desse dia no fuso da UF. (Bug 15/12/2026: tratar o dia como
+ * instante jogava o horário para a véspera.)
+ */
+function dhIniViagem(uf: string, dia: Date): string {
+  const hoje = dhLocal(uf).slice(0, 10);
+  const alvo = dia.toISOString().slice(0, 10);
+  if (alvo <= hoje) return dhLocal(uf);
+  const tz = dhLocal(uf).slice(-6);
+  return alvo + 'T00:00:00' + tz;
+}
+
 const dig = (v: unknown) => String(v ?? '').replace(/\D/g, '');
 const placaLimpa = (v: unknown) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const docGrupo = (doc: string) => (doc.length === 14 ? { CNPJ: doc } : { CPF: doc });
@@ -207,7 +220,7 @@ export function buildMdfePayload(input: MdfeInput): Record<string, unknown> {
   const { cab, emitente, veiculo, reboques, condutores, documentos, ambiente } = input;
   const uf = String(emitente.uf || '').toUpperCase() || falta('UF do emitente');
   const cnpj = dig(emitente.cnpj);
-  const dhEmi = dhLocal(uf, cab.data_emissao || undefined);
+  const dhEmi = dhLocal(uf);
   const cMDF = String(Math.floor(10_000_000 + Math.random() * 89_999_999));   // aleatório de propósito (chave)
 
   const ide: Record<string, unknown> = {
@@ -230,7 +243,7 @@ export function buildMdfePayload(input: MdfeInput): Record<string, unknown> {
     UFIni: cab.uf_inicio.toUpperCase(),
     UFFim: cab.uf_fim.toUpperCase(),
     // Revisão 27/11: previsão de início da viagem só se o operador informou — não se presume = emissão.
-    ...(cab.data_inicio_viagem ? { dhIniViagem: dhLocal(uf, cab.data_inicio_viagem) } : {}),
+    ...(cab.data_inicio_viagem ? { dhIniViagem: dhIniViagem(uf, cab.data_inicio_viagem) } : {}),
     // infPercurso (rejeição 663): só as UFs que o operador gravou no manifesto — nada é deduzido aqui.
     ...(ufsPercurso(cab.ufs_percurso).length ? { infPercurso: ufsPercurso(cab.ufs_percurso).map((UFPer) => ({ UFPer })) } : {}),
     infMunCarrega: [{
