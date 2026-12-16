@@ -23,7 +23,13 @@
   `frontend/src/shared/components/layout/abas/`. Tela que escuta teclado em `window` usa `useAbaAtiva()`.
 - ⚠️ **NÃO** usar Drizzle/Hono/Cloudflare/wouter (eram do MastersExport). O DDL `db/*.sql` já é
   SQL puro → encaixa no estilo RepOne. ✅ **JWT real** → RBAC do Hub enforçado no servidor (MastersExport não tinha token).
-- **DS:** AduanExp/SoftHam (areia #E8E1D4, navy #28374A, mostarda #FFD200); **Hub Financeiro do RepOne** = referência de layout.
+- **DS:** tema escuro petróleo/teal — fonte única dos tokens: `frontend/src/shared/styles/identidade.css` (sob `.id-raiz`);
+  **Hub Financeiro do RepOne** = referência de layout.
+  - Fundos: abismo `#041113` · cartão `#0C1214` · campo `#142226` · borda `#2A3A3C`.
+  - Marca: petróleo `#033745` · teal `#017D97` · teal vivo `#248CA3`.
+  - Texto: `#EAF3F3` / `#B4C8C8` / `#8FA9A9` · destaque `#FFFFFF` · tinta (sobre branco) `#07242C`.
+  - Sinais (cor é situação, não decoração): ok `#2ED4BE` · atenção `#F59E0A` · risco `#F93F4E`.
+  - Fontes: Satoshi (títulos), Inter (texto/números), JetBrains Mono (dado técnico e cabeçalho de grid).
 - Referência viva: `e:\Sistemas_ia\RepOne` (copiar o padrão de app.ts, modules/financeiro, middleware, shared/lib/api).
 
 ## Banco
