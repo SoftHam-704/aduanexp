@@ -67,7 +67,7 @@ export async function listMemorandos(req: Request, res: Response, next: NextFunc
     }
     const mem = await db.query(`
       SELECT m.id, m.numero, m.ano, m.referencia, m.data, m.status,
-             m.fornecedor_id, f.nome AS fornecedor_nome,
+             m.fornecedor_id, f.nome AS fornecedor_nome, f.cnpj AS fornecedor_cnpj,
              m.funcionario_id, (u.nome || ' ' || COALESCE(u.sobrenome,'')) AS funcionario_nome,
              (SELECT count(*) FROM processos p WHERE p.memorando_id = m.id AND p.ativo)::int AS processos,
              (SELECT COALESCE(SUM(p.total_nota),0) FROM processos p WHERE p.memorando_id = m.id AND p.ativo) AS valor,

@@ -1959,6 +1959,7 @@ export function ProcessosHubPage() {
                     <span style={{ fontSize: 12, color: G.subtle }}>{dBR(m.data)}</span>
                   </div>
                   <div style={{ fontSize: 12, color: G.muted, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', paddingRight: 4 }}>{nomeProprio(m.fornecedor_nome)}</div>
+                  {m.fornecedor_cnpj && <div title="CNPJ do fornecedor do memorando" style={{ fontSize: 11, color: G.subtle, fontFamily: mono, marginTop: 1 }}>{fmtCnpj(m.fornecedor_cnpj)}</div>}
                   <div style={{ display: 'flex', gap: 7, marginTop: 7, alignItems: 'center', fontSize: 12, color: G.subtle, whiteSpace: 'nowrap' }}>
                     {rs.total > 0 ? (<>
                       <span className="idt-segs" aria-hidden="true" title={`${rs.exportados} exportado(s), ${rs.recusadas} recusado(s), ${rs.transmitindo} transmitindo, de ${rs.total}`}>
@@ -2006,7 +2007,7 @@ export function ProcessosHubPage() {
               <div className="id-cartao" style={{ overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                 <div style={{ flex: 'none', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '14px 18px', borderBottom: `1px solid ${G.border}` }}>
                   <div style={{ flex: '1 1 240px', minWidth: 0 }}>
-                    <div style={{ fontSize: 18, fontWeight: 700, color: G.text, fontFamily: titulo }}>Memo {selMemo.referencia} · {selMemo.fornecedor_nome}</div>
+                    <div style={{ fontSize: 18, fontWeight: 700, color: G.text, fontFamily: titulo }}>Memo {selMemo.referencia} · {selMemo.fornecedor_nome}{selMemo.fornecedor_cnpj ? <span style={{ fontFamily: mono, fontSize: 13, fontWeight: 500, color: G.muted }}> · CNPJ {fmtCnpj(selMemo.fornecedor_cnpj)}</span> : null}</div>
                     <div style={{ fontSize: 12, color: G.subtle }}>{selMemo.funcionario_nome ? `Funcionário: ${selMemo.funcionario_nome} · ` : ''}Processos relativos ao memorando</div>
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
