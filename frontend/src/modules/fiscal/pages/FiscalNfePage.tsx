@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { DataGrid } from '@/shared/components/DataGrid';
 import { nomeProprio } from '@/shared/utils/nome';
+import { useAuthStore } from '@/shared/stores/useAuthStore';
+import { InutilizacaoModal } from '../components/InutilizacaoModal';
 import { DanfeModal } from '@/modules/processos/components/DanfeModal';
 import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
@@ -241,6 +243,9 @@ export function FiscalNfePage() {
   // unidades (comercial e tributável). Era o PDF NATIVO da ACBr; o DANFE PRÓPRIO (com a
   // dualidade, motor DOM→PDF da casa) já existia mas só era acessível a partir do processo.
   const [danfeOpen, setDanfeOpen] = useState(false);
+  const [inutOpen, setInutOpen] = useState(false);
+  // Inutilização: só gerência e master (o servidor também confere).
+  const podeInutilizar = useAuthStore((s) => s.user?.role === 'gerencia' || s.user?.role === 'master');
 
   function load(silencioso?: unknown) {
     const quieto = silencioso === true;
@@ -298,6 +303,7 @@ export function FiscalNfePage() {
               <h1>Notas Fiscais Emitidas</h1>
               <p>Status SEFAZ, chave e documentos {rows.length ? `· ${autorizadas} autorizada(s) de ${rows.length}` : ''}</p>
             </div>
+            {podeInutilizar && <button type="button" className="id-btn id-btn--sec" style={{ marginLeft: 'auto', alignSelf: 'center' }} onClick={() => setInutOpen(true)}>Inutilizar numeração</button>}
           </div>
         </header>
 
@@ -397,6 +403,7 @@ export function FiscalNfePage() {
       {cce && sel && <CCeModal nfe={sel} onClose={() => setCce(false)} onDone={() => { setCce(false); alert('Carta de Correção enviada à SEFAZ.'); load(); }} />}
       {canc && sel && <CancelarModal nfe={sel} onClose={() => setCanc(false)} onDone={() => { setCanc(false); alert('NF-e cancelada na SEFAZ.'); load(); }} />}
       {emailOpen && sel && <EmailModal nfe={sel} onClose={() => setEmailOpen(false)} />}
+      {inutOpen && <InutilizacaoModal onClose={() => setInutOpen(false)} />}
     </div>
     {danfeOpen && sel && <DanfeModal nfeId={sel.id} onClose={() => setDanfeOpen(false)} />}
     </>

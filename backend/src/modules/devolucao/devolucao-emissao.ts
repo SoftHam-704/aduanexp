@@ -3,6 +3,7 @@ import { parseNotaFiscalCompleta } from './nfe-fiscal';
 import { buildDevolucaoPayload, SERIE_DEVOLUCAO } from './devolucao-payload';
 import { danfeDaDevolucao } from './danfe-devolucao';
 import { nfeAutorizada } from '../../shared/utils/sefaz';
+import { foraDasFaixas, ambienteAtual, NUMERO_OCUPADO } from '../../shared/utils/numeracao-inutilizada';
 import { extrairDanfe } from '../processos/danfe-dados';
 import { emitirNfe as acbrEmitir, consultarNfe as acbrConsultar, getNfeXml, AcbrError, type Ambiente } from '../../services/acbr.service';
 
@@ -168,7 +169,8 @@ const SQL_PROX = `
 
 /** Número PROJETADO — leitura pura, não avança a série. Só a prévia usa. */
 async function numeroProjetado(db: any): Promise<number> {
-  return Number((await db.query(SQL_PROX)).rows[0].n);
+  const n = Number((await db.query(SQL_PROX)).rows[0].n);
+  return foraDasFaixas(db, SERIE_DEVOLUCAO, await ambienteAtual(db), n);
 }
 
 /** Número REAL — avança a série própria NFE_SAIDA_LOCAL, que nunca disputa com a exportação
@@ -176,7 +178,7 @@ async function numeroProjetado(db: any): Promise<number> {
 async function proximoNumero(db: any): Promise<number> {
   return db.transaction(async (c: any) => {
     await c.query(`SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':nfe_saida_local'))`);
-    const n = Number((await c.query(SQL_PROX)).rows[0].n);
+    const n = await numeroProjetado(c);   // já pula as faixas inutilizadas
     await c.query(
       `UPDATE numeracao_fiscal SET proximo_numero=$1, atualizado_em=now()
         WHERE tipo_documento_codigo='NFE_SAIDA_LOCAL' AND proximo_numero <= $2`, [n + 1, n]);
@@ -341,7 +343,7 @@ export async function emitir(req: Request, res: Response, next: NextFunction): P
 
       // Número queimado na SEFAZ → tenta o próximo. Qualquer outra rejeição é de CONTEÚDO:
       // repetir com outro número só produziria a mesma recusa com um número a menos.
-      if ((codigo === 204 || codigo === 539) && tentativa < MAX_TENTATIVAS) {
+      if (NUMERO_OCUPADO.has(codigo) && tentativa < MAX_TENTATIVAS) {
         queimados.push(numero);
         continue;
       }
@@ -349,7 +351,7 @@ export async function emitir(req: Request, res: Response, next: NextFunction): P
       res.json({ success: true, data: {
         pronto: true, emitida: false, status, codigo, motivo, chave, numero, ambiente: amb,
         serie: SERIE_DEVOLUCAO, tentativas: tentativa, numeros_queimados: queimados,
-        orientacao: (codigo === 204 || codigo === 539)
+        orientacao: NUMERO_OCUPADO.has(codigo)
           ? `Tentamos ${MAX_TENTATIVAS} números seguidos da série ${SERIE_DEVOLUCAO} `
             + `(${[...queimados, numero].join(', ')}) e todos já existem na SEFAZ. A série tem `
             + `notas antigas da empresa — ajuste "Próximo nº a emitir" do documento `

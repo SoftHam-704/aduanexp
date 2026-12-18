@@ -9,6 +9,7 @@ import { nfeAutorizada } from '../../shared/utils/sefaz';
 import { num } from '../../shared/utils/numeric';
 import { porExtenso } from '../../shared/utils/extenso';
 import { SQL_SALDO_EFETIVO_CTE } from '../../shared/utils/saldo-efetivo';
+import { foraDasFaixas, ambienteAtual, SERIE_EXPORTACAO, NUMERO_OCUPADO } from '../../shared/utils/numeracao-inutilizada';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -949,7 +950,7 @@ export async function createProcesso(req: Request, res: Response, next: NextFunc
                             WHERE tipo_documento_codigo = 'NFE_EXPORT'), 0),
                  COALESCE((SELECT MAX(numero) FROM processos), 0) + 1
                )::int AS n`);
-      const numero = n.rows[0].n;
+      const numero = await foraDasFaixas(c, SERIE_EXPORTACAO, await ambienteAtual(c), n.rows[0].n);
 
       // O contador nunca RETROCEDE (mesma regra do MIC/CRT): só avança se o número
       // gravado for >= o contador atual.
@@ -1876,7 +1877,9 @@ export async function emitirNfe(req: Request, res: Response, next: NextFunction)
       const queimado = (await db.query(
         `SELECT 1 FROM nfes_saida WHERE processo_id=$1 AND tipo='EXPORTACAO' AND numero=$2 LIMIT 1`,
         [id, Number(numeroNfe)])).rows.length > 0;
-      if (queimado) {
+      // Número inutilizado não tem nota no banco, mas também não serve mais.
+      const inutilizado = await foraDasFaixas(db, SERIE_EXPORTACAO, amb, Number(numeroNfe)) !== Number(numeroNfe);
+      if (queimado || inutilizado) {
         numeroNfe = await proximoNumeroExport(db, id);
       }
     }
@@ -2096,7 +2099,7 @@ export async function emitirNfe(req: Request, res: Response, next: NextFunction)
     // Num processo que já existe — exatamente o caso da REEMISSÃO após cancelamento — mexer em
     // Configurações não muda nada: o operador seguia a instrução e tomava 539 de novo.
     // Agora a mensagem nomeia o campo do PROCESSO e explica quando o de Configurações vale.
-    const orientacao = DUPLICIDADE.has(codigo)
+    const orientacao = NUMERO_OCUPADO.has(codigo)
       ? `O número ${numeroNfe} já foi usado nesta série. Numa REEMISSÃO o sistema já avança sozinho `
         + `para o próximo número da sequência fiscal — se foi o caso, basta emitir de novo. `
         + `Se o erro persistir, o número foi queimado por FORA (outro sistema emitindo na mesma série): `
@@ -2109,7 +2112,7 @@ export async function emitirNfe(req: Request, res: Response, next: NextFunction)
     // Número queimado na SEFAZ → pega o próximo LIVRE e tenta de novo.
     // `proximoNumeroExport` grava em processos.numero_nota, então o chaveamento, a fatura e a
     // DU-E enxergam o mesmo número que a nota levou — não o do começo da tentativa.
-    if (DUPLICIDADE.has(codigo) && tentativa < MAX_TENTATIVAS) {
+    if (NUMERO_OCUPADO.has(codigo) && tentativa < MAX_TENTATIVAS) {
       queimados.push(Number(numeroNfe));
       numeroNfe = await proximoNumeroExport(db, id);
       continue;
@@ -2122,7 +2125,7 @@ export async function emitirNfe(req: Request, res: Response, next: NextFunction)
     // Aqui o contador tinha sido avançado ANTES de transmitir, então devolvemos. A trava
     // `proximo_numero = numero + 1` protege contra atropelar outra emissão que passou no meio.
     // Duplicidade (204/539) é o caso OPOSTO e não entra aqui: ali o número existe mesmo.
-    if (!autorizada && codigo && !DUPLICIDADE.has(codigo)) {
+    if (!autorizada && codigo && !NUMERO_OCUPADO.has(codigo)) {
       await db.query(
         `UPDATE numeracao_fiscal SET proximo_numero = $1, atualizado_em = now()
           WHERE tipo_documento_codigo = 'NFE_EXPORT' AND proximo_numero = $2`,
@@ -2142,10 +2145,6 @@ export async function emitirNfe(req: Request, res: Response, next: NextFunction)
     }  // fim do laço de tentativas
   } catch (e) { next(e); }
 }
-
-/** Rejeições da SEFAZ que significam "esse número já existe": 204 duplicidade, 539 duplicidade
- *  com chave diferente (o caso do número queimado por outro emissor). */
-const DUPLICIDADE = new Set([204, 539]);
 
 /**
  * Número que a NF-e VAI usar se emitida agora — mesma fórmula de `proximoNumeroExport`, mas
@@ -2174,7 +2173,7 @@ async function numeroExportProjetado(db: any): Promise<number> {
                           AND status IN ('AUTORIZADA', 'PROCESSANDO')), 0) + 1,
              COALESCE((SELECT MAX(numero) FROM processos), 0) + 1
            )::int AS n`);
-  return Number(nx.rows[0].n);
+  return foraDasFaixas(db, SERIE_EXPORTACAO, await ambienteAtual(db), Number(nx.rows[0].n));
 }
 
 /**
@@ -2211,7 +2210,7 @@ async function proximoNumeroExport(db: any, processoId: string): Promise<number>
                             AND status IN ('AUTORIZADA', 'PROCESSANDO')), 0) + 1,
                COALESCE((SELECT MAX(numero) FROM processos), 0) + 1
              )::int AS n`);
-    const n = Number(nx.rows[0].n);
+    const n = await foraDasFaixas(c, SERIE_EXPORTACAO, await ambienteAtual(c), Number(nx.rows[0].n));
     await c.query(`UPDATE processos SET numero_nota = $1, atualizado_em = now() WHERE id = $2`, [n, processoId]);
     // O contador nunca RETROCEDE (mesma regra do MIC/CRT e da criação de processo).
     await c.query(

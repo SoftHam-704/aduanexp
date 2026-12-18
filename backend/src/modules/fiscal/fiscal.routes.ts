@@ -3,6 +3,10 @@ import { authMiddleware } from '../../middleware/auth';
 import { tenantMiddleware } from '../../middleware/tenant';
 import { listNfes, nfeXml, nfePdf, nfeDanfeDados, reconsultar, cartaCorrecao, cancelar, sinaisCancelamento, listarEventos, eventoPdf } from './fiscal.controller';
 
+import { requireRole } from '../../middleware/requireRole';
+import { validate } from '../../middleware/validate';
+import { inutilizarSchema, listarInutilizacoes, inutilizar, reconsultarInutilizacao, inutilizacaoXml, inutilizacaoPdf } from './inutilizacao.controller';
+
 const router = Router();
 router.use(authMiddleware, tenantMiddleware);
 
@@ -16,5 +20,13 @@ router.get('/nfe/:id/eventos', listarEventos);
 router.get('/nfe/:id/eventos/:eventoId/pdf', eventoPdf);
 router.get('/nfe/:id/sinais-cancelamento', sinaisCancelamento);
 router.post('/nfe/:id/cancelar', cancelar);
+
+// Inutilização de numeração: só gerência e master (D-01).
+const gerencia = requireRole('gerencia');
+router.get('/nfe/inutilizacoes', gerencia, listarInutilizacoes);
+router.post('/nfe/inutilizacoes', gerencia, validate(inutilizarSchema), inutilizar);
+router.post('/nfe/inutilizacoes/:id/reconsultar', gerencia, reconsultarInutilizacao);
+router.get('/nfe/inutilizacoes/:id/xml', gerencia, inutilizacaoXml);
+router.get('/nfe/inutilizacoes/:id/pdf', gerencia, inutilizacaoPdf);
 
 export default router;

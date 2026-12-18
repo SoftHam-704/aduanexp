@@ -195,6 +195,30 @@ export function extrairEventoId(r: any): string | null {
   return null;
 }
 
+// ── NF-e: inutilização de numeração ──────────────────────────────────────────
+/** POST /nfe/inutilizacoes (contrato do swagger público da ACBr, `DfePedidoInutilizacao`). */
+export async function inutilizarNfe(amb: Ambiente, pedido: {
+  cnpj: string; ano: number; serie: number; numero_inicial: number; numero_final: number; justificativa: string;
+}) {
+  // Falha no login é certeza de que nada saiu: 424 (4xx) para quem chama não reservar a faixa.
+  try { await getToken(amb); } catch (e: any) { throw new AcbrError(e?.message || 'Falha ao autenticar na ACBr.', 424); }
+  return request(amb, 'POST', '/nfe/inutilizacoes', { ambiente: amb, ...pedido });
+}
+export function consultarInutilizacaoNfe(amb: Ambiente, id: string) {
+  return request(amb, 'GET', `/nfe/inutilizacoes/${encodeURIComponent(id)}`);
+}
+export function getInutilizacaoXml(amb: Ambiente, id: string) {
+  return requestRaw(amb, 'GET', `/nfe/inutilizacoes/${encodeURIComponent(id)}/xml`);
+}
+export async function getInutilizacaoPdf(amb: Ambiente, id: string): Promise<Buffer> {
+  const token = await getToken(amb);
+  const res = await fetch(`${cfg(amb).base}/nfe/inutilizacoes/${encodeURIComponent(id)}/pdf`, {
+    method: 'GET', headers: { Authorization: `Bearer ${token}`, Accept: 'application/pdf, */*' },
+  });
+  if (!res.ok) { const raw = await res.text(); let j: any = null; try { j = JSON.parse(raw); } catch { /* */ } throw new AcbrError(`[ACBr ${res.status}] ${extractErro(j, raw)}`, res.status); }
+  return Buffer.from(await res.arrayBuffer());
+}
+
 // ── Distribuição DF-e (busca de NF-e contra o CNPJ / por chave) ───────────────
 /** GET que devolve texto cru (XML do documento). */
 async function requestRaw(amb: Ambiente, method: string, path: string): Promise<string> {
