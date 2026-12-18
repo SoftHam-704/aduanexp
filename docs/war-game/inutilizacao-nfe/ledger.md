@@ -22,3 +22,4 @@
 - [ ] 5. Revisão e publicação (DDL nas empresas reais e deploy exigem aprovação própria)
 - 18/12: DDL aplicado em colorado, cosmos, aquidaban e demoexport (aprovação do dono no chat: "aprovo, pode criar a tabela nos quatro tenants"), adiantado da fase 5. Tabelas vazias, idênticas ao softhamdev. O bloqueio de deploy por falta de tabela caiu; fases 3 e 4 seguem pendentes e o deploy ainda exige OK próprio.
 - [ ] 5. Revisão 18/12: `revisor` reprovou por B1 (tela podia dizer homologação e o envio ir para produção). Corrigidos B1, I1a (exige producao_liberada em produção), N1 (reenvio só após 2 min; 102 atrasado recupera o XML) e N3; checks passam. Aberto: I1b (softhamdev), N2 (anterior a esta feature: reemissão após REJEITADA/erro usa número novo), N4/N5. Falta deploy com OK do dono.
+- [x] 5. Publicado 18/12: commit b65e3b8 + deploy com health-check OK (aprovação do dono no chat: "pode commitar e publicar"). Sem push. Abertos: I1b, N2, N4, N5.
