@@ -11,6 +11,7 @@ import { porExtenso } from '../../shared/utils/extenso';
 import { SQL_SALDO_EFETIVO_CTE } from '../../shared/utils/saldo-efetivo';
 import { foraDasFaixas, ambienteAtual, SERIE_EXPORTACAO, NUMERO_OCUPADO } from '../../shared/utils/numeracao-inutilizada';
 import { numeroSerieExportProjetado, reservarNumeroSerieExport, numeroPresoPorDevolucao } from '../../shared/utils/numeracao-export';
+import { recalcularItemPeloConsumo } from './item-quantidade';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -2643,13 +2644,8 @@ export async function updateConsumo(req: Request, res: Response, next: NextFunct
       const disponivel = Number(sal.rows[0]?.qtd_em_estoque || 0) + old; // saldo restante + o que este consumo já ocupa
       if (q > disponivel + 1e-9) throw new Error('SALDO:' + disponivel);
       await c.query(`UPDATE consumo_entrada SET quantidade=$1 WHERE id=$2`, [q, consumoId]);
-      // item = soma dos seus consumos; valor_total = qtd × unitário; trib = comercial
-      await c.query(
-        `UPDATE itens_processo SET
-            quantidade = (SELECT COALESCE(SUM(quantidade),0) FROM consumo_entrada WHERE item_processo_id=$1),
-            quantidade_trib = (SELECT COALESCE(SUM(quantidade),0) FROM consumo_entrada WHERE item_processo_id=$1),
-            valor_total = ROUND((SELECT COALESCE(SUM(quantidade),0) FROM consumo_entrada WHERE item_processo_id=$1) * valor_unitario, 2)
-          WHERE id=$1`, [itemId]);
+      // item = soma dos seus consumos, com a tributável, o preço e o peso na proporção da nota (nunca = comercial)
+      await recalcularItemPeloConsumo(c, itemId);
       await recomputeProcessoTotais(c, id);
     });
     res.json({ success: true, message: 'Quantidade atualizada.' });

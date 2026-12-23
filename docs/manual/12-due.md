@@ -182,6 +182,16 @@ A **situação** aparece com rótulo legível — por exemplo *Registrada*, *Car
 
 > **Em ambiente de validação o número NÃO entra no processo.** O painel não conta o processo como exportado e o MIC não imprime a DU-E de teste no campo 36. O número fica visível na tela da DU-E. Só DU-E de **produção** é espelhada no processo.
 
+## Registrar a DU-E direto no Portal: dados para copiar
+Se a DU-E é digitada no Portal Único, e não registrada pelo AduanExp, não procure as chaves à mão. Em **Fiscal › NF-e**, selecione a nota autorizada e clique em **Dados para a DU-E**.
+
+1. **Nota de exportação** — a chave da sua NF-e. Entra **só no começo** da DU-E.
+2. **Notas fiscais referenciadas, em cada item** — a chave da nota do **fornecedor**, com o botão **Copiar**, o **Item na nota** e a **Quantidade**. O botão vira **Copiado ✓**, para você saber onde parou.
+
+> ⚠️ Nunca use a chave da própria NF-e de exportação nas notas referenciadas. O Portal recusa todos os itens (erros `DUEX-ER0162` e `DUEX-ER0363`).
+
+Se aparecer o quadro **“Confira antes de ir ao Portal”**, leia antes de digitar: ele aponta o item que o Portal deve recusar e o motivo. Na venda direta, a janela avisa que os itens não pedem nota do fornecedor.
+
 ## Informar uma DU-E registrada pelo despachante
 Quando quem registrou foi o despachante (ou você, direto no Portal), use o ícone **✓ “Informar DU-E registrada”** na linha da lista. A janela tem dois caminhos.
 

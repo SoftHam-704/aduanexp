@@ -6,6 +6,7 @@ import { useAuthStore } from '@/shared/stores/useAuthStore';
 import { InutilizacaoModal } from '../components/InutilizacaoModal';
 import { DevolucaoModal } from '../components/DevolucaoModal';
 import { DesfechoModal } from '../components/DesfechoModal';
+import { DadosDueModal } from '../components/DadosDueModal';
 import { DanfeModal } from '@/modules/processos/components/DanfeModal';
 import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
@@ -38,6 +39,7 @@ const I = {
   volta: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   sync: '<path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/>',
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  lista: '<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/>',
   doc: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
 };
 const fmtBRL = (v: any) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
@@ -248,6 +250,7 @@ export function FiscalNfePage() {
   // unidades (comercial e tributável). Era o PDF NATIVO da ACBr; o DANFE PRÓPRIO (com a
   // dualidade, motor DOM→PDF da casa) já existia mas só era acessível a partir do processo.
   const [danfeOpen, setDanfeOpen] = useState(false);
+  const [dadosDue, setDadosDue] = useState(false);
   const [inutOpen, setInutOpen] = useState(false);
   const [devol, setDevol] = useState<string | null>(null);   // id da nota ORIGINAL em devolução
   const [desfecho, setDesfecho] = useState<string | null>(null);
@@ -399,7 +402,7 @@ export function FiscalNfePage() {
             <div className="idg-barra__sel">
               {sel ? <>Selecionada:<br /><b style={{ color: G.text, fontFamily: mono }}>NF-e {sel.numero}</b></> : 'Selecione uma NF-e na lista'}
             </div>
-            <div className={`idg-acoes${podeInutilizar ? ' idg-acoes--8' : ''}`}>
+            <div className={`idg-acoes idg-acoes--${podeInutilizar ? 9 : 8}`}>
               <ActionBtn icon={I.eye} label="Visualizar" onClick={() => visualizar(sel)} disabled={!sel} />
               <ActionBtn icon={I.send} label="Enviar NF-e" onClick={() => enviar(sel)} disabled={!can(!naSefaz)} />
               <ActionBtn icon={I.check} label="Validar XML" onClick={() => validarXml(sel)} disabled={!can(!!sel?.acbr_id)} busy={busy === 'val'} />
@@ -412,6 +415,7 @@ export function FiscalNfePage() {
               <ActionBtn icon={I.printer} label="Imprimir DANFE"
                 onClick={() => sel?.tipo === 'EXPORTACAO' ? setDanfeOpen(true) : abrirPdf(sel)}
                 disabled={!can(naSefaz)} />
+              <ActionBtn icon={I.lista} label="Dados para a DU-E" onClick={() => setDadosDue(true)} disabled={!can(sel?.tipo === 'EXPORTACAO' && sel?.status === 'AUTORIZADA')} />
               {podeInutilizar && <ActionBtn icon={I.volta} label={aResolver ? 'Resolver' : 'Devolver'} onClick={() => (aResolver ? setDesfecho(sel.id) : setDevol(alvoDevolucao))} disabled={!aResolver && !alvoDevolucao} />}
               <ActionBtn icon={I.x} label="Cancelar NF-e" danger onClick={() => setCanc(true)} disabled={!can(sel?.status === 'AUTORIZADA')} />
             </div>
@@ -421,6 +425,7 @@ export function FiscalNfePage() {
 
       {cce && sel && <CCeModal nfe={sel} onClose={() => setCce(false)} onDone={() => { setCce(false); alert('Carta de Correção enviada à SEFAZ.'); load(); }} />}
       {canc && sel && <CancelarModal nfe={sel} onClose={() => setCanc(false)} onDone={() => { setCanc(false); alert('NF-e cancelada na SEFAZ.'); load(); }} />}
+      {dadosDue && sel && <DadosDueModal nfeId={sel.id} onClose={() => setDadosDue(false)} />}
       {emailOpen && sel && <EmailModal nfe={sel} onClose={() => setEmailOpen(false)} />}
       {inutOpen && <InutilizacaoModal onClose={() => setInutOpen(false)} />}
       {desfecho && <DesfechoModal nfeId={desfecho} onClose={(mudou) => { setDesfecho(null); if (mudou) load(); }}

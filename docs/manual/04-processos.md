@@ -53,6 +53,8 @@ Os itens saem das notas de compra que já estão no sistema:
 2. Escolha o **fornecedor** — o seletor mostra o **CNPJ** junto do nome.
 3. Marque os itens das notas dele e informe a quantidade que vai neste processo.
 
+**Mudar a quantidade depois** (por exemplo, não coube tudo no caminhão): edite a quantidade do item no processo. O sistema recalcula junto o valor, a **quantidade tributável** e, quando ela é em KG, o **peso líquido**, na proporção da nota do fornecedor. Se você já tinha corrigido a quantidade tributável à mão, a sua correção é mantida, na mesma proporção.
+
 ⚠️ **O CNPJ no seletor não é enfeite.** Uma mesma indústria costuma ter várias filiais com nome idêntico. Vincular a filial errada corrompe o chaveamento e a prova de fim específico lá na frente — e o erro só aparece meses depois, na conferência da SEFAZ.
 
 💡 O botão **Importar XML** continua existindo para o caso raro da nota chegar no meio da montagem. O caminho normal é **Vincular do estoque**, porque os XMLs já foram importados em **Compras**.

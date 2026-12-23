@@ -3,6 +3,7 @@ import { authMiddleware } from '../../middleware/auth';
 import { tenantMiddleware } from '../../middleware/tenant';
 import { listNfes, nfeXml, nfePdf, nfeDanfeDados, reconsultar, cartaCorrecao, cancelar, sinaisCancelamento, listarEventos, eventoPdf } from './fiscal.controller';
 
+import { nfeDadosDue } from './nfe-dados-due';
 import { requireRole } from '../../middleware/requireRole';
 import { emitirEntradaDevolucao, previaEntradaDevolucao } from './entrada-devolucao-emissao';
 import { verDesfecho, informarDesfecho } from './entrada-devolucao-desfecho';
@@ -16,6 +17,7 @@ router.get('/nfe', listNfes);
 router.get('/nfe/:id/xml', nfeXml);
 router.get('/nfe/:id/pdf', nfePdf);
 router.get('/nfe/:id/danfe-dados', nfeDanfeDados);
+router.get('/nfe/:id/dados-due', nfeDadosDue);   // o que se digita no Portal: a nota do fornecedor de cada item
 router.post('/nfe/:id/reconsultar', reconsultar);
 router.post('/nfe/:id/carta-correcao', cartaCorrecao);
 router.get('/nfe/:id/eventos', listarEventos);

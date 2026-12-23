@@ -8,6 +8,7 @@ import { decryptSecret } from '../../shared/utils/crypto';
 import { buildDueXml, DueXmlInput, DueXmlItem, DueXmlNota } from './due-xml-builder';
 import { chamar, SiscomexError, SiscomexCtx, AmbienteDue } from './siscomex.client';
 import { sqlCrtDaDue } from './due-crt';
+import { remessasDoConsumo } from './due-remessas';
 
 // DU-E (Declaração Única de Exportação — Siscomex Portal Único). Fase E do blueprint
 // (docs/DUE_BLUEPRINT.md §4.1/§4.3). Integração DIRETA (não passa pela ACBr).
@@ -556,22 +557,7 @@ export async function createDue(req: Request, res: Response, next: NextFunction)
         throw httpErr(422, `Consumo de nota de entrada SEM chave de 44 dígitos (processo/item: ${semChave.map((r: any) => `${numPorProc.get(r.processo_id)}/${r.sequencia}`).join(', ')}) — a exportação indireta exige a chave da NF-e do produtor (remessa 5501/6501). Corrija a nota de entrada.`);
       }
 
-      const consumos = (await c.query(`
-        -- Quantidade da REMESSA na unidade TRIBUTÁVEL da nota do produtor (a mesma da quantidade
-        -- estatística — o Portal soma e compara, ER0365): consumo (comercial) × qTrib/qCom do item da
-        -- nota de entrada. Ex.: 3 UN de um item 3 UN = 35,1108 KG → 35,1108.
-        SELECT ce.item_processo_id, ip.processo_id,
-               ROUND(ce.quantidade * COALESCE(NULLIF(nei.quantidade_trib, 0) / NULLIF(nei.quantidade, 0), 1), 4) AS quantidade,
-               nei.numero_item, nei.ncm AS ncm_remessa, ne.id AS nota_id, ne.chave,
-               f.cnpj AS fornecedor_cnpj
-        FROM consumo_entrada ce
-        JOIN itens_processo ip ON ip.id = ce.item_processo_id AND ip.processo_id = ANY($1::uuid[])
-        JOIN notas_entrada_itens nei ON nei.id = ce.nota_entrada_item_id
-        JOIN notas_entrada ne ON ne.id = nei.nota_entrada_id
-        JOIN fornecedores f ON f.id = ne.fornecedor_id
-        WHERE ce.origem = 'EXPORT' AND ne.chave IS NOT NULL
-        ORDER BY ip.processo_id, ip.sequencia, ne.chave, nei.numero_item`, [processoIds])).rows
-        .filter((cs: any) => !diretos.has(cs.processo_id));
+      const consumos = (await remessasDoConsumo(c, processoIds)).filter((cs) => !diretos.has(cs.processo_id));
 
       // B4 — exportação INDIRETA: cada processo precisa de remessa do produtor, a NCM do item tem de bater com a
       // do item da remessa (Portal: ER0166) e a soma consumida não pode passar da quantidade (ER0365 — AVISO:
@@ -658,7 +644,7 @@ export async function createDue(req: Request, res: Response, next: NextFunction)
       // NÃO grava mais EXPORT: a chave da NF-e de exportação vem de nfes_saida via due_nfes.
       const vista = new Set<string>();
       const nota = { chave: [] as string[], emit: [] as (string | null)[], nota: [] as string[] };
-      const nivel = { item: [] as string[], chave: [] as string[], emit: [] as (string | null)[], itemNota: [] as number[], qtd: [] as any[], nota: [] as string[] };
+      const nivel = { item: [] as string[], chave: [] as string[], emit: [] as (string | null)[], itemNota: [] as (number | null)[], qtd: [] as any[], nota: [] as string[] };
       for (const cs of consumos) {
         const emitente = soDigitos(cs.fornecedor_cnpj) || null;
         if (!vista.has(cs.chave)) { vista.add(cs.chave); nota.chave.push(cs.chave); nota.emit.push(emitente); nota.nota.push(cs.nota_id); }
