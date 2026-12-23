@@ -4,6 +4,8 @@ import { DataGrid } from '@/shared/components/DataGrid';
 import { nomeProprio } from '@/shared/utils/nome';
 import { useAuthStore } from '@/shared/stores/useAuthStore';
 import { InutilizacaoModal } from '../components/InutilizacaoModal';
+import { DevolucaoModal } from '../components/DevolucaoModal';
+import { DesfechoModal } from '../components/DesfechoModal';
 import { DanfeModal } from '@/modules/processos/components/DanfeModal';
 import { useRecarregarAoVoltar } from '@/shared/components/layout/abas/useRecarregarAoVoltar';
 
@@ -33,6 +35,7 @@ const I = {
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/>',
   mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 5L2 7"/>',
   printer: '<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/>',
+  volta: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   sync: '<path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/>',
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
   doc: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
@@ -47,6 +50,7 @@ const STATUS: Record<string, { label: string; tom: string }> = {
   REJEITADA: { label: 'Rejeitada', tom: 'risco' },
   PROCESSANDO: { label: 'Processando', tom: 'aviso' },
   CANCELADA: { label: 'Cancelada', tom: 'neutra' },
+  DEVOLVIDA: { label: 'Devolvida', tom: 'aviso' },
 };
 function StatusBadge({ s }: { s: string }) {
   const c = STATUS[s] || { label: s || '—', tom: 'neutra' };
@@ -123,6 +127,7 @@ function CancelarModal({ nfe, onClose, onDone }: { nfe: any; onClose: () => void
             </div>
           </div>
         )}
+        {nfe.tipo === 'ENTRADA_DEV' && <div role="alert" style={{ fontSize: 12.5, color: G.text, marginBottom: 10 }}>⚠ Ao cancelar a entrada, a NF-e {nfe.origem_numero} volta a valer. Se o processo já foi ajustado, confira os itens.</div>}
         {semSinais && <div style={{ fontSize: 12, color: G.muted, marginBottom: 10 }}>⚠ Não foi possível verificar se a nota está em MIC, MDF-e ou DU-E. Confira antes de cancelar.</div>}
         <div style={{ fontSize: 12, color: G.muted, marginBottom: 10, fontFamily: mono }}>
           {nfe.chave_acesso || '—'} · {nfe.acbr_environment === 'producao' ? <span className="id-situ id-situ--aviso" style={{ fontWeight: 800 }}>⚠ PRODUÇÃO</span> : <span className="id-situ id-situ--neutra">homologação</span>}
@@ -244,6 +249,8 @@ export function FiscalNfePage() {
   // dualidade, motor DOM→PDF da casa) já existia mas só era acessível a partir do processo.
   const [danfeOpen, setDanfeOpen] = useState(false);
   const [inutOpen, setInutOpen] = useState(false);
+  const [devol, setDevol] = useState<string | null>(null);   // id da nota ORIGINAL em devolução
+  const [desfecho, setDesfecho] = useState<string | null>(null);
   // Inutilização: só gerência e master (o servidor também confere).
   const podeInutilizar = useAuthStore((s) => s.user?.role === 'gerencia' || s.user?.role === 'master');
 
@@ -273,8 +280,9 @@ export function FiscalNfePage() {
   async function visualizar(n: any) {
     // 06/10/2026 — mesma troca do botão "Imprimir DANFE": exportação autorizada abre o DANFE
     // PRÓPRIO (dualidade uCom/uTrib); devolução continua no PDF nativo da ACBr.
-    if (n.status === 'AUTORIZADA' && n.tipo === 'EXPORTACAO') { setSel(n); setDanfeOpen(true); return; }
-    if (n.status === 'AUTORIZADA') return abrirPdf(n);
+    const autorizada = n.status === 'AUTORIZADA' || n.status === 'DEVOLVIDA';
+    if (autorizada && n.tipo === 'EXPORTACAO') { setSel(n); setDanfeOpen(true); return; }
+    if (autorizada) return abrirPdf(n);
     if (n.acbr_id) { try { const r = await api.get(`/fiscal/nfe/${n.id}/xml`, { responseType: 'blob' }); const url = URL.createObjectURL(r.data); window.open(url, '_blank'); setTimeout(() => URL.revokeObjectURL(url), 60_000); return; } catch { /* */ } }
     alert(`NF-e ${n.numero} · ${STATUS[n.status]?.label || n.status}\n\n${n.motivo_rejeicao || 'Sem documento disponível.'}`);
   }
@@ -285,10 +293,19 @@ export function FiscalNfePage() {
   async function enviar(n: any) {
     if (n.status === 'AUTORIZADA') { alert('Esta NF-e já está autorizada na SEFAZ.'); return; }
     if (n.acbr_id) return validarXml(n); // já registrada → reconsulta o retorno
+    if (n.tipo === 'ENTRADA_DEV') { alert(podeInutilizar ? 'Entrada de devolução: use "Resolver" (envio sem confirmação) ou, se rejeitada, "Devolver" na nota original.' : 'Entrada de devolução: peça à gerência para resolver.'); return; }
     alert('A emissão/envio é feita no Processo (Exportação → Processos → Finalizar) ou na Venda Local (mercado interno).');
   }
   const can = (cond: boolean) => !!sel && cond;
-  const autorizadas = rows.filter((r) => r.status === 'AUTORIZADA').length;
+  const autorizadas = rows.filter((r) => r.status === 'AUTORIZADA' && r.tipo !== 'ENTRADA_DEV').length;
+  // Nota devolvida continua autorizada na SEFAZ: DANFE, e-mail e XML seguem disponíveis.
+  const naSefaz = sel?.status === 'AUTORIZADA' || sel?.status === 'DEVOLVIDA';
+  // Devolução de exportação (liberada em produção em 23/12/2026). Entrada presa (sem acbr_id) reenvia pela original.
+  const entradaPresa = sel?.tipo === 'ENTRADA_DEV' && sel?.status === 'PROCESSANDO' && !sel?.acbr_id;
+  // Sem como o sistema saber o que a SEFAZ fez: a gerência consulta o portal e informa.
+  const aResolver = podeInutilizar && (entradaPresa || (sel?.tipo === 'ENTRADA_DEV' && sel?.status === 'AUTORIZADA' && String(sel?.motivo_rejeicao || '').startsWith('Cancelamento sem resposta')));
+  const alvoDevolucao: string | null = !podeInutilizar || !sel ? null
+    : sel.tipo === 'EXPORTACAO' && sel.status === 'AUTORIZADA' ? sel.id : entradaPresa ? sel.nfe_origem_id : null;
 
   return (
     <>
@@ -309,11 +326,11 @@ export function FiscalNfePage() {
 
         {/* Resumo (amostra do protótipo, 11/12/2026): quantas notas em cada situação no recorte da tela. Clicar filtra a lista. */}
         <div className="ide-faixa" style={{ paddingBottom: 0 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 10 }}>
-            {([['AUTORIZADA', 'Autorizadas', 'var(--id-ok)', (v: any) => (v.valor ? fmtBRL(v.valor) : '')], ['REJEITADA', 'Rejeitadas / retransmitir', 'var(--id-risco)', (v: any) => (v.n ? 'Selecione a nota e use Enviar NF-e' : '')], ['PROCESSANDO', 'Em transmissão', 'var(--id-aviso)', (v: any) => (v.n ? 'Aguardando a SEFAZ' : '')], ['CANCELADA', 'Canceladas', 'var(--id-texto-2)', () => '']] as const).map(([k, rot, cor, sub]) => {
+          <div style={{ display: 'grid', gridAutoFlow: 'column', gridAutoColumns: 'minmax(0, 1fr)', gap: 10 }}>
+            {([['AUTORIZADA', 'Autorizadas', 'var(--id-ok)', (v: any) => (v.valor ? fmtBRL(v.valor) : '')], ['REJEITADA', 'Rejeitadas / retransmitir', 'var(--id-risco)', (v: any) => (v.n ? 'Selecione a nota e use Enviar NF-e' : '')], ['PROCESSANDO', 'Em transmissão', 'var(--id-aviso)', (v: any) => (v.n ? 'Aguardando a SEFAZ' : '')], ['CANCELADA', 'Canceladas', 'var(--id-texto-2)', () => ''], ['DEVOLVIDA', 'Devolvidas', 'var(--id-aviso)', () => '']] as const).filter(([k]) => k !== 'DEVOLVIDA' || !!resumo[k]?.n || status === k).map(([k, rot, cor, sub]) => {
               const v = resumo[k] || { n: 0, valor: 0 };
               return (
-                <button key={k} type="button" className="id-cartao" aria-pressed={status === k} onClick={() => setStatus(status === k ? '' : k)} title={status === k ? 'Tirar o filtro' : `Filtrar: ${rot}`}
+                <button key={k} type="button" className="id-cartao" aria-pressed={status === k} onClick={() => setStatus(status === k ? '' : k)} title={status === k ? 'Tirar o filtro' : `Filtrar: ${rot}${k === 'AUTORIZADA' ? ' (a contagem não inclui as entradas de devolução)' : ''}`}
                   style={{ textAlign: 'left', cursor: 'pointer', padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: 2, border: status === k ? `1px solid ${cor}` : undefined, font: 'inherit', color: 'inherit' }}>
                   <span style={{ fontSize: 12, color: 'var(--id-texto-3)' }}>{rot}</span>
                   <span style={{ fontSize: 22, fontWeight: 700, lineHeight: 1.15, color: v.n ? cor : 'var(--id-texto-3)', fontVariantNumeric: 'tabular-nums' }}>{v.n}</span>
@@ -339,6 +356,7 @@ export function FiscalNfePage() {
               <select value={status} onChange={(e) => setStatus(e.target.value)} style={inp}>
                 <option value="AUTORIZADA">Autorizadas</option>
                 <option value="CANCELADA">Canceladas</option>
+                <option value="DEVOLVIDA">Devolvidas</option>
                 <option value="">Todas</option>
                 <option value="REJEITADA">Rejeitadas</option>
                 <option value="PROCESSANDO">Processando</option>
@@ -368,8 +386,8 @@ export function FiscalNfePage() {
                 { key: 'processo_numero', label: 'Processo', width: 110, mono: true, align: 'right', noTruncate: true, render: (n: any) => n.processo_numero ?? '—' },
                 { key: 'dest_nome', label: 'Destinatário', render: (n: any) => <><span className="idt-c1" style={{ color: G.text, fontWeight: 600 }} title={n.dest_nome}>{nomeProprio(n.dest_nome) || '—'}</span><span className="idt-c2">{[n.dest_pais, n.dest_cidade].filter(Boolean).join(' · ') || (n.tipo === 'LOCAL' ? 'Mercado interno' : '')}</span></> },
                 { key: 'valor', label: 'Valor', width: 160, mono: true, align: 'right', noTruncate: true, sortValue: (n: any) => Number(n.valor), render: (n: any) => fmtBRL(n.valor) },
-                { key: 'status', label: 'Status', width: 150, noTruncate: true, render: (n: any) => <StatusBadge s={n.status} /> },
-                { key: 'chave_acesso', label: 'Chave de acesso / retorno SEFAZ', width: 380, mono: true, noTruncate: true, render: (n: any) => n.chave_acesso ? <span title={n.chave_acesso} style={{ fontSize: 12 }}>{n.chave_acesso}</span> : (n.motivo_rejeicao ? <span title={n.motivo_rejeicao} style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', color: G.red, fontSize: 12 }}>{n.motivo_rejeicao}</span> : '—') },
+                { key: 'status', label: 'Status', width: 150, noTruncate: true, render: (n: any) => <><StatusBadge s={n.status} />{(n.devolucao_numero || n.origem_numero) && <span className="idt-c2">{n.tipo === 'ENTRADA_DEV' ? `devolve ${n.origem_numero}` : `entrada ${n.devolucao_numero}`}</span>}</> },
+                { key: 'chave_acesso', label: 'Chave de acesso / retorno SEFAZ', width: 380, mono: true, noTruncate: true, render: (n: any) => n.chave_acesso && !String(n.motivo_rejeicao || '').startsWith('ATENÇÃO') ? <span title={n.chave_acesso} style={{ fontSize: 12 }}>{n.chave_acesso}</span> : (n.motivo_rejeicao ? <span title={n.motivo_rejeicao} style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', color: G.red, fontSize: 12 }}>{n.motivo_rejeicao}</span> : '—') },
               ]}
             />
           </div>
@@ -381,9 +399,9 @@ export function FiscalNfePage() {
             <div className="idg-barra__sel">
               {sel ? <>Selecionada:<br /><b style={{ color: G.text, fontFamily: mono }}>NF-e {sel.numero}</b></> : 'Selecione uma NF-e na lista'}
             </div>
-            <div className="idg-acoes">
+            <div className={`idg-acoes${podeInutilizar ? ' idg-acoes--8' : ''}`}>
               <ActionBtn icon={I.eye} label="Visualizar" onClick={() => visualizar(sel)} disabled={!sel} />
-              <ActionBtn icon={I.send} label="Enviar NF-e" onClick={() => enviar(sel)} disabled={!can(sel?.status !== 'AUTORIZADA')} />
+              <ActionBtn icon={I.send} label="Enviar NF-e" onClick={() => enviar(sel)} disabled={!can(!naSefaz)} />
               <ActionBtn icon={I.check} label="Validar XML" onClick={() => validarXml(sel)} disabled={!can(!!sel?.acbr_id)} busy={busy === 'val'} />
               <ActionBtn icon={I.edit} label="Eventos (CC-e)" onClick={() => setCce(true)} disabled={!can(sel?.status === 'AUTORIZADA')} />
               <ActionBtn icon={I.mail} label="E-mail" onClick={() => setEmailOpen(true)} disabled={!can(!!sel?.acbr_id)} />
@@ -393,7 +411,8 @@ export function FiscalNfePage() {
                   mesmo sentido, então continua no PDF nativo. */}
               <ActionBtn icon={I.printer} label="Imprimir DANFE"
                 onClick={() => sel?.tipo === 'EXPORTACAO' ? setDanfeOpen(true) : abrirPdf(sel)}
-                disabled={!can(sel?.status === 'AUTORIZADA')} />
+                disabled={!can(naSefaz)} />
+              {podeInutilizar && <ActionBtn icon={I.volta} label={aResolver ? 'Resolver' : 'Devolver'} onClick={() => (aResolver ? setDesfecho(sel.id) : setDevol(alvoDevolucao))} disabled={!aResolver && !alvoDevolucao} />}
               <ActionBtn icon={I.x} label="Cancelar NF-e" danger onClick={() => setCanc(true)} disabled={!can(sel?.status === 'AUTORIZADA')} />
             </div>
           </div>
@@ -404,6 +423,9 @@ export function FiscalNfePage() {
       {canc && sel && <CancelarModal nfe={sel} onClose={() => setCanc(false)} onDone={() => { setCanc(false); alert('NF-e cancelada na SEFAZ.'); load(); }} />}
       {emailOpen && sel && <EmailModal nfe={sel} onClose={() => setEmailOpen(false)} />}
       {inutOpen && <InutilizacaoModal onClose={() => setInutOpen(false)} />}
+      {desfecho && <DesfechoModal nfeId={desfecho} onClose={(mudou) => { setDesfecho(null); if (mudou) load(); }}
+        onReenviar={entradaPresa && alvoDevolucao ? () => { setDesfecho(null); setDevol(alvoDevolucao); } : undefined} />}
+      {devol && <DevolucaoModal nfeId={devol} onClose={(mudou) => { setDevol(null); if (mudou) load(); }} />}
     </div>
     {danfeOpen && sel && <DanfeModal nfeId={sel.id} onClose={() => setDanfeOpen(false)} />}
     </>

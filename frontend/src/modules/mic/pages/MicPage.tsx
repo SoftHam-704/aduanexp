@@ -578,7 +578,7 @@ function MicForm({ editing, refs, onClose, onSaved }: { editing: any; refs: any;
               const ok = podeSelecionar(n); const checked = sel.has(n.nfe_saida_id);
               return (
                 <label key={n.nfe_saida_id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 12, border: `1px solid ${checked ? 'color-mix(in srgb, var(--id-teal-vivo) 55%, transparent)' : 'var(--id-borda)'}`, cursor: ok ? 'pointer' : 'not-allowed', opacity: ok ? 1 : .45, background: checked ? 'color-mix(in srgb, var(--id-teal-vivo) 12%, transparent)' : 'var(--id-cartao)' }}>
-                  <input type="checkbox" disabled={!ok} checked={checked} onChange={() => toggle(n.nfe_saida_id)} style={{ width: 16, height: 16, accentColor: 'var(--id-teal-vivo)' }} />
+                  <input type="checkbox" disabled={n.devolvida ? !checked : !ok} checked={checked} onChange={() => toggle(n.nfe_saida_id)} style={{ width: 16, height: 16, accentColor: 'var(--id-teal-vivo)' }} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                       <span style={{ fontSize: 14, fontWeight: 600, color: '#fff', fontFamily: tec }}>NF-e {n.numero}</span>
@@ -587,6 +587,7 @@ function MicForm({ editing, refs, onClose, onSaved }: { editing: any; refs: any;
                     <div style={{ fontSize: 12.5, color: 'var(--id-texto-3)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={`${n.transportadora_nome || 'sem transportador'}${n.mic_numero ? ` · já no MIC ${n.mic_numero}` : ''}`}>
                       {n.data} · {n.transportadora_nome || 'sem transportador'}{n.mic_numero ? ` · já no MIC ${n.mic_numero}` : ''}
                     </div>
+                    {n.devolvida && <div role="alert" style={{ fontSize: 12.5, color: 'var(--id-aviso)', fontWeight: 600 }}>⚠ NF-e devolvida: desmarque e marque a nova</div>}
                   </div>
                 </label>
               );

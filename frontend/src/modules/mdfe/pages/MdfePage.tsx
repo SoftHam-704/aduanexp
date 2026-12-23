@@ -914,7 +914,7 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
   const [salvo, setSalvo] = useState(false);
   const [gravou, setGravou] = useState(false);
   const [busy, setBusy] = useState<'' | 'salvando' | 'conferindo' | 'transmitindo'>('');
-  const [conf, setConf] = useState<{ pendencias: any[]; payload: any } | null>(null);
+  const [conf, setConf] = useState<{ pendencias: any[]; payload: any; avisos?: string[] } | null>(null);
   const [resultado, setResultado] = useState<{ ok: boolean; texto: string; pend?: any[] } | null>(null);
   // Vindo do botão "Conferir" da lista (27/11): abre DIRETO na Conferência, lendo o rascunho já salvo — sem regravar
   // (regravar antes de a lista de notas carregar apagaria os documentos do rascunho).
@@ -1290,6 +1290,7 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
             </div>
           ) : conf?.pendencias?.length ? (
             <div style={{ ...card, borderColor: 'color-mix(in srgb, var(--id-risco) 40%, transparent)' }}>
+              {conf.avisos?.map((a) => <div key={a} role="alert" style={{ color: G.warn, fontSize: 12.5, marginBottom: 8 }}>⚠ {a}</div>)}
               <div style={{ fontSize: 14, fontWeight: 700, color: G.red, marginBottom: 8 }}>Falta resolver antes de transmitir ({conf.pendencias.length})</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {conf.pendencias.map((p: any, i: number) => {
@@ -1311,6 +1312,7 @@ function MdfeForm({ editing, onClose, onSaved }: { editing: any; onClose: () => 
                 : { padding: '11px 14px', borderRadius: 10, background: 'color-mix(in srgb, var(--id-ok) 12%, transparent)', border: '1px solid color-mix(in srgb, var(--id-ok) 40%, transparent)', color: G.green, fontSize: 13, fontWeight: 600 }}>
                 Sem pendências — pronto para transmitir em {ambienteConf}{ambienteConf === 'PRODUÇÃO' ? ' (valor fiscal real)' : ' (sem valor fiscal)'}
               </div>
+              {conf?.avisos?.map((a) => <div key={a} role="alert" style={{ padding: '10px 14px', borderRadius: 10, border: `1px solid ${G.warn}`, color: G.text, fontSize: 12.5 }}>⚠ {a}</div>)}
               {Number(f.peso_informado) > 0 && Number(f.peso_informado) !== totalPeso && (
                 <div style={{ padding: '10px 14px', borderRadius: 10, border: `1px solid ${G.warn}`, color: G.text, fontSize: 12.5 }}>
                   Atenção: peso informado <b>{q4(pesoEfetivo)} kg</b>; a soma das notas é <b>{q4(totalPeso)} kg</b>. Vai para a SEFAZ o peso informado.

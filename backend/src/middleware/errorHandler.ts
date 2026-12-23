@@ -22,6 +22,8 @@ interface AppError extends Error {
 // específica continua tratando antes de chamar `next` — este é o piso, não o teto.
 
 const UNICIDADE: Record<string, string> = {
+  uq_nfes_saida_numero_export_vivo: 'Este número de NF-e já está em uso na série de exportação (por uma nota de exportação ou de devolução).',
+  uq_nfes_saida_entrada_dev_ativa: 'Esta nota já tem uma entrada de devolução em andamento ou autorizada.',
   uq_clientes_documento:      'Já existe um cliente cadastrado com este documento (CNPJ/RUC).',
   uq_fornecedores_cnpj:       'Já existe um fornecedor cadastrado com este CNPJ.',
   uq_transportadoras_cnpj:    'Já existe uma transportadora cadastrada com este CNPJ.',

@@ -10,6 +10,7 @@ import { num } from '../../shared/utils/numeric';
 import { porExtenso } from '../../shared/utils/extenso';
 import { SQL_SALDO_EFETIVO_CTE } from '../../shared/utils/saldo-efetivo';
 import { foraDasFaixas, ambienteAtual, SERIE_EXPORTACAO, NUMERO_OCUPADO } from '../../shared/utils/numeracao-inutilizada';
+import { numeroSerieExportProjetado, reservarNumeroSerieExport, numeroPresoPorDevolucao } from '../../shared/utils/numeracao-export';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -1883,6 +1884,8 @@ export async function emitirNfe(req: Request, res: Response, next: NextFunction)
         numeroNfe = await proximoNumeroExport(db, id);
       }
     }
+    // Depois de uma devolução o processo ainda guarda o número antigo (fixado ou não).
+    if (await numeroPresoPorDevolucao(db, Number(numeroNfe))) numeroNfe = await proximoNumeroExport(db, id);
 
     // ── Tudo pronto → MONTA o payload e TRANSMITE (homologação) ────────────────
     const emRow = (await db.query(`
@@ -2164,16 +2167,7 @@ export async function emitirNfe(req: Request, res: Response, next: NextFunction)
  * antes do clique, para o operador nunca ver um número que a série vai desmentir.
  */
 async function numeroExportProjetado(db: any): Promise<number> {
-  const nx = await db.query(`
-    SELECT GREATEST(
-             COALESCE((SELECT proximo_numero FROM numeracao_fiscal
-                        WHERE tipo_documento_codigo = 'NFE_EXPORT'), 0),
-             COALESCE((SELECT MAX(numero) FROM nfes_saida
-                        WHERE tipo = 'EXPORTACAO'
-                          AND status IN ('AUTORIZADA', 'PROCESSANDO')), 0) + 1,
-             COALESCE((SELECT MAX(numero) FROM processos), 0) + 1
-           )::int AS n`);
-  return foraDasFaixas(db, SERIE_EXPORTACAO, await ambienteAtual(db), Number(nx.rows[0].n));
+  return numeroSerieExportProjetado(db);
 }
 
 /**
@@ -2191,31 +2185,8 @@ async function numeroExportProjetado(db: any): Promise<number> {
  */
 async function proximoNumeroExport(db: any, processoId: string): Promise<number> {
   return db.transaction(async (c: any) => {
-    // Lock transacional por tenant: sem ele, duas emissões simultâneas leem o mesmo contador.
-    await c.query(`SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':nfe_export_numero'))`);
-    const nx = await c.query(`
-      SELECT GREATEST(
-               COALESCE((SELECT proximo_numero FROM numeracao_fiscal
-                          WHERE tipo_documento_codigo = 'NFE_EXPORT'), 0),
-               -- ⚠️ SÓ conta nota que EXISTE na SEFAZ (02/09/2026, correção do dono).
-               -- REJEITADA não consome numeração: a SEFAZ não registra o documento, e o número
-               -- continua livre para ser reenviado — inclusive é o procedimento correto
-               -- (inutilizar número de nota rejeitada é errado: ele nunca foi usado).
-               -- Antes o MAX contava as rejeitadas e cada recusa empurrava a série para frente,
-               -- abrindo buraco que a contabilidade teria de justificar. O 18015 da Cosmos foi
-               -- rejeitado por frete e queimou o número à toa.
-               -- PROCESSANDO entra: pode estar autorizada e ainda não sabemos (anti-órfã).
-               COALESCE((SELECT MAX(numero) FROM nfes_saida
-                          WHERE tipo = 'EXPORTACAO'
-                            AND status IN ('AUTORIZADA', 'PROCESSANDO')), 0) + 1,
-               COALESCE((SELECT MAX(numero) FROM processos), 0) + 1
-             )::int AS n`);
-    const n = await foraDasFaixas(c, SERIE_EXPORTACAO, await ambienteAtual(c), Number(nx.rows[0].n));
+    const n = await reservarNumeroSerieExport(c);
     await c.query(`UPDATE processos SET numero_nota = $1, atualizado_em = now() WHERE id = $2`, [n, processoId]);
-    // O contador nunca RETROCEDE (mesma regra do MIC/CRT e da criação de processo).
-    await c.query(
-      `UPDATE numeracao_fiscal SET proximo_numero = $1, atualizado_em = now()
-        WHERE tipo_documento_codigo = 'NFE_EXPORT' AND proximo_numero <= $2`, [n + 1, n]);
     return n;
   });
 }
@@ -2413,14 +2384,15 @@ export async function getEspelho(req: Request, res: Response, next: NextFunction
     // o papel impresso saía com número que não é o da nota.
     const notaViva = (await db.query(
       `SELECT numero, chave_acesso FROM nfes_saida WHERE processo_id=$1 AND tipo='EXPORTACAO' AND status IN ('AUTORIZADA','PROCESSANDO') ORDER BY criado_em DESC LIMIT 1`, [id])).rows[0];
-    const numeroPrevisto = notaViva?.numero ?? (r.numero_nota || await numeroExportProjetado(db));
+    const fixado = r.numero_nota && !await numeroPresoPorDevolucao(db, Number(r.numero_nota)) ? r.numero_nota : null;
+    const numeroPrevisto = notaViva?.numero ?? (fixado || await numeroExportProjetado(db));
     const tipoEsp = (await db.query(`SELECT tipo_exportacao FROM processos WHERE id = $1`, [id])).rows[0]?.tipo_exportacao;
     res.json({ success: true, data: {
       cfop: tipoEsp === 'DIRETA' ? '7102' : '7501', cst: cstExport, modelo: '55', serie: '1', natureza: tipoEsp === 'DIRETA' ? 'VENDA DE MERCADORIA ADQUIRIDA DE TERCEIROS' : 'EXPORTACAO', tipo: 'SAÍDA', chave: notaViva?.chave_acesso || '', // chave real só após emitir
       numero: numeroPrevisto,
       // Sinaliza quando o número é PROJETADO (pode mudar até o clique de emitir) vs FIXADO
       // (numero_nota já gravado — não muda mais). A tela usa isto para avisar o operador.
-      numero_projetado: !notaViva && !r.numero_nota,
+      numero_projetado: !notaViva && !fixado,
       data: r.data,
       emit: { nome: em.razao_social, fantasia: em.nome_fantasia, cnpj: em.cnpj, ie: em.ie,
         endereco: [[em.endereco, em.numero].filter(Boolean).join(', '), em.complemento, em.bairro].filter(Boolean).join(' '),

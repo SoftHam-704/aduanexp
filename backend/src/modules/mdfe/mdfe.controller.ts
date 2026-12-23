@@ -215,7 +215,8 @@ export async function localizarChavesMdfe(req: Request, res: Response, next: Nex
         const n = ent.find((r: any) => r.chave_acesso === c);
         if (e) {
           const { status, tipo, em_mdfe, ...doc } = e;
-          if (tipo !== 'EXPORTACAO') out.push({ chave: c, situacao: 'bloqueada', motivo: `É uma NF-e de ${String(tipo).toLowerCase()}, não de exportação.` });
+          if (tipo !== 'EXPORTACAO') out.push({ chave: c, situacao: 'bloqueada', motivo: `É uma NF-e de ${tipo === 'ENTRADA_DEV' ? 'entrada (devolução)' : String(tipo).toLowerCase()}, não de exportação.` });
+          else if (status === 'DEVOLVIDA') out.push({ chave: c, situacao: 'bloqueada', motivo: `A NF-e ${doc.numero} foi devolvida (tem entrada de devolução). Use a NF-e de saída nova.` });
           else if (status !== 'AUTORIZADA') out.push({ chave: c, situacao: 'bloqueada', motivo: `A NF-e ${doc.numero} ainda não está autorizada (situação: ${status}).` });
           else if (em_mdfe) out.push({ chave: c, situacao: 'bloqueada', motivo: `A NF-e ${doc.numero} já está no MDF-e ${em_mdfe}.` });
           else out.push({ chave: c, situacao: 'disponivel', doc });
@@ -583,7 +584,12 @@ export async function previaMdfe(req: Request, res: Response, next: NextFunction
       try { payload = buildMdfePayload(input); }
       catch (e) { if (e instanceof MdfePayloadError) erros.push({ campo: 'payload', mensagem: e.message }); else throw e; }
     }
-    res.json({ success: true, data: { pendencias: erros, payload } });
+    // Avisa, não bloqueia: a NF-e devolvida segue autorizada na SEFAZ.
+    const avisos = (await req.db!.query(
+      `SELECT DISTINCT n.numero FROM mdfe_documentos d JOIN nfes_saida n ON n.chave_acesso = d.chave
+        WHERE d.mdfe_id = $1 AND n.status = 'DEVOLVIDA'`, [req.params.id])).rows
+      .map((r: any) => `A NF-e ${r.numero} foi devolvida (há entrada de devolução). Troque-a pela nota de saída nova antes de transmitir.`);
+    res.json({ success: true, data: { pendencias: erros, payload, avisos } });
   } catch (e: any) {
     if (e?.message === 'NOT_FOUND') { res.status(404).json({ success: false, message: 'MDF-e não encontrado.' }); return; }
     next(e);

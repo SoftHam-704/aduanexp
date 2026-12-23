@@ -138,13 +138,13 @@ export async function nfesDisponiveis(req: Request, res: Response, next: NextFun
       SELECT ns.id AS nfe_saida_id, ns.numero, to_char(ns.criado_em,'DD/MM/YYYY') AS data,
              p.total_nota AS valor, ns.chave_acesso, p.numero AS processo,
              p.transportadora_id, tr.nome AS transportadora_nome,
-             mn.mic_id, m.numero AS mic_numero
+             mn.mic_id, m.numero AS mic_numero, (ns.status = 'DEVOLVIDA') AS devolvida
       FROM nfes_saida ns
       JOIN processos p ON p.id = ns.processo_id
       LEFT JOIN transportadoras tr ON tr.id = p.transportadora_id
       LEFT JOIN mic_nfes_saida mn ON mn.nfe_saida_id = ns.id
       LEFT JOIN mic m ON m.id = mn.mic_id
-      WHERE ns.tipo='EXPORTACAO' AND ns.status='AUTORIZADA'
+      WHERE ns.tipo='EXPORTACAO' AND (ns.status='AUTORIZADA' OR (ns.status='DEVOLVIDA' AND mn.mic_id = $1::uuid))
         AND (($1::uuid IS NULL AND mn.mic_id IS NULL) OR mn.mic_id = $1::uuid)
       ORDER BY ns.numero`, [micId])).rows;
     res.json({ success: true, data: rows });

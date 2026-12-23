@@ -3,6 +3,9 @@ import { nfeAutorizada } from '../../shared/utils/sefaz';
 import { vereditoEvento, descreve } from '../../shared/utils/veredito-evento';
 import { getNfeXml, getNfePdf, getEventoPdf, extrairEventoId, consultarNfe, cartaCorrecaoNfe, cancelarNfe, baixarLogotipo, AcbrError, type Ambiente } from '../../services/acbr.service';
 import { extrairDanfe } from '../processos/danfe-dados';
+import { aplicarStatusNota, motivoParaNaoCancelar, processoDaNota, temDevolucao, travarOriginalParaCancelar, vinculosDaNota } from './entrada-devolucao';
+import { NUMERO_OCUPADO } from '../../shared/utils/numeracao-inutilizada';
+import { devolverNumero } from './entrada-devolucao-emissao';
 
 // ════════════════════════════════════════════════════════════════════
 // FISCAL · NF-e de EXPORTAÇÃO — central das notas emitidas (nfes_saida)
@@ -19,7 +22,9 @@ export async function listNfes(req: Request, res: Response, next: NextFunction):
     const de = String(req.query.de || '').trim();
     const ate = String(req.query.ate || '').trim();
     const cond: string[] = [];
-    if (operacao === 'EXPORTACAO' || operacao === 'LOCAL') cond.push(`ns.tipo = '${operacao}'`);
+    if (operacao === 'EXPORTACAO') cond.push(`ns.tipo IN ('EXPORTACAO','ENTRADA_DEV')`);
+    if (operacao === 'LOCAL') cond.push(`ns.tipo = 'LOCAL'`);
+    const tem = await temDevolucao(db);
     const params: any[] = [];
     if (de) { params.push(de); cond.push(`(ns.criado_em AT TIME ZONE 'America/Sao_Paulo') >= $${params.length}::date`); }
     if (ate) { params.push(ate); cond.push(`(ns.criado_em AT TIME ZONE 'America/Sao_Paulo') < ($${params.length}::date + interval '1 day')`); }
@@ -28,21 +33,32 @@ export async function listNfes(req: Request, res: Response, next: NextFunction):
     // para o selo "Rejeitadas" aparecer mesmo com a lista filtrada em Autorizadas. O filtro de status entra por último.
     const whereBase = cond.length ? `WHERE ${cond.join(' AND ')}` : '';
     const resumo = (await db.query(`
-      SELECT ns.status, COUNT(*)::int AS n, COALESCE(SUM(p.total_nota), 0) AS valor
+      SELECT ns.status, COUNT(*) FILTER (WHERE ns.tipo <> 'ENTRADA_DEV' OR ns.status <> 'AUTORIZADA')::int AS n,
+             COALESCE(SUM(p.total_nota) FILTER (WHERE ns.tipo <> 'ENTRADA_DEV'), 0) AS valor
       FROM nfes_saida ns
-      LEFT JOIN processos p ON p.id = ns.processo_id
+      LEFT JOIN processos p ON p.id = ${processoDaNota('ns', tem)}
       LEFT JOIN clientes c ON c.id = p.cliente_id
       ${whereBase}
       GROUP BY ns.status`, params)).rows;
-    if (status && ['AUTORIZADA', 'REJEITADA', 'PROCESSANDO', 'CANCELADA'].includes(status)) { params.push(status); cond.push(`ns.status = $${params.length}`); }
+    if (status && ['AUTORIZADA', 'REJEITADA', 'PROCESSANDO', 'CANCELADA', 'DEVOLVIDA'].includes(status)) { params.push(status); cond.push(`ns.status = $${params.length}`); }
     const where = cond.length ? `WHERE ${cond.join(' AND ')}` : '';
     const rows = (await db.query(`
       SELECT ns.id, ns.numero, ns.tipo, ns.status, ns.acbr_status, ns.acbr_id, ns.acbr_environment, ns.chave_acesso, ns.motivo_rejeicao,
              to_char(ns.criado_em AT TIME ZONE 'America/Sao_Paulo','DD/MM/YYYY HH24:MI') AS emitida_em, ns.criado_em,
-             p.id AS processo_id, p.numero AS processo_numero, p.total_nota AS valor,
-             c.razao_social AS dest_nome, c.cidade AS dest_cidade, pa.nome_pt AS dest_pais
+             p.id AS processo_id, p.numero AS processo_numero,
+             CASE WHEN ns.tipo = 'ENTRADA_DEV' OR ns.status = 'DEVOLVIDA'
+                  THEN COALESCE((ns.payload #>> '{infNFe,total,ICMSTot,vNF}')::numeric, p.total_nota)
+                  ELSE p.total_nota END AS valor,
+             c.razao_social AS dest_nome, c.cidade AS dest_cidade, pa.nome_pt AS dest_pais,
+             -- devolução (18/12/2026): a entrada aponta a original e a original mostra a entrada
+             ${tem ? `ns.nfe_origem_id,
+             (SELECT o.numero FROM nfes_saida o WHERE o.id = ns.nfe_origem_id) AS origem_numero,
+             CASE WHEN ns.status = 'DEVOLVIDA' THEN
+               (SELECT e.numero FROM nfes_saida e WHERE e.nfe_origem_id = ns.id AND e.status = 'AUTORIZADA' LIMIT 1)
+             END AS devolucao_numero`
+             : `NULL AS nfe_origem_id, NULL AS origem_numero, NULL AS devolucao_numero`}
       FROM nfes_saida ns
-      LEFT JOIN processos p ON p.id = ns.processo_id
+      LEFT JOIN processos p ON p.id = ${processoDaNota('ns', tem)}
       LEFT JOIN clientes c ON c.id = p.cliente_id
       LEFT JOIN public.paises pa ON pa.id = c.pais_id
       ${where}
@@ -100,7 +116,7 @@ export async function nfeDanfeDados(req: Request, res: Response, next: NextFunct
   try {
     const db = req.db!; const { id } = req.params;
     const n = (await db.query(
-      `SELECT acbr_id, acbr_environment FROM nfes_saida WHERE id = $1 AND status = 'AUTORIZADA' AND acbr_id IS NOT NULL`,
+      `SELECT acbr_id, acbr_environment FROM nfes_saida WHERE id = $1 AND status IN ('AUTORIZADA','DEVOLVIDA') AND acbr_id IS NOT NULL`,
       [id])).rows[0];
     if (!n) { res.status(404).json({ success: false, message: 'Esta NF-e não está autorizada (sem XML na ACBr).' }); return; }
     const xml = await getNfeXml((n.acbr_environment || 'homologacao') as Ambiente, n.acbr_id);
@@ -163,9 +179,22 @@ export async function reconsultar(req: Request, res: Response, next: NextFunctio
     else if (codigo === 101 || codigo === 151) status = 'CANCELADA';
     else if (codigo) status = 'REJEITADA';
     else if (situacao === 'erro') status = 'REJEITADA';
+    // Entrada de devolução com `erro` e sem código: não se sabe se chegou. Fica PROCESSANDO sem o registro da ACBr,
+    // o que libera "Reenviar devolução" (mesmo número e conteúdo; a SEFAZ deduplica).
+    if (situacao === 'erro' && !codigo) {
+      const presa = await db.query(
+        `UPDATE nfes_saida SET acbr_id=NULL, motivo_rejeicao=CASE WHEN motivo_rejeicao LIKE 'Envio sem confirmação%' THEN motivo_rejeicao ELSE $2 END, atualizado_em=now() - interval '2 minutes'
+          WHERE id=$1 AND tipo='ENTRADA_DEV' AND status='PROCESSANDO' RETURNING id`, [id, motivo || 'A transmissão falhou na ACBr: use "Reenviar devolução".']);
+      if (presa.rows.length) status = null;
+    }
     if (status) {
-      await db.query(`UPDATE nfes_saida SET status=$2, acbr_status=$3, chave_acesso=COALESCE($4,chave_acesso), motivo_rejeicao=$5, atualizado_em=now() WHERE id=$1`,
-        [id, status, codigo, chave || null, motivo || null]);
+      const antes = (await db.query(`SELECT * FROM nfes_saida WHERE id = $1`, [id])).rows[0];
+      status = await aplicarStatusNota(db, id, status, { acbrStatus: codigo, chave, motivo: motivo || null });
+      if (antes?.tipo === 'ENTRADA_DEV' && antes.status === 'PROCESSANDO') {
+        // Rejeição que não consome o número: ele volta à série, como na emissão. Só na virada de PROCESSANDO.
+        if (status === 'REJEITADA' && !NUMERO_OCUPADO.has(codigo)) await devolverNumero(db, Number(antes.numero));
+        else if (status === 'PROCESSANDO' && codigo && !nfeAutorizada(codigo)) motivo = `${motivo} (consulte o portal e use "Resolver")`;
+      }
     }
     res.json({ success: true, data: { codigo, motivo, chave, situacao, status } });
   } catch (e) { next(e); }
@@ -266,22 +295,7 @@ export async function sinaisCancelamento(req: Request, res: Response, next: Next
     const nfe = (await db.query(
       `SELECT chave_acesso, floor(extract(epoch FROM now() - criado_em) / 3600)::int AS horas FROM nfes_saida WHERE id = $1`, [id])).rows[0];
     if (!nfe) { res.status(404).json({ success: false, message: 'NF-e não encontrada.' }); return; }
-    const vinculos = (await db.query(`
-      SELECT 'MIC' AS tipo, m.numero::text AS numero, NULL::text AS situacao
-        FROM mic_nfes_saida x JOIN mic m ON m.id = x.mic_id
-       WHERE x.nfe_saida_id = $1 AND m.ativo
-      UNION ALL
-      SELECT DISTINCT 'MDF-e', m.numero::text, m.status::text
-        FROM mdfe_documentos d JOIN mdfe m ON m.id = d.mdfe_id
-       WHERE (d.nfe_saida_id = $1 OR d.chave = $2) AND m.ativo AND m.status IN ('PROCESSANDO','AUTORIZADO','ENCERRADO')
-      UNION ALL
-      SELECT 'DU-E', COALESCE(d.numero, 'sem número')::text, d.status::text
-        FROM due_nfes x JOIN due d ON d.id = x.due_id
-       WHERE x.nfe_saida_id = $1 AND x.viva
-      UNION ALL
-      SELECT 'Manifestação CCT (MIC)', m.numero::text, c.status::text
-        FROM mic_nfes_saida x JOIN mic m ON m.id = x.mic_id JOIN mic_manifestacoes_cct c ON c.mic_id = m.id
-       WHERE x.nfe_saida_id = $1 AND c.viva`, [id, nfe.chave_acesso])).rows;
+    const vinculos = await vinculosDaNota(db, id, nfe.chave_acesso);
     res.json({ success: true, data: { horas: nfe.horas, vinculos } });
   } catch (e) { next(e); }
 }
@@ -305,6 +319,14 @@ export async function cancelar(req: Request, res: Response, next: NextFunction):
     if (justificativa.length < 15) { res.status(400).json({ success: false, message: 'A justificativa precisa ter ao menos 15 caracteres.' }); return; }
     const n = await loadNfe(req);
     if (!n) { res.status(404).json({ success: false, message: 'NF-e sem registro na ACBr.' }); return; }
+    const alvo = (await db.query(`SELECT tipo FROM nfes_saida WHERE id = $1`, [id])).rows[0];
+    if (alvo?.tipo === 'ENTRADA_DEV' && !['gerencia', 'master'].includes(String(req.user?.role))) {
+      res.status(403).json({ success: false, error: 'FORBIDDEN', message: 'Só gerência ou master cancela uma entrada de devolução.' }); return;
+    }
+    const impedimento = await motivoParaNaoCancelar(db, id);
+    if (impedimento) { res.status(409).json({ success: false, error: 'CANCELAMENTO_INCOMPATIVEL', message: impedimento }); return; }
+    const trava = await travarOriginalParaCancelar(db, id);
+    if (trava.recusa) { res.status(409).json({ success: false, error: 'CANCELAMENTO_INCOMPATIVEL', message: trava.recusa }); return; }
     const r: any = await cancelarNfe(n.amb, n.acbr_id, justificativa);
     let v = vereditoEvento(r, CANCELAMENTO_EXTRA_OK);
     let consulta: any = null;
@@ -327,15 +349,18 @@ export async function cancelar(req: Request, res: Response, next: NextFunction):
 
     if (!valeu) {
       const indef = v.tipo === 'INDETERMINADO' || v.tipo === 'DUPLICADO';
+      if (!indef) await trava.desfazer();   // recusa definitiva: a entrada segue valendo
       res.status(indef ? 409 : 422).json({ success: false, error: indef ? 'CANCELAMENTO_INDETERMINADO' : 'CANCELAMENTO_RECUSADO',
-        message: indef
+        message: trava.pendente && !indef
+          ? `Este pedido não foi aceito (${descreve(v)}), mas há um anterior sem resposta: consulte a nota no portal e use "Resolver".`
+          : indef
           ? `A SEFAZ não confirmou nem recusou o cancelamento (${descreve(v)}). A nota foi mantida como está: use "Reconsultar" para ver a situação real antes de tentar de novo.`
           : `A SEFAZ NÃO cancelou a nota (${descreve(v)}). Ela continua AUTORIZADA. `
             + (v.codigo === 501 ? 'O prazo de cancelamento já passou: fale com o contador sobre o caminho fiscal (cancelamento extemporâneo junto à SEFAZ ou nota de entrada).' : ''),
         data: r });
       return;
     }
-    await db.query(`UPDATE nfes_saida SET status='CANCELADA', motivo_rejeicao=$2, atualizado_em=now() WHERE id=$1`, [id, justificativa]);
+    await aplicarStatusNota(db, id, 'CANCELADA', { motivo: justificativa });
     res.json({ success: true, data: r });
   } catch (e: any) {
     if (e instanceof AcbrError) {

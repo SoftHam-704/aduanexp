@@ -3,6 +3,12 @@ import type { ZipArchive as ZipArchiveType } from 'archiver';
 import { PassThrough } from 'stream';
 import { enviar, erroAmigavel, type EmailConfig } from './email.service';
 import { getNfeXml, getMdfeXml, type Ambiente } from '../../services/acbr.service';
+import { processoDaNota, temDevolucao } from '../fiscal/entrada-devolucao';
+
+/** Ao fornecedor só vai a prova de exportação que continua valendo. */
+const SO_EXPORTACAO_VALIDA = `ns.tipo = 'EXPORTACAO' AND ns.status = 'AUTORIZADA'`;
+/** O contador escritura tudo o que a SEFAZ autorizou: inclusive a nota devolvida e a entrada que a devolveu. */
+const DOCUMENTOS_DO_CONTADOR = `((ns.tipo = 'EXPORTACAO' AND ns.status IN ('AUTORIZADA','DEVOLVIDA')) OR (ns.tipo = 'ENTRADA_DEV' AND ns.status = 'AUTORIZADA'))`;
 
 // 27/11/2026 (benchmark SimplesCTe — "Meu contador"): o envio passa a levar também os MDF-e autorizados/encerrados do
 // período. Tenant ainda sem db/envios_contador_mdfes_2026-11-27.sql: segue só com NF-e (o envio não para).
@@ -78,9 +84,9 @@ export async function listarPendentes(req: Request, res: Response, next: NextFun
                   JOIN notas_entrada ne2 ON ne2.id = nei2.nota_entrada_id
                  WHERE ip2.processo_id = ns.processo_id)::int AS n_fornecedores` : ''}
         FROM nfes_saida ns
-        JOIN processos p ON p.id = ns.processo_id
+        JOIN processos p ON p.id = ${processoDaNota('ns', await temDevolucao(db))}
         LEFT JOIN clientes c ON c.id = p.cliente_id
-       WHERE ns.tipo = 'EXPORTACAO' AND ns.status = 'AUTORIZADA'
+       WHERE ${comFornecedor ? SO_EXPORTACAO_VALIDA : DOCUMENTOS_DO_CONTADOR}
          AND ns.criado_em::date BETWEEN $1 AND $2
          ${comFornecedor ? `AND ${levouMercadoriaDoFornecedor(3)}` : ''}
        ORDER BY ns.criado_em`, params);
@@ -177,10 +183,10 @@ export async function enviarContador(req: Request, res: Response, next: NextFunc
 
     // Para fornecedor, o servidor REAPLICA o filtro (não confia na lista da tela): uma nota que não levou
     // mercadoria dele fica de fora mesmo que o id venha no pedido — o XML tem cliente e valores.
-    const notas = (await db.query(`
-      SELECT ns.id, ns.numero, ns.chave_acesso, ns.acbr_id, ns.acbr_environment
+    let notas = (await db.query(`
+      SELECT ns.id, ns.tipo, ns.numero, ns.chave_acesso, ns.acbr_id, ns.acbr_environment
         FROM nfes_saida ns
-       WHERE ns.id = ANY($1::uuid[]) AND ns.tipo = 'EXPORTACAO' AND ns.status = 'AUTORIZADA'
+       WHERE ns.id = ANY($1::uuid[]) AND ${paraFornecedor ? SO_EXPORTACAO_VALIDA : DOCUMENTOS_DO_CONTADOR}
          ${paraFornecedor ? `AND ${levouMercadoriaDoFornecedor(2)}` : ''}
        ORDER BY ns.numero`, paraFornecedor ? [nfe_ids, fornecedorId] : [nfe_ids])).rows;
     if (paraFornecedor && notas.length < nfe_ids.length) {
@@ -190,7 +196,11 @@ export async function enviarContador(req: Request, res: Response, next: NextFunc
     const manifestos = comMdfe ? (await db.query(`
       SELECT id, serie, numero, chave, ambiente, resposta, xml FROM mdfe
        WHERE id = ANY($1::uuid[]) AND status IN ('AUTORIZADO','ENCERRADO') ORDER BY numero`, [mdfe_ids])).rows : [];
-    if (!notas.length && !manifestos.length) { res.status(404).json({ success: false, message: 'Nenhum dos documentos selecionados está autorizado.' }); return; }
+    // Entrada autorizada por duplicidade (204) não tem XML aqui: fica de fora, sem ser marcada como enviada.
+    const semXml = notas.filter((n: any) => n.tipo === 'ENTRADA_DEV' && !n.acbr_id);
+    notas = notas.filter((n: any) => !semXml.includes(n));
+    const avisoSemXml = semXml.map((n: any) => `A NF-e de entrada ${n.numero} NÃO foi anexada (sem XML no sistema): baixe no portal da SEFAZ com a chave ${n.chave_acesso}.`).join(' ');
+    if (!notas.length && !manifestos.length) { res.status(404).json({ success: false, message: avisoSemXml || 'Nenhum dos documentos selecionados está autorizado.' }); return; }
 
     // Monta o .zip em memória (buffer) — volume esperado (dezenas de XMLs/mês) não justifica
     // streaming direto pro SMTP; nodemailer aceita Buffer como anexo, é o caminho mais simples.
@@ -238,10 +248,11 @@ export async function enviarContador(req: Request, res: Response, next: NextFunc
     const assunto = manifestos.length
       ? `XML das NF-es de Exportação e MDF-es — período de ${data_de} a ${data_ate}`
       : `XML das NF-es de Exportação — período de ${data_de} a ${data_ate}`;
-    const corpo = String(mensagem || '').trim()
+    const texto = String(mensagem || '').trim()
       || (paraFornecedor
         ? `Segue em anexo o .zip com o XML de ${partes} autorizada(s) no período de ${data_de} a ${data_ate}, que levaram mercadoria de ${fornecedorNome}.`
         : `Segue em anexo o .zip com o XML de ${partes} autorizado(s) no período de ${data_de} a ${data_ate}.`);
+    const corpo = avisoSemXml ? `${texto}\n\n${avisoSemXml}` : texto;
     const destinoTipo = paraFornecedor ? 'FORNECEDOR' : 'CONTADOR';
     const destinoCols = comDestino ? ', destino_tipo, fornecedor_id' : '';
     const destinoVals = (n: number) => (comDestino ? `, $${n}, $${n + 1}` : '');
@@ -271,7 +282,7 @@ export async function enviarContador(req: Request, res: Response, next: NextFunc
         }
         return envioId;
       });
-      res.json({ success: true, message: `${partes} enviado(s) ${paraFornecedor ? `a ${fornecedorNome}` : 'ao contador'} (${to_}).`, data: { envio_id: envio } });
+      res.json({ success: true, message: `${partes} enviado(s) ${paraFornecedor ? `a ${fornecedorNome}` : 'ao contador'} (${to_}).${avisoSemXml ? ` ${avisoSemXml}` : ''}`, data: { envio_id: envio } });
     } catch (sendErr: any) {
       await db.query(`
         INSERT INTO envios_contador (data_de, data_ate, qtd_notas, nome_arquivo, destinatario, cc, assunto, corpo, status, erro, enviado_por${destinoCols})

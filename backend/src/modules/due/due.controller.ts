@@ -392,7 +392,7 @@ export async function crtsElegiveis(req: Request, res: Response, next: NextFunct
  *  (modelo 1 processo = 1 NF-e) cai no d.processo_id / d.nfe_saida_id. */
 async function nfesDaDue(db: Qr, d: any): Promise<any[]> {
   const rows = (await db.query(`
-    SELECT dn.nfe_saida_id, dn.processo_id, dn.viva, ns.numero AS nfe_numero, ns.chave_acesso,
+    SELECT dn.nfe_saida_id, dn.processo_id, dn.viva, ns.numero AS nfe_numero, ns.chave_acesso, ns.status AS nfe_situacao,
            p.numero AS processo_numero, p.incoterm_id, p.tipo_exportacao, p.total_nota, c.razao_social AS cliente_nome,
            (SELECT SUM(v.peso_liquido) FROM processo_volumes v WHERE v.processo_id = p.id) AS peso_processo
       FROM due_nfes dn
@@ -403,13 +403,13 @@ async function nfesDaDue(db: Qr, d: any): Promise<any[]> {
      ORDER BY (SELECT min(di.sequencia) FROM due_itens di WHERE di.due_id = dn.due_id AND di.nfe_saida_id = dn.nfe_saida_id), p.numero, ns.numero`, [d.id])).rows;
   if (rows.length || !d.processo_id) return rows;
   return (await db.query(`
-    SELECT ns.id AS nfe_saida_id, p.id AS processo_id, $3::boolean AS viva, ns.numero AS nfe_numero, ns.chave_acesso,
+    SELECT ns.id AS nfe_saida_id, p.id AS processo_id, $3::boolean AS viva, ns.numero AS nfe_numero, ns.chave_acesso, ns.status AS nfe_situacao,
            p.numero AS processo_numero, p.incoterm_id, p.tipo_exportacao, p.total_nota, c.razao_social AS cliente_nome,
            (SELECT SUM(v.peso_liquido) FROM processo_volumes v WHERE v.processo_id = p.id) AS peso_processo
       FROM processos p
       LEFT JOIN clientes c ON c.id = p.cliente_id
       LEFT JOIN LATERAL (
-        SELECT id, numero, chave_acesso FROM nfes_saida x
+        SELECT id, numero, chave_acesso, status FROM nfes_saida x
          WHERE ($2::uuid IS NOT NULL AND x.id = $2::uuid)
             OR ($2::uuid IS NULL AND x.processo_id = p.id AND x.tipo = 'EXPORTACAO' AND x.status = 'AUTORIZADA')
          ORDER BY x.criado_em DESC LIMIT 1) ns ON true
@@ -439,6 +439,9 @@ async function carregarDue(db: TenantDB, id: string) {
   // foi registrado no Portal (o João remaneja peso à mão). A tela de acompanhamento mostra estes.
   d.itens_portal = d.transmitida_aqui ? null : itensDoPortal(d.json_consulta, d.nfes);
   d.alertas = alertasDoPortal(d.json_consulta);
+  // Avisa, não bloqueia: a NF-e devolvida segue autorizada na SEFAZ e o Portal a aceitaria.
+  d.avisos = d.nfes.filter((n: any) => n.nfe_situacao === 'DEVOLVIDA')
+    .map((n: any) => `A NF-e ${n.nfe_numero} foi devolvida (há entrada de devolução). Não registre esta DU-E com ela: use a nota de saída nova.`);
   d.retificacao = estadoRetificacao(d, d.eventos);
   return d;
 }

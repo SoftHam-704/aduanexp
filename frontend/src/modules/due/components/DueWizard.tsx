@@ -404,6 +404,7 @@ export function DueDetail({ id, onClose }: { id: string; onClose: () => void }) 
             nota={<>As pendências de todas as etapas aparecem no rodapé — clique para ir até elas. Nada vai ao Portal antes de <b>{retificando ? 'Enviar retificação' : 'Registrar'}</b>.</>}
             footerInfo={
               <div style={{ minWidth: 0, fontSize: 12 }}>
+                {d.avisos?.map((a: string) => <div key={a} role="alert" style={{ color: G.mustard, marginBottom: 4 }}>⚠ {a}</div>)}
                 {pendentes.length === 0 ? (
                   <span style={{ color: G.accent }}>✓ Tudo conferido — {retificando ? <>clique em <b>Enviar retificação</b>.</> : <>vá para <b>Registrar</b>.</>}</span>
                 ) : (
@@ -1006,6 +1007,11 @@ function Acompanhamento({ d, nfes, itens: itensLocais }: any) {
             <div className="id-kpi__a">{d.data_registro ? new Date(d.data_registro).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''}</div>
           </div>
         </div>
+        {Array.isArray(d.avisos) && d.avisos.length > 0 && (
+          <div role="alert" style={{ marginBottom: 12, padding: '10px 14px', borderRadius: 12, border: '1px solid color-mix(in srgb, var(--id-aviso) 45%, transparent)', background: 'color-mix(in srgb, var(--id-aviso) 10%, transparent)' }}>
+            {d.avisos.map((a: string) => <div key={a} style={{ fontSize: 13, color: G.text, lineHeight: 1.6 }}>⚠ {a}</div>)}
+          </div>
+        )}
         {Array.isArray(d.alertas) && d.alertas.length > 0 && (
           <div role="alert" style={{ marginBottom: 12, padding: '10px 14px', borderRadius: 12, border: '1px solid color-mix(in srgb, var(--id-risco) 45%, transparent)', background: 'color-mix(in srgb, var(--id-risco) 10%, transparent)' }}>
             <div style={{ fontSize: 13, fontWeight: 700, color: '#fff', marginBottom: 4 }}>⚠ O Portal Único sinaliza nesta DU-E</div>

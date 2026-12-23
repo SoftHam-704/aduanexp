@@ -50,7 +50,7 @@ export async function enviarNfe(req: Request, res: Response, next: NextFunction)
     if (!/.+@.+\..+/.test(to)) { res.status(400).json({ success: false, message: 'Informe um e-mail de destinatário válido.' }); return; }
     const cfg = (await db.query(`SELECT * FROM config_email WHERE singleton = true LIMIT 1`)).rows[0];
     if (!cfg?.smtp_host || !cfg?.smtp_remetente) { res.status(400).json({ success: false, message: 'Configure o e-mail (SMTP) em Configurações antes de enviar.' }); return; }
-    const n = (await db.query(`SELECT acbr_id, acbr_environment, numero, chave_acesso, status FROM nfes_saida WHERE id = $1`, [id])).rows[0];
+    const n = (await db.query(`SELECT acbr_id, acbr_environment, numero, chave_acesso, status, tipo FROM nfes_saida WHERE id = $1`, [id])).rows[0];
     if (!n?.acbr_id) { res.status(404).json({ success: false, message: 'NF-e sem registro na ACBr (rejeitada/não transmitida).' }); return; }
     const amb = (n.acbr_environment || 'homologacao') as Ambiente;
     const anexos: { filename: string; content: Buffer | string; contentType?: string }[] = [];
@@ -58,8 +58,9 @@ export async function enviarNfe(req: Request, res: Response, next: NextFunction)
     try { anexos.push({ filename: `NFe-${n.numero}.xml`, content: Buffer.from(await getNfeXml(amb, n.acbr_id), 'utf-8'), contentType: 'application/xml' }); } catch { /* idem */ }
     if (!anexos.length) { res.status(400).json({ success: false, message: 'NF-e ainda não tem PDF/XML disponíveis na ACBr.' }); return; }
     const msg = String(req.body?.mensagem || '').trim();
-    const assunto = `NF-e de Exportação nº ${n.numero}${n.chave_acesso ? ` · ${n.chave_acesso}` : ''}`;
-    const corpo = msg || `Segue em anexo a NF-e de exportação nº ${n.numero} (PDF/DANFE e XML).${n.chave_acesso ? `\nChave de acesso: ${n.chave_acesso}` : ''}`;
+    const nomeDoc = n.tipo === 'ENTRADA_DEV' ? 'NF-e de entrada (devolução de exportação)' : 'NF-e de exportação';
+    const assunto = `${n.tipo === 'ENTRADA_DEV' ? 'NF-e de Entrada (Devolução)' : 'NF-e de Exportação'} nº ${n.numero}${n.chave_acesso ? ` · ${n.chave_acesso}` : ''}`;
+    const corpo = msg || `Segue em anexo a ${nomeDoc} nº ${n.numero} (PDF/DANFE e XML).${n.chave_acesso ? `\nChave de acesso: ${n.chave_acesso}` : ''}`;
     const nomes = anexos.map((a) => a.filename);
     try {
       const info: any = await enviar(cfg, { to, subject: assunto, text: corpo, attachments: anexos });
