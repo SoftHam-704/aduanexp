@@ -28,6 +28,9 @@
  *     temporária atrás de pgpool com load balance é armadilha — a leitura pode ir para a réplica).
  *   - Atributo que some do arquivo: MARCADO (removido_em), não apagado; vínculos e regras de
  *     condição são snapshot exato (o que sumiu é apagado). Justificativa no DDL.
+ *   - Download: se não vier o catálogo (ex.: o Portal responde 200 com um JSON de aviso), registra o que
+ *     veio e tenta de novo (4×, a cada 10 min; NCM_ESPERA_SEG muda o intervalo). Esgotou = sai com erro
+ *     sem tocar no banco. Até 26/12/2026 o job das 04:30 UTC falhou 30 vezes seguidas e o log não dizia o que tinha vindo.
  *   - Uma conexão só (cluster compartilhado), encerrada no fim. Trava contra execução simultânea
  *     com pg_advisory_xact_lock.
  *
@@ -50,6 +53,7 @@ const NLB = '/*NO LOAD BALANCE*/ ';
 const MODALIDADES = new Set(['EXPORTACAO', 'IMPORTACAO']);
 // Travas de sanidade: o arquivo de 24/11/2026 tem 10.573 NCMs, 1.308 atributos, 62.741 vínculos.
 // Um arquivo muito menor que isso é download truncado/errado, não "o governo apagou tudo".
+const TENTATIVAS = 4, ESPERA_MS = (Number(process.env.NCM_ESPERA_SEG) || 600) * 1000;
 const MIN_NCM = 5000, MIN_ATRIBUTOS = 500, MAX_QUEDA_VINCULOS = 0.2;
 
 // ----------------------------------------------------------------------------- argumentos
@@ -94,18 +98,35 @@ function jsonDoZip(buf) {
   throw new Error('ZIP sem arquivo .json');
 }
 
+const ehZip = (buf) => buf.length >= 4 && buf.readUInt32LE(0) === 0x04034b50;
+
+/** Baixa o catálogo oficial. Só aceita o que parece catálogo (ZIP, ou JSON com listaNcm). */
+async function baixar() {
+  for (let t = 1; ; t++) {
+    let motivo;
+    try {
+      const r = await fetch(URL_OFICIAL, { signal: AbortSignal.timeout(180000) });
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (r.ok && (ehZip(buf) || buf.includes('"listaNcm"'))) return buf;
+      motivo = `HTTP ${r.status} · ${r.headers.get('content-type') || 'sem content-type'} · ${buf.length} bytes · `
+        + `${r.url} · começo: ${JSON.stringify(buf.subarray(0, 200).toString('utf8'))}`;
+    } catch (e) { motivo = `${e.message}${e.cause ? ` (${e.cause.code || e.cause.message})` : ''}`; }
+    console.error(`${new Date().toISOString()} tentativa ${t}/${TENTATIVAS}: o catálogo não veio — ${motivo}`);
+    if (t >= TENTATIVAS) throw new Error('o Siscomex não entregou o catálogo; nada foi gravado');
+    await new Promise((ok) => setTimeout(ok, ESPERA_MS));
+  }
+}
+
 async function obterArquivo() {
   let buf, origem, nome;
   if (ARQUIVO) {
     buf = fs.readFileSync(ARQUIVO); origem = path.resolve(ARQUIVO); nome = path.basename(ARQUIVO);
   } else {
-    console.log(`baixando ${URL_OFICIAL} ...`);
-    const r = await fetch(URL_OFICIAL, { signal: AbortSignal.timeout(180000) });
-    if (!r.ok) throw new Error(`download falhou: HTTP ${r.status}`);
-    buf = Buffer.from(await r.arrayBuffer()); origem = URL_OFICIAL; nome = 'download';
+    console.log(`${new Date().toISOString()} baixando ${URL_OFICIAL} ...`);
+    buf = await baixar(); origem = URL_OFICIAL; nome = 'download';
     if (SALVAR) { fs.writeFileSync(SALVAR, buf); console.log(`download salvo em ${SALVAR}`); }
   }
-  if (buf.length >= 4 && buf.readUInt32LE(0) === 0x04034b50) {
+  if (ehZip(buf)) {
     const z = jsonDoZip(buf); return { origem, nome: z.nome, json: z.json };
   }
   return { origem, nome, json: buf };
@@ -126,7 +147,8 @@ const MODELADAS = new Set(['codigo', 'nome', 'nomeApresentacao', 'definicao', 'o
 function normalizar(raw) {
   const j = JSON.parse(raw.toString('utf8'));
   if (!j || !Array.isArray(j.listaNcm) || !Array.isArray(j.detalhesAtributos)) {
-    throw new Error('JSON fora do formato esperado (faltam listaNcm/detalhesAtributos)');
+    const veio = j && typeof j === 'object' ? Object.keys(j).slice(0, 10).join(', ') || 'vazio' : typeof j;
+    throw new Error(`JSON fora do formato esperado (faltam listaNcm/detalhesAtributos; veio: ${veio})`);
   }
   const atributos = new Map(); // codigo → linha (nível superior tem prioridade sobre condicionado)
   const dominio = new Map();   // codigo → [{c, d}]
